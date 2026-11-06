@@ -1,0 +1,15 @@
+# Python 依赖（AI 批量小说生产系统 · 九曲锈河）
+# 安装： pip install -r requirements.txt
+# 建议 Python 3.10+（已在 3.13.8 验证）
+
+# --- 大模型 API 调用 ---
+openai>=1.0.0
+PyYAML>=6.0
+
+# --- 记忆系统（向量检索）---
+chromadb>=0.4.0
+sentence-transformers>=2.2.0
+# BGE 中文嵌入模型依赖（首次运行会自动下载，或手动放到本地路径，见交接文档）
+
+# --- 可选：本地兜底模型（通过 Ollama）---
+# ollama 为独立服务，不通过 pip 安装，详见交接文档

@@ -1,0 +1,179 @@
+# ============================================================
+# Codex Agent API 降级配置（脱敏模板）
+# ============================================================
+# 用法：
+#   1. 复制本文件为 codex_api_config.yaml（与项目根目录同级）
+#   2. 把所有 "YOUR_xxx_KEY" 替换为你自己的真实密钥
+#   3. 不要提交真实密钥到 git（.gitignore 已忽略 codex_api_config.yaml）
+#
+# 每个 Agent 配置多个 API 供应商，按优先级降级；
+# 不同 Agent 首选供应商不同，避免同一时间全部请求拥堵同一个 API。
+# ============================================================
+
+api_providers:
+  agnes:
+    name: "Agnes"
+    base_url: "https://apihub.agnes-ai.com/v1"
+    key: "YOUR_AGNES_KEY"
+    timeout: 120
+
+  agnes_enterprise:
+    name: "Agnes企业版"
+    base_url: "https://apihub.agnes-ai.com/v1"
+    key: "YOUR_AGNES_ENTERPRISE_KEY"
+    timeout: 120
+
+  glm:
+    name: "GLM-4.7-Flash"
+    base_url: "https://open.bigmodel.cn/api/paas/v4"
+    key: "YOUR_GLM_KEY"
+    timeout: 120
+
+  nvidia_deepseek:
+    name: "NVIDIA DeepSeek V4"
+    base_url: "https://integrate.api.nvidia.com/v1"
+    key: "YOUR_NVIDIA_KEY"
+    model: "deepseek-ai/deepseek-v4-pro"
+    timeout: 120
+
+  siliconflow:
+    name: "硅基流动"
+    base_url: "https://api.siliconflow.cn/v1"
+    key: "YOUR_SILICONFLOW_KEY"
+    timeout: 120
+
+  # 本地大模型：千问2.5 7B（通过 Ollama，最终兜底）
+  qwen_local:
+    name: "千问2.5 7B (本地)"
+    base_url: "http://localhost:11434/v1"
+    key: "ollama"
+    model: "qwen2.5:7b"
+    timeout: 300
+
+# ============================================================
+# 各 Agent 的 API 降级链（每个 Agent 首选项不同）
+# ============================================================
+agent_api_chains:
+  creator:
+    name: "世界构建Agent"
+    creation_temperature: 0.9
+    check_temperature: 0.2
+    chain:
+      - nvidia_deepseek
+      - glm
+      - agnes_enterprise
+      - agnes
+      - siliconflow
+      - qwen_local
+
+  setting_auditor:
+    name: "设定审计Agent"
+    creation_temperature: 0.3
+    check_temperature: 0.1
+    chain:
+      - nvidia_deepseek
+      - glm
+      - agnes_enterprise
+      - agnes
+      - siliconflow
+      - qwen_local
+
+  router:
+    name: "路由规划Agent"
+    creation_temperature: 0.7
+    check_temperature: 0.2
+    chain:
+      - nvidia_deepseek
+      - glm
+      - agnes_enterprise
+      - agnes
+      - siliconflow
+      - qwen_local
+
+  writer:
+    name: "正文执笔Agent"
+    creation_temperature: 1.0
+    check_temperature: 0.2
+    chain:
+      - agnes_enterprise
+      - agnes
+      - nvidia_deepseek
+      - glm
+      - siliconflow
+      - qwen_local
+
+  polisher:
+    name: "文笔润色Agent"
+    creation_temperature: 0.6
+    check_temperature: 0.2
+    chain:
+      - agnes
+      - agnes_enterprise
+      - nvidia_deepseek
+      - glm
+      - siliconflow
+      - qwen_local
+
+  auditor:
+    name: "章节审计Agent"
+    creation_temperature: 0.3
+    check_temperature: 0.1
+    chain:
+      - agnes_enterprise
+      - agnes
+      - glm
+      - nvidia_deepseek
+      - siliconflow
+      - qwen_local
+
+# ============================================================
+# 全局降级策略
+# ============================================================
+fallback_rules:
+  triggers:
+    - http_429
+    - http_503
+    - http_529
+    - timeout
+    - connection_error
+
+  retry:
+    max_retries_per_provider: 3
+    retry_delay_base: 5
+    retry_delay_max: 30
+
+  subprocess_timeout: 1800
+
+  circuit_breaker:
+    enabled: true
+    failure_threshold: 5
+    recovery_timeout: 300
+
+# ============================================================
+# 温度策略配置
+# ============================================================
+temperature_policy:
+  creation:
+    default: 0.8
+    description: "用于世界观构建、正文写作、大纲规划等创意任务"
+
+  quality:
+    default: 0.2
+    description: "用于审计、质检、一致性检查等精确任务"
+
+  agent_overrides:
+    creator: { creation: 0.9, quality: 0.2 }
+    critic: { creation: 0.3, quality: 0.1 }
+    router: { creation: 0.7, quality: 0.2 }
+    writer: { creation: 1.0, quality: 0.2 }
+    polisher: { creation: 0.6, quality: 0.2 }
+    auditor: { creation: 0.3, quality: 0.1 }
+
+# ============================================================
+# 世界观灵活度配置
+# ============================================================
+worldbuilding_flexibility:
+  min_factions: 5
+  max_factions: 12
+  allow_dynamic_creation: true
+  require_tracking: true

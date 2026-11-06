@@ -1,0 +1,36 @@
+# ============================================================
+# .gitignore — AI 批量小说生产系统（九曲锈河）
+# ============================================================
+# 核心原则：绝不提交任何密钥/密码；运行时产物不入库
+
+# ---- 密钥与账号（绝对禁止提交）----
+账号密码汇总.txt
+代码/密钥*.txt
+codex_api_config.yaml
+01_当前主线_Hermes/model_switch.yaml
+
+# ---- 运行时遥测/日志产物 ----
+01_当前主线_Hermes/runtime_stats/
+
+# ---- 向量数据库（体积大且可由 facts.db 重建）----
+01_当前主线_Hermes/memory_db/chroma_store/
+
+# ---- Python 缓存 ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ---- 编辑器 / 系统文件 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+nul
+
+# ---- 任务队列临时产物 ----
+01_当前主线_Hermes/task_queue/wait/*.tmp
+01_当前主线_Hermes/task_queue/report/*.tmp

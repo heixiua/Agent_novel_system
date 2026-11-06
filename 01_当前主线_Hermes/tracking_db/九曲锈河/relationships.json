@@ -1,0 +1,74 @@
+{
+  "relationships": [
+    {
+      "id": "REL_001",
+      "from": "林渊",
+      "to": "顾轻舟",
+      "relation": "盟友",
+      "established_chapter": "1",
+      "updated_chapter": "1",
+      "history": [
+        {
+          "chapter": "1",
+          "relation": "盟友",
+          "updated_at": "2026-07-14T23:37:33.297617"
+        }
+      ]
+    },
+    {
+      "id": "REL_002",
+      "from": "林渊",
+      "to": "秦烈",
+      "relation": "盟友",
+      "established_chapter": "1",
+      "updated_chapter": "3",
+      "history": [
+        {
+          "chapter": "1",
+          "relation": "盟友",
+          "updated_at": "2026-07-14T23:37:33.334405"
+        },
+        {
+          "chapter": "3",
+          "relation": "盟友",
+          "updated_at": "2026-07-14T23:45:51.458902"
+        }
+      ]
+    },
+    {
+      "id": "REL_003",
+      "from": "沈孤鸿",
+      "to": "林渊",
+      "relation": "敌对",
+      "established_chapter": "2",
+      "updated_chapter": "2",
+      "history": [
+        {
+          "chapter": "2",
+          "relation": "敌对",
+          "updated_at": "2026-07-14T23:38:16.417275"
+        }
+      ]
+    },
+    {
+      "id": "REL_004",
+      "from": "沈孤鸿",
+      "to": "秦烈",
+      "relation": "敌对",
+      "established_chapter": "2",
+      "updated_chapter": "2",
+      "history": [
+        {
+          "chapter": "2",
+          "relation": "敌对",
+          "updated_at": "2026-07-14T23:38:16.466253"
+        }
+      ]
+    }
+  ],
+  "_meta": {
+    "book": "九曲锈河",
+    "created": "2026-07-14T23:35:00.000000",
+    "updated": "2026-07-14T23:45:51.471565"
+  }
+}

@@ -1,0 +1,855 @@
+"""
+Hermes 全流程编排脚本 v3.0 — 一键生成新章节
+
+完整流程：
+  1. 生成细纲（基于总纲+世界记忆）
+  2. 撰写正文
+  3. world_check 代码级质检
+  4. 文笔润色（可选）
+  5. 记忆库更新 + 归档
+  6. 追踪系统更新
+
+用法：
+    python tool_scripts/hermes_pipeline.py --chapter 1
+    python tool_scripts/hermes_pipeline.py --chapter 1 --skip-polish
+    python tool_scripts/hermes_pipeline.py --chapter 1 --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+
+# ---------------------------------------------------------------------------
+# 配置
+# ---------------------------------------------------------------------------
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PYTHON_EXE = sys.executable  # 自动检测当前Python解释器
+PYTHON_ARGS = []
+
+# 路径
+BOOK_NAME = "九曲锈河"
+CHAPTERS_DIR = PROJECT_ROOT / "书库" / BOOK_NAME / "02_正文"
+OUTLINE_DIR = PROJECT_ROOT / "书库" / BOOK_NAME / "01_大纲与规划"
+TASK_QUEUE_DIR = PROJECT_ROOT / "task_queue"
+TOOL_SCRIPTS_DIR = PROJECT_ROOT / "tool_scripts"
+API_CALL_SCRIPT = TOOL_SCRIPTS_DIR / "codex_api_call.py"
+WORLD_CHECK_SCRIPT = TOOL_SCRIPTS_DIR / "world_check.py"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("hermes_pipeline")
+
+
+# ---------------------------------------------------------------------------
+# 步骤1: 生成细纲
+# ---------------------------------------------------------------------------
+def _extract_chapter_outline(zonggang_text: str, chapter_num: int) -> str:
+    """从总纲中提取指定章节的大纲原文。"""
+    import re
+    # 匹配 "**第X章：标题**" 格式的大纲条目
+    pattern = rf'\*\*第{chapter_num}章[：:].*?\*\*\n(.*?)(?=\n\*\*第\d+章|\Z)'
+    match = re.search(pattern, zonggang_text, re.DOTALL)
+    if match:
+        return match.group(0).strip()
+    # 备用：尝试匹配 "第X章" 格式
+    pattern2 = rf'第{chapter_num}章[：:].*?\n(.*?)(?=\n第\d+章|\Z)'
+    match2 = re.search(pattern2, zonggang_text, re.DOTALL)
+    if match2:
+        return match2.group(0).strip()
+    return f"（未找到第{chapter_num}章专用大纲，请根据总纲整体规划生成）"
+
+
+def _targeted_rewrite(content: str, issues: list, body_text: str) -> str:
+    """定向局部重写：仅改写违规段落，不改动剧情/伏笔/人物。
+
+    对每处直白心理/上帝视角违规，截取前后各100字上下文，
+    发送给Agnes进行最小化改写（删除内心概括，替换为感官细节），
+    然后替换回原文。
+    """
+    MAX_REWRITES = 3  # 最多重写3处（避免过度修改）
+    rewrite_count = 0
+
+    for issue in issues:
+        if rewrite_count >= MAX_REWRITES:
+            break
+        # 仅处理直白心理和上帝视角（伏笔暂不自动重写，避免改错）
+        if issue["type"] not in ("直白心理旁白", "上帝视角"):
+            continue
+
+        pos = issue["pos"]
+        # 截取前后各100字作为上下文
+        ctx_start = max(0, pos - 100)
+        ctx_end = min(len(body_text), pos + 150)
+        passage = body_text[ctx_start:ctx_end]
+
+        if len(passage) < 30:
+            continue
+
+        rewrite_prompt = f"""以下是小说中的一段文字，其中包含直白心理旁白或上帝视角叙述。请重写这段文字，要求：
+
+🔴 重写规则（绝对遵守）：
+1. 删除所有直白心理概括（如"心中一震""感到绝望""他知道"等），替换为肢体动作/感官细节
+2. 删除所有上帝视角叙述（如"无人知晓""暗中窥视"等），改为林渊能感知到的内容
+3. 保持原文的剧情走向、人物对话、伏笔内容完全不变
+4. 保持原文的句式节奏（短句/长句比例不变）
+5. 输出纯重写后的文字，不要添加任何解释
+6. 输出文字必须与原文字数相当（±10%），严禁大幅扩展
+
+原文：
+{passage}
+
+重写后："""
+
+        try:
+            result = run_api_call(
+                agent="writer",
+                prompt=rewrite_prompt,
+                max_tokens=2048,
+                temperature=0.3,  # 低温，保持保守修改
+            )
+            rewritten = result.get("content", "")
+            if rewritten and len(rewritten) > 30:
+                # 替换：将原文中的段落替换为改写后的段落
+                content = content.replace(passage, rewritten, 1)
+                rewrite_count += 1
+                logger.info(f"    🔧 已重写第{rewrite_count}处: [{issue['type']}] {issue['detail']}")
+        except Exception as e:
+            logger.warning(f"    ⚠️ 局部重写失败: {e}")
+
+    return content
+
+
+def _check_narrative_quality(content: str) -> dict:
+    """后处理检测：直白心理旁白/上帝视角/伏笔揭秘。"""
+    issues = []
+
+    def _is_inside_chinese_quotes(pos: int) -> bool:
+        """判断 pos 位置是否在中文引号 「」 包裹的对话内"""
+        # 向前查找最近的「和」
+        left_quote = content.rfind('「', 0, pos)
+        right_quote = content.find('」', pos)
+        # 如果找到左引号，且左引号之后到pos之间没有右引号，说明在引号内
+        if left_quote != -1:
+            between = content[left_quote:pos]
+            if '」' not in between:
+                # 并且右引号在合理范围内（不超过200字符，防止误判）
+                if right_quote != -1 and right_quote - left_quote < 200:
+                    return True
+        return False
+
+    # 1. 直白心理旁白检测
+    mind_patterns = [
+        (r'心脏(?:骤然|猛地|猛然|突然|狠狠|重重|剧烈|微微|不禁|不由)\s*(?:一|的)?\s*(?:紧|缩|抽|跳|沉|痛|颤)', "直白生理反应代替心理描写"),
+        (r'心中(?:\s*的)?\s*(?:震惊|恐惧|绝望|愤怒|悲伤|喜悦|不安|焦虑|疑惑|茫然|慌乱|紧张|激动|感动|温暖|寒意|凉意|苦涩|酸楚|甜蜜|欣慰|惭愧|愧疚|悔恨|期待|希望|失望|落寞|孤独|空虚|压抑|沉重|轻松|释然|畅快|痛快|舒爽|憋屈|委屈|无奈|无力|无助)', "直白心理状态词"),
+        (r'(?:内心|心底|心头|心间|脑海里|脑海中|胸中|心口)\s*(?:涌起|涌上|泛起|升起|掠过|闪过|浮现|回荡|充斥|充满|塞满|填满)', "内心独白模板句"),
+        (r'他\s*(?:知道|明白|意识到|察觉|感觉到|感受到|体会到|领悟到|理解到)\s*[，,\s]*[^。]{0,20}(?:这|那|自己)', "上帝视角洞察人物内心"),
+        (r'并非修辞[，,\s]*而是', "直白解释修辞"),
+        (r'面色\s*(?:惨白|苍白|铁青|发白|一白|一僵|一变|骤变|微变|一沉|凝重|阴沉|煞白|灰白)', "模板句-面色描写"),
+        (r'眸光\s*(?:一|微)?\s*(?:闪|沉|暗|亮|凝|冷|寒|深|幽)', "模板句-眸光描写"),
+        (r'嘴角\s*(?:勾起|微扬|扬起|扯出|挤出|浮现|露出|挂起|噙着|含着|泛起)', "模板句-嘴角描写"),
+        (r'眼底\s*(?:闪过|掠过|浮现|泛起|涌起|升起|透出|露出|藏着|蕴含|带着|充满)', "模板句-眼底描写"),
+        (r'空气\s*(?:仿佛|似乎|好像|瞬间|骤然|顿时|霎时|一下子)?\s*(?:凝固|冻结|静止|凝滞|沉重|压抑)', "模板句-空气凝固"),
+        (r'五味杂陈|百感交集|酸甜苦辣|千头万绪|心乱如麻|心如刀绞|心潮澎湃|思绪万千|感慨万千|感慨万端|感慨良多|不胜唏嘘|恍如隔世', "成语堆砌代替描写"),
+    ]
+    for pattern, desc in mind_patterns:
+        matches = re.finditer(pattern, content)
+        for m in matches:
+            # 在JSON块内跳过
+            if "```json" in content[:m.start()] and "```" not in content[m.start():m.start()+50]:
+                continue
+            context_start = max(0, m.start() - 20)
+            context_end = min(len(content), m.end() + 20)
+            snippet = content[context_start:context_end].replace('\n', ' ')
+            issues.append({"type": "直白心理旁白", "detail": desc, "snippet": snippet, "pos": m.start()})
+
+    # 2. 上帝视角检测
+    god_patterns = [
+        (r'(?:此刻|此时|那时|当下|现在)[，,\s]*[^。]{0,30}(?:没有人知道|谁也不知道|无人知晓|谁也不曾想到|没有人注意到|无人察觉|没人发现)', "全知旁白-无人知晓"),
+        (r'在那[里处][，,\s]*[^。]{0,30}(?:无数|许多|一些|一双|数双|几双|一双双)', "全知旁白-远方描写"),
+        (r'(?:他们在|它们正在|正在|暗中|暗地里|背后|悄悄|偷偷|默默|悄然|无声|静悄悄)[^。]{0,30}(?:等待|窥视|注视|监视|观察|盯|看|猎|寻找)', "全知旁白-未知视角"),
+        (r'而\s*(?:在|于|远|遥|另|那|这)[^。]{0,20}(?:却|正|已|还|就|也|都|仍|总|永|始|终)', "全知旁白-并置视角"),
+    ]
+    for pattern, desc in god_patterns:
+        for m in re.finditer(pattern, content):
+            if "```json" in content[:m.start()] and "```" not in content[m.start():m.start()+50]:
+                continue
+            context_start = max(0, m.start() - 20)
+            context_end = min(len(content), m.end() + 20)
+            snippet = content[context_start:context_end].replace('\n', ' ')
+            issues.append({"type": "上帝视角", "detail": desc, "snippet": snippet, "pos": m.start()})
+
+    # 3. 伏笔直白揭秘检测（仅匹配旁白心理段落，引号内人物对话跳过）
+    reveal_patterns = [
+        (r'(?:真相|秘密|事实|实情|原因|根源|来历|身份|目的|动机|阴谋|计划)\s*(?:是|就是|在于|其实|实际上|原来|竟然是|居然是|终究是|说到底|说白了)', "直白揭秘"),
+        (r'(?:别信|不要信|不能信|他在骗|她骗|是骗子|不是真的|是假的|假的|幻觉|幻象|不存在的)', "直白揭示欺骗"),
+        (r'(?:你母亲|你父亲|你父母|你家人|你家族|你的身世|你的来历|你的过去|你的宿命|你的命运|你的使命|你的任务)\s*(?:不是|其实是|是|就是|在于)', "直白揭示身世"),
+    ]
+    for pattern, desc in reveal_patterns:
+        for m in re.finditer(pattern, content):
+            if "```json" in content[:m.start()] and "```" not in content[m.start():m.start()+50]:
+                continue
+            # 跳过引号内人物对话（仅检测旁白/心理段落）
+            if _is_inside_chinese_quotes(m.start()):
+                continue
+            context_start = max(0, m.start() - 20)
+            context_end = min(len(content), m.end() + 20)
+            snippet = content[context_start:context_end].replace('\n', ' ')
+            issues.append({"type": "伏笔直白揭秘", "detail": desc, "snippet": snippet, "pos": m.start()})
+
+    return {
+        "issues": issues,
+        "mind_count": sum(1 for i in issues if i["type"] == "直白心理旁白"),
+        "god_count": sum(1 for i in issues if i["type"] == "上帝视角"),
+        "reveal_count": sum(1 for i in issues if i["type"] == "伏笔直白揭秘"),
+    }
+
+
+def _convert_quotes_to_corner(text: str) -> str:
+    """将中文双引号 \u201c\u201d 转换为直角引号「」，JSON块内不转换。"""
+    lines = text.split("\n")
+    new_lines = []
+    in_json = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped in ('{', '[') or stripped.startswith('{') or stripped.startswith('['):
+            in_json = True
+        elif stripped in ('}', ']') or stripped.startswith('}') or stripped.startswith(']'):
+            in_json = False
+            new_lines.append(line)
+            continue
+        if in_json:
+            new_lines.append(line)
+            continue
+        # 叙事文本：\u201c → \u300c, \u201d → \u300d
+        line = line.replace('\u201c', '\u300c').replace('\u201d', '\u300d')
+        new_lines.append(line)
+    return '\n'.join(new_lines)
+
+
+def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline: bool = False) -> str:
+    """生成章节细纲"""
+    logger.info(f"[1/6] 生成第{chapter_num}章细纲...")
+
+    outline_path = OUTLINE_DIR / f"细纲_第{chapter_num:02d}章.md"
+
+    # 如果细纲文件已存在，跳过生成
+    if outline_path.exists():
+        logger.info(f"  细纲已存在，跳过生成: {outline_path.name}")
+        return outline_path.read_text(encoding="utf-8")
+
+    if skip_outline or dry_run:
+        return "(dry-run) 细纲占位"
+
+    # 读取上一章结尾
+    prev_chapter = chapter_num - 1
+    prev_ending = ""
+    prev_path = CHAPTERS_DIR / f"第{prev_chapter:02d}章.md"
+    if prev_path.exists():
+        prev_full = prev_path.read_text(encoding="utf-8")
+        prev_ending = prev_full[-800:]  # 取最后800字作为衔接
+
+    # 读取总纲 — 叙事节拍控制（使用终版卷一设定作为总纲）
+    zonggang_path = PROJECT_ROOT / "worldbuilding_output" / "终版_卷一设定.md"
+    zonggang_text = ""
+    if zonggang_path.exists():
+        zonggang_text = zonggang_path.read_text(encoding="utf-8")
+
+    # 第一章：特殊处理
+    if chapter_num == 1:
+        world_memory_text = ""
+        constraints_text = "无特殊约束"
+        continuity_hint = "这是全书第一章，从故事开头开始规划。"
+    else:
+        from world_memory_query import build_world_context
+        world_memory_text = build_world_context(chapter_num, compact=True)
+        constraints_text = "严格遵守世界状态记忆中的修为与关系设定"
+        continuity_hint = f"""⚠️ 上一章结尾场景（细纲必须从此刻继续）：
+{prev_ending[-500:]}
+请基于上一章结尾的时间、地点、人物状态来规划本章细纲。严禁时间线倒退。"""
+
+    # 提取本章专用大纲（而非盲截前6000字）
+    chapter_outline_specific = _extract_chapter_outline(zonggang_text, chapter_num)
+
+    prompt = f"""{world_memory_text}
+
+🔴🔴🔴 顶层铁律——以下约束绝对不可违反，优先级高于一切 🔴🔴🔴
+
+## 总纲核心设定（世界观、阶位体系、人物档案）
+{zonggang_text[:4000]}
+
+## 第{chapter_num}章专用大纲（必须严格遵循，不得偏离）
+{chapter_outline_specific}
+
+{continuity_hint}
+
+{constraints_text}
+
+🔴 为《九曲锈河》第{chapter_num}章生成节拍细纲。
+🔴 只关注第{chapter_num}章，严格遵循上方的"第{chapter_num}章专用大纲"中的出场人物、核心事件、场景设定。
+🔴 专用大纲中标注"禁止出场"的人物绝对不能出现在细纲中。
+🔴 本章必须使用的核心意象（从上下文最高权重意象库中选取，至少3个）：糖纸、虎口伤疤、豆浆、铁锈味、黑色稳定剂
+
+节拍模板（龙族五段式结构化节拍细纲，6项参数缺一不可）：
+
+## 第{chapter_num}章 节拍细纲
+
+### 1. 开篇（0-500字，情绪强度7，节奏：舒缓长句→逐渐收紧）
+- 切入方式：从主角当下的触觉/视觉/心事第一视角切入，严禁上帝旁白身份介绍
+- 🔴 感官锚点（必须延续前文核心意象，至少3个不同意象的细节刻画）：
+  * 糖纸：指尖触感/舌尖甜味/揉皱的声音
+  * 虎口伤疤：麻木/黑线蠕动/指甲掐入
+  * 豆浆：杯壁温度/洒出/凉透
+  * 铁锈味：空气里飘来/舌尖尝到/镜子边缘
+  * 黑色稳定剂：口袋冰凉/针管晃动/注射刺痛
+- 人物微动作（继承人物行为库，每个出场角色至少1个专属动作）
+- 🔴 禁止：任何阶位旁白标注（如"第一阶·失语"、"第二阶模仿"）
+- 🔴 禁止：直白内心概括（"他感到绝望""他觉得恐惧"）
+
+### 2. 冲突预兆（500-1200字，情绪强度8，节奏：日常中渗入不安，长句中间穿插短句制造不安感）
+- 事件：冲突预兆/试探，不直接跳到绝境，保持日常感
+- 🔴 伏笔埋藏规则：禁止对话直白口述秘密，仅通过纸条残字、伤疤变化、气味异常、物品细节碎片暗示
+- 🔴 禁止：「真相是...」「原来...」「其实...」等直白揭秘句式
+- 感官锚点（至少2个核心意象）
+
+### 3. 冲突升级（1200-2200字，情绪强度10，节奏：极速短句，每句不超过15字，分段紧凑）
+- 事件：绝境压迫感，大量肉身痛苦细节
+- 🔴 节奏硬性要求：全部使用短促短句，禁止任何超过15字的长句，禁止长段修饰描写
+- 人物区分：每个出场人物使用专属微动作/语气，禁止工具人式抛设定
+- 🔴 情绪表达：仅通过掐虎口/攥糖纸/舌尖尝铁锈/指尖发冷等肢体感官动作，禁止旁白概括
+
+### 4. 反转（2200-2800字，情绪强度9，节奏：放缓留白，单句成段，给读者喘息）
+- 事件：形势逆转，金手指爆发
+- 🔴 博弈拉扯：不一次性揭底，留白余味，让读者猜
+- 🔴 禁止：对话直白完整解说世界观/秘密/能力机制
+- 🔴 禁止：锈直白说出"我是古神意识碎片""我住在镜子里"等身份自曝
+
+### 5. 收尾（2800-3500字，情绪强度6→3，节奏：长句→单句→留白）
+- 事件：本章收束，情绪沉淀，回归日常感
+- 🔴 收尾钩子：最后一句话必须是动作或意象（如：糖纸上的锈字、虎口黑线又长了一截），不能是心理活动或总结
+- 🔴 禁止：一次性讲透全部真相，只留碎片线索给读者
+
+## 🔴 细纲生成后自检清单（必须逐项确认，不合格则视为无效细纲）
+- [ ] 五段式结构完整，每段有情绪强度标注
+- [ ] 每段标注了至少2个核心意象的具体使用方式
+- [ ] 每段标注了出场人物的专属微动作
+- [ ] 伏笔埋藏方式为碎片暗示（纸条/伤疤/气味/物品），非直白口述
+- [ ] 节奏标注与情绪强度匹配（高强度=短句，低强度=长句）
+- [ ] 收尾钩子是动作/意象，非心理总结
+
+## 本章硬性指标
+- 核心钩子：（一句话，让读者想点下一章）
+- 情绪曲线：（标注各段情绪强度变化轨迹，如 7→8→10→9→6→3）
+- 🔴 延续前文意象：（必须列出本章使用的3个核心意象及其具体出现方式）
+- 新增人物：（仅限总纲本章指定出场的人物，禁止擅自新增）
+- 禁止出场人物：（总纲中本章未提及的人物绝对不能出现）
+- 核心事件锚点（必须与总纲一致）：
+- 🔴 全章纯正文（不含JSON）字数：3000-4000字
+
+输出格式：用Markdown"""
+
+    result = run_api_call(
+        agent="router",
+        prompt=prompt,
+        max_tokens=512,
+        temperature=0.7,
+    )
+
+    outline = result.get("content", "")
+    if outline:
+        outline_path.write_text(outline, encoding="utf-8")
+        logger.info(f"  细纲已保存: {outline_path.name}")
+    return outline
+
+
+# ---------------------------------------------------------------------------
+# 步骤2: 撰写正文
+# ---------------------------------------------------------------------------
+def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) -> Optional[str]:
+    """撰写正文"""
+    logger.info(f"[2/6] 撰写第{chapter_num}章正文...")
+
+    if dry_run:
+        return "(dry-run) 正文占位"
+
+    # 注入世界状态记忆 — 确保境界/关系/伏笔不被遗忘
+    from world_memory_query import build_world_context
+    world_memory_text = build_world_context(chapter_num, compact=True)
+
+    # 读取上一章结尾（用于衔接）
+    prev_chapter = chapter_num - 1
+    prev_ending = ""
+    prev_path = CHAPTERS_DIR / f"第{prev_chapter:02d}章.md"
+    if prev_path.exists():
+        prev_full = prev_path.read_text(encoding="utf-8")
+        # 取上一章最后800字作为衔接上下文（结尾场景）
+        prev_ending = prev_full[-800:]
+
+    # 第一章：无上一章，用开场白
+    if chapter_num == 1:
+        continuity_instruction = "这是全书第一章，请从故事开头开始写。"
+    else:
+        continuity_instruction = f"""⚠️ 衔接指令：
+上一章结尾场景：
+```
+{prev_ending}
+```
+请从上一章结尾的时间、地点、场景直接继续写。严禁：
+- 重新开头（如"林渊此刻已至XX境界"）
+- 重复上一章已发生的场景
+- 时间线倒退"""
+
+    prompt = f"""🔴🔴🔴 核心指令：严格遵循以下细纲撰写《九曲锈河》第{chapter_num}章正文 🔴🔴🔴
+
+{world_memory_text}
+
+【最高权重·龙族文风锁死规则（永久生效，绝对不可违反，违反即错误）】
+
+## 🔴 叙事视角（死刑级约束）
+1. 第三人称有限视角，全程绑定林渊的触觉、听觉、味觉、嗅觉。只写林渊能感知到的内容。
+2. 严禁上帝视角写暗处未知秘密、严禁写"无人知晓""地底深处""暗中窥视"等林渊不可能知道的内容。
+3. 开篇必须从林渊当下的感官+心事切入，严禁"林渊是一个XX的人"式旁白介绍。
+
+## 🔴 情绪表达禁令（死刑级约束）
+1. 严禁任何直白心理概括：删除所有「心中一震」「心中猛地」「心底泛起」「内心掀起」「百感交集」「五味杂陈」「感到绝望」「觉得恐惧」「很难受」「很压抑」。
+2. 所有情绪只能通过以下方式外化：掐虎口（痛感）、攥糖纸（触感）、舌尖尝甜味/铁锈味（味觉）、指尖发冷（触觉）、呼吸频率变化（听觉）、吞咽动作（动作）。
+3. 正确示例：「他把糖纸塞进嘴里，舌尖尝到一点甜，然后又没了。他把糖纸拿出来，在指尖揉成一团。」
+4. 错误示例：「他心中猛地一缩，感到一阵绝望，觉得老天爷不公平。」→ 这种写法死刑。
+
+## 🔴 核心意象强制复用（每章至少3个，必须细节刻画）
+1. 糖纸：指尖触感/舌尖甜味/揉皱的声音。甜味=生命信号，甜味消失=钝化加深。
+2. 虎口伤疤：麻木/黑线蠕动/指甲掐入。痛觉=存在证明，麻木=钝化进展。
+3. 豆浆：杯壁温度/洒出/凉透。代表秦烈的友情，日常生活的最后锚点。
+4. 铁锈味：空气里飘来/舌尖尝到/镜子边缘。锈的预兆。
+5. 黑色稳定剂：口袋冰凉/针管晃动/注射刺痛。每章至少出现1次。
+
+## 🔴 句式节奏规则
+1. 日常/舒缓场景：长句，细节密集，分段宽松。
+2. 打斗/对峙/冲突场景：全部短促短句，每句不超过15字，分段紧凑。
+3. 反转后放缓：单句成段，留白，给读者喘息。
+4. 每段不超过150字。
+
+## 🔴 伏笔埋藏规则（只暗示，不解说）
+1. 母亲下落、锈的身份、神骨秘密、清理计划——只给碎片线索。
+2. 碎片形式：纸条残字、伤疤变化、气味异常、物品细节、记忆闪回片段。
+3. 严禁：「真相是...」「原来...」「其实...」「你母亲不是...」「锈是古神意识碎片」等直白揭秘。
+4. 正确示例：「纸条上只有五个字，墨迹洇开，第一个字是'别'。」
+5. 错误示例：「你母亲不是意外死亡，她发现了神骨秘密。」→ 死刑。
+
+## 🔴 人物言行锁死（全程统一，禁止OOC）
+- 林渊：短句，语调平淡，偶尔冒精准的话。摸虎口/舔嘴唇/看糖纸。情绪外化：糖纸甜→情绪稳定，糖纸无味→钝化加重，糖纸发苦→危险逼近。
+- 秦烈：声音大，带脏字，热血直率。关心用粗鲁包装。拍肩膀（用力）/嘴角挂血/猛灌豆浆/指节捏白。禁止：突然文绉绉说话。
+- 顾轻舟：说话像念实验报告，语调平直，用词精准。食指敲桌面（说话时）/双手插白大褂口袋。禁止：情绪化表达。
+- 沈孤鸿：声音低沉沙哑，带攻击性，呼吸很重。攥拳（青筋暴起）/砸东西/踹椅子/虹膜褪色。禁止：温柔说话。
+- 镜中人·锈：每句话带钩子，像在交易。歪头笑/指太阳穴/伸手穿镜子。禁止：直白发怒/悲伤/解释世界观/自曝身份。
+- 小桃：天真，说话带"呀""呢"语气词。用袖子擦嘴/晃脚/双手捧杯子。禁止：突然聪明/说大道理。
+
+## 🔴 对话潜台词规则
+1. 角色说的话 ≠ 角色想表达的意思。每场对话至少一处潜台词。
+2. 示例：秦烈说「趁热，凉了跟喝尿似的」→ 潜台词是「我关心你」。
+3. 示例：林渊说「没事」→ 潜台词是「有事但不想说」。
+
+## 🔴 感官密度要求
+1. 每段至少包含1个感官锚点（触觉/听觉/嗅觉/味觉/视觉）。
+2. 感官描写必须具体，禁止泛泛的「气氛很压抑」「他感觉很难受」。
+
+## 🔴 禁用词/模板句黑名单
+- 禁用词：系统、手机、僵尸、鬼魂、枪械、修仙、灵气、灵石、功法、丹药、量子力学、热力学、流体力学
+- 禁用模板句：心口猛地一缩、心中一震、心中涌起、心中暗想、面色惨白、嘴角勾起、眼底闪过、眸光幽深、空气瞬间凝固、五味杂陈、百感交集、一切才刚刚开始、一场更大的风暴正在酝酿
+- 禁用句式：深吸一口气（除非配合具体感官细节）、握紧拳头（除非配合伤口/触感描写）
+
+## 🔴 格式规则
+- 对话使用中文引号「」，禁止使用英文引号"
+- 纯正文（不含JSON）字数：3000-4000字
+- 正文末尾必须附JSON登记块（新人物/阶位变化/新伏笔/关键事件）"""
+        # 世界记忆已通过最高权重注入，不再重复添加
+
+    result = run_api_call(
+        agent="writer",
+        prompt=prompt,
+        max_tokens=12000,
+        temperature=0.7,
+    )
+
+    content = result.get("content", "")
+    if content:
+        # 清理可能的markdown代码块包裹
+        content = re.sub(r'^```\w*\n', '', content)
+        content = re.sub(r'\n```$', '', content)
+
+        # 后处理：中文双引号 "" → 直角引号「」（只处理叙事文本，不处理JSON）
+        content = _convert_quotes_to_corner(content)
+
+        body_text = content.split("```json")[0] if "```json" in content else content
+        word_count = len(re.sub(r'[^\u4e00-\u9fff]', '', body_text))
+
+        # 字数不足续写：如果纯正文 < 3000字，追加续写轮次（最多2轮）
+        initial_word_count = word_count
+        continuation_rounds = 0
+        while word_count < 3000 and continuation_rounds < 2:
+            continuation_rounds += 1
+            logger.warning(f"  正文字数不足（{word_count}字），启动续写轮次 {continuation_rounds}/2...")
+            # 取正文最后500字作为续写起点
+            tail = body_text[-500:] if len(body_text) > 500 else body_text
+            target_remaining = max(500, 4000 - word_count)
+            continuation_prompt = f"""以下是一章小说的前半部分，请从结尾处直接继续写，补全剩余内容。
+
+🔴 续写规则（绝对不可违反）：
+1. 从当前场景的结尾直接继续，不做任何前情回顾
+2. 保持相同的节奏、人称、笔调
+3. 禁止新开场景或时间跳跃
+4. 继续推进细纲中未完成的情节
+5. 输出纯正文，不需要JSON块
+
+## 当前正文结尾：
+{tail}
+
+## 请从结尾处继续写，补全至{target_remaining}-{target_remaining + 300}字即可，严禁超过{target_remaining + 300}字："""
+
+            cont_result = run_api_call(
+                agent="writer",
+                prompt=continuation_prompt,
+                max_tokens=4096,
+                temperature=0.7,
+            )
+            continuation = cont_result.get("content", "")
+            if continuation:
+                continuation = re.sub(r'^```\w*\n', '', continuation)
+                continuation = re.sub(r'\n```$', '', continuation)
+                # 拼接续写内容（追加到正文末尾，JSON块之前）
+                if "```json" in content:
+                    parts = content.split("```json", 1)
+                    content = parts[0] + "\n\n" + continuation + "\n\n```json" + parts[1]
+                else:
+                    content = content + "\n\n" + continuation
+                body_text = content.split("```json")[0] if "```json" in content else content
+                word_count = len(re.sub(r'[^\u4e00-\u9fff]', '', body_text))
+                logger.info(f"  续写完成：{word_count}字（初始{initial_word_count}字，续写{continuation_rounds}轮，最终{word_count}字）")
+
+        # 后处理质量检测
+        quality = _check_narrative_quality(body_text)
+        if quality["mind_count"] > 0 or quality["god_count"] > 0 or quality["reveal_count"] > 0:
+            logger.warning(f"  ⚠️ 叙事质量预警：直白心理{quality['mind_count']}处 / 上帝视角{quality['god_count']}处 / 伏笔揭秘{quality['reveal_count']}处")
+            # 详细输出前3条
+            for issue in quality["issues"][:3]:
+                logger.warning(f"    [{issue['type']}] {issue['detail']}: ...{issue['snippet'][:50]}...")
+
+            # 🔴 改造3：定向局部重写（仅重写违规段落，不整章重写）
+            if quality["mind_count"] > 0 or quality["god_count"] > 0:
+                logger.info(f"  🔧 启动定向局部重写（{quality['mind_count'] + quality['god_count']}处违规）...")
+                content = _targeted_rewrite(content, quality["issues"], body_text)
+                # 重新质检
+                body_text = content.split("```json")[0] if "```json" in content else content
+                quality2 = _check_narrative_quality(body_text)
+                remained = quality2["mind_count"] + quality2["god_count"] + quality2["reveal_count"]
+                if remained < quality["mind_count"] + quality["god_count"] + quality["reveal_count"]:
+                    logger.info(f"  ✅ 局部重写完成：违规从{quality['mind_count'] + quality['god_count'] + quality['reveal_count']}处降至{remained}处")
+                else:
+                    logger.warning(f"  ⚠️ 局部重写后仍有{remained}处违规，标记人工复核")
+
+        chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
+        chapter_path.write_text(content, encoding="utf-8")
+
+        # 改造6：文风一致性轻量校验
+        from style_consistency_check import analyze_chapter
+        if chapter_path.exists():
+            try:
+                style_result = analyze_chapter(chapter_path)
+                logger.info(f"  📊 文风校验: 意象{style_result['total_images']}次, 心理旁白{style_result['mind_narration']['ratio']*100:.1f}%, 上帝视角{style_result['god_perspective']}句")
+                if style_result['god_perspective'] > 0 or style_result['mind_narration']['ratio'] > 0.08:
+                    logger.warning(f"  ⚠️ 文风波动: 超标项已标记，人工复核")
+                if style_result['missing_actions']:
+                    logger.warning(f"  ⚠️ 缺失人物微动作: {', '.join(style_result['missing_actions'])}")
+            except Exception as e:
+                logger.warning(f"  ⚠️ 文风校验失败: {e}")
+
+        logger.info(f"  正文已保存: 第{chapter_num:02d}章.md ({word_count}字)")
+
+    return content
+
+
+# ---------------------------------------------------------------------------
+# 步骤3: 质检
+# ---------------------------------------------------------------------------
+def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
+    """质检"""
+    logger.info(f"[3/6] 质检第{chapter_num}章...")
+
+    if dry_run:
+        return {"passed": True, "p0_count": 0}
+
+    chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
+    if not chapter_path.exists():
+        return {"passed": False, "error": "章节文件不存在"}
+
+    cmd = [
+        PYTHON_EXE, *PYTHON_ARGS,
+        str(WORLD_CHECK_SCRIPT),
+        "--chapter", str(chapter_num),
+        "--output", str(PROJECT_ROOT / "03_报告与日志" / "world_check_report.txt"),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT))
+
+    # 从JSON报告文件读取结果（比解析stdout更可靠）
+    report_path = PROJECT_ROOT / "03_报告与日志" / "world_check_report.txt"
+    passed = False
+    p0_count = 0
+    p1_count = 0
+    if report_path.exists():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            p0_count = report.get("p0_count", 0)
+            p1_count = report.get("p1_count", 0)
+            # P0=0（无修为/人设/世界观矛盾）→ 流水线放行
+            # P0>0 → 强制不通过
+            passed = p0_count == 0
+        except json.JSONDecodeError:
+            pass
+
+    if p0_count == 0 and p1_count == 0:
+        logger.info(f"  ✅ 全部通过 (P0:0, P1:0)")
+    elif p0_count == 0 and p1_count > 0:
+        logger.info(f"  ⚠️ 仅P1待人工复核，流水线放行 (P0:0, P1:{p1_count})")
+    else:
+        logger.warning(f"  ❌ P0阻塞失败，流水线暂停 (P0:{p0_count}, P1:{p1_count})")
+
+    return {"passed": passed, "p0_count": p0_count, "output": result.stdout}
+
+
+# ---------------------------------------------------------------------------
+# 步骤4: 润色
+# ---------------------------------------------------------------------------
+def step_polish(chapter_num: int, dry_run: bool = False) -> str:
+    """文笔润色"""
+    logger.info(f"[4/6] 文笔润色...")
+
+    if dry_run:
+        return "(dry-run) 润色完成"
+
+    chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
+    if not chapter_path.exists():
+        return ""
+
+    content = chapter_path.read_text(encoding="utf-8")
+
+    prompt = f"""请润色以下都市超能力小说章节，保持原意不变：
+
+{content}
+
+润色要求：
+1. 优化语句流畅度，去除冗余表达
+2. 保持原有人称（林渊=他，女性角色=她）
+3. 不要添加或删除情节
+4. 直接输出润色后的完整章节，必须输出完整全文，不得截断
+5. 润色后字数与原文差距不超过±10%，保持相近篇幅"""
+
+    result = run_api_call(
+        agent="polisher",
+        prompt=prompt,
+        max_tokens=16384,
+        temperature=0.6,
+    )
+
+    polished = result.get("content", "")
+    original_length = len(content)
+    if polished and len(polished) > original_length * 0.7:
+        if len(polished) >= original_length * 1.15:
+            logger.warning(f"  润色结果膨胀 {len(polished)/original_length*100:.0f}%，保留原文")
+            return content
+        polished = re.sub(r'^```\w*\n', '', polished)
+        polished = re.sub(r'\n```$', '', polished)
+        chapter_path.write_text(polished, encoding="utf-8")
+        logger.info(f"  润色完成")
+        return polished
+    else:
+        logger.warning(f"  润色结果过短（{len(polished)}字 vs 原文{original_length}字），保留原文")
+        return content
+
+
+# ---------------------------------------------------------------------------
+# 步骤5: 记忆库更新 + 归档
+# ---------------------------------------------------------------------------
+def step_archive(chapter_num: int, dry_run: bool = False):
+    """记忆库更新 + 归档"""
+    logger.info(f"[5/6] 记忆库更新 + 归档...")
+
+    if dry_run:
+        logger.info("  (dry-run) 跳过")
+        return
+
+    chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
+    if not chapter_path.exists():
+        logger.warning(f"  章节文件不存在，跳过记忆库更新")
+    else:
+        try:
+            from memory_api import MemoryAPI
+            db_path = PROJECT_ROOT / "memory_db" / "facts.db"
+            chroma_path = PROJECT_ROOT / "memory_db" / "chroma_store"
+            memory = MemoryAPI(str(db_path), str(chroma_path))
+            content = chapter_path.read_text(encoding="utf-8")
+            memory.update_from_chapter(chapter_num, content)
+            memory.close()
+            wc = len(re.sub(r'[^\u4e00-\u9fff]', '', content))
+            logger.info(f"  ✅ 记忆库更新完成 ({wc}字)")
+        except Exception as e:
+            logger.warning(f"  ⚠️ 记忆库更新失败: {e}")
+
+    # 归档到 task_queue/done/
+    meta = {
+        "chapter": chapter_num,
+        "timestamp": datetime.now().isoformat(),
+        "status": "completed",
+    }
+    meta_path = TASK_QUEUE_DIR / "done" / f"ch{chapter_num:02d}_meta.json"
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 辅助函数
+# ---------------------------------------------------------------------------
+def run_api_call(
+    agent: str,
+    prompt: str,
+    max_tokens: int = 4096,
+    temperature: float = 0.7,
+    json_output: bool = False,
+) -> dict:
+    """调用 codex_api_call.py"""
+    cmd = [
+        PYTHON_EXE, *PYTHON_ARGS,
+        str(API_CALL_SCRIPT),
+        "--agent", agent,
+        "--prompt", prompt,
+        "--max-tokens", str(max_tokens),
+        "--temperature", str(temperature),
+        "--json",
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT), timeout=360)
+
+    if result.returncode != 0:
+        return {"success": False, "error": result.stderr[:500]}
+
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        # 尝试从stdout提取JSON
+        return {"success": True, "content": result.stdout.strip()}
+
+
+# ---------------------------------------------------------------------------
+# 主流程
+# ---------------------------------------------------------------------------
+def main():
+    parser = argparse.ArgumentParser(description="Hermes 全流程编排 — 一键生成新章节")
+    parser.add_argument("--chapter", "-c", type=int, required=True, help="章节号")
+    parser.add_argument("--skip-polish", action="store_true", help="跳过润色")
+    parser.add_argument("--auto", action="store_true", help="全自动模式（跳过所有人工确认闸门）")
+    parser.add_argument("--dry-run", action="store_true", help="演练模式（不实际调用API）")
+    args = parser.parse_args()
+
+    ch = args.chapter
+    t_start = time.time()
+
+    logger.info(f"{'='*60}")
+    logger.info(f"Hermes 全流程编排 — 第{ch}章")
+    logger.info(f"{'='*60}")
+
+    # 步骤1: 生成细纲
+    outline = step_generate_outline(ch, args.dry_run)
+
+    # 闸门1: 细纲确认
+    if not args.dry_run and not args.auto:
+        print("\n" + "=" * 60)
+        print("【闸门1】细纲已生成，请审阅后确认是否继续")
+        print(f"细纲文件: {OUTLINE_DIR / f'细纲_第{ch:02d}章.md'}")
+        print("=" * 60)
+        user_input = input("输入 y 继续，n 终止，r 重新生成细纲: ").strip().lower()
+        if user_input == 'n':
+            logger.info("用户终止流程")
+            sys.exit(0)
+        elif user_input == 'r':
+            logger.info("用户要求重新生成细纲")
+            outline = step_generate_outline(ch, args.dry_run)
+
+    # 步骤2: 撰写正文
+    content = step_write_chapter(ch, outline, args.dry_run)
+    if not content and not args.dry_run:
+        logger.error("正文生成失败，流程终止")
+        sys.exit(1)
+
+    # 闸门2: 正文确认
+    if not args.dry_run and not args.auto:
+        print("\n" + "=" * 60)
+        print("【闸门2】正文已生成，请审阅后确认是否继续")
+        print(f"正文文件: {CHAPTERS_DIR / f'第{ch:02d}章.md'}")
+        print("=" * 60)
+        user_input = input("输入 y 继续质检，n 终止，r 重新生成正文: ").strip().lower()
+        if user_input == 'n':
+            logger.info("用户终止流程")
+            sys.exit(0)
+        elif user_input == 'r':
+            logger.info("用户要求重新生成正文")
+            content = step_write_chapter(ch, outline, args.dry_run)
+
+    # 步骤3: 质检
+    qc = step_quality_check(ch, args.dry_run)
+    if not qc.get("passed") and not args.dry_run:
+        # 闸门3: 质检未通过
+        if not args.auto:
+            print("\n" + "=" * 60)
+            print(f"【闸门3】质检未通过 (P0:{qc.get('p0_count')})，请决定")
+            print("=" * 60)
+            user_input = input("输入 y 继续润色，n 终止，r 重新生成正文: ").strip().lower()
+            if user_input == 'n':
+                logger.info("用户终止流程")
+                sys.exit(0)
+            elif user_input == 'r':
+                content = step_write_chapter(ch, outline, args.dry_run)
+
+    # 步骤4: 润色
+    if args.skip_polish:
+        logger.info("[4/6] 跳过润色")
+    else:
+        step_polish(ch, args.dry_run)
+
+    # 步骤5: 归档
+    step_archive(ch, args.dry_run)
+
+    # 步骤5.5: 追踪系统更新
+    if not args.dry_run:
+        try:
+            logger.info(f"[6/6] 追踪系统更新...")
+            from tracking_system import TrackingSystem
+            ts = TrackingSystem("九曲锈河")
+            result = ts.extract_from_chapter(ch)
+            if result.get("success"):
+                stats = result.get("stats", {})
+                logger.info(f"  追踪更新完成: 新增人物{stats.get('new_characters',0)} / 法宝{stats.get('new_artifacts',0)} / 伏笔{stats.get('new_foreshadows',0)}")
+            else:
+                logger.warning(f"  追踪更新失败: {result.get('error')}")
+        except Exception as e:
+            logger.warning(f"  追踪更新异常: {e}")
+
+    elapsed = time.time() - t_start
+    logger.info(f"{'='*60}")
+    logger.info(f"第{ch}章全流程完成！耗时 {elapsed:.1f}秒")
+    logger.info(f"正文: {CHAPTERS_DIR / f'第{ch:02d}章.md'}")
+    logger.info(f"细纲: {OUTLINE_DIR / f'细纲_第{ch:02d}章.md'}")
+    logger.info(f"{'='*60}")
+
+
+if __name__ == "__main__":
+    main()
