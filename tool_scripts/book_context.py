@@ -15,7 +15,7 @@ book_context.py — 多书系统唯一入口（2026-11-07 闭环地基）
         04_规则/rules.json              书专属规则（叠加在 style_rules.py 通用层上）
         .agent/status.md                进度状态（断档失忆的解药）
 
-活动书登记表：01_当前主线_Hermes/active_book.json
+活动书登记表：repo/active_book.json（2026-11 扁平化，取消 01_当前主线_Hermes 层）
 
 规则分层：
     style_rules.py  —— 跨书通用（AI 腔模板句、连接词密度、情感总结句式）
@@ -37,7 +37,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-HERMES_ROOT = Path(__file__).resolve().parent.parent   # 01_当前主线_Hermes
+HERMES_ROOT = Path(__file__).resolve().parent.parent   # repo 根（2026-11 扁平化后）
 LIBRARY_DIR = HERMES_ROOT / "书库"
 REGISTRY_PATH = HERMES_ROOT / "active_book.json"
 

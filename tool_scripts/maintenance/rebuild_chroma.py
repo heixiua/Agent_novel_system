@@ -2,7 +2,9 @@
 """重建 chroma_store：把 facts.db 现有事实全量灌入本地 BGE-ONNX 向量库。幂等。"""
 import sys, io, os, time
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-H = r'D:\AI sandbox\dsh-sandbox\Agent_novel_system\repo\01_当前主线_Hermes'
+# 2026-11 扁平化：01_当前主线_Hermes 已取消，tool_scripts 直接挂在 repo 下
+H = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(H, 'tool_scripts'))
 sys.path.insert(0, os.path.join(H, 'tool_scripts'))
 
 import shutil

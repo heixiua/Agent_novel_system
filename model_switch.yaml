@@ -1,0 +1,25 @@
+active_model: "agnes2"
+
+models:
+  agnes2:
+    name: "Agnes 3.0 Flash（2号）"
+    base_url: "https://apihub.agnes-ai.com/v1"
+    api_key: "sk-fmEzEAGLBYx2PYmqOxMNyuqFH7mPB1FwokvfYVitkgfOI165"
+    model: "agnes-3.0-flash"
+    temperature: 1.0
+    max_tokens: 24576
+    timeout: 900
+    chunking: true
+    chunk_size: 1200
+    max_retries: 2
+  amd_qwen38_27b:
+    name: "AMD Qwen3.8-27B"
+    base_url: "https://developer.amd.com.cn/radeon/api/v1"
+    api_key: "rc-eb037c2b257c75e5d5e46122aa34448c7f0e7af7770b29e3"
+    model: "Qwen3.8-27B"
+    temperature: 1.0
+    max_tokens: 16384
+    timeout: 900
+    chunking: false
+    chunk_size: 0
+    max_retries: 1
