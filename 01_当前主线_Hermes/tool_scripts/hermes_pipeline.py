@@ -57,6 +57,42 @@ logger = logging.getLogger("hermes_pipeline")
 
 
 # ---------------------------------------------------------------------------
+# 结构化进度上报（2026-11：给插件画步骤条用）
+#
+# novel_api 用 subprocess 调本脚本，只能拿到 stdout。原来的 logger 输出是
+# 给人看的（带时间戳的 "[1/6] xxx..."），插件要正则去猜很脆。
+# 这里额外打一行带 __NOVEL__ 前缀的 JSON，插件直接解析成「第几步/百分比」。
+#
+# 关键：进度点必须在这里打，不能只靠 novel_api 外面打——因为一次全流程
+# 要 5-20 分钟，中间没有心跳，界面上就只有一个卡住的进度条。
+# ---------------------------------------------------------------------------
+STEP_NAMES = {
+    1: "生成细纲",
+    2: "撰写正文",
+    3: "质检",
+    4: "润色",
+    5: "归档",
+    6: "追踪更新",
+}
+
+
+def emit_step(step: int, percent: int | None = None, message: str = "") -> None:
+    """上报「正在第 N/6 步」。"""
+    total = len(STEP_NAMES)
+    pct = percent if percent is not None else round((step - 1) / total * 100)
+    payload = {
+        "step": f"{step}/{total}",
+        "stepName": STEP_NAMES.get(step, ""),
+        "percent": pct,
+    }
+    if message:
+        payload["message"] = message
+    # 单独一行、带前缀，插件端按前缀切；普通日志照旧走 logger
+    print("__NOVEL__ " + json.dumps(payload, ensure_ascii=False), flush=True)
+    logger.info(f"[{step}/{total}] {STEP_NAMES.get(step, '')}")
+
+
+# ---------------------------------------------------------------------------
 # 步骤1: 生成细纲
 # ---------------------------------------------------------------------------
 def _extract_chapter_outline(zonggang_text: str, chapter_num: int) -> str:
@@ -244,7 +280,7 @@ def _convert_quotes_to_corner(text: str) -> str:
 
 def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline: bool = False) -> str:
     """生成章节细纲"""
-    logger.info(f"[1/6] 生成第{chapter_num}章细纲...")
+    emit_step(1, message=f"生成第{chapter_num}章细纲")
 
     outline_path = OUTLINE_DIR / f"细纲_第{chapter_num:02d}章.md"
 
@@ -386,7 +422,7 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 # ---------------------------------------------------------------------------
 def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) -> Optional[str]:
     """撰写正文"""
-    logger.info(f"[2/6] 撰写第{chapter_num}章正文...")
+    emit_step(2, message=f"撰写第{chapter_num}章正文")
 
     if dry_run:
         return "(dry-run) 正文占位"
@@ -604,7 +640,7 @@ def _find_chapter_file(chapter_num: int):
 
 def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
     """质检"""
-    logger.info(f"[3/6] 质检第{chapter_num}章...")
+    emit_step(3, message=f"质检第{chapter_num}章")
 
     if dry_run:
         return {"passed": True, "p0_count": 0}
@@ -661,7 +697,7 @@ def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
 # ---------------------------------------------------------------------------
 def step_polish(chapter_num: int, dry_run: bool = False) -> str:
     """文笔润色"""
-    logger.info(f"[4/6] 文笔润色...")
+    emit_step(4, message="文笔润色")
 
     if dry_run:
         return "(dry-run) 润色完成"
@@ -711,7 +747,7 @@ def step_polish(chapter_num: int, dry_run: bool = False) -> str:
 # ---------------------------------------------------------------------------
 def step_archive(chapter_num: int, dry_run: bool = False):
     """记忆库更新 + 归档"""
-    logger.info(f"[5/6] 记忆库更新 + 归档...")
+    emit_step(5, message="记忆库更新 + 归档")
 
     if dry_run:
         logger.info("  (dry-run) 跳过")
@@ -880,7 +916,7 @@ def main():
 
     # 步骤4: 润色
     if args.skip_polish:
-        logger.info("[4/6] 跳过润色")
+        emit_step(4, message="跳过润色")
     else:
         step_polish(ch, args.dry_run)
 
@@ -890,7 +926,7 @@ def main():
     # 步骤5.5: 追踪系统更新
     if not args.dry_run:
         try:
-            logger.info(f"[6/6] 追踪系统更新...")
+            emit_step(6, message="追踪系统更新")
             from tracking_system import TrackingSystem
             ts = TrackingSystem(BOOK_NAME)
             result = ts.extract_from_chapter(ch)
