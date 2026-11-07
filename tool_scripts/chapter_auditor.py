@@ -53,11 +53,13 @@ def read_outline(chapter_num: int) -> str:
 
 
 def read_zonggang() -> str:
-    """读取总纲"""
-    path = PROJECT_ROOT / "worldbuilding_output" / "终版_卷一设定.md"
-    if path.exists():
-        return path.read_text(encoding="utf-8")
-    return ""
+    """读取总纲（世界观设定文档）。
+
+    2026-11 修：原来硬编码 PROJECT_ROOT / "worldbuilding_output"，
+    那个目录多书化后已归档到 _legacy，于是审计拿不到世界观，
+    「是否违背世界观」这一项等于没查。现在走 book_context。
+    """
+    return bc.load_worldview()
 
 
 def run_audit(chapter_num: int, chapter_text: str, outline_text: str, zonggang_text: str) -> dict:

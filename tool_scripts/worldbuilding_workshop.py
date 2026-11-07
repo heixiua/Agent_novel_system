@@ -38,6 +38,8 @@ from datetime import datetime
 from typing import Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc   # 2026-11：输出跟随当前书
 API_CALL_SCRIPT = PROJECT_ROOT / "tool_scripts" / "codex_api_call.py"
 PYTHON_EXE = sys.executable
 
@@ -250,7 +252,8 @@ class SettingsStore:
     """JSON结构化存储，议题间传递设定"""
 
     def __init__(self, file_path: Path = None):
-        self.file_path = file_path or PROJECT_ROOT / "worldbuilding_output" / "settings_store.json"
+        # 2026-11：输出到当前书的 01_大纲与规划（不再用全局 worldbuilding_output）
+        self.file_path = file_path or bc.outline_dir() / "settings_store.json"
         self.data: dict = {}  # {"worldview": {...}, "protagonist": {...}, ...}
 
     def load(self):
@@ -571,7 +574,8 @@ def main():
         agenda = [t for t in agenda if t["id"] in topic_ids]
 
     # 输出目录
-    output_dir = Path(args.output) if args.output else PROJECT_ROOT / "worldbuilding_output"
+    # 2026-11：输出到当前书目录，每本书一份
+    output_dir = Path(args.output) if args.output else bc.outline_dir()
     output_dir.mkdir(exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 

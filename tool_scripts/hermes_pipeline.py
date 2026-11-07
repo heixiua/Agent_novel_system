@@ -300,11 +300,22 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
         prev_full = prev_path.read_text(encoding="utf-8")
         prev_ending = prev_full[-800:]  # 取最后800字作为衔接
 
-    # 读取总纲 — 叙事节拍控制（使用终版卷一设定作为总纲）
-    zonggang_path = PROJECT_ROOT / "worldbuilding_output" / "终版_卷一设定.md"
-    zonggang_text = ""
-    if zonggang_path.exists():
-        zonggang_text = zonggang_path.read_text(encoding="utf-8")
+    # 读取总纲 — 叙事节拍控制
+    #
+    # 2026-11 修：原来硬编码 PROJECT_ROOT / "worldbuilding_output" / "终版_卷一设定.md"。
+    # 那个目录是单书时代的全局路径，多书化后已归档到 _legacy，于是
+    # zonggang_text 永远是空串 —— 细纲拿不到世界观/阶位/人物档案，
+    # 只能靠意象库和上一章结尾硬凑。这是「AI 写出来没魂」的直接原因之一。
+    # 现在走 book_context.worldview_path()：每本书一份，
+    # 位置 书库/<书>/01_大纲与规划/世界观设定.md，并兼容旧位置过渡。
+    zonggang_text = bc.load_worldview(BOOK_NAME)
+    if zonggang_text:
+        logger.info(f"  世界观设定已载入 ({len(zonggang_text)} 字)")
+    else:
+        # 没有世界观就别装作有：明确告警，让人知道这章是「裸写」
+        logger.warning("  ⚠️ 未找到世界观设定文档，本章细纲将缺少世界观约束！")
+        logger.warning(f"     期望路径: {bc.worldview_path(BOOK_NAME)}")
+        logger.warning("     补法: 把设定文档放到 01_大纲与规划/世界观设定.md")
 
     # 第一章：特殊处理
     if chapter_num == 1:

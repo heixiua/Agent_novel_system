@@ -8,5 +8,7 @@
  "phase": "serialized",
  "pending_decisions": [
   "第6章是否继续（用户曾表态此书可弃）"
- ]
+ ],
+ "worldview_doc": "01_大纲与规划/世界观设定.md",
+ "worldview_source": "_legacy/worldbuilding_output/终版_卷一设定.md（2026-11 归位，原为全局单份）"
 }
