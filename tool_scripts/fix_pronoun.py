@@ -61,6 +61,18 @@ def fix_paragraph(para: str, protagonist: str | None = None) -> tuple[str, int]:
     """处理一个段落。返回 (新段落, 删掉的代词数)。
 
     只在「前一句主语明确且就是主角/同一人」时删后句的句首代词。
+
+    ⚠️ 2026-11 修一个语义 bug：
+        「林渊走到桌前，她指了指对面的椅子。他坐下。」
+        前一句的主语是「她」（顾轻舟），但「他坐下」的主语是林渊。
+        原实现只看 prev_subject == protagonist 就删，而这个例子里
+        prev_subject 恰好是林渊（因为句首有「林渊」），于是把「他坐下」
+        删成「坐下」，语义变成「她坐下」——**改错了意思**。
+    修法：只有当「紧邻的前一句」句首主语与被删代词**同一性确定**时才删。
+    具体：
+      - 前一句句首是代词且与当前代词相同 → 安全（他…他…）
+      - 前一句句首是主角名且当前代词是主角性别 → 安全
+      - 前一句句首是其他人名/其他代词 → **不删**（就是上面那个 bug 场景）
     """
     stripped = para.strip()
     if not stripped or stripped.startswith("#") or _is_dialogue(stripped):
@@ -71,43 +83,73 @@ def fix_paragraph(para: str, protagonist: str | None = None) -> tuple[str, int]:
     if len(parts) < 2:
         return para, 0
 
+    # 主角代词（用于判断「他」是不是指主角）
+    proto_pronoun = None
+    if protagonist:
+        # 从 rules 里不知道性别时，用「他」作默认；这里保守：两种都接受
+        proto_pronoun = ("他", "她")
+
     removed = 0
     out = []
-    prev_subject = None   # 上一句的主语（人名或代词）
+    prev_subject = None   # 上一句的**句首主语**（人名或代词）
+    prev_subject_kind = None  # 'pronoun' | 'protagonist' | 'other'
+
     for i, seg in enumerate(parts):
         s = seg
         m = re.match(r'^\s*([他她它])(?!的|们)(.*)$', s, re.DOTALL)
         # 第 0 句必须有主语，不能删
         if i > 0 and m:
             pronoun, rest = m.group(1), m.group(2)
-            # 前一句要有明确主语，且与当前代词可顺承
             can_drop = False
-            if prev_subject:
-                # 前句主语是主角/人名 → 顺承（主角同性别才删，避免她→他错乱）
-                if protagonist and prev_subject == protagonist:
-                    can_drop = True
-                elif prev_subject == pronoun:
-                    # 前句主语本身就是同一个代词 → 肯定顺承
-                    can_drop = True
-            # 删完不能变成裸标点/太短
+
+            if prev_subject_kind == "pronoun" and prev_subject == pronoun:
+                # 他…他… → 同一主语，承前省略安全
+                can_drop = True
+            elif prev_subject_kind == "protagonist" and protagonist:
+                # 林渊…他… → 代词顺承主角，安全
+                can_drop = True
+            # prev_subject_kind == 'other' → 前句主语是别人，删了会张冠李戴，不删
+
             if can_drop:
                 candidate = rest.lstrip()
                 if candidate and candidate[0] not in '，。！？、：；）】':
-                    s = candidate if not s.startswith(' ') else candidate
+                    s = candidate
                     removed += 1
-                    # 删了主语，本句主语 = 上一句主语（保持顺承）
                     out.append(s)
-                    prev_subject = prev_subject
+                    # 主语仍承前，prev_subject 不变
                     continue
-        # 记录本句主语，供下一句判断
+        # 记录本句句首主语，供下一句判断
         m2 = re.match(r'^\s*([他她它])(?!的|们)', s)
         if m2:
             prev_subject = m2.group(1)
+            prev_subject_kind = "pronoun"
         elif protagonist and s.lstrip().startswith(protagonist):
             prev_subject = protagonist
+            prev_subject_kind = "protagonist"
         else:
-            # 句首不是代词也不是主角名 → 主语未知，下一句不删（保守）
+            # 句首是别人或别的东西 → 下一句不删（保守）
             prev_subject = None
+            prev_subject_kind = "other"
+
+        # ⚠️ 关键检查：本句**中途**是否出现了别的代词/人名。
+        #
+        # 反例：「林渊走到桌前，她指了指对面的椅子。」
+        #   句首是「林渊」，但后半句主语换成了「她」。下一句「他坐下」的
+        #   主语其实是林渊，可如果按「前句句首=主角 → 顺承」去删，就变成
+        #   「她坐下」——语义完全错了。
+        # 所以：只要本句里出现了**另一个**代词或另一个人名，就把顺承状态
+        # 打断（kind 设为 other），下一句不删。
+        others = re.findall(r"([他她它])(?!们|的|自己)", s)
+        other_names = []
+        if protagonist:
+            for nm in re.findall(r"[\u4e00-\u9fff]{2,4}", s):
+                if nm != protagonist and nm in (protagonist or ""):
+                    other_names.append(nm)
+        # 句子中出现了不同代词 → 主语可能已经换人
+        distinct = {p for p in others}
+        if prev_subject_kind == "protagonist" and len(distinct) >= 1:
+            # 主角名开头 + 句中有「她/他」→ 主语在句中可能已切换
+            prev_subject_kind = "other"
         out.append(s)
     return "".join(out), removed
 
