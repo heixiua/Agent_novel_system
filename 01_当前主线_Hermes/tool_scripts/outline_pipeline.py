@@ -124,7 +124,17 @@ def inspect_outline(book: str) -> dict:
 
 
 # ── new：调研 + 3候选 + 打分 ────────────────────────────
-def step_new(book: str, idea: str, bench: str) -> None:
+def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
+    """出三版总纲 + 评审。
+
+    on_progress(pct, msg)：可选回调，插件用它显示细粒度进度。
+    进度点：5%调研 → 15~70%三版候选（每版约 18%）→ 85%评审 → 100%
+    """
+    def tick(pct, msg):
+        if on_progress:
+            on_progress(pct, msg)
+        print(f"  {msg}")
+
     meta = _meta(book)
     if idea:
         meta["one_line_idea"] = idea
@@ -134,6 +144,7 @@ def step_new(book: str, idea: str, bench: str) -> None:
     odir.mkdir(parents=True, exist_ok=True)
 
     # 1. 调研（失败不阻塞：没网/没key也能跑）
+    tick(5, "联网调研同类题材")
     research = ""
     try:
         from web_search import web_search
@@ -170,6 +181,7 @@ def step_new(book: str, idea: str, bench: str) -> None:
         if p.exists():
             print(f"  候选{cid} 存在但残缺（可能是上次中断），重新生成")
             drafts.pop(cid, None)
+        tick(15 + len(drafts) * 18, f"写候选{cid}（{angle.split('：')[0]}）")
         prompt = f"""基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
 
 一句话点子：{meta.get('one_line_idea','')}
@@ -199,6 +211,7 @@ def step_new(book: str, idea: str, bench: str) -> None:
     # 3. Critic 打分
     score_p = odir / "总纲_评审报告.md"
     if safe_io.read_verified(score_p) is None:
+        tick(85, "评审打分：六维评分 + 淘汰理由")
         joined = "\n\n".join(
             f"=====候选{cid}=====\n{t[:4000]}" for cid, t in drafts.items())
         prompt = f"""你是毒舌企划评审。给三份总纲按6维打分（每项10分）并给总分与淘汰理由：
@@ -228,7 +241,18 @@ def step_new(book: str, idea: str, bench: str) -> None:
 
 
 # ── pick：裁决 + 卷纲 + 规则回填 ────────────────────────
-def step_pick(book: str, cand: str, chapters: int) -> None:
+def step_pick(book: str, cand: str, chapters: int,
+              on_progress=None) -> None:
+    """裁决某版 → 定稿 + 卷纲 + 规则回填。
+
+    on_progress(pct, msg)：可选回调，插件用它显示细粒度进度。
+    没有回调时（命令行直跑）就只是 print，行为不变。
+    """
+    def tick(pct, msg):
+        if on_progress:
+            on_progress(pct, msg)
+        print(f"  {msg}")
+
     meta = _meta(book)
     odir = bc.outline_dir(book)
     src = odir / f"总纲_候选{cand}.md"
@@ -238,6 +262,7 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
             f"候选{cand} 不存在或内容不完整（可能是上次中断留下的残件）。"
             f"请先重新生成总纲。")
 
+    tick(20, f"写定稿：采用候选{cand}")
     final = odir / "总纲_定稿.md"
     safe_io.write_text_atomic(
         final,
@@ -247,6 +272,7 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
     # 卷一卷纲（含前 chapters 章节拍）
     vp = odir / f"卷一_卷纲_前{chapters}章.md"
     if safe_io.read_verified(vp) is None:
+        tick(35, f"生成卷纲：前 {chapters} 章节拍（调 router，较慢）")
         prompt = f"""根据以下总纲，细化【卷一卷纲】：
 - 卷核心冲突一句话；
 - 第1~{chapters}章逐章节拍：每章给【场景/出场人物/冲突/信息增量/章末钩子】五项，
@@ -259,12 +285,15 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
         if not (volume_text or "").strip():
             raise RuntimeError("卷纲模型返回空内容，不落盘（可重试）")
         safe_io.write_text_atomic(vp, volume_text)
-        print(f"  卷纲 ✓ {vp.name}")
+        tick(60, f"卷纲 ✓ {vp.name}")
+    else:
+        tick(60, "卷纲已存在，跳过生成")
 
     # 规则回填（让 world_check 上线即有牙齿）
     rp = bc.rules_path(book)
     rules = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
     if not rules.get("realm_order"):
+        tick(70, "回填规则：境界表/主角/女角名单/能力铁律")
         prompt = f"""从总纲提取执行规则，只输出一个JSON对象（不要解释）：
 {{"title":"书名","protagonist_name":"主角名","protagonist_pronoun":"他或她",
 "female_names":["所有已知女性角色名"],
@@ -296,7 +325,7 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
                 safe_io.write_text_atomic(
                     rp, json.dumps(rules, ensure_ascii=False, indent=1),
                     mark_complete=False)
-                print("  规则回填 ✓（world_check 已带电）")
+                tick(90, "规则已回填（world_check 已带电）")
             except json.JSONDecodeError:
                 print("  ⚠ 规则JSON解析失败，请手填 04_规则/rules.json")
 

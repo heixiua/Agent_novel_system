@@ -960,7 +960,8 @@ def action_outline_new(book: str | None, idea: str, bench: str) -> int:
     emit("research", 5, "联网调研同类题材")
     say(f"《{name}》总纲流水线开始")
     try:
-        op.step_new(name, idea, bench)
+        op.step_new(name, idea, bench,
+                    on_progress=lambda pct, msg: emit('outline', pct, msg))
     except Exception as e:
         import traceback
         traceback.print_exc(file=sys.stderr)
@@ -971,16 +972,27 @@ def action_outline_new(book: str | None, idea: str, bench: str) -> int:
 
 
 def action_outline_pick(book: str | None, cand: str, chapters: int) -> int:
-    """人工裁决某一版 → 出定稿 + 卷纲 + 回填规则。长任务。"""
+    """人工裁决某一版 → 出定稿 + 卷纲 + 回填规则。长任务。
+
+    进度分三段上报，界面才能显示「正在写卷纲」而不是卡在 10%：
+      5%  开始
+      20% 总纲定稿写完
+      60% 卷纲写完
+      90% 规则回填完
+      100% 全部完成
+    """
     import book_context as bc
     name = book or bc.active_book()
     sys.path.insert(0, str(TOOL_DIR))
     import outline_pipeline as op
 
-    emit("pick", 10, f"采用候选{cand}")
+    emit("pick", 5, f"采用候选{cand}")
     say(f"《{name}》采用候选{cand}，生成卷纲并回填规则")
     try:
-        op.step_pick(name, cand, chapters)
+        # 分步调用而不是一次性 step_pick()，目的是在每一步前上报进度。
+        # step_pick 内部也有同样的逻辑，这里用 op 的细粒度函数会更啰嗦；
+        # 折中：调 step_pick 但通过回调打点。
+        op.step_pick(name, cand, chapters, on_progress=lambda pct, msg: emit("pick", pct, msg))
     except Exception as e:
         import traceback
         traceback.print_exc(file=sys.stderr)
