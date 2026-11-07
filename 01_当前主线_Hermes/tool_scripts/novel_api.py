@@ -115,6 +115,18 @@ def action_status(book: str | None) -> int:
     name = book or bc.active_book()
     meta = bc.book_meta(name)
     latest = bc.latest_chapter(name)
+    next_ch = latest + 1
+
+    # 下一步那章的三个产物是否已存在 —— 界面用它画步骤条
+    outline_p = bc.outline_dir(name) / f"细纲_{next_ch:02d}章.md"
+    draft_p = bc.chapters_dir(name) / f"第{next_ch:02d}章.md"
+    final_p = bc.archive_dir(name) / f"第{next_ch:02d}章_最终定稿.md"
+    next_state = {
+        "chapter": next_ch,
+        "outline": outline_p.exists(),
+        "draft": draft_p.exists(),
+        "final": final_p.exists(),
+    }
 
     facts_total = facts_current = 0
     fp = bc.facts_db_path(name)
@@ -173,7 +185,8 @@ def action_status(book: str | None) -> int:
             "idea": meta.get("one_line_idea", ""),
             "pendingDecisions": meta.get("pending_decisions", []),
         },
-        "progress": {"latestChapter": latest, "nextChapter": latest + 1},
+        "progress": {"latestChapter": latest, "nextChapter": next_ch,
+                     "nextState": next_state},
         "facts": {"total": facts_total, "current": facts_current},
         "entities": entities,
         "foreshadows": foreshadows,
@@ -192,10 +205,16 @@ def action_chapters(book: str | None) -> int:
             m = re.search(r"第(\d{1,3})章", f.stem)
             if not m:
                 continue
+            # 中文字数：界面显示「第5章 3.2k」，比只有章号信息量大
+            try:
+                cn = len(re.findall(r"[\u4e00-\u9fff]", f.read_text(encoding="utf-8")))
+            except OSError:
+                cn = 0
             items.append({
                 "chapter": int(m.group(1)),
                 "kind": kind,
                 "file": f.name,
+                "chineseChars": cn,
                 "bytes": f.stat().st_size,
                 "mtime": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
             })
