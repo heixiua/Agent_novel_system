@@ -421,6 +421,69 @@ def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
                 "chineseChars": len(re.findall(r"[\u4e00-\u9fff]", text))})
 
 
+# ---------------------------------------------------- 中断残件体检与清理
+def action_health(book: str | None) -> int:
+    """体检：中断留下的残件、空文件、可疑短文件。
+
+    取消任务 = SIGKILL，进程来不及清理，所以要有地方把这些后果暴露出来。
+    这个动作只读，不改任何东西。
+    """
+    import book_context as bc
+    import safe_io
+    name = book or bc.active_book()
+
+    report = {}
+    for label, d in (("outline", bc.outline_dir(name)),
+                     ("chapters", bc.chapters_dir(name)),
+                     ("archive", bc.archive_dir(name))):
+        report[label] = safe_io.audit_dir(d, patterns=["*.md"])
+
+    # 关键 JSON 是否还能解析（截断会直接打崩检查器）
+    broken = []
+    for label, p in (("rules", bc.rules_path(name)),
+                     ("meta", bc.meta_path(name))):
+        if p.exists():
+            try:
+                json.loads(p.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError) as e:
+                broken.append({"file": str(p), "error": str(e)[:120]})
+
+    total_bad = (len(report["outline"]["empty"]) + len(report["outline"]["partials"])
+                 + len(report["outline"]["suspicious"])
+                 + len(report["chapters"]["empty"]) + len(report["chapters"]["partials"])
+                 + len(report["archive"]["empty"]) + len(report["archive"]["partials"])
+                 + len(broken))
+    return out({"ok": True, "book": name, "clean": total_bad == 0,
+                "byArea": report, "brokenJson": broken,
+                "totalIssues": total_bad})
+
+
+def action_clean_partials(book: str | None, also_empty: bool) -> int:
+    """清理中断残件。默认只删 .part；also_empty=True 才删空文件。
+
+    空文件通常是中断产物，但也可能是你手动创建还没写。所以分开控制，
+    界面默认只清 .part。
+    """
+    import book_context as bc
+    import safe_io
+    name = book or bc.active_book()
+
+    removed = {"partials": [], "empty": []}
+    for d in (bc.outline_dir(name), bc.chapters_dir(name), bc.archive_dir(name)):
+        removed["partials"] += safe_io.cleanup_partials(d)
+        if also_empty:
+            for p in safe_io.audit_dir(d, patterns=["*.md"])["empty"]:
+                try:
+                    Path(p).unlink()
+                    removed["empty"].append(p)
+                except OSError:
+                    pass
+    return out({"ok": True, "book": name,
+                "removedPartials": len(removed["partials"]),
+                "removedEmpty": len(removed["empty"]),
+                "detail": removed})
+
+
 # -------------------------------------------------------------------- CLI
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
@@ -458,6 +521,11 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--cand", required=True)
     p.add_argument("--chapters", type=int, default=10)
+    p = sub.add_parser("health")
+    p.add_argument("--book", default=None)
+    p = sub.add_parser("clean-partials")
+    p.add_argument("--book", default=None)
+    p.add_argument("--also-empty", action="store_true")
     p = sub.add_parser("read-outline")
     p.add_argument("--book", default=None)
     p.add_argument("--kind", default="report",
@@ -496,6 +564,10 @@ def main() -> int:
             return action_outline_pick(args.book, args.cand, args.chapters)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
+        if args.cmd == "health":
+            return action_health(args.book)
+        if args.cmd == "clean-partials":
+            return action_clean_partials(args.book, args.also_empty)
         return fail(f"未知动作: {args.cmd}")
     except Exception as e:
         import traceback

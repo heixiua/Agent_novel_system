@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_context as bc
+import safe_io  # 原子写：中断不留残件（2026-11）
 
 TOOL_DIR = Path(__file__).resolve().parent
 PYTHON_EXE = sys.executable
@@ -63,8 +64,10 @@ def _meta(name: str) -> dict:
 
 def _save_meta(name: str, meta: dict) -> None:
     bc.meta_path(name).parent.mkdir(parents=True, exist_ok=True)
-    bc.meta_path(name).write_text(
-        json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    # book.json 原子写：半截 JSON 会让所有脚本读崩
+    safe_io.write_text_atomic(
+        bc.meta_path(name), json.dumps(meta, ensure_ascii=False, indent=1),
+        mark_complete=False)
 
 
 # ── 给插件用的：列出总纲阶段的所有产物与状态（只读）──────────
@@ -141,20 +144,32 @@ def step_new(book: str, idea: str, bench: str) -> None:
             for r in web_search(q, top_n=3):
                 lines.append(f"- {r['title']}：{r['snippet'][:120]}")
         research = "\n".join(lines)
-        (odir / "调研笔记.md").write_text(
-            f"# 调研笔记（自动）\n\n{research}\n", encoding="utf-8")
+        safe_io.write_text_atomic(
+            odir / "调研笔记.md",
+            f"# 调研笔记（自动）\n\n{research}\n")
         print("  调研笔记 ✓")
     except Exception as e:
         print(f"  调研跳过（{type(e).__name__}），继续")
 
     # 2. 三版总纲PK
+    #
+    # 安全重试（2026-11）：
+    #   - 跳过条件是 safe_io.is_complete() 而不是 p.exists()。原来只看存在，
+    #     被 SIGKILL 打断留下的空文件/半截文件会被当成「已完成」永久跳过，
+    #     你拿到的候选是残的而且看不出来。
+    #   - 模型返回空内容不落盘，避免制造新的残缺文件。
+    #   - 原子写：先 .part 再改名，中断最多留 .part（可清理），不污染正式文件。
     drafts = {}
     for cid, angle in CANDS.items():
         p = odir / f"总纲_候选{cid}.md"
-        if p.exists():
-            drafts[cid] = p.read_text(encoding="utf-8")
-            print(f"  候选{cid} 已存在，跳过生成")
+        prev = safe_io.read_verified(p)
+        if prev is not None:
+            drafts[cid] = prev
+            print(f"  候选{cid} 已存在且完整，跳过生成")
             continue
+        if p.exists():
+            print(f"  候选{cid} 存在但残缺（可能是上次中断），重新生成")
+            drafts.pop(cid, None)
         prompt = f"""基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
 
 一句话点子：{meta.get('one_line_idea','')}
@@ -171,8 +186,11 @@ def step_new(book: str, idea: str, bench: str) -> None:
 6. 前10章逐章一句话梗概（第1章必须有钩子）
 7. 三条独创性声明：这份大纲哪里和市面上同类不同
 直接输出正文，不要解释。"""
-        drafts[cid] = run_agent("creator", prompt, temperature=0.9)
-        p.write_text(drafts[cid], encoding="utf-8")
+        text = run_agent("creator", prompt, temperature=0.9)
+        if not (text or "").strip():
+            raise RuntimeError(f"候选{cid} 模型返回空内容，不落盘（可重试）")
+        drafts[cid] = text
+        safe_io.write_text_atomic(p, text)
         print(f"  候选{cid} ✓")
 
     meta["phase"] = "drafted"
@@ -180,7 +198,7 @@ def step_new(book: str, idea: str, bench: str) -> None:
 
     # 3. Critic 打分
     score_p = odir / "总纲_评审报告.md"
-    if not score_p.exists():
+    if safe_io.read_verified(score_p) is None:
         joined = "\n\n".join(
             f"=====候选{cid}=====\n{t[:4000]}" for cid, t in drafts.items())
         prompt = f"""你是毒舌企划评审。给三份总纲按6维打分（每项10分）并给总分与淘汰理由：
@@ -194,9 +212,11 @@ def step_new(book: str, idea: str, bench: str) -> None:
 每候选一段：分数表 + 致命伤（没有就写「无」）
 最后一行必须：RECOMMEND: A|B|C|无"""
         report = run_agent("setting_auditor", prompt, temperature=0.2)
-        score_p.write_text(
-            f"# 总纲评审报告\n\n生成于 {datetime.now():%F %T}\n\n{report}\n",
-            encoding="utf-8")
+        if not (report or "").strip():
+            raise RuntimeError("评审报告模型返回空内容，不落盘（可重试）")
+        safe_io.write_text_atomic(
+            score_p,
+            f"# 总纲评审报告\n\n生成于 {datetime.now():%F %T}\n\n{report}\n")
     meta["phase"] = "scored"
     meta["pending_decisions"] = [
         f"阅读 {score_p.name}，跑 pick --cand A|B|C 定稿"]
@@ -212,18 +232,21 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
     meta = _meta(book)
     odir = bc.outline_dir(book)
     src = odir / f"总纲_候选{cand}.md"
-    if not src.exists():
-        raise FileNotFoundError(src)
+    src_text = safe_io.read_verified(src)
+    if src_text is None:
+        raise RuntimeError(
+            f"候选{cand} 不存在或内容不完整（可能是上次中断留下的残件）。"
+            f"请先重新生成总纲。")
 
     final = odir / "总纲_定稿.md"
-    final.write_text(
-        f"> 人工裁决采用候选{cand}，{datetime.now():%F %T}\n\n"
-        + src.read_text(encoding="utf-8"), encoding="utf-8")
+    safe_io.write_text_atomic(
+        final,
+        f"> 人工裁决采用候选{cand}，{datetime.now():%F %T}\n\n" + src_text)
     print(f"  总纲定稿 ✓ {final.name}")
 
     # 卷一卷纲（含前 chapters 章节拍）
     vp = odir / f"卷一_卷纲_前{chapters}章.md"
-    if not vp.exists():
+    if safe_io.read_verified(vp) is None:
         prompt = f"""根据以下总纲，细化【卷一卷纲】：
 - 卷核心冲突一句话；
 - 第1~{chapters}章逐章节拍：每章给【场景/出场人物/冲突/信息增量/章末钩子】五项，
@@ -232,8 +255,10 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
 
 总纲：
 {final.read_text(encoding='utf-8')[:6000]}"""
-        vp.write_text(run_agent("router", prompt, temperature=0.6),
-                      encoding="utf-8")
+        volume_text = run_agent("router", prompt, temperature=0.6)
+        if not (volume_text or "").strip():
+            raise RuntimeError("卷纲模型返回空内容，不落盘（可重试）")
+        safe_io.write_text_atomic(vp, volume_text)
         print(f"  卷纲 ✓ {vp.name}")
 
     # 规则回填（让 world_check 上线即有牙齿）
@@ -267,8 +292,10 @@ def step_pick(book: str, cand: str, chapters: int) -> None:
                 rules.setdefault("worldview", {})[
                     "forbidden_terms"] = got.get("worldview_forbidden", [])
                 rules["_回填自"] = f"{final.name} ({datetime.now():%F})"
-                rp.write_text(json.dumps(rules, ensure_ascii=False, indent=1),
-                              encoding="utf-8")
+                # rules.json 必须原子写：半截 JSON 会让 world_check 读崩
+                safe_io.write_text_atomic(
+                    rp, json.dumps(rules, ensure_ascii=False, indent=1),
+                    mark_complete=False)
                 print("  规则回填 ✓（world_check 已带电）")
             except json.JSONDecodeError:
                 print("  ⚠ 规则JSON解析失败，请手填 04_规则/rules.json")

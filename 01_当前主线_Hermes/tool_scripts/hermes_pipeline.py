@@ -371,9 +371,13 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     )
 
     outline = result.get("content", "")
-    if outline:
-        outline_path.write_text(outline, encoding="utf-8")
+    if outline and outline.strip():
+        # 原子写：中断不留半截细纲（否则重试会被「已存在」永久跳过）
+        safe_io.write_text_atomic(outline_path, outline)
         logger.info(f"  细纲已保存: {outline_path.name}")
+    else:
+        logger.error("  细纲模型返回空内容，不落盘（可重试）")
+        raise RuntimeError("细纲为空，请重试")
     return outline
 
 
@@ -563,7 +567,8 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
                     logger.warning(f"  ⚠️ 局部重写后仍有{remained}处违规，标记人工复核")
 
         chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
-        chapter_path.write_text(content, encoding="utf-8")
+        # 原子写：正文被中断截断是最贵的损失
+        safe_io.write_text_atomic(chapter_path, content)
 
         # 改造6：文风一致性轻量校验
         from style_consistency_check import analyze_chapter
@@ -693,7 +698,7 @@ def step_polish(chapter_num: int, dry_run: bool = False) -> str:
             return content
         polished = re.sub(r'^```\w*\n', '', polished)
         polished = re.sub(r'\n```$', '', polished)
-        chapter_path.write_text(polished, encoding="utf-8")
+        safe_io.write_text_atomic(chapter_path, polished)
         logger.info(f"  润色完成")
         return polished
     else:
@@ -737,7 +742,8 @@ def step_archive(chapter_num: int, dry_run: bool = False):
     }
     meta_path = TASK_QUEUE_DIR / "done" / f"ch{chapter_num:02d}_meta.json"
     meta_path.parent.mkdir(parents=True, exist_ok=True)
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    safe_io.write_text_atomic(meta_path,
+        json.dumps(meta, ensure_ascii=False, indent=2), mark_complete=False)
 
 
 # ---------------------------------------------------------------------------
