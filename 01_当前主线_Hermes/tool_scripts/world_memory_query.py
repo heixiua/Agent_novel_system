@@ -110,7 +110,7 @@ def _build_compact_context(chapter_num, memory_context, mirofish_report):
     core_image = load_core_image()
     char_actions = load_character_actions()
     if core_image:
-        lines.append("## 🔴【最高权重·全文情绪意象库 — 每章必须使用至少3个核心意象】")
+        lines.append("## 🔴【最高权重·全文情绪意象库 — 每章取2-4种，禁止章首章尾打卡式使用】")
         lines.append(core_image)
         lines.append("")
     if char_actions:

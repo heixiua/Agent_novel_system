@@ -33,23 +33,47 @@ logging.basicConfig(
 )
 logger = logging.getLogger("world_check")
 
+# 2026-11 修复：Windows 控制台默认 GBK，输出 emoji 直接 UnicodeEncodeError 崩溃，
+# 本工具在 Windows 上从未完整跑通过。强制 stdout/stderr 用 UTF-8。
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 
 def load_rules() -> dict:
-    """加载 rules.yaml 规则配置。"""
-    rules_path = PROJECT_ROOT / "02_旧版_novel_agents" / "novel_agents" / "rules.yaml"
-    if not rules_path.exists():
-        logger.warning("rules.yaml 不存在，使用默认规则")
-        return {}
+    """加载规则配置。
+
+    2026-11 修复：原实现只认 02_旧版_novel_agents/novel_agents/rules.yaml
+    （旧书遗留路径，目录已删），缺文件/缺 pyyaml 时返回 {}，导致黑名单、
+    模板句、情感总结检查全部静默失效——喂「僵尸从手机里爬出来」报 0 问题。
+    现在缺省回落到 style_rules.DEFAULT_RULES（纯 Python，零依赖，与
+    .trae/rules.md 同源）；若 rules.yaml 存在且 pyyaml 可用，则在其上合并覆盖。
+    """
     try:
-        import yaml
-        with open(rules_path, "r", encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
+        from style_rules import DEFAULT_RULES
     except ImportError:
-        logger.error("pyyaml 未安装，请运行: pip install pyyaml")
-        return {}
-    except Exception as e:
-        logger.error(f"加载 rules.yaml 失败: {e}")
-        return {}
+        import json as _json
+        DEFAULT_RULES = {}
+        logger.error("style_rules.py 缺失，检查将退化，请恢复该文件")
+
+    rules_path = PROJECT_ROOT / "02_旧版_novel_agents" / "novel_agents" / "rules.yaml"
+    legacy_path = PROJECT_ROOT / "01_当前主线_Hermes" / "codex_config" / "rules.yaml"
+    for candidate in (legacy_path, rules_path):
+        if not candidate.exists():
+            continue
+        try:
+            import yaml
+            with open(candidate, "r", encoding="utf-8") as f:
+                override = yaml.safe_load(f) or {}
+            merged = {k: {**DEFAULT_RULES.get(k, {}), **v} if isinstance(v, dict) else v
+                      for k, v in override.items()}
+            logger.info("规则加载: %s（覆盖默认规则）", candidate.name)
+            return {**DEFAULT_RULES, **merged}
+        except ImportError:
+            logger.warning("pyyaml 未安装，忽略 %s，使用内置默认规则", candidate.name)
+        except Exception as e:
+            logger.error("加载 %s 失败: %s，使用内置默认规则", candidate.name, e)
+    return dict(DEFAULT_RULES)
 
 
 def load_female_character_names() -> list:
@@ -311,9 +335,11 @@ def check_cultivation_tracking(content: str, chapter_num: int, rules: dict) -> l
             })
 
     # 战力预警：跨境界交互
+    # 2026-11 修复：原 regex 用旧书境界（金丹/元婴/化神），新书永不调用；
+    # 换成七阶体系的高阶（第五阶起）。
     combat_rules = rules.get("combat", {})
     high_level = re.findall(
-        r'(金丹[初中后巅峰]|元婴|化神).*?(林渊|他|主角)',
+        r'(第五阶|第六阶|第七阶|归零|归墟|重启).*?(林渊|他|主角)',
         content
     )
     if high_level:
@@ -590,6 +616,27 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
     narrative_issues = check_narrative_quality(content, chapter_num)
     all_issues.extend(narrative_issues)
 
+    # 8. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
+    try:
+        from style_rules import AI_CONNECTORS, AI_CONNECTORS_PER_KILO
+        cn_chars = len(re.findall(r"[\u4e00-\u9fff]", content))
+        kilo = max(cn_chars / 1000, 0.1)
+        over = []
+        for w in AI_CONNECTORS:
+            c = content.count(w)
+            if c / kilo > AI_CONNECTORS_PER_KILO:
+                over.append(f"{w}×{c}({c/kilo:.1f}/千字)")
+        if over:
+            all_issues.append({
+                "type": "ai_connector",
+                "severity": "P2",
+                "problem": f"AI连接词超密度阈值({AI_CONNECTORS_PER_KILO}/千字): "
+                           + "、".join(over),
+            })
+            print(f"    ⚠️ AI连接词: {'、'.join(over)}")
+    except ImportError:
+        logger.warning("style_rules.py 缺失，跳过 AI 连接词检查")
+
     # 叙事质量专项警告
     narrative_p1 = [i for i in narrative_issues if i.get("severity") == "P1"]
     narrative_p2 = [i for i in narrative_issues if i.get("severity") == "P2"]
@@ -730,7 +777,9 @@ def main():
     else:
         if args.file:
             file_path = args.file
-            ch_num = 0
+            # 从文件名推章号（第05章.md / 第05章_最终定稿.md），失败才退回 0
+            m = re.search(r"第(\d{1,3})章", Path(args.file).name)
+            ch_num = int(m.group(1)) if m else 0
         elif args.chapter:
             file_path = f"书库/九曲锈河/02_正文/第{args.chapter:02d}章.md"
             ch_num = args.chapter
