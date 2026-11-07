@@ -566,7 +566,12 @@ def action_entity(book: str | None, code: str, name_q: str) -> int:
     entity["foreshadows"] = hits
 
     # 事实库（只读 sqlite，不加载 BGE）
-    facts = []
+    #
+    # 返回里把「现行」和「历史」分开：
+    #   current — is_current=1，界面上正文显示这些
+    #   history — is_current=0，被改掉/删掉的旧值，折叠区里可看演变
+    # 原来混在一起返回，界面会把已删的事实也列出来，看起来像「删了没生效」。
+    facts, history = [], []
     fp = bc.facts_db_path(name)
     if fp.exists():
         fconn = sqlite3.connect(fp)
@@ -576,18 +581,20 @@ def action_entity(book: str | None, code: str, name_q: str) -> int:
                 "SELECT attribute, value, chapter, is_current, fact_category "
                 "FROM facts WHERE entity_name = ? ORDER BY is_current DESC, chapter DESC",
                 (entity["name"],)):
-                facts.append({
+                item = {
                     "attribute": r["attribute"] or "",
                     "value": r["value"] or "",
                     "chapter": r["chapter"] or 0,
                     "current": bool(r["is_current"]),
                     "category": r["fact_category"] or "subplot",
-                })
+                }
+                (facts if item["current"] else history).append(item)
         except sqlite3.OperationalError:
             pass
         finally:
             fconn.close()
     entity["facts"] = facts
+    entity["history"] = history
 
     return out({"ok": True, "book": name, "entity": entity})
 
@@ -687,6 +694,125 @@ def action_facts(book: str | None, entity: str, limit: int) -> int:
         "entities": ents, "categories": cats, "entityTypes": types,
         "groups": ordered,
     })
+
+
+# ---------------------------------------------------- 编辑：改前快照 + 复原
+def _edit_ctx(book: str | None):
+    """编辑用的上下文：书名 + 书根目录 + tracking 路径 + 确保库存在。
+
+    注意：只给「写操作」用。只读操作（snapshots/restore 的列举）不要调它，
+    否则一次查看就会给新书凭空建库。
+    """
+    import book_context as bc
+    import edit_ops
+    name = book or bc.active_book()
+    root = bc.book_root(name)
+    fp = bc.facts_db_path(name)
+    tp = bc.tracking_db_path(name)
+    # 新书没有 db：编辑前先建好，否则「新建书→马上加关系」直接报错
+    edit_ops.ensure_dbs(fp, tp, name)
+    return name, root, tp
+
+
+def _read_ctx(book: str | None):
+    """只读上下文：不建库。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    return name, bc.book_root(name), bc.tracking_db_path(name)
+
+
+def _ensure_snapshot(name: str, book_root, tp, reason: str):
+    """改前快照。失败不阻塞编辑（宁可改成功但没备份，也不要改不了），
+    但会在返回里标明 snapshot=False，界面据此提示风险。"""
+    import edit_snapshots
+    try:
+        dest = edit_snapshots.take_snapshot(book_root, [tp], reason=reason)
+        return dest.name if dest else None
+    except Exception as e:
+        say(f"快照失败（编辑继续）: {e}")
+        return None
+
+
+def action_edit_fact(args) -> int:
+    """改/增/删一条事实。"""
+    import edit_ops
+    import book_context as bc
+    name, root, _tp = _edit_ctx(args.book)
+    fp = bc.facts_db_path(name)
+
+    snap = _ensure_snapshot(name, root, _tp, f"fact:{args.op}:{args.entity}")
+    if args.op == "update":
+        r = edit_ops.update_fact(fp, args.entity, args.attribute,
+                                 args.value, args.chapter)
+    elif args.op == "add":
+        r = edit_ops.add_fact(fp, args.entity, args.entity_type or "character",
+                              args.attribute, args.value, args.chapter,
+                              args.category or "subplot")
+    elif args.op == "delete":
+        r = edit_ops.delete_fact(fp, args.entity, args.attribute)
+    else:
+        return fail(f"未知 op: {args.op}")
+    return out({"ok": True, "op": args.op, "snapshot": snap, "result": r})
+
+
+def action_edit_entity(args) -> int:
+    """改实体 / 把幽灵节点正式登记。"""
+    import edit_ops
+    name, root, tp = _edit_ctx(args.book)
+
+    if args.op == "register":
+        snap = _ensure_snapshot(name, root, tp, f"register:{args.name}")
+        attrs = json.loads(args.attributes) if args.attributes else {}
+        r = edit_ops.register_orphan(tp, args.name, args.kind or "character",
+                                     args.entity_type or "", attrs,
+                                     args.chapter, book=name)
+        return out({"ok": True, "op": "register", "snapshot": snap, "result": r})
+
+    if args.op == "update":
+        snap = _ensure_snapshot(name, root, tp, f"entity:update:{args.code or args.name}")
+        patch = json.loads(args.patch) if args.patch else {}
+        r = edit_ops.update_entity(tp, args.code, args.name, patch)
+        return out({"ok": True, "op": "update", "snapshot": snap, "result": r})
+
+    return fail(f"未知 op: {args.op}")
+
+
+def action_edit_relation(args) -> int:
+    import edit_ops
+    name, root, tp = _edit_ctx(args.book)
+    if args.op == "delete":
+        snap = _ensure_snapshot(name, root, tp, f"relation:delete:{args.code}")
+        return out({"ok": True, "op": "delete", "snapshot": snap,
+                    "result": edit_ops.delete_relation(tp, args.code)})
+    snap = _ensure_snapshot(
+        name, root, tp, f"relation:{args.from_name}->{args.to_name}")
+    r = edit_ops.upsert_relation(tp, args.from_name, args.to_name,
+                                 args.relation, args.chapter)
+    return out({"ok": True, "op": "upsert", "snapshot": snap, "result": r})
+
+
+def action_edit_foreshadow(args) -> int:
+    import edit_ops
+    name, root, tp = _edit_ctx(args.book)
+    snap = _ensure_snapshot(name, root, tp, f"foreshadow:{args.code}")
+    patch = json.loads(args.patch) if args.patch else {}
+    return out({"ok": True, "snapshot": snap,
+                "result": edit_ops.update_foreshadow(tp, args.code, patch)})
+
+
+# ---------------------------------------------------- 快照列表 / 复原
+def action_snapshots(book: str | None) -> int:
+    import edit_snapshots
+    name, root, _tp = _read_ctx(book)   # 只读，不建库
+    return out({"ok": True, "book": name,
+                "snapshots": edit_snapshots.list_snapshots(root)})
+
+
+def action_restore(book: str | None, stamp: str) -> int:
+    import edit_snapshots
+    name, root, tp = _read_ctx(book)    # 恢复不该改动库结构
+    r = edit_snapshots.restore_snapshot(root, stamp, [tp])
+    return out({"ok": True, "book": name, "restore": r})
 
 
 # ---------------------------------------------------------------- 总纲流水线
@@ -868,6 +994,48 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--cand", required=True)
     p.add_argument("--chapters", type=int, default=10)
+    # 编辑
+    p = sub.add_parser("edit-fact")
+    p.add_argument("--book", default=None)
+    p.add_argument("--op", required=True, choices=["update", "add", "delete"])
+    p.add_argument("--entity", required=True)
+    p.add_argument("--attribute", required=True)
+    p.add_argument("--value", default="")
+    p.add_argument("--entity-type", default="character")
+    p.add_argument("--category", default="subplot")
+    p.add_argument("--chapter", type=int, default=0)
+
+    p = sub.add_parser("edit-entity")
+    p.add_argument("--book", default=None)
+    p.add_argument("--op", required=True, choices=["register", "update"])
+    p.add_argument("--code", default="")
+    p.add_argument("--name", default="")
+    p.add_argument("--kind", default="character")
+    p.add_argument("--entity-type", default="")
+    p.add_argument("--attributes", default="")
+    p.add_argument("--patch", default="")
+    p.add_argument("--chapter", type=int, default=0)
+
+    p = sub.add_parser("edit-relation")
+    p.add_argument("--book", default=None)
+    p.add_argument("--op", default="upsert", choices=["upsert", "delete"])
+    p.add_argument("--code", default="")
+    p.add_argument("--from-name", default="")
+    p.add_argument("--to-name", default="")
+    p.add_argument("--relation", default="")
+    p.add_argument("--chapter", type=int, default=0)
+
+    p = sub.add_parser("edit-foreshadow")
+    p.add_argument("--book", default=None)
+    p.add_argument("--code", required=True)
+    p.add_argument("--patch", required=True)
+
+    p = sub.add_parser("snapshots")
+    p.add_argument("--book", default=None)
+    p = sub.add_parser("restore")
+    p.add_argument("--book", default=None)
+    p.add_argument("--stamp", required=True)
+
     p = sub.add_parser("world")
     p.add_argument("--book", default=None)
     p = sub.add_parser("entity")
@@ -921,6 +1089,18 @@ def main() -> int:
             return action_outline_pick(args.book, args.cand, args.chapters)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
+        if args.cmd == "edit-fact":
+            return action_edit_fact(args)
+        if args.cmd == "edit-entity":
+            return action_edit_entity(args)
+        if args.cmd == "edit-relation":
+            return action_edit_relation(args)
+        if args.cmd == "edit-foreshadow":
+            return action_edit_foreshadow(args)
+        if args.cmd == "snapshots":
+            return action_snapshots(args.book)
+        if args.cmd == "restore":
+            return action_restore(args.book, args.stamp)
         if args.cmd == "world":
             return action_world(args.book)
         if args.cmd == "entity":
