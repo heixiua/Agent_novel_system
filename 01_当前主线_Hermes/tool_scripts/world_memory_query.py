@@ -11,6 +11,7 @@ v2.0：改为调用 memory_api（SQLite事实库 + Chroma向量检索），不�
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from datetime import datetime
@@ -68,15 +69,19 @@ def load_character_actions() -> str:
 
 
 def load_world_unlocked() -> str:
-    """加载卷级渐进设定解锁追踪（仅返回'尚未解锁'部分，作为禁止提前揭露的约束）"""
+    """加载卷级渐进设定解锁追踪（仅返回'尚未解锁'部分，作为禁止提前揭露的约束）
+
+    ⚠️ 文件约定：world_unlocked.md 中「## 尚未解锁的设定」必须是最后一个 ## 小节。
+    未写章节的剧情计划放 书库/.../卷一_第6-10章_后续计划.md，不得混入本文件
+    （2026-11 修复：旧版本文件里混入过第6-10章废稿剧情，导致 Writer 照抄剧本）。
+    """
     path = STYLE_LOCKS_DIR / "world_unlocked.md"
     if path.exists():
         content = path.read_text(encoding="utf-8")
-        # 提取"尚未解锁的设定"部分
-        import re
-        match = re.search(r'## 尚未解锁的设定.*?(?=## |\Z)', content, re.DOTALL)
+        # 只取"尚未解锁"小节：先锚定标题行，再截到下一个 ## 标题（或文件末尾）
+        match = re.search(r'## 尚未解锁的设定[^\n]*\n(.*?)(?=\n## |\Z)', content, re.DOTALL)
         if match:
-            return match.group(0).strip()
+            return "## 尚未解锁的设定" + "\n" + match.group(1).strip()
     return ""
 
 

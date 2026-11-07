@@ -3,7 +3,7 @@
 
 替代 Neo4j 图数据库，提供：
   - SQLite 事实表：存储结构化事实（角色、地点、物品、事件、对话、关系）
-  - Chroma 向量存储：语义搜索，支持中文嵌入模型 BAAI/bge-small-zh-v1.5
+  - Chroma 向量存储：语义搜索，支持中文嵌入模型 BAAI/bge-base-zh-v1.5（本机 ONNX 量化版）
   - 查询 API：角色查询、修为查询、关系查询、知识边界、语义搜索
   - 写入 API：事实插入/更新、批量写入、从章节提取
 
@@ -101,13 +101,17 @@ MAX_CONTEXT_PER_CATEGORY = {
 
 
 def _get_chroma_embedding_function():
-    """获取 Chroma 使用的嵌入函数（BAAI/bge-small-zh-v1.5）。"""
+    """获取 Chroma 使用的嵌入函数（BAAI/bge-base-zh-v1.5，本机 ONNX 版）。
+
+    注意：base 版是 768 维，与旧 small 版（512 维）不兼容，
+    chroma_store 必须删除重建，不能沿用旧库。
+    """
     try:
         import chromadb
         from chromadb.utils import embedding_functions
-        return embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name="D:/models/huggingface/models/BAAI--bge-small-zh-v1.5/snapshots/master",
-            device="cpu",
+        return embedding_functions.ONNXEmbeddingFunction(
+            model_name_or_path="D:/AI agent cache/dsh/models/bge-base-zh-v1.5/onnx/model_quantized.onnx",
+            tokenizer_name_or_path="D:/AI agent cache/dsh/models/bge-base-zh-v1.5",
         )
     except ImportError:
         logger.error("chromadb 未安装，请运行: pip install chromadb")

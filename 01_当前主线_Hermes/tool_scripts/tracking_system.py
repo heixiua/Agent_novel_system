@@ -57,6 +57,9 @@ class TrackingSystem:
         self.book_dir.mkdir(parents=True, exist_ok=True)
 
         # 追踪表文件路径
+        # 注意：这些 JSON 现已降级为**导出格式**。读源改为 tracking_db/<书>.db
+        # （maintenance/migrate_tracking_to_sqlite.py 迁移生成）。_load() 在 SQLite
+        # 库存在时会优先读库；_save() 仍写 JSON，供人工查看与 git diff。
         self._files = {
             "characters": self.book_dir / "characters.json",
             "artifacts": self.book_dir / "artifacts.json",
@@ -73,8 +76,17 @@ class TrackingSystem:
 
     # ---- 读写 ----
 
+    @property
+    def _sqlite_path(self) -> Path:
+        return TRACKING_DIR / f"{self.book_name}.db"
+
     def _load(self, table: str) -> dict:
-        """加载指定追踪表"""
+        """加载指定追踪表：优先 SQLite（唯一读源），无库时回退 JSON。"""
+        if self._sqlite_path.exists() and table != "group_image":
+            try:
+                return self._load_from_sqlite(table)
+            except Exception as e:
+                logger.warning(f"SQLite 读取 {table} 失败，回退 JSON: {e}")
         path = self._files.get(table)
         if not path or not path.exists():
             return {}
@@ -83,6 +95,79 @@ class TrackingSystem:
         except json.JSONDecodeError:
             logger.warning(f"追踪表 {table} JSON 解析失败，返回空数据")
             return {}
+
+    def _load_from_sqlite(self, table: str) -> dict:
+        """把 SQLite 行还原成与 JSON 相同的结构，保证下游代码零改动。"""
+        import sqlite3
+
+        conn = sqlite3.connect(f"file:{self._sqlite_path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            if table in ("characters", "locations", "artifacts"):
+                kind = {"characters": "character", "locations": "location",
+                        "artifacts": "artifact"}[table]
+                rows = conn.execute(
+                    "SELECT * FROM entities WHERE book=? AND kind=? ORDER BY id",
+                    (self.book_name, kind),
+                ).fetchall()
+                items = []
+                for r in rows:
+                    item = {
+                        "id": r["code"] or "",
+                        "name": r["name"],
+                        "type": r["type"] or "",
+                        "first_appear": f"第{r['first_chapter']}章" if r["first_chapter"] else "",
+                        "last_appear": f"第{r['last_chapter']}章" if r["last_chapter"] else "",
+                        "status": r["status"] or "active",
+                        "attributes": json.loads(r["attributes"] or "{}"),
+                        "description": r["description"] or "",
+                    }
+                    if kind == "artifact":
+                        item["owner"] = r["owner"] or ""
+                    if kind == "character":
+                        item["relationships"] = json.loads(r["relationships"] or "[]")
+                    items.append(item)
+                return {table: items}
+
+            if table == "relationships":
+                rows = conn.execute(
+                    "SELECT * FROM relationships WHERE book=? ORDER BY id",
+                    (self.book_name,),
+                ).fetchall()
+                return {
+                    "relationships": [
+                        {
+                            "id": r["code"] or "",
+                            "from": r["from_name"], "to": r["to_name"],
+                            "relation": r["relation"],
+                            "established_chapter": str(r["first_chapter"] or ""),
+                            "updated_chapter": str(r["updated_chapter"] or ""),
+                            "history": json.loads(r["history"] or "[]"),
+                        } for r in rows
+                    ]
+                }
+
+            if table == "foreshadows":
+                rows = conn.execute(
+                    "SELECT * FROM foreshadows WHERE book=? ORDER BY id",
+                    (self.book_name,),
+                ).fetchall()
+                return {
+                    "foreshadows": [
+                        {
+                            "id": r["code"] or "",
+                            "content": r["content"], "type": r["type"] or "",
+                            "planted_chapter": r["planted_chapter"],
+                            "mentioned_chapters": json.loads(r["mentioned"] or "[]"),
+                            "resolved_chapter": r["resolved_chapter"],
+                            "status": r["status"] or "active",
+                            "related_characters": json.loads(r["related"] or "[]"),
+                        } for r in rows
+                    ]
+                }
+        finally:
+            conn.close()
+        return {}
 
     def _save(self, table: str, data: dict):
         """保存指定追踪表"""
@@ -93,6 +178,137 @@ class TrackingSystem:
             json.dumps(data, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+
+    def _save(self, table: str, data: dict):
+        """保存指定追踪表：JSON 供人工查看，SQLite 作为读源同步更新。"""
+        path = self._files.get(table)
+        if not path:
+            return
+        path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        if table != "group_image":
+            try:
+                self._sync_sqlite(table, data)
+            except Exception as e:
+                logger.warning(f"同步 SQLite 追踪表 {table} 失败（JSON 已写入）: {e}")
+
+    def _sync_sqlite(self, table: str, data: dict):
+        """把整张表按 (book, 主键) 全量镜像进 SQLite。
+
+        采用「删本书该表全部行 + 重插」而非增量，等价于 StoryMemory-Studio 的
+        DELETE WHERE chapter_id=? 再重插：重跑同一章幂等，不会累积重复行。
+        """
+        import sqlite3
+
+        db = self._sqlite_path
+        first_run = not db.exists()
+        conn = sqlite3.connect(str(db))
+        try:
+            if first_run:
+                logger.warning(
+                    f"追踪库 {db.name} 不存在，本次按 JSON 新建。"
+                    f"已有旧库的书请先跑 maintenance/migrate_tracking_to_sqlite.py"
+                )
+            conn.executescript(self._SQLITE_SCHEMA)
+
+            if table in ("characters", "locations", "artifacts"):
+                kind = {"characters": "character", "locations": "location",
+                        "artifacts": "artifact"}[table]
+                conn.execute("DELETE FROM entities WHERE book=? AND kind=?",
+                             (self.book_name, kind))
+                for item in data.get(table, []):
+                    name = item.get("name")
+                    if not name:
+                        continue
+                    conn.execute(
+                        """INSERT OR REPLACE INTO entities
+                           (book, kind, code, name, type, first_chapter, last_chapter,
+                            status, owner, description, attributes, relationships,
+                            source, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (self.book_name, kind, item.get("id", ""), name,
+                         item.get("type", ""),
+                         self._chapter_of(item.get("first_appear")),
+                         self._chapter_of(item.get("last_appear")),
+                         item.get("status", "active"), item.get("owner", ""),
+                         item.get("description", ""),
+                         json.dumps(item.get("attributes", {}), ensure_ascii=False),
+                         json.dumps(item.get("relationships", []), ensure_ascii=False),
+                         "json_write", datetime.now().isoformat(timespec="seconds")),
+                    )
+            elif table == "relationships":
+                conn.execute("DELETE FROM relationships WHERE book=?", (self.book_name,))
+                for item in data.get("relationships", []):
+                    conn.execute(
+                        """INSERT OR REPLACE INTO relationships
+                           (book, code, from_name, to_name, relation,
+                            first_chapter, updated_chapter, history, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?)""",
+                        (self.book_name, item.get("id", ""), item.get("from", ""),
+                         item.get("to", ""), item.get("relation", ""),
+                         self._chapter_of(item.get("established_chapter")),
+                         self._chapter_of(item.get("updated_chapter")),
+                         json.dumps(item.get("history", []), ensure_ascii=False),
+                         datetime.now().isoformat(timespec="seconds")),
+                    )
+            elif table == "foreshadows":
+                conn.execute("DELETE FROM foreshadows WHERE book=?", (self.book_name,))
+                for item in data.get("foreshadows", []):
+                    conn.execute(
+                        """INSERT OR REPLACE INTO foreshadows
+                           (book, code, content, type, planted_chapter, mentioned,
+                            resolved_chapter, status, related, gap_chapters, risk, updated_at)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (self.book_name, item.get("id", ""), item.get("content", ""),
+                         item.get("type", ""), item.get("planted_chapter"),
+                         json.dumps(item.get("mentioned_chapters", []), ensure_ascii=False),
+                         item.get("resolved_chapter"), item.get("status", "active"),
+                         json.dumps(item.get("related_characters", []), ensure_ascii=False),
+                         None, None, datetime.now().isoformat(timespec="seconds")),
+                    )
+            conn.commit()
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _chapter_of(value) -> Optional[int]:
+        """「第5章」/ "5" / 5 → int；解析不出返回 None。"""
+        if value is None:
+            return None
+        if isinstance(value, int):
+            return value
+        digits = "".join(ch for ch in str(value) if ch.isdigit())
+        return int(digits) if digits else None
+
+    # 与 maintenance/migrate_tracking_to_sqlite.py 保持一致的表结构
+    _SQLITE_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS entities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        book TEXT NOT NULL, kind TEXT NOT NULL, code TEXT, name TEXT NOT NULL,
+        type TEXT DEFAULT '', first_chapter INTEGER, last_chapter INTEGER,
+        status TEXT DEFAULT 'active', owner TEXT DEFAULT '', description TEXT DEFAULT '',
+        attributes TEXT DEFAULT '{}', relationships TEXT DEFAULT '[]',
+        source TEXT DEFAULT 'json', updated_at TEXT,
+        UNIQUE(book, kind, name)
+    );
+    CREATE TABLE IF NOT EXISTS relationships (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        book TEXT NOT NULL, code TEXT, from_name TEXT NOT NULL, to_name TEXT NOT NULL,
+        relation TEXT NOT NULL, first_chapter INTEGER, updated_chapter INTEGER,
+        history TEXT DEFAULT '[]', updated_at TEXT,
+        UNIQUE(book, from_name, to_name, relation)
+    );
+    CREATE TABLE IF NOT EXISTS foreshadows (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        book TEXT NOT NULL, code TEXT, content TEXT NOT NULL, type TEXT DEFAULT '',
+        planted_chapter INTEGER, mentioned TEXT DEFAULT '[]', resolved_chapter INTEGER,
+        status TEXT DEFAULT 'active', related TEXT DEFAULT '[]',
+        gap_chapters INTEGER, risk TEXT, updated_at TEXT,
+        UNIQUE(book, content)
+    );
+    """
 
     # ---- 初始化 ----
 
