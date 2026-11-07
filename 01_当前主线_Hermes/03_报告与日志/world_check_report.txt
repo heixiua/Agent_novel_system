@@ -1,7 +1,64 @@
 {
-  "passed": false,
-  "file": "D:\\桌面\\xdf\\Agent novel\\书库\\九曲锈河\\02_正文\\第05章.md",
-  "error": "文件不存在: D:\\桌面\\xdf\\Agent novel\\书库\\九曲锈河\\02_正文\\第05章.md",
-  "issues": [],
-  "fixes": []
+  "passed": true,
+  "file": "D:\\AI sandbox\\dsh-sandbox\\Agent_novel_system\\repo\\01_当前主线_Hermes\\书库\\九曲锈河\\02_正文\\定稿归档\\第05章_最终定稿.md",
+  "chapter": 5,
+  "total_issues": 6,
+  "p0_count": 0,
+  "p1_count": 1,
+  "p2_count": 5,
+  "issues": [
+    {
+      "type": "gender_consistency",
+      "severity": "P2",
+      "problem": "林渊与'她'混用（附近无女性角色，需人工确认）",
+      "context": "她踮起脚尖从柜台后绕出来，围裙带子在身后飘",
+      "fix": "他踮起脚尖从柜台后绕出来，围裙带子在身后飘",
+      "auto_fix": false
+    },
+    {
+      "type": "gender_consistency",
+      "severity": "P2",
+      "problem": "林渊与'她'混用（附近无女性角色，需人工确认）",
+      "context": "她跑到林渊面前，脚步停得太急，鞋跟在地面蹭出一声轻响，把奶糖塞进他手里",
+      "fix": "他跑到林渊面前，脚步停得太急，鞋跟在地面蹭出一声轻响，把奶糖塞进他手里",
+      "auto_fix": false
+    },
+    {
+      "type": "gender_consistency",
+      "severity": "P2",
+      "problem": "林渊与'她'混用（附近无女性角色，需人工确认）",
+      "context": "她停在林渊面前，目光落在他身上，像是在审视培养皿中的一号标本",
+      "fix": "他停在林渊面前，目光落在他身上，像是在审视培养皿中的一号标本",
+      "auto_fix": false
+    },
+    {
+      "type": "gender_consistency",
+      "severity": "P2",
+      "problem": "林渊与'她'混用（附近无女性角色，需人工确认）",
+      "context": "”她的声音不高，却清晰地切开了周遭沉闷的空气，“就是那个钝化最快的",
+      "fix": "”他的声音不高，却清晰地切开了周遭沉闷的空气，“就是那个钝化最快的",
+      "auto_fix": false
+    },
+    {
+      "type": "cultivation_missing",
+      "severity": "P1",
+      "problem": "第5章未标注主角修为（日常章可忽略）",
+      "chapter": 5
+    },
+    {
+      "type": "short_lines",
+      "severity": "P2",
+      "problem": "检测到25处短句堆叠（≤15汉字且非对话）",
+      "count": 25,
+      "examples": [
+        "黑线已经爬到手腕了。",
+        "他从口袋里掏出糖纸。",
+        "虎口的黑线又开始痒了。",
+        "便利店门口，门铃叮咚一声响。",
+        "然后消失了。"
+      ]
+    }
+  ],
+  "fixes": [],
+  "checked_at": "2026-11-07T17:33:20.925031"
 }

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Hermes 全流程编排脚本 v3.0 — 一键生成新章节
 
 完整流程：
@@ -586,6 +586,17 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
 # ---------------------------------------------------------------------------
 # 步骤3: 质检
 # ---------------------------------------------------------------------------
+def _find_chapter_file(chapter_num: int):
+    """定位章节文件：先草稿，再定稿归档（2026-11：原来只看草稿，
+    导致已归档的第3-5章永远查不到，--only-check 直接报「文件不存在」）。"""
+    for cand in (CHAPTERS_DIR / f"第{chapter_num:02d}章.md",
+                 ARCHIVE_DIR / f"第{chapter_num:02d}章_最终定稿.md",
+                 ARCHIVE_DIR / f"第{chapter_num:02d}章.md"):
+        if cand.exists():
+            return cand
+    return None
+
+
 def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
     """质检"""
     logger.info(f"[3/6] 质检第{chapter_num}章...")
@@ -593,15 +604,24 @@ def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
     if dry_run:
         return {"passed": True, "p0_count": 0}
 
-    chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
-    if not chapter_path.exists():
+    chapter_path = _find_chapter_file(chapter_num)
+    if chapter_path is None:
         return {"passed": False, "error": "章节文件不存在"}
+
+    report_path = PROJECT_ROOT / "03_报告与日志" / "world_check_report.txt"
+    # 先删旧报告：以前不删，world_check 崩了也会读到上一次的通过结果，
+    # 造成「僵尸爬进来都报 0 问题」式的假绿。
+    if report_path.exists():
+        try:
+            report_path.unlink()
+        except OSError:
+            pass
 
     cmd = [
         PYTHON_EXE, *PYTHON_ARGS,
         str(WORLD_CHECK_SCRIPT),
-        "--chapter", str(chapter_num),
-        "--output", str(PROJECT_ROOT / "03_报告与日志" / "world_check_report.txt"),
+        "--file", str(chapter_path),
+        "--output", str(report_path),
     ]
     result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT))
 
@@ -761,10 +781,40 @@ def main():
     parser.add_argument("--skip-polish", action="store_true", help="跳过润色")
     parser.add_argument("--auto", action="store_true", help="全自动模式（跳过所有人工确认闸门）")
     parser.add_argument("--dry-run", action="store_true", help="演练模式（不实际调用API）")
+    # 2026-11 插件化：把流程拆成可单点的按钮（界面上是独立按钮，
+    # 命令行里也能单独重跑某一步，不必从头走）
+    parser.add_argument("--only-outline", action="store_true", help="只生成细纲")
+    parser.add_argument("--only-write", action="store_true", help="只写正文（需已有细纲）")
+    parser.add_argument("--only-check", action="store_true", help="只做质检")
+    parser.add_argument("--only-polish", action="store_true", help="只做润色")
+    parser.add_argument("--only-archive", action="store_true", help="只归档")
     args = parser.parse_args()
 
     ch = args.chapter
     t_start = time.time()
+
+    # ---- 单步模式：做完就退出，不碰其它步骤 ----
+    if args.only_outline:
+        step_generate_outline(ch, args.dry_run)
+        return
+    if args.only_write:
+        outline_path = OUTLINE_DIR / f"细纲_第{ch:02d}章.md"
+        if not outline_path.exists():
+            logger.error(f"缺少细纲 {outline_path.name}，请先 --only-outline")
+            sys.exit(2)
+        outline = outline_path.read_text(encoding="utf-8")
+        step_write_chapter(ch, outline, args.dry_run)
+        return
+    if args.only_check:
+        qc = step_quality_check(ch, args.dry_run)
+        logger.info(f"质检结果: {qc}")
+        sys.exit(0 if qc.get("passed") else 3)
+    if args.only_polish:
+        step_polish(ch, args.dry_run)
+        return
+    if args.only_archive:
+        step_archive(ch, args.dry_run)
+        return
 
     logger.info(f"{'='*60}")
     logger.info(f"Hermes 全流程编排 — 第{ch}章")
