@@ -33,8 +33,10 @@ PYTHON_ARGS = []
 
 TOOL_SCRIPTS_DIR = PROJECT_ROOT / "tool_scripts"
 API_CALL_SCRIPT = TOOL_SCRIPTS_DIR / "codex_api_call.py"
+sys.path.insert(0, str(TOOL_SCRIPTS_DIR))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
 TRACKING_DIR = PROJECT_ROOT / "tracking_db"
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文"
+CHAPTERS_DIR = bc.chapters_dir()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1396,16 +1398,16 @@ def main():
 
     # ---- init ----
     p_init = subparsers.add_parser("init", help="初始化新书的追踪表")
-    p_init.add_argument("--book", "-b", required=True, help="书名")
+    p_init.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
 
     # ---- extract ----
     p_extract = subparsers.add_parser("extract", help="从章节中提取新增追踪信息")
     p_extract.add_argument("--chapter", "-c", type=int, required=True, help="章节号")
-    p_extract.add_argument("--book", "-b", required=True, help="书名")
+    p_extract.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
 
     # ---- list ----
     p_list = subparsers.add_parser("list", help="查看追踪表")
-    p_list.add_argument("--book", "-b", required=True, help="书名")
+    p_list.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
     p_list.add_argument(
         "--type", "-t", default="characters",
         help="追踪表类型: characters, artifacts, relationships, foreshadows, locations (默认: characters)",
@@ -1413,7 +1415,7 @@ def main():
 
     # ---- add ----
     p_add = subparsers.add_parser("add", help="手动添加追踪条目")
-    p_add.add_argument("--book", "-b", required=True, help="书名")
+    p_add.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
     p_add.add_argument(
         "--type", "-t", required=True,
         choices=["character", "artifact", "location", "foreshadow"],
@@ -1423,7 +1425,7 @@ def main():
 
     # ---- link ----
     p_link = subparsers.add_parser("link", help="更新人物关系链")
-    p_link.add_argument("--book", "-b", required=True, help="书名")
+    p_link.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
     p_link.add_argument("--from", dest="from_name", required=True, help="人物A")
     p_link.add_argument("--to", dest="to_name", required=True, help="人物B")
     p_link.add_argument("--relation", "-r", required=True, help="关系类型")
@@ -1431,7 +1433,7 @@ def main():
 
     # ---- foreshadow ----
     p_foreshadow = subparsers.add_parser("foreshadow", help="更新伏笔状态")
-    p_foreshadow.add_argument("--book", "-b", required=True, help="书名")
+    p_foreshadow.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
     p_foreshadow.add_argument("--id", required=True, help="伏笔ID")
     p_foreshadow.add_argument(
         "--status", "-s", required=True,
@@ -1442,7 +1444,7 @@ def main():
 
     # ---- group ----
     p_group = subparsers.add_parser("group", help="群像追踪管理")
-    p_group.add_argument("--book", "-b", required=True, help="书名")
+    p_group.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
     p_group.add_argument("--action", "-a", required=True,
         choices=["add", "arc", "emotion", "line", "health"],
         help="操作类型")
@@ -1456,7 +1458,7 @@ def main():
 
     # ---- report ----
     p_report = subparsers.add_parser("report", help="生成追踪报告")
-    p_report.add_argument("--book", "-b", required=True, help="书名")
+    p_report.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
     p_report.add_argument("--output", "-o", help="输出报告到文件")
 
     args = parser.parse_args()
@@ -1465,7 +1467,7 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    ts = TrackingSystem(args.book)
+    ts = TrackingSystem(args.book or bc.active_book())
 
     # ---- 执行命令 ----
 

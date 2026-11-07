@@ -16,12 +16,14 @@
   py style_audit_single.py --chapters 1,2,3,4,5 --report
 """
 
-import re, argparse
+import re, sys, argparse
 from pathlib import Path
 from datetime import datetime
 
 PROJECT_ROOT = Path(__file__).parent.parent
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文" / "定稿归档"
+sys.path.insert(0, str(Path(__file__).parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
+CHAPTERS_DIR = bc.archive_dir()
 REPORT_DIR = PROJECT_ROOT / "03_报告与日志"
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -159,8 +161,8 @@ def load_chapter(num: int) -> tuple:
     for fmt in FILE_PATTERNS:
         p = (CHAPTERS_DIR / fmt.format(num=num))
         if not p.exists():
-            # 也尝试原始目录
-            p = (PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文" / fmt.format(num=num))
+            # 也尝试草稿目录（活动书）
+            p = (bc.chapters_dir() / fmt.format(num=num))
         if p.exists():
             full = p.read_text(encoding="utf-8")
             js = full.find("```json")

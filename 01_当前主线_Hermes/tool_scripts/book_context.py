@@ -1,0 +1,325 @@
+# -*- coding: utf-8 -*-
+"""
+book_context.py — 多书系统唯一入口（2026-11-07 闭环地基）
+
+原则（借鉴 awesome-novel-agent「单一状态源」+ StoryMemory「按书键控」）：
+    「当前是哪本书、数据放在哪」只许问本模块。
+    以前 38 处「九曲锈河」写死在 13 个脚本里，开新书=全仓库手术。
+
+每本书自包含（可整目录拷贝/备份，多书并行互不污染）：
+    书库/<书名>/
+        00_元数据/book.json            书名、题材、主角、创建时间
+        01_大纲与规划/                  总纲、卷纲、细纲_第NN章.md、调研笔记
+        02_正文/ 及 02_正文/定稿归档/    草稿与最终定稿
+        03_记忆库/                      facts.db、chroma_store/、style_locks/*.md
+        04_规则/rules.json              书专属规则（叠加在 style_rules.py 通用层上）
+        .agent/status.md                进度状态（断档失忆的解药）
+
+活动书登记表：01_当前主线_Hermes/active_book.json
+
+规则分层：
+    style_rules.py  —— 跨书通用（AI 腔模板句、连接词密度、情感总结句式）
+    rules.json      —— 书专属（主角代词、世界观黑名单、境界表、女角名单、
+                       power_rules_md 能力铁律注入块）
+    load_rules()    —— 合并两层，产出 world_check 期待的形状
+
+CLI：
+    python book_context.py list
+    python book_context.py show
+    python book_context.py set <书名>
+    python book_context.py status [--refresh]
+"""
+from __future__ import annotations
+
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+HERMES_ROOT = Path(__file__).resolve().parent.parent   # 01_当前主线_Hermes
+LIBRARY_DIR = HERMES_ROOT / "书库"
+REGISTRY_PATH = HERMES_ROOT / "active_book.json"
+
+_BOOK_DIRS = ("00_元数据", "01_大纲与规划", "02_正文",
+              "02_正文/定稿归档", "03_记忆库", "03_记忆库/style_locks",
+              "04_规则", ".agent")
+
+
+# ── 活动书 ────────────────────────────────────────────────
+def list_books() -> List[str]:
+    if not LIBRARY_DIR.is_dir():
+        return []
+    return sorted(d.name for d in LIBRARY_DIR.iterdir()
+                  if d.is_dir() and not d.name.startswith("_"))
+
+
+def active_book() -> str:
+    """当前活动书。登记表缺失时：库里只有一本就选它，多本则报错让人定。"""
+    if REGISTRY_PATH.exists():
+        name = json.loads(REGISTRY_PATH.read_text(encoding="utf-8")).get("active", "")
+        if name and (LIBRARY_DIR / name).is_dir():
+            return name
+    books = list_books()
+    if len(books) == 1:
+        return books[0]
+    if not books:
+        raise RuntimeError("书库为空，先跑 init_new_book.py 建一本新书")
+    raise RuntimeError(
+        f"书库里有多本书 {books} 但 active_book.json 缺失，"
+        f"运行: python book_context.py set <书名>")
+
+
+def set_active(name: str) -> None:
+    if not (LIBRARY_DIR / name).is_dir():
+        raise FileNotFoundError(f"书库/{name} 不存在")
+    REGISTRY_PATH.write_text(
+        json.dumps({"active": name, "switched_at": datetime.now().isoformat()},
+                   ensure_ascii=False, indent=1),
+        encoding="utf-8")
+
+
+# ── 路径解析（唯一入口）──────────────────────────────────
+def book_root(name: Optional[str] = None) -> Path:
+    return LIBRARY_DIR / (name or active_book())
+
+
+def outline_dir(name: Optional[str] = None) -> Path:
+    return book_root(name) / "01_大纲与规划"
+
+
+def chapters_dir(name: Optional[str] = None) -> Path:
+    return book_root(name) / "02_正文"
+
+
+def archive_dir(name: Optional[str] = None) -> Path:
+    return chapters_dir(name) / "定稿归档"
+
+
+def memory_dir(name: Optional[str] = None) -> Path:
+    return book_root(name) / "03_记忆库"
+
+
+def facts_db_path(name: Optional[str] = None) -> Path:
+    return memory_dir(name) / "facts.db"
+
+
+def chroma_path(name: Optional[str] = None) -> Path:
+    return memory_dir(name) / "chroma_store"
+
+
+def style_locks_dir(name: Optional[str] = None) -> Path:
+    return memory_dir(name) / "style_locks"
+
+
+def rules_path(name: Optional[str] = None) -> Path:
+    return book_root(name) / "04_规则" / "rules.json"
+
+
+def status_path(name: Optional[str] = None) -> Path:
+    return book_root(name) / ".agent" / "status.md"
+
+
+def meta_path(name: Optional[str] = None) -> Path:
+    return book_root(name) / "00_元数据" / "book.json"
+
+
+def book_meta(name: Optional[str] = None) -> Dict[str, Any]:
+    p = meta_path(name)
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return {"name": name or active_book()}
+
+
+def tracking_db_path(name: Optional[str] = None) -> Path:
+    """追踪库（tracking_system 建的按书 db，schema 已含 book 列）。"""
+    return HERMES_ROOT / "tracking_db" / f"{name or active_book()}.db"
+
+
+# ── 规则合并 ─────────────────────────────────────────────
+def load_rules(name: Optional[str] = None) -> Dict[str, Any]:
+    """通用层(style_rules.DEFAULT_RULES) + 书层(rules.json) 合并。
+
+    书层键值直接覆盖同名键；characters/worldview/style/combat 做浅合并。
+    额外透传键：realm_order / high_realm_pattern / female_names /
+    power_rules_md / protagonist_name。
+    """
+    try:
+        from style_rules import DEFAULT_RULES
+        rules: Dict[str, Any] = json.loads(json.dumps(DEFAULT_RULES))  # 深拷贝
+    except Exception:
+        rules = {}
+
+    p = rules_path(name)
+    if p.exists():
+        book_rules = json.loads(p.read_text(encoding="utf-8"))
+        for key, val in book_rules.items():
+            if isinstance(val, dict) and isinstance(rules.get(key), dict):
+                rules[key] = {**rules[key], **val}
+            else:
+                rules[key] = val
+    return rules
+
+
+def book_from_path(path: Any) -> Optional[str]:
+    """从任意文件路径反推它属于哪本书（在 书库/<名>/ 之下就返回 <名>）。
+
+    用途：world_check --file "…/书库/乙书/02_正文/第01章.md" 时，
+    规则必须跟着这个文件走，而不是跟着 active_book 走——否则检查甲书的
+    规则去套乙书的正文，全是假警报。
+    """
+    try:
+        p = Path(path).resolve()
+    except Exception:
+        return None
+    try:
+        rel = p.relative_to(LIBRARY_DIR.resolve())
+    except ValueError:
+        return None
+    parts = rel.parts
+    return parts[0] if parts else None
+
+
+# ── 骨架创建 ─────────────────────────────────────────────
+def ensure_skeleton(name: str) -> Path:
+    root = LIBRARY_DIR / name
+    for d in _BOOK_DIRS:
+        (root / d).mkdir(parents=True, exist_ok=True)
+    return root
+
+
+# ── 进度状态 ─────────────────────────────────────────────
+def latest_chapter(name: Optional[str] = None) -> int:
+    """定稿归档里最大章号（从文件名 第NN章 解析）。"""
+    import re
+    d = archive_dir(name)
+    if not d.is_dir():
+        return 0
+    best = 0
+    for f in d.iterdir():
+        m = re.search(r"第(\d{1,3})章", f.stem)
+        if m:
+            best = max(best, int(m.group(1)))
+    # 草稿区也算（未归档但已写）
+    for f in chapters_dir(name).glob("第*章*.md"):
+        m = re.search(r"第(\d{1,3})章", f.stem)
+        if m:
+            best = max(best, int(m.group(1)))
+    return best
+
+
+def refresh_status(name: Optional[str] = None) -> Path:
+    """从各数据库现算进度，重写 .agent/status.md。全部只读，随时可跑。"""
+    import sqlite3
+    name = name or active_book()
+    ch = latest_chapter(name)
+
+    facts_n, facts_cur = 0, 0
+    fp = facts_db_path(name)
+    if fp.exists():
+        c = sqlite3.connect(fp)
+        facts_n = c.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+        facts_cur = c.execute(
+            "SELECT COUNT(*) FROM facts WHERE is_current=1").fetchone()[0]
+        c.close()
+
+    ent_n, fs_rows = 0, []
+    tp = tracking_db_path(name)
+    if tp.exists():
+        c = sqlite3.connect(tp)
+        c.row_factory = sqlite3.Row
+        try:
+            ent_n = c.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
+            for r in c.execute(
+                    "SELECT code, content, status, mentioned, planted_chapter "
+                    "FROM foreshadows WHERE status NOT IN ('resolved','abandoned')"):
+                # mentioned 是文本（逗号分隔章号）也可能是数字，统一取最大章号
+                raw = r["mentioned"]
+                last = r["planted_chapter"] or 0
+                if isinstance(raw, int):
+                    last = max(last, raw)
+                elif raw:
+                    for tok in str(raw).replace("，", ",").split(","):
+                        tok = tok.strip()
+                        if tok.isdigit():
+                            last = max(last, int(tok))
+                gap = ch - last
+                risk = ("🔴高" if gap >= 15 else
+                        "🟡中" if gap >= 8 else
+                        "🟢低" if gap <= 3 else "⚪常规")
+                fs_rows.append((r["code"] or "?", r["content"][:40],
+                                r["status"], gap, risk))
+        except sqlite3.OperationalError:
+            pass
+        c.close()
+
+    meta = book_meta(name)
+    lines = [
+        f"# 《{name}》进度状态",
+        "",
+        f"> 机器现算于 {datetime.now().strftime('%Y-%m-%d %H:%M')}，"
+        "任何脚本/会话/人都读这份。断档后先看这里。",
+        "",
+        f"- 题材：{meta.get('genre', '未填')}｜主角：{meta.get('protagonist', '未填')}",
+        f"- **进度：已定稿 {ch} 章**（下一步：第 {ch + 1} 章）" if ch
+        else "- **进度：0 章**（下一步：跑 outline_pipeline 出总纲）",
+        f"- 事实库：{facts_n} 条（现行 {facts_cur}）｜追踪实体：{ent_n} 个",
+        "",
+    ]
+    if fs_rows:
+        lines.append("## 未回收伏笔（按晾着的章数排序）")
+        lines.append("")
+        for fid, content, status, gap, risk in sorted(
+                fs_rows, key=lambda x: -x[3])[:12]:
+            lines.append(f"- {risk} {fid}［{status}，晾 {gap} 章］{content}")
+        lines.append("")
+    todos = meta.get("pending_decisions", [])
+    if todos:
+        lines.append("## 待人工裁决")
+        lines.extend(f"- [ ] {t}" for t in todos)
+        lines.append("")
+    p = status_path(name)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("\n".join(lines), encoding="utf-8")
+    return p
+
+
+# ── CLI ─────────────────────────────────────────────────
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    import argparse
+    ap = argparse.ArgumentParser(description="多书上下文管理")
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("list")
+    sub.add_parser("show")
+    sp = sub.add_parser("set"); sp.add_argument("name")
+    st = sub.add_parser("status"); st.add_argument("--refresh", action="store_true")
+    args = ap.parse_args()
+
+    if args.cmd == "set":
+        set_active(args.name)
+        print(f"活动书 → {args.name}")
+        return 0
+    if args.cmd == "status":
+        name = active_book()
+        p = refresh_status(name)
+        print(p.read_text(encoding="utf-8"))
+        return 0
+    if args.cmd == "show":
+        name = active_book()
+        print(f"活动书: {name}")
+        for fn in (book_root, outline_dir, chapters_dir, archive_dir,
+                   memory_dir, facts_db_path, style_locks_dir, rules_path,
+                   status_path, tracking_db_path):
+            print(f"  {fn.__name__}: {fn()}")
+        return 0
+    # 默认 list
+    cur = active_book() if REGISTRY_PATH.exists() else None
+    for b in list_books():
+        print(f"{'*' if b == cur else ' '} {b}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

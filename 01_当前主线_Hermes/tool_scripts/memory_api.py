@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sys
 import sqlite3
 import uuid
 from datetime import datetime
@@ -28,12 +29,15 @@ from typing import Any, Dict, List, Optional
 
 # —— 项目路径 ——
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
+# 共享设定目录（旧布局遗留，缺失时静默跳过；新书用 book.json/rules.json）
 SHARED_SETTINGS = PROJECT_ROOT.parent / "共享_核心设定" / "00_核心设定"
 SHARED_OUTLINE = PROJECT_ROOT.parent / "共享_大纲与规划" / "01_大纲与规划"
 
-# 默认数据库路径
-DEFAULT_DB_PATH = PROJECT_ROOT / "memory_db" / "facts.db"
-DEFAULT_CHROMA_PATH = PROJECT_ROOT / "memory_db" / "chroma_store"
+# 默认数据库路径：按「活动书」隔离，多书互不污染
+DEFAULT_DB_PATH = bc.facts_db_path()
+DEFAULT_CHROMA_PATH = bc.chroma_path()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -161,7 +165,9 @@ def _get_chroma_embedding_function():
         def name(self) -> str:
             return "local-bge-base-zh-v1.5-onnx"
 
-    model_dir = r"D:/AI agent cache/dsh/models/bge-base-zh-v1.5"
+    model_dir = os.environ.get(
+        "NOVEL_EMBEDDING_DIR",
+        r"D:/AI agent cache/dsh/models/bge-base-zh-v1.5")
     return LocalBGEOnnxEf(
         model_path=os.path.join(model_dir, "onnx/model_quantized.onnx"),
         tokenizer_dir=model_dir,
@@ -687,20 +693,15 @@ class MemoryAPI:
                         lines.append(f"- {row['entity_name']}：{row['attribute']} → {row['value']}")
                     lines.append("")
 
-            # 5. 研究所职位→七阶对应规律（P0铁律，不受衰减影响）
-            lines.append("## 研究所职位→七阶对应规律（P0铁律，严禁违反）")
-            lines.append("青冢研究所为九曲锈河核心势力，阶位必须符合以下规律：")
-            lines.append("| 职位 | 合理阶位 |")
-            lines.append("|------|----------|")
-            lines.append("| 实习学员 | 第一阶·失语 |")
-            lines.append("| 正式成员 | 第一阶·失语→第二阶·模仿 |")
-            lines.append("| 首席 | 第二阶·模仿 |")
-            lines.append("| 研究员 | 第二阶·模仿→第三阶·遗忘 |")
-            lines.append("| 部门主管 | 第三阶·遗忘→第四阶·锈化 |")
-            lines.append("| 副所长 | 第四阶·锈化→第五阶·归零 |")
-            lines.append("| 所长 | 第六阶·归墟及以上 |")
-            lines.append("**严禁出现**：第二阶当主管、第三阶研究员压着第四阶副所长打、实习学员比正式成员阶位高。")
-            lines.append("")
+            # 5. 本书能力铁律（P0，不受衰减影响）
+            # 2026-11 多书化：原先把「青冢研究所职位→七阶」整张表写死在这里，
+            # 换一本书就变成污染。现在从书层 rules.json 的 power_rules_md 读，
+            # 新书没回填就整块跳过。
+            power_rules = bc.load_rules().get("power_rules_md") or ""
+            if power_rules.strip():
+                lines.append("## 本书能力铁律（P0，严禁违反）")
+                lines.append(power_rules.strip())
+                lines.append("")
 
         except Exception as e:
             logger.error("构建世界上下文失败: %s", e)

@@ -28,7 +28,9 @@ from collections import defaultdict
 from typing import List, Dict, Optional, Set, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
+CHAPTERS_DIR = bc.chapters_dir()
 
 # 完整角色名列表（按长度降序，避免短名匹配到长名子串）
 CHARACTER_NAMES = sorted([

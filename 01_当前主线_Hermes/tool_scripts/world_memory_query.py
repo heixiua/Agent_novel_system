@@ -17,29 +17,40 @@ from pathlib import Path
 from datetime import datetime
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-STYLE_LOCKS_DIR = PROJECT_ROOT / "memory_db" / "style_locks"
-OUTLINE_DIR = PROJECT_ROOT.parent / "共享_大纲与规划" / "01_大纲与规划"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
+STYLE_LOCKS_DIR = bc.style_locks_dir()
+OUTLINE_DIR = bc.outline_dir()
 
-# 伏笔追踪（九曲锈河 卷一定义）
-FORESHADOWING = [
-    {"id": "V01", "content": "糖纸的甜味——林渊失去味觉，甜味=生命信号", "status": "发展中", "first_chapter": 1},
-    {"id": "V02", "content": "虎口伤疤的痛觉——从'还疼'到'什么感觉都没有'，触发锈出场", "status": "发展中", "first_chapter": 1},
-    {"id": "V03", "content": "小桃的直觉——直觉林渊危险但选择相信他，最终为保护他而死", "status": "发展中", "first_chapter": 3},
-    {"id": "V04", "content": "沈孤鸿的咆哮——从'用愤怒对抗钝化'到'接受钝化，为林渊牺牲'", "status": "发展中", "first_chapter": 2},
-    {"id": "V05", "content": "江寒衣的面具——林渊的对照组，如果放弃对抗就会变成她", "status": "发展中", "first_chapter": 8},
-    {"id": "V06", "content": "母亲的下落——公交站寻人启事，林渊进研究所的真正目的", "status": "发展中", "first_chapter": 1},
-    {"id": "V07", "content": "清理程序——有人想处理掉林渊，钝化指标再上升5%就动手", "status": "发展中", "first_chapter": 1},
-    {"id": "V08", "content": "清理消息泄露——研究所内部有人故意放出消息", "status": "发展中", "first_chapter": 2},
-    {"id": "V09", "content": "秦烈卷入研究所——秦烈为林渊打架，后续卷入研究所事件", "status": "发展中", "first_chapter": 2},
-]
+
+def _load_foreshadows() -> list:
+    """伏笔清单：优先读追踪库（tracking_db，已含按书键控），
+    失败才回退到书层 rules.json 的 foreshadow_seed（新书尚无追踪库时）。"""
+    import sqlite3
+    tp = bc.tracking_db_path()
+    if tp.exists():
+        conn = sqlite3.connect(tp)
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = conn.execute(
+                "SELECT id, content, status, planted_chapter "
+                "FROM foreshadows WHERE status NOT IN ('resolved','abandoned') "
+                "ORDER BY planted_chapter").fetchall()
+            if rows:
+                return [{"id": r["id"], "content": r["content"],
+                         "status": r["status"],
+                         "first_chapter": r["planted_chapter"] or 0} for r in rows]
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            conn.close()
+    return bc.load_rules().get("foreshadow_seed", []) or []
 
 
 def _get_memory():
-    """懒加载 memory_api"""
+    """懒加载 memory_api（路径全部走 book_context，按书隔离）"""
     from memory_api import MemoryAPI
-    db_path = PROJECT_ROOT / "memory_db" / "facts.db"
-    chroma_path = PROJECT_ROOT / "memory_db" / "chroma_store"
-    return MemoryAPI(str(db_path), str(chroma_path))
+    return MemoryAPI(str(bc.facts_db_path()), str(bc.chroma_path()))
 
 
 def read_mirofish_report():
@@ -131,7 +142,7 @@ def _build_compact_context(chapter_num, memory_context, mirofish_report):
 
     # 伏笔
     lines.append("## 【高权重·当前伏笔清单（不可遗忘，不可重复触发已回收伏笔）】")
-    for f in FORESHADOWING:
+    for f in _load_foreshadows():
         lines.append(f"- [{f['status']}] {f['content']}（第{f['first_chapter']}章起）")
     lines.append("")
 
@@ -156,7 +167,7 @@ def _build_full_context(chapter_num, memory_context, mirofish_report):
     """完整版 — 详细输出"""
     lines = []
     lines.append("=" * 60)
-    lines.append(f"  九曲锈河 世界状态报告 — 第{chapter_num}章前")
+    lines.append(f"  {bc.active_book()} 世界状态报告 — 第{chapter_num}章前")
     lines.append(f"  生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append("=" * 60)
 
@@ -164,7 +175,7 @@ def _build_full_context(chapter_num, memory_context, mirofish_report):
     lines.append(memory_context)
 
     lines.append("\n## 伏笔追踪")
-    for f in FORESHADOWING:
+    for f in _load_foreshadows():
         lines.append(f"  [{f['status']}] {f['content']}（第{f['first_chapter']}章）")
 
     lines.append("\n## MiroFish 卷一推演约束")

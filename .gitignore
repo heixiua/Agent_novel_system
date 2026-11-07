@@ -14,6 +14,14 @@ codex_api_config.yaml
 
 # ---- 向量数据库（体积大且可由 facts.db 重建）----
 01_当前主线_Hermes/memory_db/chroma_store/
+# 2026-11 多书化后向量库移到书库/<书>/03_记忆库/chroma_store
+01_当前主线_Hermes/书库/*/03_记忆库/chroma_store/
+
+# ---- 活动书登记表（本机状态，不该跨机器同步）----
+01_当前主线_Hermes/active_book.json
+
+# ---- 运行时统计 ----
+01_当前主线_Hermes/**/runtime_stats/
 
 # ---- Python 缓存 ----
 __pycache__/

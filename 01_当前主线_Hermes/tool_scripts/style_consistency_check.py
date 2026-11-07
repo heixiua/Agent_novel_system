@@ -159,7 +159,7 @@ def generate_report(results: List[dict]) -> str:
     """生成文风波动报告"""
     lines = []
     lines.append("=" * 60)
-    lines.append("  九曲锈河 — 文风一致性校验报告")
+    lines.append("  本书 — 文风一致性校验报告")
     lines.append("=" * 60)
 
     for r in results:
@@ -207,25 +207,24 @@ def generate_report(results: List[dict]) -> str:
 
 
 if __name__ == "__main__":
-    # 默认分析1-4章
+    # 2026-11 多书化：活动书的 02_正文 + 定稿归档，书名不再写死
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import book_context as bc
     base = Path(__file__).resolve().parent.parent
-    chapters_dir = base / "书库" / "九曲锈河" / "02_正文"
 
     chapters = []
-    for i in range(1, 5):
-        p = chapters_dir / f"第{i:02d}章.md"
-        if p.exists():
-            chapters.append(p)
+    for d in (bc.chapters_dir(), bc.archive_dir()):
+        if not d.is_dir():
+            continue
+        for i in range(1, 6):
+            for pat in (f"第{i:02d}章.md", f"第{i}章.md",
+                        f"第{i:02d}章_最终定稿.md"):
+                p = d / pat
+                if p.exists() and p not in chapters:
+                    chapters.append(p)
 
     if not chapters:
-        # 尝试纯数字格式
-        for i in range(1, 5):
-            p = chapters_dir / f"第{i}章.md"
-            if p.exists():
-                chapters.append(p)
-
-    if not chapters:
-        print("未找到章节文件")
+        print("未找到章节文件（先跑 init_new_book.py 并写章节）")
         sys.exit(1)
 
     results = [analyze_chapter(p) for p in sorted(chapters)]

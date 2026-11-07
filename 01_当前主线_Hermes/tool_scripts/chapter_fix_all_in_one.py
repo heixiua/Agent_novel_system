@@ -19,18 +19,22 @@
   py chapter_fix_all_in_one.py --mode all --chapters 3,4,5
 """
 
-import openai, yaml, time, re, argparse
+import openai, yaml, time, re, sys, argparse
 from pathlib import Path
 from datetime import datetime
 
 PROJECT_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(Path(__file__).parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
 SWITCH_PATH = PROJECT_ROOT / "model_switch.yaml"
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文" / "定稿归档"
+CHAPTERS_DIR = bc.archive_dir()
 REPORT_DIR = PROJECT_ROOT / "03_报告与日志"
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 with open(SWITCH_PATH, encoding="utf-8") as f:
-    CFG = yaml.safe_load(f)["models"]["agnes_enterprise"]
+    _sw = yaml.safe_load(f)
+    # 2026-11：旧键 agnes_enterprise 已随模型链重构废弃，改为读 active_model
+    CFG = _sw["models"][_sw["active_model"]]
 
 CLIENT = openai.OpenAI(base_url=CFG["base_url"], api_key=CFG["api_key"], timeout=CFG["timeout"])
 

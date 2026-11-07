@@ -13,6 +13,7 @@
 import openai
 import time
 import re
+import sys
 import argparse
 import yaml
 from pathlib import Path
@@ -23,10 +24,12 @@ from datetime import datetime
 # ============================================================
 
 PROJECT_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(Path(__file__).parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
 SWITCH_PATH = PROJECT_ROOT / "model_switch.yaml"
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文"
-OUTLINE_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "01_大纲与规划"
-STYLE_LOCKS = PROJECT_ROOT / "memory_db" / "style_locks"
+CHAPTERS_DIR = bc.chapters_dir()
+OUTLINE_DIR = bc.outline_dir()
+STYLE_LOCKS = bc.style_locks_dir()
 REPORT_DIR = PROJECT_ROOT / "03_报告与日志"
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
 

@@ -1,4 +1,4 @@
-"""
+﻿"""
 Hermes 全流程编排脚本 v3.0 — 一键生成新章节
 
 完整流程：
@@ -36,10 +36,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PYTHON_EXE = sys.executable  # 自动检测当前Python解释器
 PYTHON_ARGS = []
 
-# 路径
-BOOK_NAME = "九曲锈河"
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / BOOK_NAME / "02_正文"
-OUTLINE_DIR = PROJECT_ROOT / "书库" / BOOK_NAME / "01_大纲与规划"
+# 路径（2026-11 多书化：全部走 book_context，书名不再写死）
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc
+BOOK_NAME = bc.active_book()
+CHAPTERS_DIR = bc.chapters_dir()
+OUTLINE_DIR = bc.outline_dir()
+ARCHIVE_DIR = bc.archive_dir()
 TASK_QUEUE_DIR = PROJECT_ROOT / "task_queue"
 TOOL_SCRIPTS_DIR = PROJECT_ROOT / "tool_scripts"
 API_CALL_SCRIPT = TOOL_SCRIPTS_DIR / "codex_api_call.py"
@@ -297,7 +300,7 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 
 {constraints_text}
 
-🔴 为《九曲锈河》第{chapter_num}章生成节拍细纲。
+🔴 为《{BOOK_NAME}》第{chapter_num}章生成节拍细纲。
 🔴 只关注第{chapter_num}章，严格遵循上方的"第{chapter_num}章专用大纲"中的出场人物、核心事件、场景设定。
 🔴 专用大纲中标注"禁止出场"的人物绝对不能出现在细纲中。
 🔴 本章必须使用的核心意象（从上下文最高权重意象库中选取，至少3个）：糖纸、虎口伤疤、豆浆、铁锈味、黑色稳定剂
@@ -411,7 +414,7 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
 - 重复上一章已发生的场景
 - 时间线倒退"""
 
-    prompt = f"""🔴🔴🔴 核心指令：严格遵循以下细纲撰写《九曲锈河》第{chapter_num}章正文 🔴🔴🔴
+    prompt = f"""🔴🔴🔴 核心指令：严格遵循以下细纲撰写《{BOOK_NAME}》第{chapter_num}章正文 🔴🔴🔴
 
 {world_memory_text}
 
@@ -833,7 +836,7 @@ def main():
         try:
             logger.info(f"[6/6] 追踪系统更新...")
             from tracking_system import TrackingSystem
-            ts = TrackingSystem("九曲锈河")
+            ts = TrackingSystem(BOOK_NAME)
             result = ts.extract_from_chapter(ch)
             if result.get("success"):
                 stats = result.get("stats", {})

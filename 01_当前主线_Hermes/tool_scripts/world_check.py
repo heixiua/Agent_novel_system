@@ -21,10 +21,12 @@ import re
 import sys
 from pathlib import Path
 from datetime import datetime
+from typing import Optional
 
 # —— 项目根目录 ——
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent  # repo 根（输出/报告用）
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,61 +42,41 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
-def load_rules() -> dict:
-    """加载规则配置。
+def load_rules(book: Optional[str] = None) -> dict:
+    """加载规则配置 = 通用层(style_rules.py) + 书层(书库/<书>/04_规则/rules.json)。
 
-    2026-11 修复：原实现只认 02_旧版_novel_agents/novel_agents/rules.yaml
-    （旧书遗留路径，目录已删），缺文件/缺 pyyaml 时返回 {}，导致黑名单、
-    模板句、情感总结检查全部静默失效——喂「僵尸从手机里爬出来」报 0 问题。
-    现在缺省回落到 style_rules.DEFAULT_RULES（纯 Python，零依赖，与
-    .trae/rules.md 同源）；若 rules.yaml 存在且 pyyaml 可用，则在其上合并覆盖。
+    2026-11 多书化：书专属规则（主角、境界表、女角名单、能力铁律）已从代码
+    搬进 book_context.load_rules()，world_check 不再认识任何具体书的专名。
+    旧实现只认已删除的 novel_agents/rules.yaml，缺文件时返回 {}，
+    导致黑名单/模板句/情感总结检查全部静默失效——喂「僵尸从手机里爬出来」
+    报 0 问题。现在缺省回落到 style_rules.DEFAULT_RULES（纯 Python，零依赖）。
+
+    Args:
+        book: 书名；None=活动书。检查某本书的正文时传该书名。
     """
     try:
-        from style_rules import DEFAULT_RULES
-    except ImportError:
-        import json as _json
-        DEFAULT_RULES = {}
-        logger.error("style_rules.py 缺失，检查将退化，请恢复该文件")
-
-    rules_path = PROJECT_ROOT / "02_旧版_novel_agents" / "novel_agents" / "rules.yaml"
-    legacy_path = PROJECT_ROOT / "01_当前主线_Hermes" / "codex_config" / "rules.yaml"
-    for candidate in (legacy_path, rules_path):
-        if not candidate.exists():
-            continue
+        return bc.load_rules(book)
+    except Exception as e:
+        logger.error("加载书籍规则失败(%s)，回退通用规则", e)
         try:
-            import yaml
-            with open(candidate, "r", encoding="utf-8") as f:
-                override = yaml.safe_load(f) or {}
-            merged = {k: {**DEFAULT_RULES.get(k, {}), **v} if isinstance(v, dict) else v
-                      for k, v in override.items()}
-            logger.info("规则加载: %s（覆盖默认规则）", candidate.name)
-            return {**DEFAULT_RULES, **merged}
+            from style_rules import DEFAULT_RULES
+            return dict(DEFAULT_RULES)
         except ImportError:
-            logger.warning("pyyaml 未安装，忽略 %s，使用内置默认规则", candidate.name)
-        except Exception as e:
-            logger.error("加载 %s 失败: %s，使用内置默认规则", candidate.name, e)
-    return dict(DEFAULT_RULES)
+            logger.error("style_rules.py 缺失，检查将退化，请恢复该文件")
+            return {}
 
 
 def load_female_character_names() -> list:
-    """加载所有已知女性角色名。"""
-    names = {"赵婶", "母亲", "娘", "娘亲", "沈婉秋", "柳疏影", "苏小荷", "苏百草",
-             "白璃", "敖璃", "药灵儿", "沈七娘", "阿依", "苏婉", "刘婶", "小翠", "苏青"}
+    """已知女性角色名：书层 rules.json 优先，其次 style_locks 人物库。"""
+    names = set(bc.load_rules().get("female_names", []) or [])
+    if names:
+        return list(names)
 
-    bible_path = PROJECT_ROOT / "共享_核心设定" / "00_核心设定" / "01_人物档案.md"
-    if bible_path.exists():
-        bible = bible_path.read_text(encoding="utf-8")
-        for m in re.finditer(r'###\s*(.+?)\n.*?(?:性别|身份).*?女', bible, re.DOTALL):
+    # 兜底：从记忆库 style_locks / 事实库推（新书未回填规则时）
+    for md in bc.style_locks_dir().glob("*.md") if bc.style_locks_dir().is_dir() else []:
+        txt = md.read_text(encoding="utf-8")
+        for m in re.finditer(r'###\s*(.+?)\n.*?(?:性别|身份).*?女', txt, re.DOTALL):
             names.add(m.group(1).strip())
-
-    side_path = PROJECT_ROOT / "共享_核心设定" / "00_核心设定" / "95_临时角色登记.md"
-    if side_path.exists():
-        sidefile = side_path.read_text(encoding="utf-8")
-        for line in sidefile.split("\n"):
-            cols = [c.strip() for c in line.split("|") if c.strip()]
-            if len(cols) >= 2 and cols[1] == "女":
-                names.add(cols[0])
-
     return list(names)
 
 
@@ -102,72 +84,87 @@ def load_female_character_names() -> list:
 # 检查方法（从 pipeline.py 提取）
 # ============================================================
 
+def _nearest_named_char(before_text: str, names: list) -> str:
+    """在给定文本里找最近出现的具名角色（简易代词消解用）。"""
+    best_pos, best_name = -1, ""
+    for n in names:
+        pos = before_text.rfind(n)
+        if pos > best_pos:
+            best_pos, best_name = pos, n
+    return best_name
+
+
 def check_gender_consistency(content: str, rules: dict) -> list[dict]:
     """
-    检查主角性别代词一致性（林渊→"他"而非"她"）。
-    规则来源: rules.yaml → characters.protagonist_pronouns
+    检查主角性别代词一致性（主角→规则里的代词，不许混用）。
+    规则来源: 书层 rules.json → characters.protagonist_pronouns
+              主角名来自 rules["protagonist_name"]（2026-11 多书化，不再写死）
+
+    2026-11 两轮修复（原实现误报严重）：
+      第一版只要句内有主角+「她」就报，完全不看「她」指谁——
+        第4章「林渊走到桌前，她指了指对面的椅子」里的「她」其实是隔壁
+        段落里的顾轻舟，被误报成主角性别错误，还会被自动改成「他」，
+        真按它改就把人物写错了（dangerous auto_fix）。
+      第二版做代词消解：往「她」之前 2 个段落内找最近的女性角色，
+        找到就认定指她、不报。代价是漏报（真写错时若附近有女角会漏），
+        但「不能改坏正文」优先于「不漏报」，且真正的性别硬伤通常出现在
+        整段没有其他角色的独角戏里，照样能抓到。
     """
     issues = []
     char_rules = rules.get("characters", {})
-    protagonist = "林渊"
+    protagonist = rules.get("protagonist_name") or "主角"
     correct_pronoun = char_rules.get("protagonist_pronouns", {}).get("subject", "他")
+    wrong_pronoun = "她" if correct_pronoun == "他" else "他"
 
     female_chars = load_female_character_names()
+    known_names = sorted(set(female_chars) | {protagonist}, key=len, reverse=True)
 
-    paragraphs = content.split("\n\n")
-    for para_idx, para in enumerate(paragraphs):
+    # 按段落切分，保留绝对偏移，便于回看前文
+    paras, pos = [], 0
+    for chunk in content.split("\n\n"):
+        paras.append((pos, chunk))
+        pos += len(chunk) + 2
+
+    for idx, (p_start, para) in enumerate(paras):
         if protagonist not in para:
             continue
 
-        sentences = re.split(r'[。！？\n]', para)
-        for s in sentences:
-            if protagonist in s and "她" in s:
-                she_pos = s.index("她")
-                female_before = any(fn in s[:she_pos] for fn in female_chars)
-                female_in_sentence = any(
-                    re.search(r'\b' + re.escape(fn) + r'\b', s) for fn in female_chars
-                )
-                if not female_before and not female_in_sentence:
-                    # 检查该"她"是否实际指代女性角色（而非沈清辞）
-                    # 启发式判断：如果句子中有"裙摆"、"执事服"、"头巾"等女性特征词
-                    # 或前文有女性角色名，则该"她"很可能指女性角色 → 降级为P2警告
-                    female_indicators = ["裙", "执事服", "头巾", "绣花", "簪", "钗", "帕", "篮", "面", "碗"]
-                    has_female_clue = any(ind in s for ind in female_indicators)
-                    # 检查段落中是否有女性角色名
-                    has_female_in_para = any(fn in para for fn in female_chars)
-                    
-                    severity = "P2" if (has_female_clue or has_female_in_para) else "P1"
-                    note = "（可能为女性角色，建议人工确认）" if severity == "P2" else ""
-                    
-                    fixed_s = s.replace("她", correct_pronoun)
-                    issues.append({
-                        "type": "gender_consistency",
-                        "severity": severity,
-                        "problem": f"林渊与'她'混用{note}",
-                        "context": s.strip()[:60],
-                        "fix": fixed_s.strip()[:60],
-                        "auto_fix": severity == "P1",
-                    })
+        for s in re.split(r'[。！？\n]', para):
+            # 注意：分句后「她」那句往往已不含主角名（"林渊……。她抬起手"），
+            # 所以不能要求同句有主角名，只要本段有主角即可。
+            if wrong_pronoun not in s:
+                continue
 
-        if "沈师妹" in para:
+            cut_in_para = para.find(s) + s.index(wrong_pronoun)
+            # 文档级代词消解：从正文开头扫到该代词处，取最近提到的具名角色。
+            # 只用前两段窗口太窄——第5章「她跑到林渊面前」的小桃在前面好几段
+            # 才露过名，会被误判成主角性别错误。
+            window = content[:p_start + cut_in_para]
+
+            nearest = _nearest_named_char(window, known_names)
+            if nearest in female_chars and nearest != protagonist:
+                continue
+
             issues.append({
                 "type": "gender_consistency",
-                "severity": "P1",
-                "problem": "林渊+沈师妹（应为沈师弟）",
-                "context": para.strip()[:60],
-                "fix": para.replace("沈师妹", "沈师弟").strip()[:60],
-                "auto_fix": True,
+                "severity": "P2",      # 需人工确认，不自动改正文
+                "problem": f"{protagonist}与'{wrong_pronoun}'混用（附近无女性角色，需人工确认）",
+                "context": s.strip()[:60],
+                "fix": s.replace(wrong_pronoun, correct_pronoun).strip()[:60],
+                "auto_fix": False,
             })
 
-        if "沈师姊" in para:
-            issues.append({
-                "type": "gender_consistency",
-                "severity": "P1",
-                "problem": "林渊+沈师姊（应为沈师兄）",
-                "context": para.strip()[:60],
-                "fix": para.replace("沈师姊", "沈师兄").strip()[:60],
-                "auto_fix": True,
-            })
+        # 书层 known_errors：{"错词": "正词"}，新书自带词条，不再写死沈师妹
+        for wrong, right in (char_rules.get("known_errors") or {}).items():
+            if wrong and wrong in para:
+                issues.append({
+                    "type": "gender_consistency",
+                    "severity": "P1",
+                    "problem": f"出现错词「{wrong}」（应为「{right}」）",
+                    "context": para.strip()[:60],
+                    "fix": para.replace(wrong, right).strip()[:60],
+                    "auto_fix": True,
+                })
 
     return issues
 
@@ -281,17 +278,24 @@ def check_worldview_compliance(content: str, rules: dict) -> list[dict]:
 def check_cultivation_tracking(content: str, chapter_num: int, rules: dict) -> list[dict]:
     """
     检查修为追踪（每章必须有修为标注）。
-    规则来源: rules.yaml → combat
+    2026-11 多书化：境界词表来自书层 rules["realm_order"]，
+    不再写死七阶专名，新书只要回填 rules.json 就自动生效。
     """
     issues = []
 
-    cultivation_patterns = [
-        r'(第一阶|第二阶|第三阶|第四阶|第五阶|第六阶|第七阶)',
-        r'(失语|模仿|遗忘|锈化|归零|归墟|重启)',
-    ]
+    realm_order = rules.get("realm_order") or []
+    if realm_order:
+        # 每个等级名按「」拆分再取主词根，兼容「第一阶·失语」这类写法
+        cultivation_patterns = [r'(' + '|'.join(re.escape(r) for r in realm_order) + r')']
+        roots = {r.split("·")[-1] for r in realm_order if "·" in r}
+        if roots:
+            cultivation_patterns.append(
+                r'(' + '|'.join(re.escape(r) for r in roots) + r')')
+    else:
+        cultivation_patterns = []
 
     # 主角所在段落
-    protagonist = "林渊"
+    protagonist = rules.get("protagonist_name") or "主角"
     paragraphs = content.split("\n\n")
     has_explicit = False
     for para in paragraphs:
@@ -310,8 +314,12 @@ def check_cultivation_tracking(content: str, chapter_num: int, rules: dict) -> l
                 has_explicit = True
                 break
 
+    # 没有境界体系的书（新手书未定力量等级）不做此项检查
+    if not cultivation_patterns:
+        return issues
+
     if not has_explicit:
-        # 检查是否处于未修炼阶段（未觉醒神骨）
+        # 检查是否处于未修炼阶段
         not_cultivating = [
             r'未修炼', r'凡人', r'杂役', r'丹田.*空', r'未觉醒',
             r'尚未.*神骨', r'还未.*共鸣', r'神骨.*未激活',
@@ -319,7 +327,6 @@ def check_cultivation_tracking(content: str, chapter_num: int, rules: dict) -> l
         is_not_cultivating = any(re.search(p, content) for p in not_cultivating)
 
         if is_not_cultivating:
-            # 主角尚未开始修炼，降级为P2提示
             issues.append({
                 "type": "cultivation_missing",
                 "severity": "P2",
@@ -327,30 +334,31 @@ def check_cultivation_tracking(content: str, chapter_num: int, rules: dict) -> l
                 "chapter": chapter_num,
             })
         else:
+            # 2026-11 降级 P0→P1：日常章/情感章本来就可能不提修为，
+            # 定稿第5章即如此（全文「阶」只出现1次）。判 P0 会阻断正常生产，
+            # 但完全不管又会漏掉真断层，故保留为 P1 提示让审稿人过目。
             issues.append({
                 "type": "cultivation_missing",
-                "severity": "P0",
-                "problem": f"第{chapter_num}章未标注主角修为",
+                "severity": "P1",
+                "problem": f"第{chapter_num}章未标注主角修为（日常章可忽略）",
                 "chapter": chapter_num,
             })
 
-    # 战力预警：跨境界交互
-    # 2026-11 修复：原 regex 用旧书境界（金丹/元婴/化神），新书永不调用；
-    # 换成七阶体系的高阶（第五阶起）。
+    # 战力预警：跨境界交互（高阶词同样来自书层规则）
     combat_rules = rules.get("combat", {})
-    high_level = re.findall(
-        r'(第五阶|第六阶|第七阶|归零|归墟|重启).*?(林渊|他|主角)',
-        content
-    )
-    if high_level:
-        cross_max = combat_rules.get("cross_realm_max_layers", 0)
-        if cross_max == 0:
-            issues.append({
-                "type": "combat_warning",
-                "severity": "P0",
-                "problem": f"第{chapter_num}章涉及高阶修炼者与主角交互，规则要求不可越大境界对战",
-                "chapter": chapter_num,
-            })
+    high_pat = rules.get("high_realm_pattern") or ""
+    if high_pat:
+        high_level = re.findall(
+            rf'({high_pat}).*?({re.escape(protagonist)}|他|她|主角)', content)
+        if high_level:
+            cross_max = combat_rules.get("cross_realm_max_layers", 0)
+            if cross_max == 0:
+                issues.append({
+                    "type": "combat_warning",
+                    "severity": "P0",
+                    "problem": f"第{chapter_num}章涉及高阶修炼者与主角交互，规则要求不可越大境界对战",
+                    "chapter": chapter_num,
+                })
 
     return issues
 
@@ -571,7 +579,12 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
         }
 
     content = full_path.read_text(encoding="utf-8")
-    rules = load_rules()
+    # 规则跟着「文件所属的书」走，而不是跟着活动书走：
+    # 检查 书库/乙书/… 的正文时，绝不能拿甲书的境界表/黑名单去套。
+    _book = bc.book_from_path(full_path)
+    rules = load_rules(_book) if _book else load_rules()
+    if _book:
+        print(f"📖 规则来源: 《{_book}》")
 
     all_issues = []
     all_fixes = []
@@ -677,19 +690,20 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
 
 
 def check_all_chapters() -> list[dict]:
-    """检查所有章节。"""
-    chapters_dir = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文"
-    if not chapters_dir.is_dir():
-        print("❌ 02_正文/ 目录不存在")
+    """检查所有章节（活动书的 02_正文 + 定稿归档）。"""
+    dirs = [d for d in (bc.chapters_dir(), bc.archive_dir()) if d.is_dir()]
+    if not dirs:
+        print("❌ 正文目录不存在（先跑 init_new_book.py）")
         return []
 
-    chapter_files = sorted(
-        [f for f in chapters_dir.iterdir() if f.suffix == ".md" and f.stem.startswith("第")],
-        key=lambda p: p.stem,
-    )
+    chapter_files = []
+    for chapters_dir in dirs:
+        chapter_files += [
+            f for f in chapters_dir.iterdir()
+            if f.suffix == ".md" and f.stem.startswith("第")]
 
     results = []
-    for fpath in chapter_files:
+    for fpath in sorted(chapter_files, key=lambda p: p.stem):
         digits = "".join(c for c in fpath.stem if c.isdigit())
         ch_num = int(digits) if digits else 0
         result = check_file(str(fpath), ch_num)
@@ -781,7 +795,17 @@ def main():
             m = re.search(r"第(\d{1,3})章", Path(args.file).name)
             ch_num = int(m.group(1)) if m else 0
         elif args.chapter:
-            file_path = f"书库/九曲锈河/02_正文/第{args.chapter:02d}章.md"
+            # 2026-11 修复：原实现拼 "书库/九曲锈河/02_正文/第NN章.md" 后交给
+            # check_file 相对 PROJECT_ROOT(repo根) 解析，而 PROJECT_ROOT 比
+            # 其它脚本多爬一层，实际指向 repo 根，路径恒不存在。改为查活动书。
+            cand = [bc.chapters_dir() / f"第{args.chapter:02d}章.md",
+                    bc.chapters_dir() / f"第{args.chapter:02d}章_最终定稿.md",
+                    bc.archive_dir() / f"第{args.chapter:02d}章_最终定稿.md"]
+            found = next((p for p in cand if p.exists()), None)
+            if found is None:
+                print(f"❌ 找不到第{args.chapter}章（{bc.active_book()}）")
+                sys.exit(1)
+            file_path = str(found)
             ch_num = args.chapter
         else:
             print("❌ 请指定 --file、--chapter 或 --all")

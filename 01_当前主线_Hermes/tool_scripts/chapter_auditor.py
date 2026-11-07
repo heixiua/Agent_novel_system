@@ -21,8 +21,10 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CHAPTERS_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "02_正文"
-OUTLINE_DIR = PROJECT_ROOT / "书库" / "九曲锈河" / "01_大纲与规划"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc  # 唯一路径入口（2026-11：多书化）
+CHAPTERS_DIR = bc.chapters_dir()
+OUTLINE_DIR = bc.outline_dir()
 API_CALL_SCRIPT = PROJECT_ROOT / "tool_scripts" / "codex_api_call.py"
 PYTHON_EXE = sys.executable
 
