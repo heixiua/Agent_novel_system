@@ -295,10 +295,20 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     # 读取上一章结尾
     prev_chapter = chapter_num - 1
     prev_ending = ""
-    prev_path = CHAPTERS_DIR / f"第{prev_chapter:02d}章.md"
-    if prev_path.exists():
+    # 2026-11 修：原来只找 CHAPTERS_DIR / "第N章.md"，而 1-5 章都已归档到
+    # 定稿归档/，所以 prev_ending 永远是空 ——「严禁时间线倒退」这条约束
+    # 只拿到了空字符串，"必须从此刻继续"变成了空话。
+    # 复用已有的 _find_chapter_file（它已经是 草稿→定稿归档 顺序）。
+    prev_path = _find_chapter_file(prev_chapter)
+    if prev_path:
         prev_full = prev_path.read_text(encoding="utf-8")
-        prev_ending = prev_full[-800:]  # 取最后800字作为衔接
+        # 剥掉末尾 ```json 元数据块，否则「上一章结尾」会是 JSON 字段
+        if "```json" in prev_full:
+            prev_full = prev_full.split("```json")[0]
+        prev_ending = prev_full.rstrip()[-800:]  # 取最后800字作为衔接
+        logger.info(f"  上一章结尾已载入 ({len(prev_ending)} 字，来自 {prev_path.name})")
+    else:
+        logger.warning(f"  ⚠️ 找不到第{prev_chapter}章文件，本章无时间线衔接约束！")
 
     # 读取总纲 — 叙事节拍控制
     #
@@ -421,7 +431,13 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     result = run_api_call(
         agent="router",
         prompt=prompt,
-        max_tokens=512,
+        # 2026-11 修：原来 512，导致细纲永远是空内容。
+        # 细纲模板要求输出五段式（每段含情绪强度/意象/微动作/节奏标注）
+        # + 自检清单 + 硬性指标，光提示结构就上千字，512 个 token
+        # 连模板都没念完就被截断。而且 GLM 这类模型还会先输出推理 token，
+        # 实际可用额度更少。
+        # 4096 能覆盖 2500-3500 字的细纲输出。
+        max_tokens=4096,
         temperature=0.7,
     )
 
@@ -447,17 +463,27 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
         return "(dry-run) 正文占位"
 
     # 注入世界状态记忆 — 确保境界/关系/伏笔不被遗忘
+    # 2026-11 修：这里原来又调了一次 build_world_context，但两份是**不同函数**
+    # 各自的局部变量，不能复用（step_generate_outline 和 step_write_chapter
+    # 是独立函数）。所以这里保留自己的调用，只是不再重复读上一章结尾。
     from world_memory_query import build_world_context
     world_memory_text = build_world_context(chapter_num, compact=True)
 
     # 读取上一章结尾（用于衔接）
+    # 2026-11 修：同 step_generate_outline，原来只找 CHAPTERS_DIR，
+    # 已归档的章节读不到 → 衔接指令里是空的，等于没有时间线约束。
     prev_chapter = chapter_num - 1
     prev_ending = ""
-    prev_path = CHAPTERS_DIR / f"第{prev_chapter:02d}章.md"
-    if prev_path.exists():
+    prev_path = _find_chapter_file(prev_chapter)
+    if prev_path:
         prev_full = prev_path.read_text(encoding="utf-8")
+        if "```json" in prev_full:
+            prev_full = prev_full.split("```json")[0]
         # 取上一章最后800字作为衔接上下文（结尾场景）
-        prev_ending = prev_full[-800:]
+        prev_ending = prev_full.rstrip()[-800:]
+        logger.info(f"  衔接上下文已载入 ({len(prev_ending)} 字，来自 {prev_path.name})")
+    else:
+        logger.warning(f"  ⚠️ 找不到第{prev_chapter}章，正文将无时间线衔接！")
 
     # 第一章：无上一章，用开场白
     if chapter_num == 1:
@@ -831,7 +857,7 @@ def run_api_call(
         "--temperature", str(temperature),
         "--json",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT), timeout=360)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT), timeout=900)   # 2026-11：360 秒对 4096 token 的细纲/正文输出不够，GLM 实测需 400-800 秒
 
     if result.returncode != 0:
         # stderr 可能是 None（子进程没输出 stderr 时 Python 给 None），
