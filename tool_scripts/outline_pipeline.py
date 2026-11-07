@@ -78,7 +78,7 @@ def run_agent(agent: str, prompt: str, system: str = SYSTEM_CREATOR,
         [PYTHON_EXE, str(TOOL_DIR / "codex_api_call.py"),
          "--agent", agent, "--system", system, "--prompt", prompt,
          "--temperature", str(temperature), "--max-tokens", str(max_tokens)],
-        capture_output=True, text=True, timeout=600,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
         cwd=str(TOOL_DIR.parent))
     if r.returncode != 0:
         raise RuntimeError(f"agent {agent} 失败: {r.stderr[-400:]}")

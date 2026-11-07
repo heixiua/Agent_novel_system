@@ -24,7 +24,7 @@ from datetime import datetime
 from typing import Optional
 
 # —— 项目根目录 ——
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent  # repo 根（输出/报告用）
+PROJECT_ROOT = Path(__file__).resolve().parent.parent  # repo 根（扁平化后 tool_scripts 直接挂 repo 下）
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_context as bc  # 唯一路径入口（2026-11：多书化）
 

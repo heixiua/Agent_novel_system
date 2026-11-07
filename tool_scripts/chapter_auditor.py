@@ -153,7 +153,7 @@ def run_audit(chapter_num: int, chapter_text: str, outline_text: str, zonggang_t
     ]
 
     logger.info(f"  正在审计第{chapter_num}章...")
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT), timeout=360)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT), timeout=360)
 
     if result.returncode != 0:
         logger.error(f"  审计调用失败: {result.stderr[:300]}")

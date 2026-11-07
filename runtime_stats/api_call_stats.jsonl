@@ -1,0 +1,2 @@
+{"timestamp": "2026-11-07T23:33:40.973138", "agent": "router", "provider": "amd_glm53", "model": "GLM-5.3-Flash", "elapsed_seconds": 32.7, "is_fallback": false, "fallback_from": "", "prompt_tokens": 18, "completion_tokens": 50}
+{"timestamp": "2026-11-07T23:33:57.734239", "agent": "router", "provider": "amd_glm53", "model": "GLM-5.3-Flash", "elapsed_seconds": 11.4, "is_fallback": false, "fallback_from": "", "prompt_tokens": 16, "completion_tokens": 153}

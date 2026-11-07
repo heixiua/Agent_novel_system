@@ -692,7 +692,7 @@ def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
         "--file", str(chapter_path),
         "--output", str(report_path),
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT))
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT))
 
     # 从JSON报告文件读取结果（比解析stdout更可靠）
     report_path = PROJECT_ROOT / "03_报告与日志" / "world_check_report.txt"
@@ -831,10 +831,13 @@ def run_api_call(
         "--temperature", str(temperature),
         "--json",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_ROOT), timeout=360)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT), timeout=360)
 
     if result.returncode != 0:
-        return {"success": False, "error": result.stderr[:500]}
+        # stderr 可能是 None（子进程没输出 stderr 时 Python 给 None），
+        # 直接切片会 TypeError，把真实错误盖掉。统一兜底成空串。
+        err = (result.stderr or result.stdout or "").strip()
+        return {"success": False, "error": err[:500] or f"rc={result.returncode} 无输出"}
 
     try:
         return json.loads(result.stdout)

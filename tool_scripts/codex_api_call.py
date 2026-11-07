@@ -27,7 +27,7 @@ from openai import OpenAI
 # 配置
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CONFIG_PATH = PROJECT_ROOT.parent / "codex_api_config.yaml"
+CONFIG_PATH = PROJECT_ROOT / "codex_api_config.yaml"
 
 # 运行时统计：记录每次API调用的提供商、耗时、是否降级
 STATS_DIR = PROJECT_ROOT / "runtime_stats"
