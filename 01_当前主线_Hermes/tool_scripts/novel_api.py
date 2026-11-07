@@ -342,6 +342,261 @@ def action_init_book(args) -> int:
     return out({"ok": True, "book": args.title, "tail": (so or se)[-600:]})
 
 
+# ---------------------------------------------------- 世界状态：实体 + 关系图谱
+def _parse_attrs(raw) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        v = json.loads(raw)
+        return v if isinstance(v, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+def action_world(book: str | None) -> int:
+    """一次查完：实体、关系、伏笔关联。
+
+    给插件画关系图用。只读两张表，不碰向量库（快，无需加载 BGE）。
+
+    返回的 graph 已经是「节点 + 边」形式，前端不用再拼：
+      nodes: [{id, code, name, kind, type, first, last, attrs}]
+      edges: [{id, code, from, to, relation, chapter}]
+    未在 entities 里登记的名字会作为「幽灵节点」出现（degree 低、纯文字），
+    这样关系图不会因为缺条目而丢边。
+    """
+    import book_context as bc
+    name = book or bc.active_book()
+    tp = bc.tracking_db_path(name)
+    if not tp.exists():
+        return out({"ok": True, "book": name, "nodes": [], "edges": [],
+                    "foreshadows": [], "note": "该书还没有追踪库"})
+
+    conn = sqlite3.connect(tp)
+    conn.row_factory = sqlite3.Row
+    try:
+        ents = conn.execute(
+            "SELECT code, kind, name, type, first_chapter, last_chapter, "
+            "status, attributes FROM entities").fetchall()
+        rels = conn.execute(
+            "SELECT code, from_name, to_name, relation, first_chapter, updated_chapter "
+            "FROM relationships").fetchall()
+        fss = conn.execute(
+            "SELECT code, content, type, status, planted_chapter, mentioned, "
+            "resolved_chapter, related FROM foreshadows").fetchall()
+    except sqlite3.OperationalError as e:
+        return fail(f"追踪库结构异常: {e}")
+    finally:
+        conn.close()
+
+    nodes = []
+    by_name = {}
+    for r in ents:
+        node = {
+            "id": r["code"] or r["name"],
+            "code": r["code"] or "",
+            "name": r["name"],
+            "kind": r["kind"] or "character",
+            "type": r["type"] or "",
+            "first": r["first_chapter"] or 0,
+            "last": r["last_chapter"] or 0,
+            "status": r["status"] or "active",
+            "attrs": _parse_attrs(r["attributes"]),
+            "ghost": False,
+        }
+        nodes.append(node)
+        by_name[node["name"]] = node
+
+    edges = []
+    for r in rels:
+        a, b = r["from_name"], r["to_name"]
+        # 关系两端若没登记成实体，补一个幽灵节点，避免边悬空
+        for who in (a, b):
+            if who and who not in by_name:
+                ghost = {
+                    "id": f"ghost:{who}", "code": "", "name": who,
+                    "kind": "unknown", "type": "", "first": 0, "last": 0,
+                    "status": "active", "attrs": {}, "ghost": True,
+                }
+                nodes.append(ghost)
+                by_name[who] = ghost
+        if not a or not b:
+            continue
+        edges.append({
+            "id": r["code"] or f"{a}->{b}",
+            "code": r["code"] or "",
+            "from": a,
+            "to": b,
+            "relation": r["relation"] or "",
+            "chapter": r["updated_chapter"] or r["first_chapter"] or 0,
+        })
+
+    # 度数：谁的线最多，图里就画大一点
+    degree = {}
+    for e in edges:
+        degree[e["from"]] = degree.get(e["from"], 0) + 1
+        degree[e["to"]] = degree.get(e["to"], 0) + 1
+    for n in nodes:
+        n["degree"] = degree.get(n["name"], 0)
+
+    fs_list = []
+    for r in fss:
+        related = r["related"]
+        try:
+            rel = json.loads(related) if related else []
+        except (json.JSONDecodeError, TypeError):
+            rel = []
+        if isinstance(rel, str):
+            rel = [rel]
+        fs_list.append({
+            "id": r["code"] or "",
+            "content": r["content"] or "",
+            "type": r["type"] or "",
+            "status": r["status"] or "",
+            "planted": r["planted_chapter"] or 0,
+            "mentioned": r["mentioned"] or "",
+            "resolved": r["resolved_chapter"] or 0,
+            "related": rel if isinstance(rel, list) else [],
+        })
+
+    return out({"ok": True, "book": name, "nodes": nodes, "edges": edges,
+                "foreshadows": fs_list})
+
+
+def action_entity(book: str | None, code: str, name_q: str) -> int:
+    """单个实体详情：属性、参与的关系、相关伏笔、事实库里的记录。
+
+    事实库那段要 sqlite 直接查，不初始化 MemoryAPI（避免加载 BGE 模型）。
+    """
+    import book_context as bc
+    name = book or bc.active_book()
+    tp = bc.tracking_db_path(name)
+    if not tp.exists():
+        return fail("该书还没有追踪库")
+
+    conn = sqlite3.connect(tp)
+    conn.row_factory = sqlite3.Row
+    try:
+        if code:
+            row = conn.execute(
+                "SELECT * FROM entities WHERE code = ?", (code,)).fetchone()
+        elif name_q:
+            row = conn.execute(
+                "SELECT * FROM entities WHERE name = ?", (name_q,)).fetchone()
+        else:
+            return fail("需要 code 或 name")
+        if row is None:
+            return fail(f"找不到实体 {code or name_q}")
+
+        entity = {
+            "code": row["code"] or "",
+            "name": row["name"],
+            "kind": row["kind"] or "",
+            "type": row["type"] or "",
+            "first": row["first_chapter"] or 0,
+            "last": row["last_chapter"] or 0,
+            "status": row["status"] or "",
+            "attrs": _parse_attrs(row["attributes"]),
+            "description": row["description"] or "",
+        }
+
+        rels = conn.execute(
+            "SELECT code, from_name, to_name, relation, first_chapter, updated_chapter "
+            "FROM relationships WHERE from_name = ? OR to_name = ?",
+            (entity["name"], entity["name"])).fetchall()
+        entity["relations"] = [
+            {"code": r["code"] or "", "from": r["from_name"], "to": r["to_name"],
+             "relation": r["relation"] or "",
+             "chapter": r["updated_chapter"] or r["first_chapter"] or 0}
+            for r in rels
+        ]
+
+        # 相关伏笔：related 里提到该角色，或正文里出现其名字
+        fs_rows = conn.execute(
+            "SELECT code, content, status, planted_chapter, related FROM foreshadows"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    hits = []
+    for r in fs_rows:
+        rel = r["related"] or ""
+        content = r["content"] or ""
+        if entity["name"] in rel or entity["name"] in content:
+            hits.append({"id": r["code"] or "", "content": content,
+                         "status": r["status"] or "",
+                         "planted": r["planted_chapter"] or 0})
+    entity["foreshadows"] = hits
+
+    # 事实库（只读 sqlite，不加载 BGE）
+    facts = []
+    fp = bc.facts_db_path(name)
+    if fp.exists():
+        fconn = sqlite3.connect(fp)
+        fconn.row_factory = sqlite3.Row
+        try:
+            for r in fconn.execute(
+                "SELECT attribute, value, chapter, is_current, fact_category "
+                "FROM facts WHERE entity_name = ? ORDER BY is_current DESC, chapter DESC",
+                (entity["name"],)):
+                facts.append({
+                    "attribute": r["attribute"] or "",
+                    "value": r["value"] or "",
+                    "chapter": r["chapter"] or 0,
+                    "current": bool(r["is_current"]),
+                    "category": r["fact_category"] or "subplot",
+                })
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            fconn.close()
+    entity["facts"] = facts
+
+    return out({"ok": True, "book": name, "entity": entity})
+
+
+def action_facts(book: str | None, entity: str, limit: int) -> int:
+    """事实库列表：可按实体过滤。给「记忆」区用。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    fp = bc.facts_db_path(name)
+    if not fp.exists():
+        return out({"ok": True, "book": name, "facts": [], "total": 0,
+                    "entities": []})
+    conn = sqlite3.connect(fp)
+    conn.row_factory = sqlite3.Row
+    try:
+        where = "WHERE is_current = 1"
+        params = []
+        if entity:
+            where += " AND entity_name = ?"
+            params.append(entity)
+        rows = conn.execute(
+            f"SELECT entity_type, entity_name, attribute, value, chapter, "
+            f"fact_category FROM facts {where} "
+            f"ORDER BY entity_name, attribute LIMIT ?", (*params, limit)).fetchall()
+        ents = [r[0] for r in conn.execute(
+            "SELECT DISTINCT entity_name FROM facts WHERE is_current=1 "
+            "ORDER BY entity_name")]
+        total = conn.execute(
+            "SELECT COUNT(*) FROM facts WHERE is_current=1").fetchone()[0]
+    finally:
+        conn.close()
+
+    return out({
+        "ok": True, "book": name, "total": total, "entities": ents,
+        "facts": [{
+            "entityType": r["entity_type"] or "",
+            "entity": r["entity_name"] or "",
+            "attribute": r["attribute"] or "",
+            "value": r["value"] or "",
+            "chapter": r["chapter"] or 0,
+            "category": r["fact_category"] or "subplot",
+        } for r in rows],
+    })
+
+
 # ---------------------------------------------------------------- 总纲流水线
 def action_outline_state(book: str | None) -> int:
     """总纲阶段现状：有哪些候选、评审推荐哪版、是否已定稿。只读。"""
@@ -521,6 +776,16 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--cand", required=True)
     p.add_argument("--chapters", type=int, default=10)
+    p = sub.add_parser("world")
+    p.add_argument("--book", default=None)
+    p = sub.add_parser("entity")
+    p.add_argument("--book", default=None)
+    p.add_argument("--code", default="")
+    p.add_argument("--name", default="")
+    p = sub.add_parser("facts")
+    p.add_argument("--book", default=None)
+    p.add_argument("--entity", default="")
+    p.add_argument("--limit", type=int, default=500)
     p = sub.add_parser("health")
     p.add_argument("--book", default=None)
     p = sub.add_parser("clean-partials")
@@ -564,6 +829,12 @@ def main() -> int:
             return action_outline_pick(args.book, args.cand, args.chapters)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
+        if args.cmd == "world":
+            return action_world(args.book)
+        if args.cmd == "entity":
+            return action_entity(args.book, args.code, args.name)
+        if args.cmd == "facts":
+            return action_facts(args.book, args.entity, args.limit)
         if args.cmd == "health":
             return action_health(args.book)
         if args.cmd == "clean-partials":
