@@ -95,6 +95,15 @@ def emit_step(step: int, percent: int | None = None, message: str = "") -> None:
 # ---------------------------------------------------------------------------
 # 步骤1: 生成细纲
 # ---------------------------------------------------------------------------
+
+def _worldview_index(zv: str) -> str:
+    """只给世界观的标题索引（不塞全文）。让模型知道「有哪些设定存在」，
+    需要细节时它会从精简上下文里已给出的部分取。"""
+    import re
+    lines = [ln for ln in zv.splitlines()
+             if re.match(r'^#{2,3} ', ln)]
+    return "\n".join(lines[:20]) if lines else "（无世界观文档）"
+
 def _extract_chapter_outline(zonggang_text: str, chapter_num: int) -> str:
     """从总纲中提取指定章节的大纲原文。"""
     import re
@@ -327,28 +336,59 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
         logger.warning(f"     期望路径: {bc.worldview_path(BOOK_NAME)}")
         logger.warning("     补法: 把设定文档放到 01_大纲与规划/世界观设定.md")
 
-    # 第一章：特殊处理
+    # 上下文构建（2026-11-08 大改：从 12120 字砍到 ~3000 字）
+    #
+    # 旧做法：world_memory_text(5407字，塞意象库全文+全部角色微动作+禁揭清单
+    # +境界+关系+事件+物品) + 世界观前4000字 + 2500字固化模板 = 12120 字。
+    # provider timeout 120 秒产不出这么多 token，9 级降级全部超时。
+    #
+    # 新做法：只给这一章真正需要的东西。
+    #   - 本章大纲（不是全部 50 章）
+    #   - 七阶体系（写任何章都要知道规则，但只 1200 字）
+    #   - 主角核心机制（700 字）
+    #   - 本章出场配角的档案（每人 450 字，最多 3 人）
+    #   - active 伏笔最多 8 条（不是 18 条全列）
+    #   - 意象只给名字（不给 5407 字规则全文）
+    from compact_context import build_compact_context
+
+    # 从本章大纲里抽出场人物，用于决定给哪几个配角档案
+    _beat = compact_context_beat = ""
+    try:
+        from compact_context import extract_chapter_beat
+        _beat = extract_chapter_beat(zonggang_text, chapter_num)
+    except Exception:
+        pass
+    _chars = []
+    for nm in ("林渊", "秦烈", "顾轻舟", "沈孤鸿", "小桃", "江寒衣", "苏叶", "陈默"):
+        if nm in _beat and nm != "林渊":
+            _chars.append(nm)
+
+    world_memory_text = build_compact_context(
+        BOOK_NAME, chapter_num,
+        characters_in_chapter=_chars,
+        for_agent="router",
+    )
+    logger.info(f"  精简上下文 {len(world_memory_text)} 字"
+                f"（旧版 5407 字，出场人物 {_chars}）")
+
     if chapter_num == 1:
-        world_memory_text = ""
         constraints_text = "无特殊约束"
         continuity_hint = "这是全书第一章，从故事开头开始规划。"
     else:
-        from world_memory_query import build_world_context
-        world_memory_text = build_world_context(chapter_num, compact=True)
-        constraints_text = "严格遵守世界状态记忆中的修为与关系设定"
-        continuity_hint = f"""⚠️ 上一章结尾场景（细纲必须从此刻继续）：
-{prev_ending[-500:]}
-请基于上一章结尾的时间、地点、人物状态来规划本章细纲。严禁时间线倒退。"""
+        constraints_text = "严格遵守七阶体系与主角机制"
+        continuity_hint = f"""⚠️ 上一章结尾（细纲必须从此刻继续）：
+{prev_ending[-400:]}
+严禁时间线倒退。"""
 
-    # 提取本章专用大纲（而非盲截前6000字）
+    # 提取本章专用大纲
     chapter_outline_specific = _extract_chapter_outline(zonggang_text, chapter_num)
 
     prompt = f"""{world_memory_text}
 
 🔴🔴🔴 顶层铁律——以下约束绝对不可违反，优先级高于一切 🔴🔴🔴
 
-## 总纲核心设定（世界观、阶位体系、人物档案）
-{zonggang_text[:4000]}
+## 世界观关键设定（已在精简上下文中给出，这里只留标题级索引）
+{_worldview_index(zonggang_text)}
 
 ## 第{chapter_num}章专用大纲（必须严格遵循，不得偏离）
 {chapter_outline_specific}
@@ -462,12 +502,18 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
     if dry_run:
         return "(dry-run) 正文占位"
 
-    # 注入世界状态记忆 — 确保境界/关系/伏笔不被遗忘
-    # 2026-11 修：这里原来又调了一次 build_world_context，但两份是**不同函数**
-    # 各自的局部变量，不能复用（step_generate_outline 和 step_write_chapter
-    # 是独立函数）。所以这里保留自己的调用，只是不再重复读上一章结尾。
-    from world_memory_query import build_world_context
-    world_memory_text = build_world_context(chapter_num, compact=True)
+    # 注入世界状态记忆（2026-11-08 大改：同样走精简版）
+    from compact_context import build_compact_context, extract_chapter_beat
+    _zv = bc.load_worldview(BOOK_NAME)
+    _beat = extract_chapter_beat(_zv, chapter_num)
+    _chars = [nm for nm in ("秦烈", "顾轻舟", "沈孤鸿", "小桃", "江寒衣", "苏叶", "陈默")
+              if nm in _beat]
+    world_memory_text = build_compact_context(
+        BOOK_NAME, chapter_num,
+        characters_in_chapter=_chars,
+        for_agent="writer",
+    )
+    logger.info(f"  精简上下文 {len(world_memory_text)} 字（writer）")
 
     # 读取上一章结尾（用于衔接）
     # 2026-11 修：同 step_generate_outline，原来只找 CHAPTERS_DIR，
