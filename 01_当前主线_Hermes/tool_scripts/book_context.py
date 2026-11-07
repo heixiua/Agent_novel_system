@@ -55,12 +55,32 @@ def list_books() -> List[str]:
 
 
 def active_book() -> str:
-    """当前活动书。登记表缺失时：库里只有一本就选它，多本则报错让人定。"""
+    """当前活动书。
+
+    自愈规则（2026-11 加）：登记表里指的书如果已经不存在（目录被删、
+    或测试残留指向了临时书），不要直接报错——静默改选书库里第一本并
+    重写登记表。否则一个过期指针会让所有脚本集体报「书库为空」。
+
+    实测过这个坑：跑测试建了几本临时书又删掉目录，active_book.json 还
+    指着已删的名字，于是 ping/status 全部失败。
+    """
+    books = list_books()
+
     if REGISTRY_PATH.exists():
-        name = json.loads(REGISTRY_PATH.read_text(encoding="utf-8")).get("active", "")
+        try:
+            name = json.loads(REGISTRY_PATH.read_text(encoding="utf-8")).get("active", "")
+        except (json.JSONDecodeError, OSError):
+            name = ""
         if name and (LIBRARY_DIR / name).is_dir():
             return name
-    books = list_books()
+        # 指针失效：自愈
+        if books:
+            try:
+                set_active(books[0])
+            except OSError:
+                pass
+            return books[0]
+
     if len(books) == 1:
         return books[0]
     if not books:

@@ -38,6 +38,40 @@ SYSTEM_CREATOR = (
     "每个设定都要能直接指导章节写作。全程中文。")
 
 
+# 设定问卷字段 → 给模型看的中文标签。全部可选，只渲染填了的。
+SETTING_LABELS = [
+    ("audience", "目标读者"),
+    ("length", "篇幅规模"),
+    ("chapterWords", "每章字数"),
+    ("hooks", "核心爽点"),
+    ("avoid", "绝对不要的"),
+    ("protagonistWant", "主角想要什么"),
+    ("protagonistLack", "主角缺什么"),
+    ("style", "文风基调"),
+    ("notes", "其他要求"),
+]
+
+
+def _settings_block(meta: dict) -> str:
+    """把设定问卷渲染成 prompt 片段。
+
+    没填任何一项时返回空串 —— 这样「默认全自动」路径的 prompt 与以前
+    完全一致，不会因为加了问卷而改变不填时的行为。
+    """
+    st = meta.get("settings") or {}
+    lines = []
+    for key, label in SETTING_LABELS:
+        v = st.get(key)
+        if isinstance(v, (list, tuple)):
+            v = "、".join(str(x) for x in v if x)
+        if v and str(v).strip():
+            lines.append(f"- {label}：{v}")
+    if not lines:
+        return ""
+    return ("【作者已指定的设定（必须遵守，不要自行改写）】\n"
+            + "\n".join(lines) + "\n")
+
+
 def run_agent(agent: str, prompt: str, system: str = SYSTEM_CREATOR,
               temperature: float = 0.9, max_tokens: int = 8192) -> str:
     r = subprocess.run(
@@ -186,7 +220,8 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
 
 一句话点子：{meta.get('one_line_idea','')}
 对标作品：{meta.get('benchmark','无')}
-读者调研摘要：
+题材：{meta.get('genre','未指定')}
+{_settings_block(meta)}读者调研摘要：
 {research[:1500] or '（无）'}
 
 必须包含，缺一不可：

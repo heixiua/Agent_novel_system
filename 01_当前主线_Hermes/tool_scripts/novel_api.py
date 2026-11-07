@@ -334,6 +334,10 @@ def action_init_book(args) -> int:
            "--protagonist", args.protagonist, "--idea", args.idea]
     if args.bench:
         cli += ["--bench", args.bench]
+    # 设定问卷：只有真的填了才传，没填就完全走老路径（AI 自由发挥）
+    settings_raw = getattr(args, "settings", "") or ""
+    if settings_raw.strip():
+        cli += ["--settings", settings_raw]
     emit("init", 30, f"创建《{args.title}》")
     rc, so, se = _run_script("init_new_book.py", cli)
     if rc != 0:
@@ -1115,6 +1119,8 @@ def main() -> int:
 
     p = sub.add_parser("init-book")
     p.add_argument("--title", required=True)
+    p.add_argument("--settings", default="",
+                   help="设定问卷 JSON（可选，不填=让 AI 决定）")
     p.add_argument("--genre", default="")
     p.add_argument("--protagonist", default="")
     p.add_argument("--idea", default="")

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from typing import Optional
 from datetime import datetime
 from pathlib import Path
 
@@ -42,7 +43,17 @@ RULES_TEMPLATE = {
 
 
 def init_book(title: str, genre: str, protagonist: str, idea: str,
-              bench: str = "", set_active: bool = True) -> Path:
+              bench: str = "", set_active: bool = True,
+              settings: Optional[dict] = None) -> Path:
+    """建书骨架。
+
+    settings 是「设定问卷」的可选内容（2026-11 新增）。设计原则：
+    **全部可选** —— 不填就用 AI 自由发挥（默认全自动），填了就让 AI 按你的
+    设定写（可展开微调）。两种用法都支持，不填不会报错。
+
+    已知字段见 SETTINGS_KEYS；未知字段原样存进 book.json 的 settings 里，
+    方便以后加问卷项而不用改这里。
+    """
     root = bc.ensure_skeleton(title)
     created = []
 
@@ -53,6 +64,8 @@ def init_book(title: str, genre: str, protagonist: str, idea: str,
             "one_line_idea": idea, "benchmark": bench,
             "created": datetime.now().isoformat(),
             "phase": "init",          # init → outline → drafting → serialized
+            # 设定问卷：留空表示「让 AI 决定」
+            "settings": settings or {},
             "pending_decisions": ["总纲未生成：跑 outline_pipeline.py new"]
         }, ensure_ascii=False, indent=1), encoding="utf-8")
         created.append("00_元数据/book.json")
@@ -93,11 +106,24 @@ def main() -> int:
     ap.add_argument("--idea", default="", help="一句话点子")
     ap.add_argument("--bench", default="", help="对标作品，如 龙族")
     ap.add_argument("--no-set-active", action="store_true")
+    # 设定问卷（全部可选；不填 = 让 AI 决定）
+    ap.add_argument("--settings", default="",
+                    help="设定问卷 JSON，全部字段可选")
     args = ap.parse_args()
+
+    settings = {}
+    if args.settings:
+        try:
+            settings = json.loads(args.settings)
+        except json.JSONDecodeError as e:
+            print(f"警告：--settings 不是合法 JSON，已忽略：{e}",
+                  file=sys.stderr)
+            settings = {}
 
     print(f"初始化《{args.title}》…")
     root = init_book(args.title, args.genre, args.protagonist, args.idea,
-                     args.bench, set_active=not args.no_set_active)
+                     args.bench, set_active=not args.no_set_active,
+                     settings=settings)
     print(f"完成: {root}")
     print("下一步: python tool_scripts/outline_pipeline.py new "
           f'--book "{args.title}"')
