@@ -101,6 +101,42 @@ DASH_PER_KILO_WARN = 2.0      # 每千字超过此值报 P2（定稿实测 3.1�
 DASH_PER_PARAGRAPH_WARN = 3   # 单段内三处以上 ≈ 间注冗余聚集
 
 
+# ── 句长 / 段落均匀度 + 主语省略（2026-11 加）─────────────────
+#
+# 参考 awesome-novel-agent/knowledge/anti-ai/anti-ai-writing.md：
+#   「AI 在微观层面有稳定的均匀分布倾向」
+#   句长均匀：长短句波动小，很少出现 2-3 字超短句
+#   段落均匀：缺少极短短段（1-2 句）和极长段（10+ 句）
+#   主语补全均匀：AI 几乎每句都补全主语；真人中文大量省略
+#
+# 阈值不是拍脑袋，是把《九曲锈河》1-5 章（1252 句 / 596 段）实测一遍
+# 并与人类网文常见区间对照后定的：
+#   句长均值 15.6、标准差 10.8、变异系数 0.70（健康，说明长短句有波动）
+#   超短句(≤5字) 18.8%（健康）
+#   长句(>40字) 2.7%（偏低，网文常见 5-12% → 报 P2 提示可加长句铺陈）
+#   段落变异系数 0.86（健康）
+#   极短段(≤20字) 43.3%（偏高，但这是本文「短段推进」的风格选择，只记录）
+#   代词开头占叙述句 19.0%（偏高，AI 味最明显的指标）
+#
+# 为什么用「变异系数」而不是绝对标准差：不同作者的句子平均长度差很多，
+# 变异系数是无量纲的，能跨作品比较「节奏起伏够不够」。
+
+# 句长
+SENTENCE_VARIATION_MIN = 0.55     # 变异系数低于此值 = 句长方差不足（AI 味）
+SENTENCE_ULTRA_SHORT_MIN = 0.10   # 超短句(≤5字)占比低于此值 = 缺短促节奏
+SENTENCE_LONG_MIN = 0.04          # 长句(>40字)占比低于此值 = 缺铺陈
+SENTENCE_LONG_CHARS = 40
+SENTENCE_SHORT_CHARS = 5
+
+# 段落
+PARA_VARIATION_MIN = 0.60         # 段落长度变异系数下限
+PARA_EXTREME_MISSING_RATIO = 0.08  # 极短段(<=15字)占比低于此值 = 段落太均匀
+
+# 主语省略
+PRONOUN_ADJACENT_MAX = 0.15       # 「他/她/它」开头的叙述句占比上限
+PRONOUN_RUN_MAX = 3               # 连续几句都以代词开头就算「主语补全成瘾」
+
+
 # ── 旁白式情感总结（P2）────────────────────────────────────
 FORBIDDEN_EMOTIONAL_SUMMARIES = [
     r"恐惧过后[，,].*?[。.]",
@@ -128,6 +164,17 @@ DEFAULT_RULES = {
     "style": {
         "forbidden_patterns": TEMPLATE_BLACKLIST,
         "forbidden_emotional_summaries": FORBIDDEN_EMOTIONAL_SUMMARIES,
+    },
+    "rhythm": {
+        "sentence_variation_min": SENTENCE_VARIATION_MIN,
+        "ultra_short_min": SENTENCE_ULTRA_SHORT_MIN,
+        "long_min": SENTENCE_LONG_MIN,
+        "long_chars": SENTENCE_LONG_CHARS,
+        "short_chars": SENTENCE_SHORT_CHARS,
+        "para_variation_min": PARA_VARIATION_MIN,
+        "para_extreme_missing_ratio": PARA_EXTREME_MISSING_RATIO,
+        "pronoun_adjacent_max": PRONOUN_ADJACENT_MAX,
+        "pronoun_run_max": PRONOUN_RUN_MAX,
     },
     "punctuation": {
         "forbidden_chars": FORBIDDEN_PUNCT_CHARS,

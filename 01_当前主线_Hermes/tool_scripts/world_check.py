@@ -141,9 +141,16 @@ def check_gender_consistency(content: str, rules: dict) -> list[dict]:
             # 才露过名，会被误判成主角性别错误。
             window = content[:p_start + cut_in_para]
 
-            nearest = _nearest_named_char(window, known_names)
-            if nearest in female_chars and nearest != protagonist:
-                continue
+            # 代词消解：**只看女性角色**里谁的提及位置最靠后。
+            #
+            # 2026-11 修：原来把主角也放进 known_names，而 _nearest_named_char
+            # 返回的是「窗口内位置最靠后的名字」。句子「林渊第一次见她的时候」
+            # 里「林渊」就在「她」之前，于是 nearest = 林渊，被判定「附近无女性
+            # 角色」——把明显指顾轻舟的「她」报成性别错误（第1章 7 处误报）。
+            # 只拿 female_chars 去找最近，才不会让主角名把女性角色挤掉。
+            nearest = _nearest_named_char(window, female_chars)
+            if nearest:
+                continue   # 窗口里最近提到的具名角色是女性 → 代词指她
 
             issues.append({
                 "type": "gender_consistency",
@@ -260,6 +267,193 @@ def check_punctuation(content: str, rules: dict) -> list[dict]:
             "context": p[:80].replace("\n", " "),
             "auto_fix": False,
         })
+
+    return issues
+
+
+def check_rhythm(content: str, rules: dict) -> list[dict]:
+    """节奏检查：句长/段落均匀度 + 主语省略（2026-11 新增）。
+
+    参考 awesome-novel-agent 的「AI 均匀分布倾向」清单：
+      - 句长均匀：长短句波动幅度小，很少 2-3 字超短句
+      - 段落均匀：缺少极短短段（1-2 句）和极长段
+      - 主语补全均匀：AI 几乎每句都补主语；真人中文大量省略
+
+    量化的意义：这三项是「AI 味」里最容易测、读者也最容易察觉的部分。
+    文风评价（8.4 分）是主观的，但这些是客观数字——变异系数低就是低。
+
+    阈值来自实测基线（详见 style_rules.py 顶部注释），不是拍脑袋。
+    """
+    import statistics
+
+    issues = []
+    rh = rules.get("rhythm") or {}
+    if not rh:
+        return issues
+
+    # ── 切句／切段（剥掉标题行与对话标记影响）────────────
+    def _sentences(text: str) -> list:
+        out = []
+        for para in text.split("\n"):
+            para = para.strip()
+            if not para or para.startswith("#"):
+                continue
+            for s in re.split(r'(?<=[。！？…"])', para):
+                s = s.strip()
+                if len(s) >= 2:
+                    out.append(s)
+        return out
+
+    def _paragraphs(text: str) -> list:
+        out = []
+        for blk in re.split(r"\n\s*\n", text):
+            blk = blk.strip()
+            if blk and not blk.startswith("#"):
+                out.append(blk)
+        return out
+
+    def _cn(s: str) -> int:
+        return len(re.findall(r"[\u4e00-\u9fff]", s))
+
+    sents = [x for x in (_cn(s) for s in _sentences(content)) if x > 0]
+    paras = [x for x in (_cn(p) for p in _paragraphs(content)) if x > 0]
+
+    # ── 1. 句长波动 ─────────────────────────────────────
+    # 门槛从 20 句降到 8 句：短样本也能测。
+    # 实测参考项目的正反例（AI 10 句 / 真人 16 句）差异已经极大——
+    # AI 变异系数 0.29、超短句 0%、代词开头 80%；真人 0.81 / 69% / 25%。
+    # 要求 20 句会让这种明显样本被直接跳过，等于检查器对短章失效。
+    if len(sents) >= 8:
+        mean = statistics.mean(sents)
+        sd = statistics.pstdev(sents)
+        cv = sd / mean if mean else 0
+        cv_min = rh.get("sentence_variation_min", 0.55)
+        if cv < cv_min:
+            issues.append({
+                "type": "rhythm_flat",
+                "severity": "P2",
+                "problem": (f"句长过于均匀：均值 {mean:.1f} 字，"
+                            f"变异系数 {cv:.2f}（下限 {cv_min}）。"
+                            f"长短句要有明显波动：关键处用 2-4 字短句砸节奏，"
+                            f"铺陈用 40+ 字长句"),
+                "cv": round(cv, 2),
+                "mean": round(mean, 1),
+            })
+
+        short_chars = rh.get("short_chars", 5)
+        ultra = sum(1 for x in sents if x <= short_chars) / len(sents)
+        ultra_min = rh.get("ultra_short_min", 0.10)
+        if ultra < ultra_min:
+            issues.append({
+                "type": "rhythm_no_short",
+                "severity": "P2",
+                "problem": (f"超短句（≤{short_chars}字）占比仅 {ultra*100:.1f}%"
+                            f"（建议 ≥{ultra_min*100:.0f}%）。"
+                            f"缺少「砸下来」的短促句，读起来平"),
+                "ratio": round(ultra, 3),
+            })
+
+        long_chars = rh.get("long_chars", 40)
+        long_ratio = sum(1 for x in sents if x > long_chars) / len(sents)
+        long_min = rh.get("long_min", 0.04)
+        # 「没有长句」只在样本足够（>=25 句）时才算问题：
+        # 短样本可能是刻意的碎片节奏（参考项目给的「真人碎节奏」正例
+        # 就是 0% 长句却完全正确），报出来是误伤。
+        if long_ratio < long_min and len(sents) >= 25:
+            issues.append({
+                "type": "rhythm_no_long",
+                "severity": "P2",
+                "problem": (f"长句（>{long_chars}字）占比仅 {long_ratio*100:.1f}%"
+                            f"（网文常见 ≥{long_min*100:.0f}%）。"
+                            f"缺少铺陈型长句，氛围描写撑不起来"),
+                "ratio": round(long_ratio, 3),
+            })
+
+    # ── 2. 段落均匀度 ───────────────────────────────────
+    if len(paras) >= 5:
+        pmean = statistics.mean(paras)
+        psd = statistics.pstdev(paras)
+        pcv = psd / pmean if pmean else 0
+        pcv_min = rh.get("para_variation_min", 0.60)
+        # 段落变异系数同样需要足够样本：8 段以内的碎片节奏段落
+        # 天然变异系数低（全是短段），报了是误伤。12 段起才判。
+        if pcv < pcv_min and len(paras) >= 12:
+            issues.append({
+                "type": "rhythm_para_flat",
+                "severity": "P2",
+                "problem": (f"段落长度过于均匀：均值 {pmean:.0f} 字，"
+                            f"变异系数 {pcv:.2f}（下限 {pcv_min}）。"
+                            f"要有极短段（一句成段制造停顿）和较长段交替"),
+                "cv": round(pcv, 2),
+                "mean": round(pmean, 1),
+            })
+
+        tiny = sum(1 for x in paras if x <= 15) / len(paras)
+        tiny_min = rh.get("para_extreme_missing_ratio", 0.08)
+        if tiny < tiny_min:
+            issues.append({
+                "type": "rhythm_para_no_tiny",
+                "severity": "P2",
+                "problem": (f"极短段（≤15字）占比仅 {tiny*100:.1f}%"
+                            f"（建议 ≥{tiny_min*100:.0f}%）。"
+                            f"缺一句成段的停顿感"),
+                "ratio": round(tiny, 3),
+            })
+
+    # ── 3. 主语省略率（AI 味最明显的指标）──────────────
+    pronoun_max = rh.get("pronoun_adjacent_max", 0.15)
+    run_max = rh.get("pronoun_run_max", 3)
+
+    narr_total = 0
+    pron_start = 0
+    longest_run = 0
+    run_sample = []
+    for para in _paragraphs(content):
+        cur_run = []
+        for s in _sentences(para):
+            s = s.strip()
+            if not s:
+                continue
+            # 对话句不算（对话里主语省略是另一套规则）
+            if s[0] in '"“「':
+                cur_run = []
+                continue
+            narr_total += 1
+            if re.match(r"^[他她它]", s) and not re.match(r"^[他她它][们]?[，。！？]", s):
+                pron_start += 1
+                cur_run.append(s)
+                if len(cur_run) > longest_run:
+                    longest_run = len(cur_run)
+                    run_sample = cur_run[-run_max:]
+            else:
+                cur_run = []
+
+    if narr_total >= 10:
+        ratio = pron_start / narr_total
+        # 比例阈值要足够样本（>=30 叙述句）才可靠：
+        # 10 句里 3 句代词开头就是 30%，但在短样本里这很正常。
+        # 短样本只靠「连续成串」这个强信号判断（见下）。
+        if ratio > pronoun_max and narr_total >= 30:
+            issues.append({
+                "type": "rhythm_pronoun_heavy",
+                "severity": "P2",
+                "problem": (f"叙述句以「他/她/它」开头的占 {ratio*100:.1f}%"
+                            f"（上限 {pronoun_max*100:.0f}%）。"
+                            f"中文真人写作大量承前省略主语，"
+                            f"每句都补主语是最典型的 AI 腔"),
+                "ratio": round(ratio, 3),
+                "count": pron_start,
+                "total": narr_total,
+            })
+        if longest_run >= run_max:
+            issues.append({
+                "type": "rhythm_pronoun_run",
+                "severity": "P2",
+                "problem": (f"连续 {longest_run} 句都以代词开头（上限 {run_max}），"
+                            f"主语补全成瘾。示例："
+                            + " / ".join(x[:18] for x in run_sample)),
+                "run": longest_run,
+            })
 
     return issues
 
@@ -700,7 +894,7 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
     print(f"🔍 检查文件: {full_path.name}")
 
     # 1. 性别一致性
-    print("  [1/7] 性别一致性检查...")
+    print("  [1/9] 性别一致性检查...")
     gender_issues = check_gender_consistency(content, rules)
     all_issues.extend(gender_issues)
     for issue in gender_issues:
@@ -708,37 +902,37 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
             all_fixes.append(issue["fix"])
 
     # 2. 世界观黑名单
-    print("  [2/7] 世界观黑名单检查...")
+    print("  [2/9] 世界观黑名单检查...")
     forbidden_issues = check_forbidden_terms(content, rules)
     all_issues.extend(forbidden_issues)
 
     # 3. 情感总结检测
-    print("  [3/7] 旁白式情感总结检测...")
+    print("  [3/9] 旁白式情感总结检测...")
     emotion_issues = check_emotional_summaries(content, rules)
     all_issues.extend(emotion_issues)
 
     # 4. 世界观合规
-    print("  [4/7] 世界观合规检查...")
+    print("  [4/9] 世界观合规检查...")
     worldview_issues = check_worldview_compliance(content, rules)
     all_issues.extend(worldview_issues)
 
     # 5. 修为追踪
-    print("  [5/7] 修为追踪检查...")
+    print("  [5/9] 修为追踪检查...")
     cultivation_issues = check_cultivation_tracking(content, chapter_num, rules)
     all_issues.extend(cultivation_issues)
 
     # 6. 短句堆叠
-    print("  [6/7] 短句堆叠检测...")
+    print("  [6/9] 短句堆叠检测...")
     short_issues = check_short_lines(content)
     all_issues.extend(short_issues)
 
     # 7. 叙事质量
-    print("  [7/7] 叙事质量检查...")
+    print("  [7/9] 叙事质量检查...")
     narrative_issues = check_narrative_quality(content, chapter_num)
     all_issues.extend(narrative_issues)
 
     # 8. 标点规范（2026-11：用户实读发现「AI 乱用符号」）
-    print("  [8/8] 标点规范检查...")
+    print("  [8/9] 标点规范检查...")
     punct_issues = check_punctuation(content, rules)
     all_issues.extend(punct_issues)
     p0_punct = [i for i in punct_issues if i.get("severity") == "P0"]
@@ -750,7 +944,14 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
                     f"符号「{i['char']}」→「{i['replacement']}」（{i['count']}处）")
         print(f"    ❌ 标点 P0: {len(p0_punct)} 类问题")
 
-    # 9. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
+    # 9. 节奏（句长/段落均匀度 + 主语省略；2026-11 新增）
+    print("  [9/9] 节奏与主语省略检查...")
+    rhythm_issues = check_rhythm(content, rules)
+    all_issues.extend(rhythm_issues)
+    if rhythm_issues:
+        print(f"    ⚠️ 节奏问题 {len(rhythm_issues)} 项")
+
+    # 10. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
     try:
         from style_rules import AI_CONNECTORS, AI_CONNECTORS_PER_KILO
         cn_chars = len(re.findall(r"[\u4e00-\u9fff]", content))
