@@ -342,6 +342,85 @@ def action_init_book(args) -> int:
     return out({"ok": True, "book": args.title, "tail": (so or se)[-600:]})
 
 
+# ---------------------------------------------------------------- 总纲流水线
+def action_outline_state(book: str | None) -> int:
+    """总纲阶段现状：有哪些候选、评审推荐哪版、是否已定稿。只读。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    sys.path.insert(0, str(TOOL_DIR))
+    import outline_pipeline as op
+    return out({"ok": True, **op.inspect_outline(name)})
+
+
+def action_outline_new(book: str | None, idea: str, bench: str) -> int:
+    """出三版总纲 + 评审。长任务：会真调模型，几分钟。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    sys.path.insert(0, str(TOOL_DIR))
+    import outline_pipeline as op
+
+    emit("research", 5, "联网调研同类题材")
+    say(f"《{name}》总纲流水线开始")
+    try:
+        op.step_new(name, idea, bench)
+    except Exception as e:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        emit("outline", None, "失败")
+        return fail(f"总纲生成失败: {type(e).__name__}: {e}")
+    emit("outline", 100, "三版候选与评审已就绪")
+    return out({"ok": True, "book": name, **op.inspect_outline(name)})
+
+
+def action_outline_pick(book: str | None, cand: str, chapters: int) -> int:
+    """人工裁决某一版 → 出定稿 + 卷纲 + 回填规则。长任务。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    sys.path.insert(0, str(TOOL_DIR))
+    import outline_pipeline as op
+
+    emit("pick", 10, f"采用候选{cand}")
+    say(f"《{name}》采用候选{cand}，生成卷纲并回填规则")
+    try:
+        op.step_pick(name, cand, chapters)
+    except Exception as e:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        emit("pick", None, "失败")
+        return fail(f"裁决失败: {type(e).__name__}: {e}")
+    emit("pick", 100, "定稿与卷纲完成")
+    return out({"ok": True, "book": name, "cand": cand,
+                **op.inspect_outline(name)})
+
+
+def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
+    """读某个总纲文本（候选A/B/C、评审报告、定稿、卷纲）供界面弹窗显示。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    odir = bc.outline_dir(name)
+    mapping = {
+        "report": "总纲_评审报告.md",
+        "final": "总纲_定稿.md",
+        "volume": "卷一_卷纲_前10章.md",
+        "research": "调研笔记.md",
+    }
+    if name_kind == "cand":
+        if cand not in ("A", "B", "C"):
+            return fail("cand 必须是 A/B/C")
+        fname = f"总纲_候选{cand}.md"
+    else:
+        fname = mapping.get(name_kind, "")
+    if not fname:
+        return fail(f"未知类型: {name_kind}")
+    p = odir / fname
+    if not p.exists():
+        return fail(f"文件不存在: {fname}")
+    text = p.read_text(encoding="utf-8")
+    return out({"ok": True, "kind": name_kind, "cand": cand,
+                "file": fname, "text": text,
+                "chineseChars": len(re.findall(r"[\u4e00-\u9fff]", text))})
+
+
 # -------------------------------------------------------------------- CLI
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
@@ -368,6 +447,23 @@ def main() -> int:
     p.add_argument("--idea", default="")
     p.add_argument("--bench", default="")
 
+    # 总纲流水线
+    p = sub.add_parser("outline-state")
+    p.add_argument("--book", default=None)
+    p = sub.add_parser("outline-new")
+    p.add_argument("--book", default=None)
+    p.add_argument("--idea", default="")
+    p.add_argument("--bench", default="")
+    p = sub.add_parser("outline-pick")
+    p.add_argument("--book", default=None)
+    p.add_argument("--cand", required=True)
+    p.add_argument("--chapters", type=int, default=10)
+    p = sub.add_parser("read-outline")
+    p.add_argument("--book", default=None)
+    p.add_argument("--kind", default="report",
+                   choices=["cand", "report", "final", "volume", "research"])
+    p.add_argument("--cand", default="")
+
     args = ap.parse_args()
     try:
         if args.cmd == "ping":
@@ -392,6 +488,14 @@ def main() -> int:
             return action_pipeline(args.book, args.chapter)
         if args.cmd == "init-book":
             return action_init_book(args)
+        if args.cmd == "outline-state":
+            return action_outline_state(args.book)
+        if args.cmd == "outline-new":
+            return action_outline_new(args.book, args.idea, args.bench)
+        if args.cmd == "outline-pick":
+            return action_outline_pick(args.book, args.cand, args.chapters)
+        if args.cmd == "read-outline":
+            return action_read_outline(args.book, args.kind, args.cand)
         return fail(f"未知动作: {args.cmd}")
     except Exception as e:
         import traceback

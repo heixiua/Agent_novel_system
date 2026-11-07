@@ -67,6 +67,59 @@ def _save_meta(name: str, meta: dict) -> None:
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+# ── 给插件用的：列出总纲阶段的所有产物与状态（只读）──────────
+def inspect_outline(book: str) -> dict:
+    """返回该书写到哪一步、有哪些候选、评审结论。
+
+    插件用它渲染「总纲」区：三版候选能不能点开、评审推荐哪版、
+    是否已经定稿。全部按文件存在性现算，不读缓存。
+    """
+    odir = bc.outline_dir(book)
+    meta = _meta(book)
+
+    def head(path, limit=400):
+        if not path.exists():
+            return None
+        return path.read_text(encoding="utf-8")[:limit]
+
+    cands = []
+    for cid, angle in CANDS.items():
+        p = odir / f"总纲_候选{cid}.md"
+        cands.append({
+            "id": cid,
+            "angle": angle,
+            "exists": p.exists(),
+            "chars": len(p.read_text(encoding="utf-8")) if p.exists() else 0,
+        })
+
+    report_p = odir / "总纲_评审报告.md"
+    final_p = odir / "总纲_定稿.md"
+    volume_p = odir / f"卷一_卷纲_前10章.md"
+    research_p = odir / "调研笔记.md"
+
+    # 从评审报告里抠出 RECOMMEND: A|B|C
+    recommend = None
+    if report_p.exists():
+        m = re.search(r"RECOMMEND[:：]\s*([ABC])", report_p.read_text(encoding="utf-8"))
+        if m:
+            recommend = m.group(1)
+
+    return {
+        "book": book,
+        "phase": meta.get("phase", "init"),
+        "idea": meta.get("one_line_idea", ""),
+        "benchmark": meta.get("benchmark", ""),
+        "candidates": cands,
+        "hasResearch": research_p.exists(),
+        "hasReport": report_p.exists(),
+        "reportExcerpt": head(report_p, 1200),
+        "recommend": recommend,
+        "hasFinal": final_p.exists(),
+        "hasVolume": volume_p.exists(),
+        "finalExcerpt": head(final_p, 600),
+    }
+
+
 # ── new：调研 + 3候选 + 打分 ────────────────────────────
 def step_new(book: str, idea: str, bench: str) -> None:
     meta = _meta(book)
