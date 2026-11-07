@@ -440,6 +440,42 @@ def action_world(book: str | None) -> int:
     for n in nodes:
         n["degree"] = degree.get(n["name"], 0)
 
+    # 事实库里有、但实体表没登记的角色 → 补幽灵节点
+    #
+    # 实测「锈」在 facts 里有 3 条（镜中人，核心角色），但 entities 表里没有，
+    # 于是图谱上完全看不到他——图缺了最重要的配角之一。这不是显示问题，
+    # 是「AI 提取到了事实但没登记成实体」，属于要修的缺口。补成幽灵节点
+    # 让它在图上可见（虚线空心），并在实体编辑里可以正式登记。
+    fp = bc.facts_db_path(name)
+    if fp.exists():
+        fconn = None
+        try:
+            fconn = sqlite3.connect(fp)
+            orphans = fconn.execute(
+                "SELECT entity_name, entity_type, COUNT(*) n FROM facts "
+                "WHERE is_current=1 AND entity_type='character' "
+                "GROUP BY entity_name ORDER BY n DESC").fetchall()
+            for oname, otype, cnt in orphans:
+                if not oname or oname in by_name:
+                    continue
+                ghost = {
+                    "id": f"ghost:{oname}", "code": "", "name": oname,
+                    "kind": "character", "type": "",
+                    "first": 0, "last": 0, "status": "active",
+                    "attrs": {}, "ghost": True, "orphan": True,
+                    "factCount": cnt,
+                }
+                nodes.append(ghost)
+                by_name[oname] = ghost
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            if fconn is not None:
+                fconn.close()
+
+    for n in nodes:
+        n.setdefault("degree", degree.get(n["name"], 0))
+
     fs_list = []
     for r in fss:
         related = r["related"]
@@ -557,18 +593,27 @@ def action_entity(book: str | None, code: str, name_q: str) -> int:
 
 
 def action_facts(book: str | None, entity: str, limit: int) -> int:
-    """事实库列表：可按实体过滤。给「记忆」区用。"""
+    """事实库浏览：分组、搜索、筛选。
+
+    返回的数据是「按实体分组」的，因为界面上你查的是「林渊有哪些设定」，
+    不是「库里第 37 条是什么」。同时给分类统计，便于做筛选器。
+
+    Args:
+        entity: 只看某个实体（精确名）
+        limit: 最多返回多少条
+    """
     import book_context as bc
     name = book or bc.active_book()
     fp = bc.facts_db_path(name)
     if not fp.exists():
-        return out({"ok": True, "book": name, "facts": [], "total": 0,
-                    "entities": []})
+        return out({"ok": True, "book": name, "groups": [], "total": 0,
+                    "entities": [], "categories": {}, "entityTypes": {}})
+
     conn = sqlite3.connect(fp)
     conn.row_factory = sqlite3.Row
     try:
         where = "WHERE is_current = 1"
-        params = []
+        params: list = []
         if entity:
             where += " AND entity_name = ?"
             params.append(entity)
@@ -576,24 +621,71 @@ def action_facts(book: str | None, entity: str, limit: int) -> int:
             f"SELECT entity_type, entity_name, attribute, value, chapter, "
             f"fact_category FROM facts {where} "
             f"ORDER BY entity_name, attribute LIMIT ?", (*params, limit)).fetchall()
+
         ents = [r[0] for r in conn.execute(
             "SELECT DISTINCT entity_name FROM facts WHERE is_current=1 "
             "ORDER BY entity_name")]
         total = conn.execute(
             "SELECT COUNT(*) FROM facts WHERE is_current=1").fetchone()[0]
+        cats = {r[0] or "subplot": r[1] for r in conn.execute(
+            "SELECT fact_category, COUNT(*) FROM facts WHERE is_current=1 "
+            "GROUP BY fact_category")}
+        types = {r[0] or "other": r[1] for r in conn.execute(
+            "SELECT entity_type, COUNT(*) FROM facts WHERE is_current=1 "
+            "GROUP BY entity_type")}
     finally:
         conn.close()
 
-    return out({
-        "ok": True, "book": name, "total": total, "entities": ents,
-        "facts": [{
-            "entityType": r["entity_type"] or "",
-            "entity": r["entity_name"] or "",
+    # 按实体分组：同一实体的多条事实聚在一起
+    #
+    # 2026-11 修复：同一实体在 facts 表里可能有多条不同 entity_type 的记录
+    # （实测「林渊」同时是 character / event / relationship）。原来按
+    # (entity_name, entity_type) 分组，同一角色会被拆成好几组，且组上标的
+    # 类型取决于哪条先读到——界面按「人物」筛选时会漏掉主角。
+    # 现在：实体只归一组，类型按优先级取（character > location > item >
+    # relationship > event），因为「林渊是人物」比「林渊有条事件记录」更能
+    # 代表这个实体是什么。
+    TYPE_PRIORITY = {
+        "character": 0, "location": 1, "item": 2,
+        "relationship": 3, "event": 4,
+    }
+    groups: dict = {}
+    for r in rows:
+        key = r["entity_name"] or "(未知)"
+        etype = r["entity_type"] or "other"
+        g = groups.get(key)
+        if g is None:
+            g = groups[key] = {
+                "entity": key,
+                "entityType": etype,
+                "types": [],
+                "facts": [],
+            }
+        if etype not in g["types"]:
+            g["types"].append(etype)
+        # 取优先级最高的类型作为该实体的主类型
+        cur = TYPE_PRIORITY.get(g["entityType"], 9)
+        new = TYPE_PRIORITY.get(etype, 9)
+        if new < cur:
+            g["entityType"] = etype
+        g["facts"].append({
             "attribute": r["attribute"] or "",
             "value": r["value"] or "",
             "chapter": r["chapter"] or 0,
             "category": r["fact_category"] or "subplot",
-        } for r in rows],
+            "entityType": etype,
+        })
+
+    # appears_in 这类「章节占位」事实：保留但标出来，界面可隐藏
+    for g in groups.values():
+        g["placeholderOnly"] = all(
+            f["attribute"] == "appears_in" for f in g["facts"])
+
+    ordered = sorted(groups.values(), key=lambda g: (-len(g["facts"]), g["entity"]))
+    return out({
+        "ok": True, "book": name, "total": total,
+        "entities": ents, "categories": cats, "entityTypes": types,
+        "groups": ordered,
     })
 
 
