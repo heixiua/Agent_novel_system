@@ -815,6 +815,131 @@ def action_restore(book: str | None, stamp: str) -> int:
     return out({"ok": True, "book": name, "restore": r})
 
 
+# ---------------------------------------------------- 书管理：切换 / 删除
+def action_switch_book(name: str) -> int:
+    """真正切换活动书（改 active_book.json，影响命令行与所有脚本）。"""
+    import book_context as bc
+    if not name:
+        return fail("需要书名")
+    bc.set_active(name)
+    return out({"ok": True, "active": bc.active_book()})
+
+
+def action_delete_book(book: str | None, confirm_name: str,
+                       purge: bool) -> int:
+    """删除一本书。
+
+    安全设计（删书是唯一不可用快照撤销的操作，因为快照存在书目录里）：
+    1. 必须传 confirm_name 且与书名完全一致 —— 防止误点
+    2. 默认 purge=False：移到 书库/_deleted/<书名>-<时间戳>/ 而不是真删，
+       后悔了能从回收站搬回来
+    3. purge=True 才真删（用户明确要求时）
+    4. 同时清掉 tracking_db 里的同名 db
+    5. 若删的是活动书，自动切到剩下的第一本
+    """
+    import book_context as bc
+    import shutil
+    name = book or ""
+    if not name:
+        return fail("需要书名")
+    if confirm_name != name:
+        return fail(f"确认名不匹配：要输入「{name}」")
+    if not (bc.LIBRARY_DIR / name).is_dir():
+        return fail(f"书库/{name} 不存在")
+
+    root = bc.book_root(name)
+    tp = bc.tracking_db_path(name)
+
+    # 删之前先整库快照（万一 purge=False 也要留证据）
+    try:
+        import edit_snapshots
+        edit_snapshots.take_snapshot(root, [tp], reason=f"删除 {name} 之前")
+    except Exception as e:
+        say(f"删前快照失败（继续）: {e}")
+
+    moved_to = None
+    if purge:
+        shutil.rmtree(root, ignore_errors=True)
+        if tp.exists():
+            tp.unlink(missing_ok=True)
+    else:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        trash = bc.LIBRARY_DIR / "_deleted" / f"{name}-{stamp}"
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(root), str(trash))
+        if tp.exists():
+            shutil.move(str(tp), str(trash / (name + ".db")))
+        moved_to = str(trash)
+
+    # 活动书被删了要换一本
+    switched = None
+    remaining = bc.list_books()
+    try:
+        cur = bc.active_book()
+    except Exception:
+        cur = ""
+    if cur == name or not cur:
+        if remaining:
+            bc.set_active(remaining[0])
+            switched = remaining[0]
+        else:
+            # 全删光了：清掉登记表
+            try:
+                bc.REGISTRY_PATH.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    return out({"ok": True, "deleted": name, "purged": purge,
+                "movedTo": moved_to, "switchedTo": switched,
+                "remaining": remaining})
+
+
+# ---------------------------------------------------------------- 日志
+def action_job_log(job_id: str, since: int, book: str | None) -> int:
+    """读某次任务的完整日志。
+
+    JobRunner 在 Host 内存里存日志，但重启就没了。这里同时读磁盘上的
+    持久化副本：每本书 .logs/<jobId>.log 保存完整输出，
+    所以「跑完重启后还能查历史」。
+    """
+    import book_context as bc
+    name = book or bc.active_book()
+    log_dir = bc.book_root(name) / ".logs"
+    p = log_dir / f"{job_id}.log"
+    if not p.exists():
+        return out({"ok": True, "found": False, "lines": [], "total": 0})
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        return fail(f"读日志失败: {e}")
+    lines = text.splitlines()
+    start = max(0, int(since or 0))
+    return out({"ok": True, "found": True, "file": str(p),
+                "lines": lines[start:], "total": len(lines),
+                "cursor": len(lines)})
+
+
+def action_logs_index(book: str | None) -> int:
+    """列出该书所有历史运行日志（按时间倒序）。"""
+    import book_context as bc
+    name = book or bc.active_book()
+    log_dir = bc.book_root(name) / ".logs"
+    if not log_dir.is_dir():
+        return out({"ok": True, "book": name, "logs": []})
+    items = []
+    for p in sorted(log_dir.glob("*.log"), key=lambda x: x.stat().st_mtime,
+                    reverse=True):
+        st = p.stat()
+        items.append({
+            "jobId": p.stem,
+            "name": p.name,
+            "bytes": st.st_size,
+            "lines": sum(1 for _ in p.open(encoding="utf-8", errors="replace")),
+            "mtime": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+        })
+    return out({"ok": True, "book": name, "logs": items[:60]})
+
+
 # ---------------------------------------------------------------- 总纲流水线
 def action_outline_state(book: str | None) -> int:
     """总纲阶段现状：有哪些候选、评审推荐哪版、是否已定稿。只读。"""
@@ -994,6 +1119,22 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--cand", required=True)
     p.add_argument("--chapters", type=int, default=10)
+    # 书管理
+    p = sub.add_parser("switch-book")
+    p.add_argument("--name", required=True)
+    p = sub.add_parser("delete-book")
+    p.add_argument("--book", default=None)
+    p.add_argument("--confirm-name", required=True)
+    p.add_argument("--purge", action="store_true")
+
+    # 日志
+    p = sub.add_parser("job-log")
+    p.add_argument("--job-id", required=True)
+    p.add_argument("--book", default=None)
+    p.add_argument("--since", type=int, default=0)
+    p = sub.add_parser("logs-index")
+    p.add_argument("--book", default=None)
+
     # 编辑
     p = sub.add_parser("edit-fact")
     p.add_argument("--book", default=None)
@@ -1089,6 +1230,14 @@ def main() -> int:
             return action_outline_pick(args.book, args.cand, args.chapters)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
+        if args.cmd == "switch-book":
+            return action_switch_book(args.name)
+        if args.cmd == "delete-book":
+            return action_delete_book(args.book, args.confirm_name, args.purge)
+        if args.cmd == "job-log":
+            return action_job_log(args.job_id, args.since, args.book)
+        if args.cmd == "logs-index":
+            return action_logs_index(args.book)
         if args.cmd == "edit-fact":
             return action_edit_fact(args)
         if args.cmd == "edit-entity":
