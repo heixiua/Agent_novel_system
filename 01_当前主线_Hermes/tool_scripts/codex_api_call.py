@@ -205,7 +205,9 @@ def call_llm_with_fallback(
         info = providers[provider_key]
         base_url = info.get("base_url", "")
         api_key = info.get("key", "")
-        model_name = MODEL_NAME_MAP.get(provider_key, provider_key)
+        # 模型名以配置文件 model: 字段为准（2026-11-07：旧版硬编码 MODEL_NAME_MAP，
+        # 换模型必须改代码；现在改 yaml 即可）。MODEL_NAME_MAP 仅作兜底。
+        model_name = info.get("model") or MODEL_NAME_MAP.get(provider_key, provider_key)
 
         if not base_url or not api_key:
             tried.append(f"{provider_key}(缺key/url)")

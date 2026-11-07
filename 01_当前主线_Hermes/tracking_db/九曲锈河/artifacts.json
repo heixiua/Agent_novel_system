@@ -1,14 +1,19 @@
 {
+  "_meta": {
+    "book": "九曲锈河",
+    "created": "2026-07-14T23:35:00.000000",
+    "updated": "2026-11-07T13:55:20",
+    "_read_source": "tracking_db/九曲锈河.db"
+  },
   "artifacts": [
     {
       "id": "ART_001",
       "name": "稳定剂",
       "type": "丹药",
       "first_appear": "第1章",
-      "last_appear": "第1章",
+      "last_appear": "第5章",
       "status": "active",
-      "added_by": "agent",
-      "added_at": "第1章",
+      "added_by": "json",
       "attributes": {},
       "owner": "林渊",
       "description": "黑色黏稠液体，能暂时压制钝化，副作用很大"
@@ -18,18 +23,24 @@
       "name": "大白兔奶糖",
       "type": "材料",
       "first_appear": "第1章",
-      "last_appear": "第1章",
+      "last_appear": "第5章",
       "status": "active",
-      "added_by": "agent",
-      "added_at": "第1章",
+      "added_by": "json",
       "attributes": {},
       "owner": "林渊",
       "description": "用于通过残留甜味刺激舌尖，作为确认活着的感官锚点"
+    },
+    {
+      "id": "ART_003",
+      "name": "纸条",
+      "type": "材料",
+      "first_appear": "第3章",
+      "last_appear": "第4章",
+      "status": "active",
+      "added_by": "recovery",
+      "attributes": {},
+      "owner": "",
+      "description": "无字，只有一道深透纸背的划痕，与锈手指划过镜面的痕迹一致，边缘有金属光泽；秦烈捡到"
     }
-  ],
-  "_meta": {
-    "book": "九曲锈河",
-    "created": "2026-07-14T23:35:00.000000",
-    "updated": "2026-07-14T23:37:33.288734"
-  }
+  ]
 }

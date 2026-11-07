@@ -1,4 +1,10 @@
 {
+  "_meta": {
+    "book": "九曲锈河",
+    "created": "2026-07-14T23:35:00.000000",
+    "updated": "2026-11-07T13:55:20",
+    "_read_source": "tracking_db/九曲锈河.db"
+  },
   "foreshadows": [
     {
       "id": "F001",
@@ -143,11 +149,96 @@
         "秦烈",
         "锈"
       ]
+    },
+    {
+      "id": "F012",
+      "content": "虎口黑线自第4章起持续蔓延（伤疤边缘→手腕），伴骨髓深处瘙痒，暗示锈的侵蚀在加速",
+      "type": "事件",
+      "planted_chapter": 4,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F013",
+      "content": "林渊主动选择找锈交易「一段记忆，换一次机会」，暗示愿以记忆为代价换力量",
+      "type": "事件",
+      "planted_chapter": 4,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F014",
+      "content": "顾轻舟私自下调林渊钝化数据四个百分点并称「你欠我一次」，透露「我小时候，也有人帮过我妈」——她造假有私人动机",
+      "type": "事件",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "顾轻舟",
+        "林渊"
+      ]
+    },
+    {
+      "id": "F015",
+      "content": "江寒衣首次出场即知林渊底细，称他「钝化最快的」，暗示高层早已把他纳入某种计划",
+      "type": "人物",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "江寒衣",
+        "林渊"
+      ]
+    },
+    {
+      "id": "F016",
+      "content": "糖纸上的「锈」字消失（糖纸无字），暗示锈的痕迹在林渊意识中淡出或转移",
+      "type": "物品",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F017",
+      "content": "锈不需镜子即可在林渊颅腔内发声，评价江寒衣「她的笑比你的面具还假」——能力边界扩张",
+      "type": "人物",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "锈",
+        "江寒衣"
+      ]
+    },
+    {
+      "id": "F018",
+      "content": "林渊想起「巷子里那个穿西装的男人」说过的一句冷话，内容未揭露",
+      "type": "事件",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊"
+      ]
     }
-  ],
-  "_meta": {
-    "book": "九曲锈河",
-    "created": "2026-07-14T23:35:00.000000",
-    "updated": "2026-07-14T23:54:50.272991"
-  }
+  ]
 }

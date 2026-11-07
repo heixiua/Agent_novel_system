@@ -76,6 +76,12 @@ def compute_metrics(text: str) -> dict:
         "像一盆冷水", "像被雷劈", "像被抽空", "眼神闪烁", "嘴角抽搐",
         "瞳孔收缩", "脸色一变", "倒吸一口凉气", "心中一沉",
     ]
+    # 与 world_check 拦截黑名单同源（style_rules），避免"拦截一套、算分一套"
+    try:
+        from style_rules import TEMPLATE_BLACKLIST
+        template_patterns = sorted(set(template_patterns) | set(TEMPLATE_BLACKLIST))
+    except ImportError:
+        pass
     template_count = sum(1 for p in template_patterns if p in narration)
 
     image_checks = {
@@ -86,7 +92,17 @@ def compute_metrics(text: str) -> dict:
         "稳定剂": ["稳定剂", "针管", "注射"],
     }
     image_counts = {name: sum(1 for kw in keywords if kw in text) for name, keywords in image_checks.items()}
+    # 精确计数用于过载检测（"至少出现1次"的 sum(1 for...) 只到1，测不出刷次数）
+    image_freq = {name: sum(text.count(kw) for kw in keywords)
+                  for name, keywords in image_checks.items()}
     total_images = sum(image_counts.values())
+
+    # 意象打卡检测（用户反馈：1-5章"开头结尾全是糖纸"，8.4分≠满意）：
+    # 章首/章尾 120 字内出现的意象数——首尾本应是钩子位，不该是打卡位
+    head = text[:120]
+    tail = text[-120:]
+    head_images = [n for n, kws in image_checks.items() if any(k in head for k in kws)]
+    tail_images = [n for n, kws in image_checks.items() if any(k in tail for k in kws)]
 
     lines = [l.strip() for l in text.split("\n") if l.strip()]
     short_lines = [l for l in lines if 1 <= len(l) <= 15]
@@ -104,6 +120,9 @@ def compute_metrics(text: str) -> dict:
         "god_count": god_count,
         "template_count": template_count,
         "image_counts": image_counts,
+        "image_freq": image_freq,
+        "head_images": head_images,
+        "tail_images": tail_images,
         "total_images": total_images,
         "short_ratio": round(short_ratio, 1),
         "avg_sent_len": round(avg_sent_len, 1),
@@ -123,6 +142,15 @@ def compute_score(metrics: dict, baseline: dict) -> dict:
     scores["短句占比"] = round(max(0, 1.5 * (1 - short_diff / 50)), 1)
     sent_diff = abs(metrics["avg_sent_len"] - baseline.get("avg_sent_len", 18))
     scores["平均句长"] = round(max(0, 1.0 * (1 - sent_diff / 10)), 1)
+
+    # 意象打卡扣分（用户反馈：定稿"开头结尾全是糖纸"，意象当差事打卡）。
+    # 只罚位置滥用，不罚出现次数——core_image.md 的"每章≥3意象"保留，
+    # 但章首/章尾是钩子位，每个意象扣 0.3，最多扣 1.2。
+    stamping = len(metrics.get("head_images", [])) + len(metrics.get("tail_images", []))
+    stamp_penalty = round(min(1.2, stamping * 0.3), 1)
+    if stamp_penalty:
+        scores["意象打卡扣分"] = -stamp_penalty
+
     scores["总分"] = round(sum(scores.values()), 1)
     return scores
 

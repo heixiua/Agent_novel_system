@@ -1,4 +1,10 @@
 {
+  "_meta": {
+    "book": "九曲锈河",
+    "created": "2026-07-14T23:35:00.000000",
+    "updated": "2026-11-07T13:55:20",
+    "_read_source": "tracking_db/九曲锈河.db"
+  },
   "relationships": [
     {
       "id": "REL_001",
@@ -64,11 +70,33 @@
           "updated_at": "2026-07-14T23:38:16.466253"
         }
       ]
+    },
+    {
+      "id": "REL_005",
+      "from": "林渊",
+      "to": "小桃",
+      "relation": "被善意对待",
+      "established_chapter": "5",
+      "updated_chapter": "5",
+      "history": []
+    },
+    {
+      "id": "REL_006",
+      "from": "江寒衣",
+      "to": "林渊",
+      "relation": "审视/关注（单向）",
+      "established_chapter": "5",
+      "updated_chapter": "5",
+      "history": []
+    },
+    {
+      "id": "REL_007",
+      "from": "顾轻舟",
+      "to": "林渊",
+      "relation": "私下庇护（伪造数据）",
+      "established_chapter": "5",
+      "updated_chapter": "5",
+      "history": []
     }
-  ],
-  "_meta": {
-    "book": "九曲锈河",
-    "created": "2026-07-14T23:35:00.000000",
-    "updated": "2026-07-14T23:45:51.471565"
-  }
+  ]
 }

@@ -90,7 +90,8 @@
 - 每段不超过150字，适配手机阅读
 - 禁止短句堆叠（连续3句<20字需合并）
 - 禁止AI模板句式（"突然"、"然后"、"但是"、"因此"、"她感到"、"他意识到"）
-- 保持古风武侠质感，避免现代白话
+- 保持《龙族》式都市幻想质感：冷峻、感官化、日常细节里藏杀机；避免古风和书面腔
+- 意象规则见 `01_当前主线_Hermes/memory_db/style_locks/core_image.md`（2026-11 修订：禁止首尾打卡）
 
 ### 3.3 禁用模板句黑名单（代码级拦截）
 以下句式绝对禁止出现在正文中：
@@ -110,7 +111,10 @@
 | `python tool_scripts/world_check.py --file` | 代码级合规检查 | 正文初稿完成后 |
 | `python tool_scripts/tracking_system.py` | 人物/法宝/伏笔/关系链追踪 | 章节完成后 |
 | `python tool_scripts/chapter_auditor.py` | 章节审计 | 正文通过 world_check 后 |
-| `python tool_scripts/fix_punctuation.py` | 标点符号修正 | 归档前 |
+| `python tool_scripts/style_audit_single.py --chapter N` | 文风打分（含意象打卡扣分） | 归档前 |
+
+> 原表中的 `fix_punctuation.py` 不存在（从未入库），已从清单移除。
+> Windows 下所有脚本需以 UTF-8 运行（world_check 已内置 reconfigure）。
 
 ---
 
@@ -119,6 +123,14 @@
 - 禁止修改主角性别设定
 - 禁止引入世界观黑名单词汇
 - 禁止在未通过 world_check.py 检查的情况下进入归档
-- 禁止使用物理学解释修仙设定（这是修仙世界，不需要物理学解释）
+- 禁止用硬科学论文腔解释钝化/神骨设定（这是都市幻想，不是科普文）
 - 禁止使用AI高频套话模板句（见3.3黑名单）
 - 新增人物、法宝、关系链、伏笔必须通过 tracking_system.py 追踪
+
+---
+
+## 六、规则的单一来源（2026-11-07 起）
+
+- 本文件是人读版；**代码执行的规则以 `01_当前主线_Hermes/tool_scripts/style_rules.py` 为准**（world_check 与 style_audit_single 共用同一份）。
+- 两边冲突时以 style_rules.py 为准，并应回改本文件。
+- 注意 2.2 黑名单第二行（系统/数据/程序/电脑/手机…）是旧书古风约束，与本书都市+研究所背景冲突（定稿第4-5章就有平板/屏幕/数据流），已在 style_rules.py 中降级为"待人工裁决"清单，不做拦截。

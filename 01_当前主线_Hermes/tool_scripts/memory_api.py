@@ -3,7 +3,7 @@
 
 替代 Neo4j 图数据库，提供：
   - SQLite 事实表：存储结构化事实（角色、地点、物品、事件、对话、关系）
-  - Chroma 向量存储：语义搜索，支持中文嵌入模型 BAAI/bge-small-zh-v1.5
+  - Chroma 向量存储：语义搜索，支持中文嵌入模型 BAAI/bge-base-zh-v1.5（本机 ONNX 量化版）
   - 查询 API：角色查询、修为查询、关系查询、知识边界、语义搜索
   - 写入 API：事实插入/更新、批量写入、从章节提取
 
@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import sqlite3
 import uuid
@@ -101,17 +102,70 @@ MAX_CONTEXT_PER_CATEGORY = {
 
 
 def _get_chroma_embedding_function():
-    """获取 Chroma 使用的嵌入函数（BAAI/bge-small-zh-v1.5）。"""
-    try:
-        import chromadb
-        from chromadb.utils import embedding_functions
-        return embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name="D:/models/huggingface/models/BAAI--bge-small-zh-v1.5/snapshots/master",
-            device="cpu",
-        )
-    except ImportError:
-        logger.error("chromadb 未安装，请运行: pip install chromadb")
-        raise
+    """获取 Chroma 使用的嵌入函数（BAAI/bge-base-zh-v1.5，本机 ONNX 量化版）。
+
+    注意：base 版是 768 维，与旧 small 版（512 维）不兼容，
+    chroma_store 必须删除重建，不能沿用旧库。
+
+    2026-11-07 重写：chromadb 1.5.x 移除了 ONNXEmbeddingFunction，
+    改为自带的 LocalBGEOnnxEf（onnxruntime + tokenizers 直接推理，
+    mean-pooling + L2 归一化，与 bge 语义检索惯例一致）。
+    """
+    import numpy as np
+    import onnxruntime as ort
+    import tokenizers
+
+    class LocalBGEOnnxEf:
+        """本地 ONNX BGE 嵌入（Chroma EmbeddingFunction 协议：__call__(input)）。"""
+
+        def __init__(self, model_path: str, tokenizer_dir: str, max_len: int = 64):
+            opts = ort.SessionOptions()
+            opts.log_severity_level = 3
+            self.sess = ort.InferenceSession(
+                model_path, sess_options=opts,
+                providers=["CPUExecutionProvider"])
+            self.tok = tokenizers.Tokenizer.from_file(
+                os.path.join(tokenizer_dir, "tokenizer.json"))
+            self.tok.enable_truncation(max_length=max_len)
+            self.input_name = self.sess.get_inputs()[0].name
+
+        def __call__(self, input):
+            texts = list(input)
+            enc = self.tok.encode_batch(texts)
+            maxlen = max(len(e.ids) for e in enc)
+            pad_id = self.tok.token_to_id("[PAD]")
+            pad_id = 0 if pad_id is None else pad_id
+            ids = np.full((len(enc), maxlen), pad_id, dtype=np.int64)
+            mask = np.zeros((len(enc), maxlen), dtype=np.int64)
+            ttype = np.zeros((len(enc), maxlen), dtype=np.int64)
+            for i, e in enumerate(enc):
+                ids[i, :len(e.ids)] = e.ids
+                mask[i, :len(e.attention_mask)] = e.attention_mask
+                ttype[i, :len(e.type_ids)] = e.type_ids
+            feeds = {self.input_name: ids, "attention_mask": mask,
+                     "token_type_ids": ttype}
+            declared = {i.name for i in self.sess.get_inputs()}
+            feeds = {k: v for k, v in feeds.items() if k in declared}
+            hs = self.sess.run(None, feeds)[0]  # (B, T, H)
+            m = mask[:, :, None].astype(np.float32)
+            vecs = (hs * m).sum(1) / np.clip(m.sum(1), 1e-9, None)
+            vecs = vecs / np.clip(
+                np.linalg.norm(vecs, axis=1, keepdims=True), 1e-9, None)
+            return vecs.tolist()
+
+        def embed_query(self, input):
+            # BGE 中文检索惯例：查询侧加指令前缀，文档侧不加
+            return self.__call__([f"为这个句子生成表示以用于检索相关文章：{t}"
+                                  for t in input])
+
+        def name(self) -> str:
+            return "local-bge-base-zh-v1.5-onnx"
+
+    model_dir = r"D:/AI agent cache/dsh/models/bge-base-zh-v1.5"
+    return LocalBGEOnnxEf(
+        model_path=os.path.join(model_dir, "onnx/model_quantized.onnx"),
+        tokenizer_dir=model_dir,
+    )
 
 
 # ============================================================================
