@@ -458,6 +458,102 @@ def check_rhythm(content: str, rules: dict) -> list[dict]:
     return issues
 
 
+def check_imagery(content: str, rules: dict, chapter_num: int = 0,
+                  prev_tails: list | None = None) -> list[dict]:
+    """意象打卡检测（2026-11-07 新增）。
+
+    用户实读发现「每一章的开头和结尾都高度相似」。实测 1-5 章：
+      第1章结尾：河底埋着神骨 / 尝到铁锈味
+      第2章结尾：河底埋着神骨，地下埋着秘密 / 摸着稳定剂
+      第5章结尾：铁锈味 / 这就够了
+    章节间意象集合 Jaccard 相似度高达 0.85。
+
+    根因是 prompt 里写着「每章至少3个意象」「强制复用」，Writer 交差式打卡。
+    prompt 已修（改成"按需取，可以不用"），这里做代码兜底：
+
+      1. 章首/章尾 120 字内出现 ≥2 个不同意象 → 位置打卡
+      2. 同一意象单章 >4 次 → 刷次数
+      3. 与前 2 章结尾的意象完全相同 → 连续章尾同款
+
+    prev_tails: [(章号, 结尾文本), ...]，供第3项比对。
+    """
+    issues = []
+    img_cfg = rules.get("imagery") or {}
+    if not img_cfg:
+        return issues
+
+    words = img_cfg.get("words") or []
+    if not words:
+        return issues
+
+    window = img_cfg.get("edge_window", 120)
+    max_per = img_cfg.get("max_per_chapter", 4)
+    hit_warn = img_cfg.get("edge_hit_warn", 2)
+
+    # ── 1. 章首位置打卡 ────────────────────────────────
+    head = content[:window]
+    head_hits = [w for w in words if w in head]
+    if len(head_hits) >= hit_warn:
+        issues.append({
+            "type": "imagery_head_checkin",
+            "severity": "P1",
+            "problem": (f"章首 {window} 字内出现 {len(head_hits)} 个意象"
+                        f"（{('、'.join(head_hits))}）——这是「意象开场打卡」。"
+                        f"开篇应该是剧情/动作/对话，把读者直接带进冲突，"
+                        f"而不是先铺一层意象"),
+            "hits": head_hits,
+            "context": head[:70].replace("\n", " "),
+        })
+
+    # ── 2. 章尾位置打卡 ────────────────────────────────
+    tail = content[-window:]
+    tail_hits = [w for w in words if w in tail]
+    if len(tail_hits) >= hit_warn:
+        issues.append({
+            "type": "imagery_tail_checkin",
+            "severity": "P1",
+            "problem": (f"章尾 {window} 字内出现 {len(tail_hits)} 个意象"
+                        f"（{('、'.join(tail_hits))}）——这是「意象收束打卡」。"
+                        f"收尾该留悬念钩子（一个未完成的动作/一句没说完的话），"
+                        f"不是把意象再摆一遍"),
+            "hits": tail_hits,
+            "context": tail[-70:].replace("\n", " "),
+        })
+
+    # ── 3. 单意象刷次数 ────────────────────────────────
+    for w in words:
+        c = content.count(w)
+        if c > max_per:
+            issues.append({
+                "type": "imagery_overuse",
+                "severity": "P2",
+                "problem": (f"意象「{w}」全章出现 {c} 次（上限 {max_per}）。"
+                            f"超过就是刷次数，每一次出现都会削弱它"),
+                "word": w,
+                "count": c,
+            })
+
+    # ── 4. 与前几章结尾重复 ────────────────────────────
+    if prev_tails:
+        # 只看意象组合是否相同，不看文字
+        for prev_ch, prev_text in prev_tails[-2:]:
+            prev_hits = {w for w in words if w in prev_text[-window:]}
+            shared = set(tail_hits) & prev_hits
+            if len(shared) >= hit_warn:
+                issues.append({
+                    "type": "imagery_tail_repeat",
+                    "severity": "P1",
+                    "problem": (f"本章结尾与第{prev_ch}章结尾用了同一批意象"
+                                f"（{('、'.join(sorted(shared)))}）。"
+                                f"读者会立刻感觉到「又是这套」。"
+                                f"换一种收束方式，或者干脆不用意象"),
+                    "withChapter": prev_ch,
+                    "shared": sorted(shared),
+                })
+
+    return issues
+
+
 def check_forbidden_terms(content: str, rules: dict) -> list[dict]:
     """
     检查世界观黑名单（僵尸/鬼魂/幽灵/系统/手机等）。
@@ -894,7 +990,7 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
     print(f"🔍 检查文件: {full_path.name}")
 
     # 1. 性别一致性
-    print("  [1/9] 性别一致性检查...")
+    print("  [1/10] 性别一致性检查...")
     gender_issues = check_gender_consistency(content, rules)
     all_issues.extend(gender_issues)
     for issue in gender_issues:
@@ -902,37 +998,37 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
             all_fixes.append(issue["fix"])
 
     # 2. 世界观黑名单
-    print("  [2/9] 世界观黑名单检查...")
+    print("  [2/10] 世界观黑名单检查...")
     forbidden_issues = check_forbidden_terms(content, rules)
     all_issues.extend(forbidden_issues)
 
     # 3. 情感总结检测
-    print("  [3/9] 旁白式情感总结检测...")
+    print("  [3/10] 旁白式情感总结检测...")
     emotion_issues = check_emotional_summaries(content, rules)
     all_issues.extend(emotion_issues)
 
     # 4. 世界观合规
-    print("  [4/9] 世界观合规检查...")
+    print("  [4/10] 世界观合规检查...")
     worldview_issues = check_worldview_compliance(content, rules)
     all_issues.extend(worldview_issues)
 
     # 5. 修为追踪
-    print("  [5/9] 修为追踪检查...")
+    print("  [5/10] 修为追踪检查...")
     cultivation_issues = check_cultivation_tracking(content, chapter_num, rules)
     all_issues.extend(cultivation_issues)
 
     # 6. 短句堆叠
-    print("  [6/9] 短句堆叠检测...")
+    print("  [6/10] 短句堆叠检测...")
     short_issues = check_short_lines(content)
     all_issues.extend(short_issues)
 
     # 7. 叙事质量
-    print("  [7/9] 叙事质量检查...")
+    print("  [7/10] 叙事质量检查...")
     narrative_issues = check_narrative_quality(content, chapter_num)
     all_issues.extend(narrative_issues)
 
     # 8. 标点规范（2026-11：用户实读发现「AI 乱用符号」）
-    print("  [8/9] 标点规范检查...")
+    print("  [8/10] 标点规范检查...")
     punct_issues = check_punctuation(content, rules)
     all_issues.extend(punct_issues)
     p0_punct = [i for i in punct_issues if i.get("severity") == "P0"]
@@ -945,13 +1041,35 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
         print(f"    ❌ 标点 P0: {len(p0_punct)} 类问题")
 
     # 9. 节奏（句长/段落均匀度 + 主语省略；2026-11 新增）
-    print("  [9/9] 节奏与主语省略检查...")
+    print("  [9/10] 节奏与主语省略检查...")
     rhythm_issues = check_rhythm(content, rules)
     all_issues.extend(rhythm_issues)
     if rhythm_issues:
         print(f"    ⚠️ 节奏问题 {len(rhythm_issues)} 项")
 
-    # 10. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
+    # 10. 意象打卡（2026-11：治「每章开头结尾高度相似」）
+    print("  [10/10] 意象打卡检查...")
+    # 收集前两章的结尾，用于「连续章尾同款」比对
+    prev_tails = []
+    if chapter_num > 0:
+        for back in (1, 2):
+            pc = chapter_num - back
+            if pc < 1:
+                continue
+            for cand in (bc.archive_dir(_book or bc.active_book()) / f"第{pc:02d}章_最终定稿.md",
+                         bc.chapters_dir(_book or bc.active_book()) / f"第{pc:02d}章.md"):
+                if cand.exists():
+                    pt = cand.read_text(encoding="utf-8")
+                    if "```json" in pt:
+                        pt = pt.split("```json")[0]
+                    prev_tails.append((pc, pt))
+                    break
+    imagery_issues = check_imagery(content, rules, chapter_num, prev_tails)
+    all_issues.extend(imagery_issues)
+    if imagery_issues:
+        print(f"    ⚠️ 意象打卡 {len(imagery_issues)} 项")
+
+    # 11. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
     try:
         from style_rules import AI_CONNECTORS, AI_CONNECTORS_PER_KILO
         cn_chars = len(re.findall(r"[\u4e00-\u9fff]", content))

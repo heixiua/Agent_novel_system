@@ -137,6 +137,38 @@ PRONOUN_ADJACENT_MAX = 0.15       # 「他/她/它」开头的叙述句占比上
 PRONOUN_RUN_MAX = 3               # 连续几句都以代词开头就算「主语补全成瘾」
 
 
+# ── 意象打卡检测（2026-11-07；用户实读发现「每章开头结尾高度相似」）──
+#
+# 实测 1-5 章（去掉 prompt 硬要求之前的产物）：
+#   第1章结尾：铁锈、锈、神骨、河     「河底埋着神骨」「尝到铁锈味」
+#   第2章结尾：锈、神骨、河、锈河      「河底埋着神骨，地下埋着秘密」
+#   第5章结尾：铁锈、锈
+#   章节间意象集合 Jaccard 相似度 0.43-0.85（第3章vs第4章=0.85）
+#
+# 根因不是 AI 自由发挥，是 prompt 里写着「每章至少3个」「强制复用」，
+# Writer 交差式打卡。prompt 已修；这里做**代码级兜底**：
+#   光靠 prompt 不可靠，必须在成稿后能测出来。
+#
+# 检查三件事：
+#   1. 章首/章尾的意象（位置打卡）
+#   2. 单意象单章频次（刷次数）
+#   3. 与前几章结尾的重复（连续章尾同款）
+
+IMAGERY_WORDS = [
+    "糖纸", "白兔", "虎口", "伤疤", "豆浆", "铁锈", "锈",
+    "稳定剂", "神骨", "锈河", "镜子", "钝化", "黑线",
+]
+
+# 章首/章尾多少字内算「打卡区」
+IMAGERY_EDGE_WINDOW = 120
+
+# 单章单意象次数上限
+IMAGERY_MAX_PER_CHAPTER = 4
+
+# 章首/章尾命中几个意象算打卡（≥2 个基本可以确定是刻意安排）
+IMAGERY_EDGE_HIT_WARN = 2
+
+
 # ── 旁白式情感总结（P2）────────────────────────────────────
 FORBIDDEN_EMOTIONAL_SUMMARIES = [
     r"恐惧过后[，,].*?[。.]",
@@ -164,6 +196,12 @@ DEFAULT_RULES = {
     "style": {
         "forbidden_patterns": TEMPLATE_BLACKLIST,
         "forbidden_emotional_summaries": FORBIDDEN_EMOTIONAL_SUMMARIES,
+    },
+    "imagery": {
+        "words": IMAGERY_WORDS,
+        "edge_window": IMAGERY_EDGE_WINDOW,
+        "max_per_chapter": IMAGERY_MAX_PER_CHAPTER,
+        "edge_hit_warn": IMAGERY_EDGE_HIT_WARN,
     },
     "rhythm": {
         "sentence_variation_min": SENTENCE_VARIATION_MIN,
