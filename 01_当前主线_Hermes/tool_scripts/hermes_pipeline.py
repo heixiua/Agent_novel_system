@@ -759,8 +759,9 @@ def step_archive(chapter_num: int, dry_run: bool = False):
     else:
         try:
             from memory_api import MemoryAPI
-            db_path = PROJECT_ROOT / "memory_db" / "facts.db"
-            chroma_path = PROJECT_ROOT / "memory_db" / "chroma_store"
+            # 2026-11：memory_db 已归档，走 book_context（按书隔离）
+            db_path = bc.facts_db_path()
+            chroma_path = bc.chroma_path()
             memory = MemoryAPI(str(db_path), str(chroma_path))
             content = chapter_path.read_text(encoding="utf-8")
             memory.update_from_chapter(chapter_num, content)

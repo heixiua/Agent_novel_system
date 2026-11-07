@@ -30,7 +30,8 @@ SWITCH_PATH = PROJECT_ROOT / "model_switch.yaml"
 CHAPTERS_DIR = bc.chapters_dir()
 OUTLINE_DIR = bc.outline_dir()
 STYLE_LOCKS = bc.style_locks_dir()
-REPORT_DIR = PROJECT_ROOT / "03_报告与日志"
+# 2026-11：旧 03_报告与日志 已归档，报告写进当前书的目录
+REPORT_DIR = bc.book_root() / "06_报告"
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 

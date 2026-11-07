@@ -28,7 +28,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import book_context as bc  # 唯一路径入口（2026-11：多书化）
 SWITCH_PATH = PROJECT_ROOT / "model_switch.yaml"
 CHAPTERS_DIR = bc.archive_dir()
-REPORT_DIR = PROJECT_ROOT / "03_报告与日志"
+# 2026-11：旧 03_报告与日志 已归档，报告写进当前书的目录
+REPORT_DIR = bc.book_root() / "06_报告"
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 with open(SWITCH_PATH, encoding="utf-8") as f:

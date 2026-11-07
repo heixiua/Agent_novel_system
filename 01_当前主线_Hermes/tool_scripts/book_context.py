@@ -152,8 +152,24 @@ def book_meta(name: Optional[str] = None) -> Dict[str, Any]:
 
 
 def tracking_db_path(name: Optional[str] = None) -> Path:
-    """追踪库（tracking_system 建的按书 db，schema 已含 book 列）。"""
-    return HERMES_ROOT / "tracking_db" / f"{name or active_book()}.db"
+    """追踪库路径。
+
+    2026-11 重构：从「HERMES_ROOT/tracking_db/<书>.db」搬到
+    「书库/<书>/05_追踪库/<书>.db」—— 每本书完全自包含，删书
+    = 删一个目录（之前 tracking_db 在外面，删书删不干净）。
+
+    兼容旧位置：新路径不存在但旧路径存在时返回旧路径，这样迁移
+    过程中（或还没跑迁移的机器）不会突然读不到库。
+    """
+    name = name or active_book()
+    new = book_root(name) / "05_追踪库" / f"{name}.db"
+    if new.exists():
+        return new
+    old = HERMES_ROOT / "tracking_db" / f"{name}.db"
+    if old.exists():
+        return old
+    # 都不存在：返回新位置（让调用方按需创建）
+    return new
 
 
 # ── 规则合并 ─────────────────────────────────────────────

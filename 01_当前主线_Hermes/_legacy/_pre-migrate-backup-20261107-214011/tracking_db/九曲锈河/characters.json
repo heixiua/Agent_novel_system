@@ -1,0 +1,181 @@
+{
+  "_meta": {
+    "book": "九曲锈河",
+    "created": "2026-07-14T23:35:00.000000",
+    "updated": "2026-11-07T13:55:20",
+    "_read_source": "tracking_db/九曲锈河.db"
+  },
+  "characters": [
+    {
+      "id": "CHAR_001",
+      "name": "林渊",
+      "type": "主角",
+      "first_appear": "第1章",
+      "last_appear": "第5章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "青冢研究所实习学员",
+        "境界": "第一阶·失语",
+        "特征": "钝化速度是常人三倍，虎口有旧伤疤，听觉逐渐丧失"
+      },
+      "relationships": [
+        "REL_001",
+        "REL_002",
+        "REL_003"
+      ]
+    },
+    {
+      "id": "CHAR_002",
+      "name": "顾轻舟",
+      "type": "配角",
+      "first_appear": "第1章",
+      "last_appear": "第5章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "青冢研究所研究员",
+        "境界": "第三阶·遗忘",
+        "特征": "十七岁博士，极度理性，味觉丧失，情感感知消退"
+      },
+      "relationships": [
+        "REL_001"
+      ]
+    },
+    {
+      "id": "CHAR_003",
+      "name": "秦烈",
+      "type": "配角",
+      "first_appear": "第1章",
+      "last_appear": "第5章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "高中生，林渊同学",
+        "特征": "林渊唯一的朋友，声音大，热心但掩饰贫穷"
+      },
+      "relationships": [
+        "REL_002",
+        "REL_004"
+      ]
+    },
+    {
+      "id": "CHAR_004",
+      "name": "小桃",
+      "type": "配角",
+      "first_appear": "第1章",
+      "last_appear": "第5章",
+      "status": "active",
+      "added_by": "recovery",
+      "attributes": {
+        "身份": "便利店打工（红围裙）",
+        "境界": "第一阶·失语（未突破）",
+        "特征": "天真、直觉敏锐，看人时有一种不太聪明的认真；碰到林渊手背时会缩手"
+      },
+      "relationships": []
+    },
+    {
+      "id": "CHAR_005",
+      "name": "沈孤鸿",
+      "type": "配角",
+      "first_appear": "第2章",
+      "last_appear": "第2章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "青冢研究所实战训练部学员",
+        "特征": "虹膜颜色极淡，呼吸沉重，右拳缠绷带，具有攻击性"
+      },
+      "relationships": [
+        "REL_003",
+        "REL_004"
+      ]
+    },
+    {
+      "id": "CHAR_006",
+      "name": "王体育老师",
+      "type": "路人",
+      "first_appear": "第2章",
+      "last_appear": "第2章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "体育老师",
+        "特征": "四十多岁，肚子比胸大，吹哨声难听"
+      },
+      "relationships": []
+    },
+    {
+      "id": "CHAR_007",
+      "name": "篮球对手",
+      "type": "路人",
+      "first_appear": "第2章",
+      "last_appear": "第2章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "学生",
+        "特征": "比林渊高半个头，肩膀宽，言语挑衅"
+      },
+      "relationships": []
+    },
+    {
+      "id": "CHAR_008",
+      "name": "八卦男生A",
+      "type": "路人",
+      "first_appear": "第2章",
+      "last_appear": "第2章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "学生",
+        "特征": "拿手机，传播林渊将被清理的消息"
+      },
+      "relationships": []
+    },
+    {
+      "id": "CHAR_009",
+      "name": "八卦男生B",
+      "type": "路人",
+      "first_appear": "第2章",
+      "last_appear": "第2章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "学生",
+        "特征": "啃包子，被秦烈殴打"
+      },
+      "relationships": []
+    },
+    {
+      "id": "CHAR_010",
+      "name": "沈婉",
+      "type": "配角",
+      "first_appear": "第3章",
+      "last_appear": "第3章",
+      "status": "active",
+      "added_by": "json",
+      "attributes": {
+        "身份": "青冢研究所观察对象",
+        "境界": "第三阶·遗忘",
+        "状态": "感官逆流，濒临崩溃"
+      },
+      "relationships": []
+    },
+    {
+      "id": "CHAR_011",
+      "name": "江寒衣",
+      "type": "配角",
+      "first_appear": "第5章",
+      "last_appear": "第5章",
+      "status": "active",
+      "added_by": "recovery",
+      "attributes": {
+        "身份": "未知（研究所高层相关）",
+        "境界": "未知（推测高阶）",
+        "特征": "约三十岁，深灰套装，短发如刀削；高跟鞋走近时声音被吸走；微笑弧度像精密计算过；目光像审视标本"
+      },
+      "relationships": []
+    }
+  ]
+}

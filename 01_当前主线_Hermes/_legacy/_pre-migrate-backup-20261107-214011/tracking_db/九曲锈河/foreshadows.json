@@ -1,0 +1,244 @@
+{
+  "_meta": {
+    "book": "九曲锈河",
+    "created": "2026-07-14T23:35:00.000000",
+    "updated": "2026-11-07T13:55:20",
+    "_read_source": "tracking_db/九曲锈河.db"
+  },
+  "foreshadows": [
+    {
+      "id": "F001",
+      "content": "林渊钝化速度是常人三倍，且无超能力只有代价，面临被研究所清理的风险",
+      "type": "事件",
+      "planted_chapter": 1,
+      "mentioned_chapters": [
+        2
+      ],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "顾轻舟"
+      ]
+    },
+    {
+      "id": "F002",
+      "content": "公交站寻人启事上的女人照片，暗示林渊母亲失踪或下落不明",
+      "type": "人物",
+      "planted_chapter": 1,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊"
+      ]
+    },
+    {
+      "id": "F003",
+      "content": "顾轻舟提到有人想提前'处理'掉林渊，暗示研究所内部存在针对林渊的阴谋",
+      "type": "事件",
+      "planted_chapter": 1,
+      "mentioned_chapters": [
+        2
+      ],
+      "resolved_chapter": null,
+      "status": "mentioned",
+      "related_characters": [
+        "林渊",
+        "顾轻舟"
+      ]
+    },
+    {
+      "id": "F004",
+      "content": "沈孤鸿指出林渊身上有“死人的味道”和“铁锈味”，暗示其钝化程度已至临界点，且可能涉及某种特殊的死亡征兆或能量特质",
+      "type": "人物",
+      "planted_chapter": 2,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "沈孤鸿"
+      ]
+    },
+    {
+      "id": "F005",
+      "content": "沈孤鸿透露外界称林渊为“残次品”，花同样资源产出最低回报，暗示林渊在研究所的价值评估极低，增加其被抛弃的风险",
+      "type": "人物",
+      "planted_chapter": 2,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊"
+      ]
+    },
+    {
+      "id": "F006",
+      "content": "林渊回忆母亲时，发现母亲的面容轮廓变得模糊，字迹洇开，暗示除生理机能外，记忆或认知层面也开始受到钝化影响",
+      "type": "人物",
+      "planted_chapter": 2,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊"
+      ]
+    },
+    {
+      "id": "F007",
+      "content": "结尾处林渊在黑暗中坐了很久，最后摸虎口发现“什么感觉都没有”，确认痛觉完全丧失，钝化进程加速",
+      "type": "事件",
+      "planted_chapter": 2,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊"
+      ]
+    },
+    {
+      "id": "F008",
+      "content": "沈婉作为“第三阶·遗忘”觉醒者，因突破失败导致感官逆流，重新感知痛苦，暗示钝化机制可能存在可逆性或副作用",
+      "type": "人物",
+      "planted_chapter": 3,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "沈婉",
+        "顾轻舟"
+      ]
+    },
+    {
+      "id": "F009",
+      "content": "神秘人格“锈”通过镜子与林渊对话，并告知稳定剂已过期三天，暗示林渊的身体状况被人为监控或故意忽视",
+      "type": "人物",
+      "planted_chapter": 3,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F010",
+      "content": "秦烈表示若林渊失去知觉将把他“绑起来”，暗示两人羁绊加深，但也预示秦烈可能成为林渊后续失控时的制约力量",
+      "type": "事件",
+      "planted_chapter": 3,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "秦烈",
+        "林渊"
+      ]
+    },
+    {
+      "id": "F011",
+      "content": "秦烈捡到一张带有类似锈手指划痕的纸条，暗示锈的影响力或痕迹已延伸至现实世界，且秦烈可能无意中卷入更深的阴谋。",
+      "type": "物品",
+      "planted_chapter": 4,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "秦烈",
+        "锈"
+      ]
+    },
+    {
+      "id": "F012",
+      "content": "虎口黑线自第4章起持续蔓延（伤疤边缘→手腕），伴骨髓深处瘙痒，暗示锈的侵蚀在加速",
+      "type": "事件",
+      "planted_chapter": 4,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F013",
+      "content": "林渊主动选择找锈交易「一段记忆，换一次机会」，暗示愿以记忆为代价换力量",
+      "type": "事件",
+      "planted_chapter": 4,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F014",
+      "content": "顾轻舟私自下调林渊钝化数据四个百分点并称「你欠我一次」，透露「我小时候，也有人帮过我妈」——她造假有私人动机",
+      "type": "事件",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "顾轻舟",
+        "林渊"
+      ]
+    },
+    {
+      "id": "F015",
+      "content": "江寒衣首次出场即知林渊底细，称他「钝化最快的」，暗示高层早已把他纳入某种计划",
+      "type": "人物",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "江寒衣",
+        "林渊"
+      ]
+    },
+    {
+      "id": "F016",
+      "content": "糖纸上的「锈」字消失（糖纸无字），暗示锈的痕迹在林渊意识中淡出或转移",
+      "type": "物品",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊",
+        "锈"
+      ]
+    },
+    {
+      "id": "F017",
+      "content": "锈不需镜子即可在林渊颅腔内发声，评价江寒衣「她的笑比你的面具还假」——能力边界扩张",
+      "type": "人物",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "锈",
+        "江寒衣"
+      ]
+    },
+    {
+      "id": "F018",
+      "content": "林渊想起「巷子里那个穿西装的男人」说过的一句冷话，内容未揭露",
+      "type": "事件",
+      "planted_chapter": 5,
+      "mentioned_chapters": [],
+      "resolved_chapter": null,
+      "status": "active",
+      "related_characters": [
+        "林渊"
+      ]
+    }
+  ]
+}

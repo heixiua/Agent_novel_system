@@ -1,0 +1,15 @@
+{
+  "chapter": 0,
+  "status": "pending",
+  "status_list": ["pending", "writing", "reviewing", "polishing", "simulating", "archiving", "done", "failed"],
+  "created_at": "",
+  "updated_at": "",
+  "outline_file": "",
+  "draft_file": "",
+  "polished_file": "",
+  "qa_report_file": "",
+  "simulation_report_file": "",
+  "retry_count": 0,
+  "max_retries": 2,
+  "error_log": []
+}

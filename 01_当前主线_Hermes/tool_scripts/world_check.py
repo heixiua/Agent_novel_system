@@ -169,6 +169,101 @@ def check_gender_consistency(content: str, rules: dict) -> list[dict]:
     return issues
 
 
+def check_punctuation(content: str, rules: dict) -> list[dict]:
+    """标点规范检查（2026-11 新增）。
+
+    用户实读定稿时发现「AI 乱用符号」：直角引号 146 次、方括号 40 次、
+    Markdown 星号漏进正文、同一本书三套引号风格。
+
+    分三级：
+      P0 禁用字符（直角引号/方括号/波浪号）—— 可直接自动替换，出现即错
+      P0 可疑模式（Markdown ** *** [] ... 连续感叹号）—— 需人工判断
+      P2 破折号密度 —— 不硬禁，只报密度高与「单段3处以上」
+
+    破折号为什么不硬禁：参考 awesome-novel-agent 的判定法——
+    「删掉破折号及两侧内容，意思是否变模糊？不变则删」。
+    合规的（后接动机/结果）该留，间注式冗余才删。所以只报密度，
+    让人/审稿模型逐处判断，不做无脑删除。
+    """
+    issues = []
+    punct = rules.get("punctuation") or {}
+    if not punct:
+        return issues
+
+    cn = len(re.findall(r"[\u4e00-\u9fff]", content))
+    kilo = max(cn / 1000.0, 0.001)
+
+    # 1. 禁用字符：逐字符统计 + 给出可执行替换
+    forbidden = punct.get("forbidden_chars") or {}
+    for ch, repl in forbidden.items():
+        cnt = content.count(ch)
+        if cnt == 0:
+            continue
+        # 取第一处上下文
+        idx = content.find(ch)
+        issues.append({
+            "type": "punctuation_forbidden_char",
+            "severity": "P0",
+            "problem": f"禁用符号「{ch}」出现 {cnt} 次（应改为「{repl}」）",
+            "char": ch,
+            "count": cnt,
+            "replacement": repl,
+            "context": content[max(0, idx - 18):idx + 18].replace("\n", " "),
+            "auto_fix": True,
+        })
+
+    # 2. 可疑模式
+    for pat, desc in (punct.get("suspicious_patterns") or []):
+        try:
+            hits = list(re.finditer(pat, content))
+        except re.error:
+            continue
+        if not hits:
+            continue
+        m = hits[0]
+        issues.append({
+            "type": "punctuation_suspicious",
+            "severity": "P0",
+            "problem": f"{desc}（{len(hits)} 处）",
+            "count": len(hits),
+            "context": content[max(0, m.start() - 18):m.end() + 18].replace("\n", " "),
+            "auto_fix": False,
+        })
+
+    # 3. 破折号：密度 + 单段聚集
+    warn_per_kilo = punct.get("dash_per_kilo_warn", 2.0)
+    dash_cnt = content.count("——")
+    density = dash_cnt / kilo
+    if density > warn_per_kilo:
+        issues.append({
+            "type": "dash_density",
+            "severity": "P2",
+            "problem": (f"破折号密度偏高：{dash_cnt} 处 / {density:.1f} 每千字"
+                        f"（阈值 {warn_per_kilo}）。请逐处核对："
+                        f"删掉后意思变模糊的保留，间注式冗余的改句号"),
+            "count": dash_cnt,
+            "density": round(density, 2),
+            "auto_fix": False,
+        })
+
+    warn_per_para = punct.get("dash_per_paragraph_warn", 3)
+    heavy = [(i, p) for i, p in enumerate(content.split("\n\n"))
+             if p.count("——") >= warn_per_para]
+    if heavy:
+        i, p = heavy[0]
+        issues.append({
+            "type": "dash_cluster",
+            "severity": "P2",
+            "problem": (f"{len(heavy)} 个段落出现 {warn_per_para} 处以上破折号"
+                        f"（疑似间注式冗余聚集）"),
+            "count": len(heavy),
+            "context": p[:80].replace("\n", " "),
+            "auto_fix": False,
+        })
+
+    return issues
+
+
 def check_forbidden_terms(content: str, rules: dict) -> list[dict]:
     """
     检查世界观黑名单（僵尸/鬼魂/幽灵/系统/手机等）。
@@ -578,7 +673,20 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
             "fixes": [],
         }
 
-    content = full_path.read_text(encoding="utf-8")
+    raw = full_path.read_text(encoding="utf-8")
+
+    # 剥掉文件末尾的 ```json 元数据块（章节文件常带 writer 输出的结构化 meta）。
+    #
+    # 2026-11 修：不剥的话检查器是在读元数据而不是正文——
+    # 「方括号 [] 不该出现在正文」全部来自 "level_changes": [] 这类字段，
+    # 是彻头彻尾的误报；字数统计也被元数据污染（判「短句堆叠」时不准确）。
+    # 正文 = ```json 之前的部分。
+    content = raw.split("```json")[0].rstrip() if "```json" in raw else raw
+    # 也兼容没有 ``` 围栏、直接以 JSON 结尾的老文件
+    if "```json" not in raw:
+        trimmed = re.sub(r'\n\{\s*\n?\s*"[a-z_]+"\s*:.*\}\s*$', '', raw, flags=re.DOTALL)
+        if trimmed and len(trimmed) > len(raw) * 0.5:
+            content = trimmed
     # 规则跟着「文件所属的书」走，而不是跟着活动书走：
     # 检查 书库/乙书/… 的正文时，绝不能拿甲书的境界表/黑名单去套。
     _book = bc.book_from_path(full_path)
@@ -629,7 +737,20 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
     narrative_issues = check_narrative_quality(content, chapter_num)
     all_issues.extend(narrative_issues)
 
-    # 8. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
+    # 8. 标点规范（2026-11：用户实读发现「AI 乱用符号」）
+    print("  [8/8] 标点规范检查...")
+    punct_issues = check_punctuation(content, rules)
+    all_issues.extend(punct_issues)
+    p0_punct = [i for i in punct_issues if i.get("severity") == "P0"]
+    if p0_punct:
+        # 禁用字符可直接自动修（直角引号→弯引号 等）
+        for i in p0_punct:
+            if i.get("auto_fix") and i.get("char") and i.get("replacement"):
+                all_fixes.append(
+                    f"符号「{i['char']}」→「{i['replacement']}」（{i['count']}处）")
+        print(f"    ❌ 标点 P0: {len(p0_punct)} 类问题")
+
+    # 9. AI 连接词密度（rules.md 3.2；此前没有任何代码检查这些词）
     try:
         from style_rules import AI_CONNECTORS, AI_CONNECTORS_PER_KILO
         cn_chars = len(re.findall(r"[\u4e00-\u9fff]", content))

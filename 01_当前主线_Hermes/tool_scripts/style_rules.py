@@ -57,6 +57,50 @@ COMBO_PATTERNS = [
 AI_CONNECTORS = ["突然", "然后", "但是", "因此", "她感到", "他意识到"]
 AI_CONNECTORS_PER_KILO = 4.0   # 每千字超过此密度报 P2
 
+# ── 标点规范（2026-11 加；用户实读定稿发现「AI 乱用符号」）──────
+#
+# 实测《九曲锈河》1-5 章（21395 字）：
+#   直角引号 「」  146 次 —— 日式轻小说风格，中文网文不用
+#   方括号 []       40 次 —— 不该出现在正文
+#   星号 ** / ***   10 次 —— Markdown 分隔符漏进正文
+#   引号风格        第1-2章「」、第3-4章“”、第5章混用 —— 同一本书三种风格
+#
+# 参考 awesome-novel-agent 的做法：**不硬禁破折号，而是判定用法**
+#   「删掉破折号及两侧内容，意思是否变模糊？不变则删。」
+#   保留：磨石声沙沙，磨两下，停一下——他怕磨偏。（后接动机）
+#   删除：他——一个干了二十年的老师傅——拿起锤子。（间注式冗余）
+#   信号：一段内三处以上破折号 ≈ 间注冗余聚集
+# 所以破折号只报密度与密度异常，不逐字禁止。
+
+# 必须替换掉的字符（出现即 P0，可直接自动修）
+FORBIDDEN_PUNCT_CHARS = {
+    "「": "“",   # 直角引号开
+    "」": "”",   # 直角引号闭
+    "【": "（",
+    "】": "）",
+    "～": "，",
+    "~": "，",   # 正文里的波浪号基本是误用
+}
+
+# 出现即报但需要按上下文判断的（不能盲替换）
+SUSPICIOUS_PATTERNS = [
+    (r"\*\*\*", "Markdown 分隔符 *** 漏进正文，应改成空行分场"),
+    (r"\*\*[^*\n]+\*\*", "Markdown 加粗 ** 漏进正文"),
+    (r"(?<!\*)\*[^*\n]{1,20}\*(?!\*)", "Markdown 斜体 * 漏进正文"),
+    (r"\[[^\]\n]{0,30}\]", "方括号 [] 不该出现在正文"),
+    (r"\.\.\.", "英文三点省略号，中文应为 ……"),
+    (r"[!?]{2,}", "连续感叹号/问号堆叠"),
+]
+
+# 引号统一：正文对话一律用中文弯双引号
+STANDARD_QUOTE_OPEN = "“"
+STANDARD_QUOTE_CLOSE = "”"
+
+# 破折号：密度预警（不硬禁）
+DASH_PER_KILO_WARN = 2.0      # 每千字超过此值报 P2（定稿实测 3.1，龙族约 1-2）
+DASH_PER_PARAGRAPH_WARN = 3   # 单段内三处以上 ≈ 间注冗余聚集
+
+
 # ── 旁白式情感总结（P2）────────────────────────────────────
 FORBIDDEN_EMOTIONAL_SUMMARIES = [
     r"恐惧过后[，,].*?[。.]",
@@ -84,6 +128,14 @@ DEFAULT_RULES = {
     "style": {
         "forbidden_patterns": TEMPLATE_BLACKLIST,
         "forbidden_emotional_summaries": FORBIDDEN_EMOTIONAL_SUMMARIES,
+    },
+    "punctuation": {
+        "forbidden_chars": FORBIDDEN_PUNCT_CHARS,
+        "suspicious_patterns": SUSPICIOUS_PATTERNS,
+        "quote_open": STANDARD_QUOTE_OPEN,
+        "quote_close": STANDARD_QUOTE_CLOSE,
+        "dash_per_kilo_warn": DASH_PER_KILO_WARN,
+        "dash_per_paragraph_warn": DASH_PER_PARAGRAPH_WARN,
     },
     "combat": {"cross_realm_max_layers": 0},
 }

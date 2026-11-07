@@ -9,12 +9,15 @@
 """
 
 import sqlite3
+import sys
 import chromadb
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = PROJECT_ROOT / "memory_db" / "facts.db"
-CHROMA_PATH = str(PROJECT_ROOT / "memory_db" / "chroma_store")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc  # 2026-11：路径走唯一入口，不再硬编码 memory_db
+DB_PATH = bc.facts_db_path()
+CHROMA_PATH = str(bc.chroma_path())
 
 
 def view_sqlite(detail: bool = False):
