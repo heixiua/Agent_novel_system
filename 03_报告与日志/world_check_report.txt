@@ -1,0 +1,89 @@
+{
+  "passed": false,
+  "file": "D:\\AI sandbox\\dsh-sandbox\\Agent_novel_system\\repo\\书库\\九曲锈河\\02_正文\\第06章.md",
+  "chapter": 6,
+  "total_issues": 9,
+  "p0_count": 2,
+  "p1_count": 1,
+  "p2_count": 6,
+  "issues": [
+    {
+      "type": "cultivation_missing",
+      "severity": "P1",
+      "problem": "第6章未标注主角修为（日常章可忽略）",
+      "chapter": 6
+    },
+    {
+      "type": "short_lines",
+      "severity": "P2",
+      "problem": "检测到65处短句堆叠（≤15汉字且非对话）",
+      "count": 65,
+      "examples": [
+        "秦烈不知道什么时候坐到了他旁边。",
+        "「跑不掉。」林渊说。",
+        "「你倒是认命。」",
+        "突然，他抬起头，目光扫过整片场地。",
+        "没有人说话。"
+      ]
+    },
+    {
+      "type": "punctuation_forbidden_char",
+      "severity": "P0",
+      "problem": "禁用符号「「」出现 33 次（应改为「“」）",
+      "char": "「",
+      "count": 33,
+      "replacement": "“",
+      "context": "秦烈不知道什么时候坐到了他旁边。  「你坐那么后面，」秦烈声音很大，呼出",
+      "auto_fix": true
+    },
+    {
+      "type": "punctuation_forbidden_char",
+      "severity": "P0",
+      "problem": "禁用符号「」」出现 33 次（应改为「”」）",
+      "char": "」",
+      "count": 33,
+      "replacement": "”",
+      "context": "候坐到了他旁边。  「你坐那么后面，」秦烈声音很大，呼出的白雾糊了林渊一",
+      "auto_fix": true
+    },
+    {
+      "type": "rhythm_no_long",
+      "severity": "P2",
+      "problem": "长句（>40字）占比仅 0.8%（网文常见 ≥4%）。缺少铺陈型长句，氛围描写撑不起来",
+      "ratio": 0.008
+    },
+    {
+      "type": "rhythm_pronoun_heavy",
+      "severity": "P2",
+      "problem": "叙述句以「他/她/它」开头的占 26.6%（上限 15%）。中文真人写作大量承前省略主语，每句都补主语是最典型的 AI 腔",
+      "ratio": 0.266,
+      "count": 66,
+      "total": 248
+    },
+    {
+      "type": "rhythm_pronoun_run",
+      "severity": "P2",
+      "problem": "连续 3 句都以代词开头（上限 3），主语补全成瘾。示例：他站得离所有人都有点远，双臂交叉抱在 / 他的头发比上次在林渊记忆里见的要长， / 他盯着地上的一条水渍，呼吸很重，胸腔",
+      "run": 3
+    },
+    {
+      "type": "imagery_overuse",
+      "severity": "P2",
+      "problem": "意象「糖纸」全章出现 16 次（上限 4）。超过就是刷次数，每一次出现都会削弱它",
+      "word": "糖纸",
+      "count": 16
+    },
+    {
+      "type": "imagery_overuse",
+      "severity": "P2",
+      "problem": "意象「豆浆」全章出现 5 次（上限 4）。超过就是刷次数，每一次出现都会削弱它",
+      "word": "豆浆",
+      "count": 5
+    }
+  ],
+  "fixes": [
+    "符号「「」→「“」（33处）",
+    "符号「」」→「”」（33处）"
+  ],
+  "checked_at": "2026-11-08T02:04:58.358093"
+}

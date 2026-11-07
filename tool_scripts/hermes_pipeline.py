@@ -34,11 +34,20 @@ from typing import Optional
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PYTHON_EXE = sys.executable  # 自动检测当前Python解释器
-PYTHON_ARGS = []
+# 2026-11-08 修：必须是 -X utf8。
+# 中文 Windows 子进程的 sys.stdout.encoding 默认是 gbk，
+# 而 codex_api_call 用 print(json.dumps(ensure_ascii=False)) 输出中文，
+# 交给 GBK stdout 会被转成不可逆的 U+FFFD 替换字符 —— 写盘后全文乱码。
+# 之前 PYTHON_ARGS = [] 等于这个保护从来没生效过。
+PYTHON_ARGS = ["-X", "utf8"]
 
 # 路径（2026-11 多书化：全部走 book_context，书名不再写死）
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_context as bc
+# 2026-11-08 修：safe_io 一直没被 import，但细纲保存/归档等多处都在调用它。
+# 之前没暴露是因为细纲生成从未成功执行到那次 write_text_atomic
+# （要么 max_tokens 太小返回空，要么 provider timeout）。
+import safe_io
 BOOK_NAME = bc.active_book()
 CHAPTERS_DIR = bc.chapters_dir()
 OUTLINE_DIR = bc.outline_dir()
@@ -671,6 +680,26 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
             if continuation:
                 continuation = re.sub(r'^```\w*\n', '', continuation)
                 continuation = re.sub(r'\n```$', '', continuation)
+
+                # 2026-11-08 修：防止「重复粘贴整段」
+                #
+                # 实测第6章出现过：8994 字里有 6 段完全相同的
+                # 「影像还在 / 你看 / 那不是刚才发生的事」。
+                # 原因是续写 prompt 给了「正文最后 500 字」做起点，
+                # 模型没有「接着写」，而是把这段上下文重新展开了一遍。
+                #
+                # 检测办法：看续写内容的前 60 字是否已经出现在原文里。
+                # 如果原文里已经有这一整段，说明模型在复述而不是续写。
+                _cont_head = re.sub(r'\s+', '', continuation)[:60]
+                _body_now = (content.split("```json")[0]
+                             if "```json" in content else content)
+                _body_norm = re.sub(r'\s+', '', _body_now)
+                if _cont_head and _cont_head in _body_norm:
+                    logger.warning(
+                        f"  续写内容与已有正文重复（前60字已存在），"
+                        f"判定为模型复述而非续写，停止续写")
+                    break
+
                 # 拼接续写内容（追加到正文末尾，JSON块之前）
                 if "```json" in content:
                     parts = content.split("```json", 1)

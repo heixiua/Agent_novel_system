@@ -317,6 +317,15 @@ def call_llm_with_fallback(
 
 
 def main():
+    # 2026-11-08：强制 stdout/stderr 用 UTF-8。
+    # 中文 Windows 默认 gbk，print 中文会变成不可逆的替换字符。
+    # 即使调用方忘了传 -X utf8，这里也能兜住。
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
     parser = argparse.ArgumentParser(description="Codex Agent API调用器（5级降级）")
     parser.add_argument(
         "--agent", "-a", required=True,
