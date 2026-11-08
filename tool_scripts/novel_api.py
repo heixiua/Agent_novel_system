@@ -891,6 +891,34 @@ def action_game_state(book: str | None, chapter: int) -> int:
             pass  # 新库可能还没 foreshadows 扩展列
         finally:
             conn.close()
+
+    # 事实库里有、实体表没登记的角色 → 补幽灵节点（沿用 action_world 的做法）。
+    # 实测「锈」在 facts 有 3 条但 entities 没有；不补的话队伍栏会丢掉这个
+    # 核心配角。gameState 是界面唯一数据源，必须自带，别让前端再拼一次。
+    fp = bc.facts_db_path(name)
+    if fp.exists():
+        known = {n["name"] for n in nodes}
+        fconn = None
+        try:
+            fconn = sqlite3.connect(fp)
+            for oname, cnt in fconn.execute(
+                    "SELECT entity_name, COUNT(*) n FROM facts "
+                    "WHERE is_current=1 AND entity_type='character' "
+                    "GROUP BY entity_name ORDER BY n DESC"):
+                if oname and oname not in known:
+                    nodes.append({
+                        "id": f"ghost:{oname}", "code": "", "name": oname,
+                        "kind": "character", "type": "", "first": 0, "last": 0,
+                        "status": "active", "owner": "", "description": "",
+                        "attrs": {}, "ghost": True, "factCount": cnt,
+                    })
+                    known.add(oname)
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            if fconn is not None:
+                fconn.close()
+
     # 过期判定：埋入超 50 章未回收
     latest = bc.latest_chapter(name)
     for f in fs_list:
