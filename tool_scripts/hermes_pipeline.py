@@ -30,6 +30,19 @@ from typing import Optional
 
 
 # ---------------------------------------------------------------------------
+# 导演台排片注入（工坊 v2，2026-11-09）
+# ---------------------------------------------------------------------------
+def _director_plans(chapter_num: int) -> str:
+    """读本章 GM 排片，拼成硬指令段。库/模块不存在时静默返回空串，不影响老流水线。"""
+    try:
+        import state_events as se
+        return se.plans_for_prompt(BOOK_NAME, chapter_num)
+    except Exception as e:
+        logger.warning(f"  ⚠️ 导演台排片读取失败（不影响生成）: {e}")
+        return ""
+
+
+# ---------------------------------------------------------------------------
 # 配置
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -436,6 +449,12 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     # 提取本章专用大纲
     chapter_outline_specific = _extract_chapter_outline(zonggang_text, chapter_num)
 
+    # 导演台排片（GM 硬指令）：作者按章排的挂彩/获得/失去/回收伏笔，
+    # 必须进 router 细纲，否则细纲不带、writer 更不可能凭空写出来。
+    director_plans = _director_plans(chapter_num)
+    if director_plans:
+        logger.info(f"  导演台排片已注入（第{chapter_num}章）")
+
     # 卷弧滚动规划：把本章所在的弧 compass 注入，让 router 知道「本章不是孤立的」
     arc_compass = _arc_compass_for(chapter_num)
     if arc_compass:
@@ -454,6 +473,8 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 {chapter_outline_specific}
 
 {arc_compass}
+
+{director_plans}
 
 {continuity_hint}
 
@@ -614,9 +635,14 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
 - 重复上一章已发生的场景
 - 时间线倒退"""
 
+    # 导演台排片再给 writer 一份（细纲可能被压缩，双保险）
+    writer_plans = _director_plans(chapter_num)
+
     prompt = f"""🔴🔴🔴 核心指令：严格遵循以下细纲撰写《{BOOK_NAME}》第{chapter_num}章正文 🔴🔴🔴
 
 {world_memory_text}
+
+{writer_plans}
 
 【最高权重·龙族文风锁死规则（永久生效，绝对不可违反，违反即错误）】
 
@@ -1203,6 +1229,25 @@ def main():
                 logger.warning(f"  追踪更新失败: {result.get('error')}")
         except Exception as e:
             logger.warning(f"  追踪更新异常: {e}")
+
+    # 步骤5.6: 导演台排片对账（工坊 v2）
+    # 正文已成文 → 逐条核验 GM 排片有没有被 Writer 落实，未落实的进界面标红。
+    # 纯本地确定性检查，失败只告警，绝不影响「全流程」的完成判定。
+    if not args.dry_run:
+        try:
+            import state_events as se
+            rec = se.reconcile_chapter(BOOK_NAME, ch)
+            if rec.get("ok"):
+                s = rec["summary"]
+                logger.info(f"  导演台对账: 落实 {s['applied']}/{s['total']}，"
+                            f"待落实 {s['pending']}（正文来源: {rec['source']}）")
+                for r in rec["results"]:
+                    if not r["applied"]:
+                        logger.warning(f"    ⚠️ 未落实 [{r['kindLabel']}] "
+                                       f"{r['entity']}：{r['detail']} "
+                                       f"(命中 {len(r['hit'])}/{r['total']})")
+        except Exception as e:
+            logger.warning(f"  导演台对账异常（不影响成稿）: {e}")
 
     elapsed = time.time() - t_start
     logger.info(f"{'='*60}")

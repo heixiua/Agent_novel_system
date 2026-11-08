@@ -819,6 +819,147 @@ def action_restore(book: str | None, stamp: str) -> int:
     return out({"ok": True, "book": name, "restore": r})
 
 
+# ---------------------------------------------------- 工坊 v2：导演台 / 游戏化
+#
+# 三件套（队伍栏 / 任务日志 / 导演台）共用的数据层是 state_events 表，
+# 与 entities/foreshadows 同库（追踪库）。这里只做 JSON 封装，判断全在
+# state_events.py —— 命令行与插件共用一份实现，不重算。
+def action_game_state(book: str | None, chapter: int) -> int:
+    """队伍栏 + 任务日志 + 导演台 的一次性数据源。
+
+    返回：
+      nodes/edges/foreshadows —— 复用 action_world 的既有数据（前端一份就够）
+      plans                   —— 本章排片（含对账状态）
+      summary                 —— 本章 排片/已落实/待落实
+      kinds                   —— kind 中文标签表（前端不必硬编码）
+    """
+    import book_context as bc
+    import state_events as se
+    name = book or bc.active_book()
+    # 世界数据：直接调同文件里的函数，但它是 out() 会 print —— 改成内联读取
+    tp = bc.tracking_db_path(name)
+    nodes, edges, fs_list = [], [], []
+    if tp.exists():
+        conn = sqlite3.connect(tp)
+        conn.row_factory = sqlite3.Row
+        try:
+            for r in conn.execute(
+                    "SELECT code, kind, name, type, first_chapter, last_chapter, "
+                    "status, owner, description, attributes FROM entities"):
+                nodes.append({
+                    "id": r["code"] or r["name"], "code": r["code"] or "",
+                    "name": r["name"], "kind": r["kind"] or "character",
+                    "type": r["type"] or "", "first": r["first_chapter"] or 0,
+                    "last": r["last_chapter"] or 0, "status": r["status"] or "active",
+                    "owner": r["owner"] or "", "description": r["description"] or "",
+                    "attrs": _parse_attrs(r["attributes"]),
+                })
+            for r in conn.execute(
+                    "SELECT code, from_name, to_name, relation, first_chapter, "
+                    "updated_chapter FROM relationships"):
+                edges.append({
+                    "id": r["code"] or f"{r['from_name']}->{r['to_name']}",
+                    "code": r["code"] or "", "from": r["from_name"],
+                    "to": r["to_name"], "relation": r["relation"] or "",
+                    "chapter": r["updated_chapter"] or r["first_chapter"] or 0,
+                })
+            for r in conn.execute(
+                    "SELECT code, content, type, status, planted_chapter, mentioned, "
+                    "resolved_chapter, related, revealed_to_reader, known_by "
+                    "FROM foreshadows"):
+                try:
+                    rel = json.loads(r["related"]) if r["related"] else []
+                except (json.JSONDecodeError, TypeError):
+                    rel = []
+                if isinstance(rel, str):
+                    rel = [rel]
+                try:
+                    known = json.loads(r["known_by"]) if r["known_by"] else []
+                except (json.JSONDecodeError, TypeError):
+                    known = []
+                fs_list.append({
+                    "id": r["code"] or "", "content": r["content"] or "",
+                    "type": r["type"] or "", "status": r["status"] or "active",
+                    "planted": r["planted_chapter"] or 0,
+                    "mentioned": r["mentioned"] or "",
+                    "resolved": r["resolved_chapter"] or 0,
+                    "related": rel if isinstance(rel, list) else [],
+                    "revealedToReader": bool(r["revealed_to_reader"]),
+                    "knownBy": known if isinstance(known, list) else [],
+                })
+        except sqlite3.OperationalError:
+            pass  # 新库可能还没 foreshadows 扩展列
+        finally:
+            conn.close()
+    # 过期判定：埋入超 50 章未回收
+    latest = bc.latest_chapter(name)
+    for f in fs_list:
+        last = f["planted"] or 0
+        raw = f["mentioned"]
+        if isinstance(raw, int):
+            last = max(last, raw)
+        elif raw:
+            for tok in str(raw).replace("，", ",").split(","):
+                if tok.strip().isdigit():
+                    last = max(last, int(tok.strip()))
+        f["gapChapters"] = max(0, latest - last)
+        f["expired"] = (f["status"] in ("active", "mentioned")
+                        and f["gapChapters"] >= 50)
+    plans = se.list_events(name, chapter=chapter, source="planned")
+    return out({
+        "ok": True, "book": name, "chapter": chapter,
+        "nodes": nodes, "edges": edges, "foreshadows": fs_list,
+        "plans": plans, "summary": se.plans_summary(name, chapter),
+        "kinds": se.KIND_LABELS,
+    })
+
+
+def action_plan_add(args) -> int:
+    import book_context as bc
+    import state_events as se
+    name = args.book or bc.active_book()
+    try:
+        row = se.add_plan(name, args.chapter, args.kind, args.detail,
+                          entity_name=args.entity or "", entity_code=args.code or "",
+                          check_words=args.check_words or "")
+    except (ValueError, RuntimeError) as e:
+        return fail(str(e))
+    return out({"ok": True, "plan": row,
+                "summary": se.plans_summary(name, args.chapter)})
+
+
+def action_plan_delete(args) -> int:
+    import book_context as bc
+    import state_events as se
+    name = args.book or bc.active_book()
+    ok = se.delete_plan(name, args.id)
+    return out({"ok": ok, "summary": se.plans_summary(name, args.chapter)})
+
+
+def action_plan_set_applied(args) -> int:
+    import book_context as bc
+    import state_events as se
+    name = args.book or bc.active_book()
+    ok = se.set_applied(name, args.id, bool(args.applied))
+    return out({"ok": ok, "summary": se.plans_summary(name, args.chapter)})
+
+
+def action_plan_reconcile(book: str | None, chapter: int) -> int:
+    import book_context as bc
+    import state_events as se
+    name = book or bc.active_book()
+    return out(se.reconcile_chapter(name, chapter))
+
+
+def action_plan_timeline(book: str | None, entity: str) -> int:
+    """角色详情「事件时间线」：该实体的 state_events + 事实库章节记录。"""
+    import book_context as bc
+    import state_events as se
+    name = book or bc.active_book()
+    events = se.timeline_for_entity(name, entity)
+    return out({"ok": True, "book": name, "entity": entity, "events": events})
+
+
 # ---------------------------------------------------- 书管理：切换 / 删除
 def action_switch_book(name: str) -> int:
     """真正切换活动书（改 active_book.json，影响命令行与所有脚本）。"""
@@ -1195,6 +1336,36 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--stamp", required=True)
 
+    # 工坊 v2 导演台 / 游戏化
+    p = sub.add_parser("game-state")
+    p.add_argument("--book", default=None)
+    p.add_argument("--chapter", "-c", type=int, required=True)
+    p = sub.add_parser("plan-add")
+    p.add_argument("--book", default=None)
+    p.add_argument("--chapter", "-c", type=int, required=True)
+    p.add_argument("--kind", required=True,
+                   choices=["wound", "gain", "lose", "status", "equip",
+                            "foreshadow", "event"])
+    p.add_argument("--detail", required=True)
+    p.add_argument("--entity", default="")
+    p.add_argument("--code", default="")
+    p.add_argument("--check-words", default="")
+    p = sub.add_parser("plan-delete")
+    p.add_argument("--book", default=None)
+    p.add_argument("--chapter", "-c", type=int, required=True)
+    p.add_argument("--id", type=int, required=True)
+    p = sub.add_parser("plan-set-applied")
+    p.add_argument("--book", default=None)
+    p.add_argument("--chapter", "-c", type=int, required=True)
+    p.add_argument("--id", type=int, required=True)
+    p.add_argument("--applied", type=int, default=1, choices=[0, 1])
+    p = sub.add_parser("plan-reconcile")
+    p.add_argument("--book", default=None)
+    p.add_argument("--chapter", "-c", type=int, required=True)
+    p = sub.add_parser("plan-timeline")
+    p.add_argument("--book", default=None)
+    p.add_argument("--entity", required=True)
+
     p = sub.add_parser("world")
     p.add_argument("--book", default=None)
     p = sub.add_parser("entity")
@@ -1268,6 +1439,18 @@ def main() -> int:
             return action_snapshots(args.book)
         if args.cmd == "restore":
             return action_restore(args.book, args.stamp)
+        if args.cmd == "game-state":
+            return action_game_state(args.book, args.chapter)
+        if args.cmd == "plan-add":
+            return action_plan_add(args)
+        if args.cmd == "plan-delete":
+            return action_plan_delete(args)
+        if args.cmd == "plan-set-applied":
+            return action_plan_set_applied(args)
+        if args.cmd == "plan-reconcile":
+            return action_plan_reconcile(args.book, args.chapter)
+        if args.cmd == "plan-timeline":
+            return action_plan_timeline(args.book, args.entity)
         if args.cmd == "world":
             return action_world(args.book)
         if args.cmd == "entity":
