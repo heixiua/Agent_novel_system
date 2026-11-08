@@ -268,6 +268,26 @@ def check_punctuation(content: str, rules: dict) -> list[dict]:
             "auto_fix": False,
         })
 
+    # 4. 去 AI 味句式 lint（2026-11-08 加，学 oh-story story-deslop）
+    #    blocking 规则 → P1；advisory 规则 → P2。
+    try:
+        from style_rules import detect_ai_slop
+        for h in detect_ai_slop(content):
+            sev = "P1" if h["severity"] == "blocking" else "P2"
+            issues.append({
+                "type": "ai_slop",
+                "rule": h["id"],
+                "severity": sev,
+                "problem": (f"AI 味句式「{h['id']}」"
+                            f"{'（确定性拦截）' if h['severity'] == 'blocking' else '（按读感判断）'}"),
+                "line": h["line"],
+                "context": h["snippet"],
+                "auto_fix": False,
+            })
+    except Exception:
+        # 规则缺失不影响标点检查
+        pass
+
     return issues
 
 

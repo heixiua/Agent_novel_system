@@ -101,6 +101,84 @@ DASH_PER_KILO_WARN = 2.0      # 每千字超过此值报 P2（定稿实测 3.1�
 DASH_PER_PARAGRAPH_WARN = 3   # 单段内三处以上 ≈ 间注冗余聚集
 
 
+# ── 去 AI 味句式 lint（2026-11-08；学 oh-story 的 story-deslop）──
+#
+# oh-story 的核心认知：去 AI 味不是「调 prompt 让它少写」，而是**确定性 lint**
+# （逐条匹配已知句式模板，给出行号+命中片段+改写方向）。它把 7 类 blocking 句式
+# 直接拦截，其他按读感判断。我们第 1-5 章的「打卡式重复」「开头结尾相似」正是
+# 意象强制复用 + 每段必带锚点导致的；这里做代码级兜底。
+#
+# 规则设计：
+#   - blocking：出现即判违规（破折号冗余、不是A而是B、否定堆砌）
+#   - advisory：按密度报（复读腔、总结腔），不阻塞
+# 阈值与 oh-story 对齐；纯正则，零第三方依赖。
+
+import re as _re
+
+AI_SLOP_RULES = [
+    # 「不是 A，而是 B」句式 —— AI 最爱用的抽象对比
+    {"id": "not-is-comparison", "re": r"不是[^。，]{1,14}?，?而是",
+     "severity": "blocking", "max": 0},
+    # 否定堆砌：「没有犹豫，没有生涩，」连续否定
+    {"id": "negation-parade", "re": r"(?:没有|不再|不会|无从)[^。，]{0,8}[，,]",
+     "severity": "blocking", "max": 1, "per": "paragraph"},
+    # 破折号冗余：单段内 ≥3 处破折号 ≈ 间注式冗余聚集（与上文 dash 密度互补，
+    # 这里针对「单段堆叠」直接 block）
+    {"id": "em-dash-redundant", "re": r"—",
+     "severity": "blocking", "max": 2, "per": "paragraph"},
+    # 「声音不大，却…」类声画对比
+    {"id": "voice-contrast", "re": r"(?:声音|语气|话音|语调)[^。]{0,6}?(?:不大|很轻|很低|低)[^。]{0,6}?，?却",
+     "severity": "advisory", "max": 0},
+    # 复读腔：仿佛/一丝/缓缓/微微/某种/莫名 密度过高
+    {"id": "cliche-density", "re": r"(?:仿佛|一丝|缓缓|微微|某种|莫名|莫名地)",
+     "severity": "advisory", "max": 3, "per": "kilo"},
+]
+
+
+def detect_ai_slop(text: str) -> list:
+    """返回命中列表：[{id, severity, line, snippet}]。
+
+    - per=paragraph 的规则按自然段落统计（line=段落序号，从 1 计）
+    - per=kilo 的规则按每千字滑动统计
+    - 其余按全文统计
+    """
+    hits = []
+    paragraphs = _re.split(r"\n\s*\n", text)
+    for pi, para in enumerate(paragraphs, start=1):
+        for rule in AI_SLOP_RULES:
+            if rule.get("per") == "paragraph":
+                n = len(_re.findall(rule["re"], para))
+                if n > rule["max"]:
+                    hits.append({
+                        "id": rule["id"], "severity": rule["severity"],
+                        "line": pi,
+                        "snippet": para[:40].replace("\n", " "),
+                    })
+    # 全文/每千字规则
+    for rule in AI_SLOP_RULES:
+        if rule.get("per") == "paragraph":
+            continue
+        if rule.get("per") == "kilo":
+            # 每千字检测一次（避免长文被一次性稀释）
+            step = 1000
+            for start in range(0, max(step, len(text)), step):
+                chunk = text[start:start + step]
+                n = len(_re.findall(rule["re"], chunk))
+                if n > rule["max"]:
+                    hits.append({
+                        "id": rule["id"], "severity": rule["severity"],
+                        "line": -1, "snippet": chunk[:40].replace("\n", " "),
+                    })
+        else:
+            n = len(_re.findall(rule["re"], text))
+            if n > rule["max"]:
+                hits.append({
+                    "id": rule["id"], "severity": rule["severity"],
+                    "line": -1, "snippet": text[:40].replace("\n", " "),
+                })
+    return hits
+
+
 # ── 句长 / 段落均匀度 + 主语省略（2026-11 加）─────────────────
 #
 # 参考 awesome-novel-agent/knowledge/anti-ai/anti-ai-writing.md：
