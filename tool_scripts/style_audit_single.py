@@ -139,15 +139,17 @@ def compute_score(metrics: dict, baseline: dict) -> dict:
     scores["上帝视角"] = 1.5 if metrics["god_count"] <= 1 else 0.5
     scores["AI模板句"] = round(1.5 if metrics["template_count"] <= 1 else max(0, 1.5 - metrics["template_count"] * 0.5), 1)
     image_count = sum(1 for v in metrics["image_counts"].values() if v > 0)
-    scores["意象覆盖"] = round(min(2.0, image_count * 0.5), 1)
+    # 2026-11-08 P0-2(A)：意象覆盖上限 2.0→1.2，改为中性（不再正向奖励堆意象）。
+    # 原逻辑每章堆满意象就拿满 2.0，与「去打卡」方向相反。1.2 上限意味着
+    # 出现 ≥3 个意象才拿满，且单章出现再多也不额外加分。
+    scores["意象覆盖"] = round(min(1.2, image_count * 0.5), 1)
     short_diff = abs(metrics["short_ratio"] - baseline.get("short_ratio", 40))
     scores["短句占比"] = round(max(0, 1.5 * (1 - short_diff / 50)), 1)
     sent_diff = abs(metrics["avg_sent_len"] - baseline.get("avg_sent_len", 18))
     scores["平均句长"] = round(max(0, 1.0 * (1 - sent_diff / 10)), 1)
 
     # 意象打卡扣分（用户反馈：定稿"开头结尾全是糖纸"，意象当差事打卡）。
-    # 只罚位置滥用，不罚出现次数——core_image.md 的"每章≥3意象"保留，
-    # 但章首/章尾是钩子位，每个意象扣 0.3，最多扣 1.2。
+    # 只罚位置滥用（章首/章尾是钩子位，不是意象打卡位），每个意象扣 0.3，最多扣 1.2。
     stamping = len(metrics.get("head_images", [])) + len(metrics.get("tail_images", []))
     stamp_penalty = round(min(1.2, stamping * 0.3), 1)
     if stamp_penalty:

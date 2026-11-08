@@ -1130,6 +1130,23 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
     p0_issues = [i for i in all_issues if i.get("severity") == "P0"]
     passed = len(p0_issues) == 0
 
+    # 2026-11-08 P0-2(B)：意象打卡软阻断。
+    # 检测逻辑(check_imagery)早就报 P1/P2，但门禁只认 P0，导致「报了一大堆却拦不下来」
+    # —— 这正是用户「8.4分≠满意」的根因。新增软阻断：意象类 P1 ≥3 项，或
+    # 单章意象类问题(含 overuse P2) ≥5 项，判不通过并提示重生成。P0 硬阻断不动。
+    imagery_p1 = [i for i in all_issues
+                  if i.get("severity") == "P1" and i.get("type", "").startswith("imagery_")]
+    imagery_all = [i for i in all_issues if i.get("type", "").startswith("imagery_")]
+    imagery_soft_block = False
+    if len(imagery_p1) >= 3:
+        imagery_soft_block = True
+        print(f"  ⚠️ 意象打卡软阻断：P1 命中 {len(imagery_p1)} 项（≥3），建议重生成本章")
+    elif len(imagery_all) >= 5:
+        imagery_soft_block = True
+        print(f"  ⚠️ 意象打卡软阻断：单章意象类问题 {len(imagery_all)} 项（≥5），建议重生成本章")
+    if imagery_soft_block:
+        passed = False
+
     result = {
         "passed": passed,
         "file": str(full_path),
@@ -1225,6 +1242,11 @@ def main():
         total_p0 = sum(r["p0_count"] for r in results)
         all_passed = all(r["passed"] for r in results)
 
+        # 2026-11-08 P0-2(B)：单章意象类问题数（P1+P2），用于「意象打卡密度」列
+        def _img_density(r):
+            return sum(1 for i in r.get("issues", [])
+                       if i.get("type", "").startswith("imagery_"))
+
         print("\n" + "=" * 60)
         print("  检查汇总")
         print("=" * 60)
@@ -1236,7 +1258,9 @@ def main():
         if not args.compact:
             for r in results:
                 status = "✅" if r["passed"] else "❌"
-                print(f"  {status} 第{r.get('chapter', '?')}章: {r['total_issues']}个问题")
+                density = _img_density(r)
+                extra = f" | 意象打卡:{density}" if density else ""
+                print(f"  {status} 第{r.get('chapter', '?')}章: {r['total_issues']}个问题{extra}")
 
         output = {
             "passed": all_passed,
@@ -1244,7 +1268,9 @@ def main():
             "total_issues": total_issues,
             "p0_count": total_p0,
             "results": results if not args.compact else [
-                {"chapter": r["chapter"], "passed": r["passed"], "total_issues": r["total_issues"]}
+                {"chapter": r["chapter"], "passed": r["passed"],
+                 "total_issues": r["total_issues"],
+                 "imagery_density": _img_density(r)}
                 for r in results
             ],
         }
