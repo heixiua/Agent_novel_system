@@ -80,7 +80,9 @@ class TrackingSystem:
 
     @property
     def _sqlite_path(self) -> Path:
-        return TRACKING_DIR / f"{self.book_name}.db"
+        # 2026-11-08：统一走 book_context 的多书化路径（书库/<书>/05_追踪库/<书>.db），
+        # 原来的 TRACKING_DIR/tracking_db/<书>.db 已是空壳/旧位置，不再写入。
+        return bc.tracking_db_path(self.book_name)
 
     def _load(self, table: str) -> dict:
         """加载指定追踪表：优先 SQLite（唯一读源），无库时回退 JSON。"""
@@ -164,6 +166,9 @@ class TrackingSystem:
                             "resolved_chapter": r["resolved_chapter"],
                             "status": r["status"] or "active",
                             "related_characters": json.loads(r["related"] or "[]"),
+                            # 三态分离（旧库无此列时兼容为默认值）
+                            "revealed_to_reader": bool(r["revealed_to_reader"]) if "revealed_to_reader" in r.keys() else False,
+                            "known_by": json.loads(r["known_by"] or "[]") if "known_by" in r.keys() else [],
                         } for r in rows
                     ]
                 }
@@ -215,6 +220,17 @@ class TrackingSystem:
                 )
             conn.executescript(self._SQLITE_SCHEMA)
 
+            # 幂等迁移：已存在的旧库没有三态列时补上（2026-11-08）
+            if table == "foreshadows":
+                existing = {row[1] for row in conn.execute(
+                    "PRAGMA table_info(foreshadows)").fetchall()}
+                if "revealed_to_reader" not in existing:
+                    conn.execute(
+                        "ALTER TABLE foreshadows ADD COLUMN revealed_to_reader INTEGER DEFAULT 0")
+                if "known_by" not in existing:
+                    conn.execute(
+                        "ALTER TABLE foreshadows ADD COLUMN known_by TEXT DEFAULT '[]'")
+
             if table in ("characters", "locations", "artifacts"):
                 kind = {"characters": "character", "locations": "location",
                         "artifacts": "artifact"}[table]
@@ -258,17 +274,23 @@ class TrackingSystem:
             elif table == "foreshadows":
                 conn.execute("DELETE FROM foreshadows WHERE book=?", (self.book_name,))
                 for item in data.get("foreshadows", []):
+                    revealed = 1 if item.get("revealed_to_reader") else 0
+                    known_by = item.get("known_by", [])
+                    if known_by is None:
+                        known_by = []
                     conn.execute(
                         """INSERT OR REPLACE INTO foreshadows
                            (book, code, content, type, planted_chapter, mentioned,
-                            resolved_chapter, status, related, gap_chapters, risk, updated_at)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            resolved_chapter, status, related, gap_chapters, risk, updated_at,
+                            revealed_to_reader, known_by)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (self.book_name, item.get("id", ""), item.get("content", ""),
                          item.get("type", ""), item.get("planted_chapter"),
                          json.dumps(item.get("mentioned_chapters", []), ensure_ascii=False),
                          item.get("resolved_chapter"), item.get("status", "active"),
                          json.dumps(item.get("related_characters", []), ensure_ascii=False),
-                         None, None, datetime.now().isoformat(timespec="seconds")),
+                         None, None, datetime.now().isoformat(timespec="seconds"),
+                         revealed, json.dumps(known_by, ensure_ascii=False)),
                     )
             conn.commit()
         finally:
@@ -308,6 +330,8 @@ class TrackingSystem:
         planted_chapter INTEGER, mentioned TEXT DEFAULT '[]', resolved_chapter INTEGER,
         status TEXT DEFAULT 'active', related TEXT DEFAULT '[]',
         gap_chapters INTEGER, risk TEXT, updated_at TEXT,
+        revealed_to_reader INTEGER DEFAULT 0,
+        known_by TEXT DEFAULT '[]',
         UNIQUE(book, content)
     );
     """
@@ -569,6 +593,9 @@ class TrackingSystem:
             "resolved_chapter": data.get("resolved_chapter"),
             "status": data.get("status", "active"),
             "related_characters": data.get("related_characters", []),
+            # 三态分离：revealed_to_reader=是否已向读者揭示；known_by=哪些角色已知
+            "revealed_to_reader": bool(data.get("revealed_to_reader", False)),
+            "known_by": data.get("known_by", []),
         }
 
         hooks.append(entry)
@@ -835,6 +862,31 @@ class TrackingSystem:
         self._save("foreshadows", table)
         self._touch_meta("foreshadows")
         logger.info(f"✅ 伏笔 {hook_id} 状态已更新为: {status} (第{chapter}章)")
+        return True
+
+    def set_foreshadow_knowledge(self, hook_id: str, *, revealed_to_reader: bool = None,
+                                 known_by: list = None) -> bool:
+        """伏笔三态分离写入口（2026-11-08）。
+
+        - revealed_to_reader：该伏笔是否已向读者揭示（正文里已经写破/亮明）。
+        - known_by：哪些角色已知该信息（认知拓扑，防止角色未卜先知，
+          也防止未揭示的「作者真相」被提前写进某角色的认知里）。
+        """
+        table = self._load("foreshadows")
+        hooks = table.get("foreshadows", [])
+        target = next((h for h in hooks if h.get("id") == hook_id), None)
+        if not target:
+            logger.error(f"伏笔 {hook_id} 不存在")
+            return False
+        if revealed_to_reader is not None:
+            target["revealed_to_reader"] = bool(revealed_to_reader)
+        if known_by is not None:
+            target["known_by"] = list(known_by or [])
+        table["foreshadows"] = hooks
+        self._save("foreshadows", table)
+        self._touch_meta("foreshadows")
+        logger.info(f"✅ 伏笔 {hook_id} 知识态已更新: "
+                     f"revealed={target.get('revealed_to_reader')}, known_by={target.get('known_by')}")
         return True
 
     # ---- 列表查看 ----

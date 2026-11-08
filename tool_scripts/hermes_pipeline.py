@@ -129,6 +129,50 @@ def _extract_chapter_outline(zonggang_text: str, chapter_num: int) -> str:
     return f"（未找到第{chapter_num}章专用大纲，请根据总纲整体规划生成）"
 
 
+# ── 卷弧滚动规划（2026-11-08；学 ainovel-cli 指南针+视野）─────────────
+#
+# 总纲是 flat 的 1-50 章，但写作时每章必须知道「我落在哪个弧、这个弧要往
+# 哪推、收尾要达到什么状态、要为下一弧埋什么」。否则逐章孤立规划，必然漂
+# 移到开头结尾雷同。卷弧规划.md 把 50 章切成 6 个弧，每弧有 compass。
+_ARC_RE = re.compile(r"^##\s+(V\d+)\s*·\s*(.+?)\s*（(\d+)\s*-\s*(\d+)\s*章）")
+
+def _load_arc_plan() -> str:
+    p = bc.outline_dir(BOOK_NAME) / "卷弧规划.md"
+    if p.exists():
+        try:
+            return p.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+    return ""
+
+
+def _arc_compass_for(chapter_num: int) -> str:
+    """返回包含第 chapter_num 章的弧的 compass 文本（含弧名+章节范围+要点）。
+
+    找不到（无卷弧规划文件 / 章节不在任何弧）时返回空串，调用方自行降级。
+    """
+    import re
+    text = _load_arc_plan()
+    if not text:
+        return ""
+    blocks, cur = [], None
+    for line in text.splitlines():
+        m = _ARC_RE.match(line)
+        if m:
+            cur = {"vid": m.group(1), "name": m.group(2).strip(),
+                   "start": int(m.group(3)), "end": int(m.group(4)),
+                   "body": []}
+            blocks.append(cur)
+        elif cur is not None:
+            cur["body"].append(line)
+    for b in blocks:
+        if b["start"] <= chapter_num <= b["end"]:
+            body = "\n".join(b["body"]).strip()
+            header = f"{b['vid']} · {b['name']}（第{b['start']}-{b['end']}章，本章为第{chapter_num}章）"
+            return f"【卷弧定位】{header}\n{body}"
+    return ""
+
+
 def _targeted_rewrite(content: str, issues: list, body_text: str) -> str:
     """定向局部重写：仅改写违规段落，不改动剧情/伏笔/人物。
 
@@ -392,6 +436,13 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     # 提取本章专用大纲
     chapter_outline_specific = _extract_chapter_outline(zonggang_text, chapter_num)
 
+    # 卷弧滚动规划：把本章所在的弧 compass 注入，让 router 知道「本章不是孤立的」
+    arc_compass = _arc_compass_for(chapter_num)
+    if arc_compass:
+        logger.info(f"  卷弧 compass 已载入（第{chapter_num}章）")
+    else:
+        logger.warning(f"  ⚠️ 未找到第{chapter_num}章的卷弧 compass，将无弧层约束！")
+
     prompt = f"""{world_memory_text}
 
 🔴🔴🔴 顶层铁律——以下约束绝对不可违反，优先级高于一切 🔴🔴🔴
@@ -401,6 +452,8 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 
 ## 第{chapter_num}章专用大纲（必须严格遵循，不得偏离）
 {chapter_outline_specific}
+
+{arc_compass}
 
 {continuity_hint}
 
@@ -434,6 +487,9 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 - 人物微动作（继承人物行为库，每个出场角色至少1个专属动作）
 - 🔴 禁止：任何阶位旁白标注（如"第一阶·失语"、"第二阶模仿"）
 - 🔴 禁止：直白内心概括（"他感到绝望""他觉得恐惧"）
+- 🔴 开场轮换（卷弧硬约束）：翻看上一章/上上一章的开场方式（已在上一章结尾上下文里），
+  **禁止复用同一种开场切入**（如上一章用「摸虎口/掐伤疤」起手，本章就改用环境切入/
+  对话切入/动作切入）。同一弧内各章开场必须 visibly 不同，这是卷一开头雷同的直接解法。
 
 ### 2. 冲突预兆（500-1200字，情绪强度8，节奏：日常中渗入不安，长句中间穿插短句制造不安感）
 - 事件：冲突预兆/试探，不直接跳到绝境，保持日常感
