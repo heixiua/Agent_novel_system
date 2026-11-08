@@ -686,7 +686,13 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
 - 禁用句式：深吸一口气（除非配合具体感官细节）、握紧拳头（除非配合伤口/触感描写）
 
 ## 🔴 格式规则
-- 对话使用中文引号「」，禁止使用英文引号"
+- 对话一律使用中文弯双引号 “”（开口“，闭口”）。
+  🔴 严禁使用直角引号「」/『』、方头括号【】、英文直引号 " ' ——出现即判 P0 返工。
+  示例：秦烈说：“趁热，凉了跟喝尿似的。”
+- 正文一律不得出现 Markdown 记号：禁止 **加粗**、*斜体*、*** 分隔线（分场用空行）、
+  [方括号]、英文三点省略号 ... 。
+- 标题行固定格式：# 第N章 章名（如 # 第7章 小桃的直觉），
+  严禁用 ** 加粗当标题、严禁写「第N章：」冒号式标题。
 - 纯正文（不含JSON）字数：3000-4000字
 - 正文末尾必须附JSON登记块（新人物/阶位变化/新伏笔/关键事件）"""
         # 世界记忆已通过最高权重注入，不再重复添加
@@ -830,8 +836,73 @@ def _find_chapter_file(chapter_num: int):
     return None
 
 
+def _run_world_check(chapter_path, report_path):
+    """跑一次 world_check 子进程并读回 JSON 报告。返回 (subprocess结果, 报告dict或None)。"""
+    cmd = [
+        PYTHON_EXE, *PYTHON_ARGS,
+        str(WORLD_CHECK_SCRIPT),
+        "--file", str(chapter_path),
+        "--output", str(report_path),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT))
+    report = None
+    if report_path.exists():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return result, report
+
+
+def _apply_punct_autofix(chapter_path, chapter_num: int) -> list:
+    """P0 标点确定性自动修复（2026-11：world_check 报告里 auto_fix 是纯摆设，
+    流水线从没落地过替换，P0 因此永远阻塞成僵尸）。只动正文段，
+    不碰章节末尾 ```json 登记块与 NOVELAI 标记：
+      a. 禁用标点映射表（style_rules.FORBIDDEN_PUNCT_CHARS）：「」【】～ 等 → 弯引号/括号/逗号
+      b. Markdown 分场线 *** 行 → 空行分场（定稿惯例：全用空行，无 ***）
+      c. 漏进正文的 ** 加粗对 → 纯文本
+      d. 标题行统一为「# 第N章 章名」（定稿惯例：H1、无 **、无冒号）
+    返回修复描述列表；无可修时返回空列表且不改文件。确定性替换、零剧情风险。"""
+    from style_rules import FORBIDDEN_PUNCT_CHARS
+    text = chapter_path.read_text(encoding="utf-8")
+    if "```json" in text:
+        head, tail = text.split("```json", 1)
+        tail = "```json" + tail
+    else:
+        head, tail = text, ""
+    orig = head
+    fixes = []
+    for bad, good in FORBIDDEN_PUNCT_CHARS.items():
+        n = head.count(bad)
+        if n:
+            head = head.replace(bad, good)
+            fixes.append(f"{bad}→{good}（{n}处）")
+    n = len(re.findall(r"(?m)^[ \t]*\*{3}[ \t]*$", head))
+    if n:
+        head = re.sub(r"(?m)^[ \t]*\*{3}[ \t]*$", "", head)
+        fixes.append(f"***分场线→空行（{n}处）")
+    # 行内残留（如「。  ***  碎片」）：独立行处理完后再兜底，转空行分场
+    n = head.count("***")
+    if n:
+        head = re.sub(r"\*\*\*", "\n\n", head)
+        fixes.append(f"行内***→空行（{n}处）")
+    n = len(re.findall(r"\*\*([^*\n]+)\*\*", head))
+    if n:
+        head = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", head)
+        fixes.append(f"**加粗→纯文本（{n}处）")
+    # 标题行归一：容忍 **/##/冒号 等历史变体（第6章是 ## 第6章 X，第7章是 **第7章：X**）
+    m = re.search(r"(?m)^[ \t]*\*{0,2}#{0,3}[ \t]*第\s*(\d+)\s*章[ \t]*[：:][ \t]*([^*\n#]+?)[ \t*#]*$", head)
+    if m:
+        title = f"# 第{int(m.group(1)) or chapter_num}章 {m.group(2).strip()}"
+        head = head[:m.start()] + title + head[m.end():]
+        fixes.append(f"标题行归一为：{title}")
+    if head != orig:
+        safe_io.write_text_atomic(chapter_path, head + tail)
+    return fixes
+
+
 def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
-    """质检"""
+    """质检（P0 标点问题先确定性自动修复，复检一次后判定）"""
     emit_step(3, message=f"质检第{chapter_num}章")
 
     if dry_run:
@@ -850,29 +921,28 @@ def step_quality_check(chapter_num: int, dry_run: bool = False) -> dict:
         except OSError:
             pass
 
-    cmd = [
-        PYTHON_EXE, *PYTHON_ARGS,
-        str(WORLD_CHECK_SCRIPT),
-        "--file", str(chapter_path),
-        "--output", str(report_path),
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT))
+    result, report = _run_world_check(chapter_path, report_path)
+    p0_count = report.get("p0_count", 0) if report else 0
+    p1_count = report.get("p1_count", 0) if report else 0
 
-    # 从JSON报告文件读取结果（比解析stdout更可靠）
-    report_path = PROJECT_ROOT / "03_报告与日志" / "world_check_report.txt"
-    passed = False
-    p0_count = 0
-    p1_count = 0
-    if report_path.exists():
-        try:
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            p0_count = report.get("p0_count", 0)
-            p1_count = report.get("p1_count", 0)
-            # P0=0（无修为/人设/世界观矛盾）→ 流水线放行
-            # P0>0 → 强制不通过
-            passed = p0_count == 0
-        except json.JSONDecodeError:
-            pass
+    # P0 标点确定性自动修复 + 复检一次（只修草稿目录；定稿归档永不改）
+    auto_fixed = []
+    if p0_count > 0 and chapter_path.parent == CHAPTERS_DIR:
+        auto_fixed = _apply_punct_autofix(chapter_path, chapter_num)
+        if auto_fixed:
+            logger.info(f"  🔧 标点自动修复: {'；'.join(auto_fixed)}")
+            if report_path.exists():
+                try:
+                    report_path.unlink()
+                except OSError:
+                    pass
+            result, report2 = _run_world_check(chapter_path, report_path)
+            if report2:
+                p0_count = report2.get("p0_count", 0)
+                p1_count = report2.get("p1_count", 0)
+
+    # P0=0（无修为/人设/世界观矛盾/标点硬伤）→ 流水线放行；P0>0 → 强制不通过
+    passed = p0_count == 0
 
     if p0_count == 0 and p1_count == 0:
         logger.info(f"  ✅ 全部通过 (P0:0, P1:0)")
