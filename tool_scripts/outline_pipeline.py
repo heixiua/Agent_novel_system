@@ -73,11 +73,20 @@ def _settings_block(meta: dict) -> str:
 
 
 def run_agent(agent: str, prompt: str, system: str = SYSTEM_CREATOR,
-              temperature: float = 0.9, max_tokens: int = 8192) -> str:
+              temperature: float = 0.9, max_tokens: int = 8192,
+              provider: str | None = None) -> str:
+    """调一次 Agent。
+
+    provider（2026-11-08）：把指定 provider 提到链首。并发跑多个独立任务
+    （三版总纲 PK）时用它把请求分散到不同账号，避免单账号限流。
+    """
+    cmd = [PYTHON_EXE, str(TOOL_DIR / "codex_api_call.py"),
+           "--agent", agent, "--system", system, "--prompt", prompt,
+           "--temperature", str(temperature), "--max-tokens", str(max_tokens)]
+    if provider:
+        cmd += ["--provider", provider]
     r = subprocess.run(
-        [PYTHON_EXE, str(TOOL_DIR / "codex_api_call.py"),
-         "--agent", agent, "--system", system, "--prompt", prompt,
-         "--temperature", str(temperature), "--max-tokens", str(max_tokens)],
+        cmd,
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
         cwd=str(TOOL_DIR.parent))
     if r.returncode != 0:
@@ -196,7 +205,15 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     except Exception as e:
         print(f"  调研跳过（{type(e).__name__}），继续")
 
-    # 2. 三版总纲PK
+    # 2. 三版总纲PK（并发）
+    #
+    # 并行建书（2026-11-08）：
+    #   A/B/C 三个角度彼此完全独立，可以同时跑，不必串行等 3 次模型返回。
+    #   参考开源项目的做法：只并行「无依赖」的创作任务，有依赖的
+    #   （人物要服从世界观、大纲要服从人物）仍然串行 —— 不是为了快而并行。
+    #
+    #   三个候选分别绑定 agnes1 / agnes2 / agnes3 三个不同账号，
+    #   既避免单账号短时间收到 3 个请求被限流，也让三版风格有差异。
     #
     # 安全重试（2026-11）：
     #   - 跳过条件是 safe_io.is_complete() 而不是 p.exists()。原来只看存在，
@@ -204,19 +221,13 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     #     你拿到的候选是残的而且看不出来。
     #   - 模型返回空内容不落盘，避免制造新的残缺文件。
     #   - 原子写：先 .part 再改名，中断最多留 .part（可清理），不污染正式文件。
-    drafts = {}
-    for cid, angle in CANDS.items():
-        p = odir / f"总纲_候选{cid}.md"
-        prev = safe_io.read_verified(p)
-        if prev is not None:
-            drafts[cid] = prev
-            print(f"  候选{cid} 已存在且完整，跳过生成")
-            continue
-        if p.exists():
-            print(f"  候选{cid} 存在但残缺（可能是上次中断），重新生成")
-            drafts.pop(cid, None)
-        tick(15 + len(drafts) * 18, f"写候选{cid}（{angle.split('：')[0]}）")
-        prompt = f"""基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    # 候选 -> 专属账号（把三个并发请求分散到不同 agnes 账号）
+    CAND_PROVIDER = {"A": "agnes1", "B": "agnes2", "C": "agnes3"}
+
+    def build_prompt(cid: str, angle: str) -> str:
+        return f"""基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
 
 一句话点子：{meta.get('one_line_idea','')}
 对标作品：{meta.get('benchmark','无')}
@@ -233,12 +244,45 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
 6. 前10章逐章一句话梗概（第1章必须有钩子）
 7. 三条独创性声明：这份大纲哪里和市面上同类不同
 直接输出正文，不要解释。"""
-        text = run_agent("creator", prompt, temperature=0.9)
-        if not (text or "").strip():
-            raise RuntimeError(f"候选{cid} 模型返回空内容，不落盘（可重试）")
-        drafts[cid] = text
-        safe_io.write_text_atomic(p, text)
-        print(f"  候选{cid} ✓")
+
+    drafts = {}
+    todo = {}
+    for cid, angle in CANDS.items():
+        p = odir / f"总纲_候选{cid}.md"
+        prev = safe_io.read_verified(p)
+        if prev is not None:
+            drafts[cid] = prev
+            print(f"  候选{cid} 已存在且完整，跳过生成")
+            continue
+        if p.exists():
+            print(f"  候选{cid} 存在但残缺（可能是上次中断），重新生成")
+        todo[cid] = (p, angle)
+
+    if todo:
+        tick(15, f"并行写 {len(todo)} 版总纲（{'/'.join(todo)}，各用独立账号）")
+
+        def gen_one(cid, p, angle):
+            text = run_agent("creator", build_prompt(cid, angle),
+                             temperature=0.9, provider=CAND_PROVIDER.get(cid))
+            if not (text or "").strip():
+                raise RuntimeError(f"候选{cid} 模型返回空内容，不落盘（可重试）")
+            return cid, p, text
+
+        errors = []
+        with ThreadPoolExecutor(max_workers=len(todo)) as pool:
+            futs = {pool.submit(gen_one, cid, p, angle): cid
+                    for cid, (p, angle) in todo.items()}
+            for fut in as_completed(futs):
+                if fut.exception():
+                    errors.append(f"候选{futs[fut]}: {fut.exception()}")
+                    continue
+                cid, p, text = fut.result()
+                drafts[cid] = text
+                safe_io.write_text_atomic(p, text)
+                print(f"  候选{cid} ✓（{CAND_PROVIDER.get(cid)}）")
+                tick(15 + len(drafts) * 18, f"候选{cid} 完成")
+        if errors:
+            raise RuntimeError("并行生成部分失败：\n  " + "\n  ".join(errors))
 
     meta["phase"] = "drafted"
     _save_meta(book, meta)

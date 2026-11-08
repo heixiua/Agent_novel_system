@@ -175,9 +175,14 @@ def call_llm_with_fallback(
     temperature: float = 0.7,
     max_tokens: int = 8192,
     max_retries_per_provider: int = 3,
+    force_first: str | None = None,
 ) -> dict:
     """
     按降级链调用LLM，返回结果字典。
+
+    force_first（2026-11-08 新增）：把指定 provider 提到链首。
+    用途：并发跑多个独立任务时（如三版总纲 PK），让它们分别落到不同账号，
+    避免同一账号短时间收到大量请求被限流。其余链保持不变，降级能力不丢。
 
     Returns:
         {
@@ -192,6 +197,11 @@ def call_llm_with_fallback(
     config = load_config()
     chain = get_agent_chain(config, agent_key)
     providers = config.get("api_providers", {})
+    if force_first:
+        if force_first in providers:
+            chain = [force_first] + [p for p in chain if p != force_first]
+        else:
+            logger.warning(f"[{agent_key}] 指定的 provider「{force_first}」无配置，忽略")
 
     tried = []
     last_error = None
@@ -329,7 +339,12 @@ def main():
     parser = argparse.ArgumentParser(description="Codex Agent API调用器（5级降级）")
     parser.add_argument(
         "--agent", "-a", required=True,
-        choices=["creator", "critic", "router", "writer", "polisher", "auditor"],
+        # 2026-11-08 修：setting_auditor 之前缺登记。
+        # outline_pipeline.py 一直用 run_agent("setting_auditor", ...) 调建书审计，
+        # 但白名单里只有 critic，argparse 直接报 invalid choice —— 建书阶段
+        # 其实从来没真正跑通过。critic 作为别名保留，兼容旧调用。
+        choices=["creator", "critic", "setting_auditor", "router",
+                 "writer", "polisher", "auditor"],
         help="Agent名称",
     )
     parser.add_argument(
@@ -360,6 +375,10 @@ def main():
         "--stats", action="store_true",
         help="查看运行时API调用统计（不发起调用）",
     )
+    parser.add_argument(
+        "--provider",
+        help="把指定 provider 提到本次调用的降级链首位（并发任务分账号用）",
+    )
 
     args = parser.parse_args()
 
@@ -384,6 +403,9 @@ def main():
         agent_name_map = {
             "creator": "00_世界构建Agent",
             "critic": "00_设定审计Agent",
+            # 2026-11-08：setting_auditor 与 critic 指向同一份审计 prompt，
+            # 但配置里的链名是 setting_auditor，两处都要能查到 prompt。
+            "setting_auditor": "00_设定审计Agent",
             "router": "01_路由规划Agent",
             "writer": "03_正文执笔Agent",
             "polisher": "05_文笔润色Agent",
@@ -399,6 +421,7 @@ def main():
         agent_key=args.agent,
         temperature=args.temperature,
         max_tokens=args.max_tokens,
+        force_first=args.provider,
     )
 
     if args.json:
