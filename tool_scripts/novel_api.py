@@ -948,7 +948,13 @@ def action_plan_reconcile(book: str | None, chapter: int) -> int:
     import book_context as bc
     import state_events as se
     name = book or bc.active_book()
-    return out(se.reconcile_chapter(name, chapter))
+    r = se.reconcile_chapter(name, chapter)
+    # transport 层 ok 必须恒为 True：service.js 的 _call 把 ok:false 当异常抛，
+    # 而「本章还没写正文」是**正常的业务结果**（排的是未来的章），不该变成
+    # 前端 catch 里的报错。真实对账状态放 checked，失败原因放 error。
+    r["checked"] = bool(r.get("ok"))
+    r["ok"] = True
+    return out(r)
 
 
 def action_plan_timeline(book: str | None, entity: str) -> int:

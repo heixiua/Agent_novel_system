@@ -299,9 +299,11 @@ def reconcile_chapter(book: str, chapter: int) -> dict:
         if not words:
             words = [p["entity_name"]] if p.get("entity_name") else []
         hit = [w for w in words if w and w in text]
-        name_in = bool(p.get("entity_name") and p["entity_name"] in text)
-        applied = (name_in and len(hit) >= 1) or \
-                  (len(words) > 0 and len(hit) >= math.ceil(len(words) / 2))
+        # 只用「命中词数 ≥ 检查词数的一半」判定。
+        # 旧逻辑还有一条 (角色名在正文 且 命中≥1)，实测会误报：排片
+        # 「秦烈左臂被陨石砸中骨折」，正文里出现「秦烈」就把整条判成落实了，
+        # 而陨石/骨折根本没写。角色名往往本来就在正文里，不能当落实证据。
+        applied = len(words) > 0 and len(hit) >= math.ceil(len(words) / 2)
         # 只在「由未落实变已落实」时写库，不反向覆盖人工已确认的结果
         if applied and not p["applied"]:
             set_applied(book, p["id"], True)
