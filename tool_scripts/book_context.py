@@ -217,6 +217,7 @@ def load_rules(name: Optional[str] = None) -> Dict[str, Any]:
         rules = {}
 
     p = rules_path(name)
+    book_rules = {}
     if p.exists():
         book_rules = json.loads(p.read_text(encoding="utf-8"))
         for key, val in book_rules.items():
@@ -224,6 +225,21 @@ def load_rules(name: Optional[str] = None) -> Dict[str, Any]:
                 rules[key] = {**rules[key], **val}
             else:
                 rules[key] = val
+
+    # 2026-11-09 去硬编码：style_rules.DEFAULT_RULES 里的 imagery.words 是
+    # 旧《九曲锈河》的（糖纸/豆浆/虎口…）。新书若不覆盖，质检门禁会拿旧书
+    # 意象表去套新书正文（假警报 + 真意象不设防）。这里按当前书动态重建：
+    # 书层 rules.json 显式给了 imagery.words 就用它，否则从世界观设定抽。
+    explicit = (book_rules.get("imagery") or {}).get("words") if isinstance(book_rules.get("imagery"), dict) else None
+    if not explicit:
+        try:
+            import book_profile
+            words = book_profile.load_profile(name).get("imagery", []) or []
+            cfg = dict(rules.get("imagery") or {})
+            cfg["words"] = words   # 空列表 = 关闭意象打卡检查（check_imagery 会直接返回）
+            rules["imagery"] = cfg
+        except Exception:
+            pass
     return rules
 
 

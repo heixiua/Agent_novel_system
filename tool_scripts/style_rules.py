@@ -232,10 +232,10 @@ PRONOUN_RUN_MAX = 3               # 连续几句都以代词开头就算「主�
 #   2. 单意象单章频次（刷次数）
 #   3. 与前几章结尾的重复（连续章尾同款）
 
-IMAGERY_WORDS = [
-    "糖纸", "白兔", "虎口", "伤疤", "豆浆", "铁锈", "锈",
-    "稳定剂", "神骨", "锈河", "镜子", "钝化", "黑线",
-]
+# 2026-11-09 去硬编码：意象词表不再写死旧《九曲锈河》专名。
+# 真正的书专属意象由 book_context.load_rules() 从「书库/<书>/世界观设定.md」
+# 动态重建 rules["imagery"]["words"]；这里留空 = 未指定书时不启用意象打卡检查。
+IMAGERY_WORDS = []
 
 # 章首/章尾多少字内算「打卡区」
 IMAGERY_EDGE_WINDOW = 120
@@ -256,12 +256,11 @@ FORBIDDEN_EMOTIONAL_SUMMARIES = [
     r"一份.*?比.*?更重",
 ]
 
-# ── 七阶体系（rules.md 2.3，新书；替换旧书 金丹/元婴/化神）──
-REALM_ORDER = [
-    "第一阶·失语", "第二阶·模仿", "第三阶·遗忘", "第四阶·锈化",
-    "第五阶·归零", "第六阶·归墟", "第七阶·重启",
-]
-HIGH_REALM_PATTERN = r"(第五阶|第六阶|第七阶|归零|归墟|重启)"
+# ── 力量体系（2026-11-09 去硬编码）──
+# 境界表/高阶模式一律从书层 rules.json 的 realm_order / high_realm_pattern 读取
+# （world_check.py 已这么用）。这里留空默认值，不写死任何一本书的专名。
+REALM_ORDER = []
+HIGH_REALM_PATTERN = ""
 
 # ── world_check.load_rules() 使用的聚合默认规则 ─────────────
 DEFAULT_RULES = {

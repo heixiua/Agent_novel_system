@@ -727,7 +727,7 @@ def check_cultivation_tracking(content: str, chapter_num: int, rules: dict) -> l
         # 检查是否处于未修炼阶段
         not_cultivating = [
             r'未修炼', r'凡人', r'杂役', r'丹田.*空', r'未觉醒',
-            r'尚未.*神骨', r'还未.*共鸣', r'神骨.*未激活',
+            r'还未.*共鸣', r'.*尚未激活', r'.*未激活',
         ]
         is_not_cultivating = any(re.search(p, content) for p in not_cultivating)
 

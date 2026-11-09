@@ -45,8 +45,8 @@ import book_context as bc
 # 关键：能力体系/主角档案/相关配角 = 所有章都要；
 #       分章概要 = 只取本章那条；伏笔规划 = 只取 active 的。
 WORLDVIEW_ALWAYS = [
-    ("二、能力体系", 2500),      # 七阶与代价 —— 写任何章都需要知道阶位规则
-    ("三、主角", 2000),          # 林渊的核心机制 —— 必须知道他是"感官枯竭者"
+    ("力量体系", 2500),          # 书专属分级与代价（不再写死"七阶"）
+    ("主角", 2000),              # 书专属主角机制
 ]
 
 
@@ -119,10 +119,22 @@ def build_compact_context(
     if beat:
         add(f"第{chapter_num}章 大纲", beat, 500)
 
-    # ── 2. 能力体系（七阶规则，写任何章都要）─────────
-    realm = extract_worldview_section(zv, "能力体系", 1200)
+    # ── 2. 力量体系（书专属，从世界观设定/规则动态取，不再写死「七阶」）──
+    realm = extract_worldview_section(zv, "力量体系", 1200)
+    if not realm:
+        try:
+            import book_profile
+            prof = book_profile.load_profile(book)
+            if prof.get("realm_order"):
+                realm = "分级（低→高）：" + " → ".join(map(str, prof["realm_order"]))
+                if prof.get("power_rules_md"):
+                    realm += "\n能力铁律：" + prof["power_rules_md"][:400]
+            else:
+                realm = prof.get("realm_text", "")
+        except Exception:
+            realm = ""
     if realm:
-        add("七阶体系（必须遵守）", realm, 1200)
+        add(f"《{book}》力量体系（必须遵守）", realm, 1200)
 
     # ── 3. 主角核心机制 ──────────────────────────────
     hero = extract_worldview_section(zv, "主角", 700)
@@ -152,9 +164,16 @@ def build_compact_context(
     except Exception:
         pass
 
-    # ── 6. 意象：只给名字，不给 5407 字规则全文 ──────
+    # ── 6. 意象：书专属，从世界观设定动态取，绝不回退到旧书糖纸 ──
+    imagery = []
+    try:
+        import book_profile
+        imagery = book_profile.load_profile(book).get("imagery", []) or []
+    except Exception:
+        imagery = []
+    names = " · ".join(imagery) if imagery else "（本书未登记核心意象，按剧情需要自然描写即可，不用凑意象）"
     add("可用意象（按需取，可以不用）",
-        "糖纸 · 虎口伤疤 · 豆浆 · 铁锈味 · 黑色稳定剂\n"
+        names + "\n"
         "铁律：章首120字/章尾120字内禁止用意象；单意象全章≤4次；"
         "剧情不需要就别写。", 150)
 
@@ -165,10 +184,12 @@ if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     book = sys.argv[1] if len(sys.argv) > 1 else bc.active_book()
-    ch = int(sys.argv[2]) if len(sys.argv) > 2 else 6
+    ch = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    # 自检用：配角名从 book.json 的主角/设定里取，不写死旧书角色
+    demo_chars = sys.argv[3].split(",") if len(sys.argv) > 3 else []
     for agent in ("router", "writer"):
         ctx = build_compact_context(book, ch, for_agent=agent,
-                                    characters_in_chapter=["沈孤鸿", "秦烈"])
+                                    characters_in_chapter=demo_chars)
         print(f"=== {agent} 上下文：{len(ctx)} 字 ===")
         print(ctx[:600])
         print("...\n")

@@ -54,11 +54,29 @@ C = {
     "fail": "\033[1;31m",      # 红色
 }
 
-# ---- 加载对标锚点文档 ----
+# ---- 加载对标锚点文档（2026-11-09 去硬编码）----
+# 锚点按当前书的 benchmark 选：对标龙族才加载龙族拆解，其余用通用锚点。
+# 不再把《龙族》锚点无条件塞给所有新书（武侠/都市会被带偏）。
 ANCHOR_DOC_PATH = PROJECT_ROOT / "codex_config" / "00_对标锚点_龙族风格.md"
-ANCHOR_DOC = ""
-if ANCHOR_DOC_PATH.exists():
-    ANCHOR_DOC = ANCHOR_DOC_PATH.read_text(encoding="utf-8")
+GENERAL_ANCHOR = ("## 通用创作锚点\n"
+                  "1. 群像：主要配角各有独立动机与成长弧线，不是主角的附庸\n"
+                  "2. 代价：获得力量/优势必须付出具体、不可逆的代价\n"
+                  "3. 情感靠场景+细节+留白，不靠形容词堆砌\n"
+                  "4. 每卷有独立主题，剧情连续但情感独立\n"
+                  "5. 人物有专属微动作与说话方式，前后一致\n")
+
+def _load_anchor() -> str:
+    try:
+        import book_context as bc
+        meta = json.loads(bc.meta_path().read_text(encoding="utf-8")) if bc.meta_path().exists() else {}
+        bench = str(meta.get("benchmark", "") or "")
+        if "龙族" in bench and ANCHOR_DOC_PATH.exists():
+            return ANCHOR_DOC_PATH.read_text(encoding="utf-8")
+    except Exception:
+        pass
+    return GENERAL_ANCHOR
+
+ANCHOR_DOC = _load_anchor()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -370,15 +388,15 @@ def run_topic_dialogue(topic: dict, max_rounds: int = 3, output_dir: Path = None
     print(f"{C['system']}⏳ Creator 正在生成方案...{C['reset']}")
 
     creator_prompt_init = (
-        "你是一位对标《龙族》风格的小说世界观构建师。\n\n"
-        "## 创作锚点（必须严格遵循）：\n\n"
+        "你是一位长篇小说世界观构建师。题材与文风以当前书的设定为准。\n\n"
+        "## 创作锚点（参考框架）：\n\n"
         + ANCHOR_DOC + "\n\n"
         "---\n\n"
         "## 当前议题：\n\n"
         + initial_prompt + "\n\n"
         "输出要求：\n"
         "1. 结构化、具体、不要模糊表述。每个设定必须回答「为什么」\n"
-        "2. 不要试图用物理学来解释修仙设定——这是修仙世界，灵气本身就是超自然力量\n"
+        "2. 设定内部自洽；不要混用与本书题材不符的其他类型套路\n"
         "3. 请关注叙事逻辑和人物动机的自洽性\n"
         "4. 只规划第一卷，不规划全书。每卷有独立主题，类似龙族的卷结构\n"
         "5. 必须有群像体系（至少6个重要配角，每个有独立成长弧线）\n"

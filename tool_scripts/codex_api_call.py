@@ -379,6 +379,18 @@ def main():
         "--provider",
         help="把指定 provider 提到本次调用的降级链首位（并发任务分账号用）",
     )
+    parser.add_argument(
+        "--no-book-context", action="store_true",
+        help="不注入书专属设定块（通用任务/自检用；默认会从当前书动态注入）",
+    )
+    parser.add_argument(
+        "--book", default=None,
+        help="指定注入哪本书的设定（缺省=active_book）",
+    )
+    parser.add_argument(
+        "--print-system", action="store_true",
+        help="只打印拼装后的 system prompt（调试/自检用，不调用模型）",
+    )
 
     args = parser.parse_args()
 
@@ -414,6 +426,25 @@ def main():
         default_path = PROJECT_ROOT / "codex_config" / f"{agent_name_map[args.agent]}.md"
         if default_path.exists():
             system_prompt = default_path.read_text(encoding="utf-8")
+
+    # 2026-11-09 去硬编码：默认路径（读 codex_config 通用 prompt）时，
+    # 把「当前书的专属设定」动态注入到 system prompt 前面。
+    # 之前 6 份 prompt 写死《九曲锈河》设定，新建书生成新大纲/世界观后
+    # prompt 却不变 → 串书。现在通用 prompt 只留方法论，书设定从这里注入。
+    # --system 显式传参时（outline_pipeline 的自定义 system）不注入，避免污染。
+    if not args.no_book_context and not args.system and not args.system_file:
+        try:
+            import book_profile
+            block = book_profile.render_book_block(book_profile.load_profile(args.book))
+            if block:
+                system_prompt = block + "\n\n" + (system_prompt or "")
+        except Exception as e:
+            # 注入失败不该阻断调用：退回纯通用 prompt，但响亮告警（别静默）
+            print(f"WARN: 书专属设定注入失败，使用通用 prompt: {e}", file=sys.stderr)
+
+    if args.print_system:
+        print(system_prompt)
+        sys.exit(0)
 
     result = call_llm_with_fallback(
         system_prompt=system_prompt,

@@ -606,7 +606,7 @@ def action_entity(book: str | None, code: str, name_q: str) -> int:
 def action_facts(book: str | None, entity: str, limit: int) -> int:
     """事实库浏览：分组、搜索、筛选。
 
-    返回的数据是「按实体分组」的，因为界面上你查的是「林渊有哪些设定」，
+    返回的数据是「按实体分组」的，因为界面上你查的是「某个角色有哪些设定」，
     不是「库里第 37 条是什么」。同时给分类统计，便于做筛选器。
 
     Args:
