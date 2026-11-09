@@ -239,19 +239,26 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     CAND_PROVIDER = {"A": "agnes1", "B": "agnes2", "C": "agnes3"}
 
     def build_prompt(cid: str, angle: str) -> str:
+        # 主角名以问卷(book.json)为唯一权威。2026-11-09 修：以前 prompt 里
+        # 完全没给主角名，模型自己编了一个（实测《剑悬诸天》问卷主角「林渊」，
+        # 总纲却写成「陈铮」，rules.json 也跟着错）。现在锁死，并禁止改名。
+        hero = meta.get("protagonist", "") or ""
+        hero_line = (f"主角姓名（🔴 唯一权威，禁止改名、禁止另起别名、禁止用其他名字指代）：{hero}\n"
+                     if hero else "主角姓名：作者未指定，请自行命名并在全文保持一致。\n")
         return f"""基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
 
 一句话点子：{meta.get('one_line_idea','')}
 对标作品：{meta.get('benchmark','无')}
 题材：{meta.get('genre','未指定')}
-{_settings_block(meta)}读者调研摘要：
+{hero_line}{_settings_block(meta)}读者调研摘要：
 {research[:1500] or '（无）'}
 
 必须包含，缺一不可：
 1. 书名3个备选 + 一句话卖点（30字内）
 2. 世界观规则表：力量体系分几级、每级的代价与限制（禁止无代价变强）
-3. 主角：起点（他缺什么）、金手指（代价是什么）、欲望与恐惧
-4. 核心配角5人：各自欲望，不许是工具人
+3. 主角：起点（他缺什么）、金手指（代价是什么）、欲望与恐惧。
+   🔴 主角必须叫「{hero or '（你自行命名后全文一致）'}」，不得改名/换字/用别名。
+4. 核心配角5人：各自欲望，不许是工具人（配角名字不得与主角同名）
 5. 主线三卷：每卷核心冲突+主角代价+卷末反转
 6. 前10章逐章一句话梗概（第1章必须有钩子）
 7. 三条独创性声明：这份大纲哪里和市面上同类不同
@@ -397,10 +404,11 @@ def step_world_bible(book: str, on_progress=None, force: bool = False) -> Path:
 
 硬要求：
 1. 只整理总纲里已有的世界规则，禁止新增总纲没写的设定/地名/主线；
-2. 「力量体系」必须写清每级代价（这是防止后续写崩的关键）；
-3. 「对写作的硬约束」要具体可执行，别写空话；
-4. 不要写正文、不要写人物对话、不要复述剧情梗概；
-5. 直接输出设定文档，不要开场白、不要解释。
+2. 人名（尤其主角名）严格沿用总纲，禁止改名、禁止另起别名；
+3. 「力量体系」必须写清每级代价（这是防止后续写崩的关键）；
+4. 「对写作的硬约束」要具体可执行，别写空话；
+5. 不要写正文、不要写人物对话、不要复述剧情梗概；
+6. 直接输出设定文档，不要开场白、不要解释。
 
 ===== 总纲定稿 =====
 {src_text[:9000]}
@@ -496,14 +504,23 @@ def step_pick(book: str, cand: str, chapters: int,
     # 规则回填（让 world_check 上线即有牙齿）
     rp = bc.rules_path(book)
     rules = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
+    # 主角名校正：无论规则是否回填过，都以问卷为准覆盖（修历史抽错的名字）。
+    hero_meta = _meta(book).get("protagonist", "") or ""
+    if hero_meta and rules.get("protagonist_name") != hero_meta:
+        rules["protagonist_name"] = hero_meta
+        safe_io.write_text_atomic(rp, json.dumps(rules, ensure_ascii=False, indent=1),
+                                  mark_complete=False)
     if not rules.get("realm_order"):
         tick(70, "回填规则：境界表/主角/女角名单/能力铁律")
+        # hero_meta 已在上面取好（主角名以问卷为准，不让模型从总纲再抽一次）
         prompt = f"""从总纲提取执行规则，只输出一个JSON对象（不要解释）：
-{{"title":"书名","protagonist_name":"主角名","protagonist_pronoun":"他或她",
+{{"title":"书名","protagonist_pronoun":"他或她",
 "female_names":["所有已知女性角色名"],
 "realm_order":["力量等级从低到高全列表"],
 "power_rules_md":"给执笔Agent的能力铁律3-6条，含代价/越级限制",
 "worldview_forbidden":["本书世界观不该出现的词"]}}
+
+注意：主角姓名由作者问卷锁定为「{hero_meta or '未指定'}」，JSON 里不需要 protagonist_name 字段。
 
 总纲：
 {final.read_text(encoding='utf-8')[:6000]}"""
@@ -519,7 +536,9 @@ def step_pick(book: str, cand: str, chapters: int,
                 rules.setdefault("characters", {})["protagonist_pronouns"] = {
                     "subject": got.get("protagonist_pronoun", "他"),
                     "forbidden": ["她" if got.get("protagonist_pronoun") == "他" else "他"]}
-                rules["protagonist_name"] = got.get("protagonist_name", "")
+                # 主角名以问卷为唯一权威，不采用模型从总纲里抽的值（会编错）
+                if hero_meta:
+                    rules["protagonist_name"] = hero_meta
                 rules["female_names"] = got.get("female_names", [])
                 rules["realm_order"] = got.get("realm_order", [])
                 if got.get("realm_order"):
