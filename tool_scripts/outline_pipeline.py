@@ -81,6 +81,22 @@ def _settings_block(meta: dict) -> str:
             + "\n".join(lines) + "\n")
 
 
+def _worldbook_block(book: str) -> str:
+    """把「世界观设定.md」渲染成注入三版总纲 prompt 的锁死约束块。
+
+    2026-11-10 方案 A：世界观是上游。若文件不存在，返回空串并让调用方
+    自动补一次生成模式（step_world_bible），保证总纲生成前世界观必就位。
+    """
+    p = bc.worldview_path(book)
+    text = safe_io.read_verified(p) if p.exists() else None
+    if text is None:
+        return ""
+    return ("【世界观设定（🔴 上游锁死，最高优先级；总纲/卷纲/正文都必须在它框定的规则内生成，"
+            "禁止改写【固定锁死设定】、禁止新增冲突设定）】\n"
+            + text[:9000] + "\n"
+            "【以上世界观为锁死约束；下面的点子/问卷若与之冲突，以世界观为准】\n\n")
+
+
 def run_agent(agent: str, prompt: str, system: str = SYSTEM_CREATOR,
               temperature: float = 0.9, max_tokens: int = 8192,
               provider: str | None = None) -> str:
@@ -198,6 +214,15 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     odir = bc.outline_dir(book)
     odir.mkdir(parents=True, exist_ok=True)
 
+    # 0. 世界观前置（2026-11-10 方案 A）：生成总纲之前，世界观设定.md 必须就位。
+    #    导入模式（外部 WorldBook 已放好）→ 跳过；生成模式（只有点子）→ 自动补一份。
+    #    这样「世界观上游」对两种来源都成立，且不强制每次都开调研会话。
+    if safe_io.read_verified(bc.worldview_path(book)) is None:
+        tick(3, "世界观未就位 → 自动进入生成模式（worldbuilder 前置）")
+        step_world_bible(book, on_progress=on_progress)
+    else:
+        tick(3, "世界观设定已就位（导入模式或已生成），作为上游锁死约束")
+
     # 1. 调研（失败不阻塞：没网/没key也能跑）
     tick(5, "联网调研同类题材")
     research = ""
@@ -245,7 +270,9 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
         hero = meta.get("protagonist", "") or ""
         hero_line = (f"主角姓名（🔴 唯一权威，禁止改名、禁止另起别名、禁止用其他名字指代）：{hero}\n"
                      if hero else "主角姓名：作者未指定，请自行命名并在全文保持一致。\n")
-        return f"""基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
+        return f"""{_worldbook_block(book)}基于以下企划写一份【长篇小说总纲】（角度{cid}：{angle}）。
+🔴 若有上方「世界观设定（上游锁死）」，总纲必须完全服从它，只在其框定的规则内
+   编排剧情/人物/冲突；不得改写锁死设定、不得引入与之矛盾的世界规则。
 
 一句话点子：{meta.get('one_line_idea','')}
 对标作品：{meta.get('benchmark','无')}
@@ -338,21 +365,23 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     bc.refresh_status(book)
 
 
-# ── pick：裁决 + 卷纲 + 规则回填 ────────────────────────
-# ── 独立世界观阶段（2026-11-09 新增）──────────────────────────────
+# ── 世界观阶段（2026-11-10 重定为「上游」，方案 A）──────────────────
 #
-# 取经 awesome-novel-agent（设定是独立 setup 阶段/独立文件、作者确认）、
-# NovelClaw（world_agent 专职、第0阶段生成后写作阶段只读）、
-# StoryMemory-Studio（generate_world_bible 只输出结构化设定）：
-# 世界观由独立的 setting_auditor 基于「已选定的总纲定稿」产出，落盘成
-# 01_大纲与规划/世界观设定.md，之后写正文只读不写 —— 不让写总纲的 creator
-# 顺带背这么多内容（用户担心的「一个 agent 无法产出这么多」）。
+# 旧设计（2026-11-09）：世界观 = 从「已选定的总纲定稿」里提炼，是总纲的下游。
+#   这与「外部 WorldBook 是世界观母本（固定锁死）」冲突 —— 用户 2026-11-10
+#   指出「现在没有总纲，但是先有了世界观？路线乱了」。
+# 新设计：世界观是**上层约束**，在生成三版总纲之前就位。两种来源都支持：
+#   A 导入模式：import_world_book.py 把外部 md 规范化成 世界观设定.md（锁死）
+#   B 生成模式：step_world_bible 从 book.json 的点子+题材+问卷生成（不依赖总纲）
+# 之后 step_new 把世界观全文注入三版总纲 prompt，Creator 在锁死设定内写剧情。
+# 取经：awesome-novel-agent（设定独立阶段）/ NovelClaw（world_agent 专职）
+#      / StoryMemory-Studio（结构化 world bible）。
 SYSTEM_WORLD_BIBLE = (
-    "你是长篇小说的世界观设定编纂者。只做一件事：把已选定的总纲里"
-    "关于世界规则的设定，整理成一份可直接指导章节写作的《世界观设定》。"
+    "你是长篇小说的世界观设定编纂者。只做一件事：把「一句话点子+题材+设定问卷」"
+    "扩写成一份可直接指导章节写作的《世界观设定》。"
     "不写剧情、不写人物小传、不写章节大纲、不续写任何内容。"
-    "严格基于给定总纲，禁止凭空新增主线/超自然设定/地名；总纲没写的"
-    "细节标「待补」而不是编造。全程中文，只输出设定文档正文。")
+    "题材/主角以系统注入的「本书专属设定」为准；缺细节标「待补」而不是编造。"
+    "全程中文，只输出设定文档正文。")
 
 WORLD_BIBLE_SECTIONS = [
     ("一、世界基础", "时代背景、地理格局、核心区域，以及这个世界的「一句话规则」"),
@@ -366,67 +395,63 @@ WORLD_BIBLE_SECTIONS = [
 
 
 def step_world_bible(book: str, on_progress=None, force: bool = False) -> Path:
-    """独立世界观阶段：基于总纲定稿产出 01_大纲与规划/世界观设定.md。
+    """世界观阶段（生成模式·上游）：从 book.json 生成 世界观设定.md。
 
-    - 只依赖「总纲_定稿.md」（必须由 step_pick 采用某版后生成），不碰候选/卷纲。
-    - 用 setting_auditor agent 专职产出（与 NovelClaw 的 world_agent 同构）。
-    - 幂等：文件已存在且通过 safe_io.read_verified 校验则跳过，可安全重跑。
-      force=True 时忽略已有文件重新生成（作者改了总纲定稿后用）。
-    - 结构化七段，末段是给执笔的硬约束；这样 hermes_pipeline 只读它就有世界观。
+    2026-11-10 改为前置：只依赖 book.json（点子/题材/主角/问卷），**不依赖总纲**。
+    世界观在生成三版总纲之前就位，之后 step_new 把它当锁死约束注入 prompt。
 
-    返回写出的路径。缺定稿或模型返回空则抛错（不落半截文件）。
+    - 用 worldbuilder agent 专职产出（与 NovelClaw 的 world_agent 同构）。
+    - 幂等：文件已存在且通过 safe_io 校验则跳过；force=True 才重写。
+    - 若世界观是「导入模式」放进去的（外部 WorldBook），本函数默认跳过，不覆盖锁死设定。
+
+    返回写出的路径。模型返回空则抛错（不落半截文件）。
     """
     def tick(pct, msg):
         if on_progress:
             on_progress(pct, msg)
         print(f"  {msg}")
 
-    odir = bc.outline_dir(book)
-    final = odir / "总纲_定稿.md"
-    src_text = safe_io.read_verified(final) if final.exists() else None
-    if src_text is None:
-        raise RuntimeError(
-            "缺 总纲_定稿.md 或内容不完整：世界观设定必须先「采用某版总纲」。")
-
     out_path = bc.worldview_path(book)   # 书库/<书>/01_大纲与规划/世界观设定.md
     if not force:
         prev = safe_io.read_verified(out_path) if out_path.exists() else None
         if prev is not None:
-            tick(95, "世界观设定已存在且完整，跳过生成")
+            tick(95, "世界观设定已存在且完整，跳过生成（导入模式或已生成）")
             return out_path
 
+    meta = _meta(book)
     sections = "\n".join(
         f"## {title}\n（{desc}）" for title, desc in WORLD_BIBLE_SECTIONS)
-    prompt = f"""基于下面已选定的《总纲定稿》，编纂一份《世界观设定》文档。
+    prompt = f"""基于下面的建书设定，编纂一份《世界观设定》文档。
 
 严格按以下七个章节输出（用「## 一、世界基础」这样的二级标题，逐章写，缺项写「待补」）：
 {sections}
 
 硬要求：
-1. 只整理总纲里已有的世界规则，禁止新增总纲没写的设定/地名/主线；
-2. 人名（尤其主角名）严格沿用总纲，禁止改名、禁止另起别名；
-3. 「力量体系」必须写清每级代价（这是防止后续写崩的关键）；
-4. 「对写作的硬约束」要具体可执行，别写空话；
-5. 不要写正文、不要写人物对话、不要复述剧情梗概；
-6. 直接输出设定文档，不要开场白、不要解释。
+1. 力量体系必须写清每级代价（禁止无代价变强）；
+2. 「对写作的硬约束」要具体可执行，别写空话；
+3. 设定内部自洽，不写剧情/人物对话/章节大纲；
+4. 直接输出设定文档，不要开场白、不要解释。
 
-===== 总纲定稿 =====
-{src_text[:9000]}
+===== 建书设定 =====
+- 书名：《{book}》
+- 题材：{meta.get('genre', '未指定')}
+- 主角：{meta.get('protagonist', '未指定')}
+- 一句话点子：{meta.get('one_line_idea', '')[:600]}
+- 对标：{meta.get('benchmark', '无')}
+{_settings_block(meta)}
 """
-    tick(80, "生成世界观设定（setting_auditor 专职，基于总纲定稿）")
-    text = run_agent("setting_auditor", prompt, system=SYSTEM_WORLD_BIBLE,
+    tick(80, "生成世界观设定（worldbuilder 专职，前置·不依赖总纲）")
+    text = run_agent("worldbuilder", prompt, system=SYSTEM_WORLD_BIBLE,
                      temperature=0.3, max_tokens=8192)
     if not (text or "").strip():
         raise RuntimeError("世界观设定模型返回空内容，不落盘（可重试）")
 
     header = (f"# 《{book}》世界观设定\n\n"
-              f"> 由独立世界观阶段基于 总纲_定稿.md 编纂，{datetime.now():%F %T}。\n"
-              f"> 此文件是写正文时的上层约束（bc.load_worldview 读它）。"
-              f"改设定请走 step_world_bible --force 或手工编辑本文件。\n\n")
+              f"> 由世界观阶段（生成模式）基于建书设定编纂，{datetime.now():%F %T}。\n"
+              f"> 此文件是写正文时的上层约束（bc.load_worldview 读它）；"
+              f"生成三版总纲时作为锁死设定注入。改设定请走 --force 或手工编辑。\n\n")
     safe_io.write_text_atomic(out_path, header + text.strip() + "\n")
     tick(95, f"世界观设定 ✓ {out_path.name}（{len(text)} 字）")
-
-    # 同步把 rules.json 的能力铁律补齐（若 step_pick 那步曾中断）
     _backfill_power_rules(book, text)
     return out_path
 
@@ -558,11 +583,15 @@ def step_pick(book: str, cand: str, chapters: int,
         except Exception as e:
             print(f"  ⚠ 规则回填失败（不阻断，继续世界观阶段）: {type(e).__name__}: {e}")
 
-    # 独立世界观阶段（2026-11-09）：基于已选定的总纲定稿，专职产出
-    # 世界观设定.md。放在规则回填之后、写 phase 之前 —— 中途失败时
-    # phase 保持 scored，重跑本函数即可补齐（幂等）。
-    tick(92, "进入独立世界观阶段")
-    wb = step_world_bible(book, on_progress=on_progress)
+    # 世界观校验（2026-11-10 方案 A）：世界观已在上游就位，这里**不再生成**。
+    # 旧设计是「从总纲定稿提炼世界观」= 世界观当下游，与外部 WorldBook 母本冲突。
+    # 现在只做兜底：万一上游缺失（老书迁移/手工删了），补一次生成模式，不让闭环断。
+    wb = bc.worldview_path(book)
+    if safe_io.read_verified(wb) is None:
+        tick(92, "世界观缺失（上游未就位）→ 兜底补生成")
+        step_world_bible(book, on_progress=on_progress)
+    else:
+        tick(92, "世界观设定已就位（上游锁死约束），跳过生成")
 
     meta["phase"] = "picked"
     meta["pending_decisions"] = [
@@ -576,7 +605,7 @@ def step_status(book: str) -> None:
     meta = _meta(book)
     print(f"《{book}》 phase = {meta.get('phase', '?')}")
     wb = bc.worldview_path(book)
-    print(f"世界观设定.md: {'✓ ' + str(len(safe_io.read_verified(wb) or '')) + ' 字' if wb.exists() else '✗ 缺（采用总纲后自动生成）'}")
+    print(f"世界观设定.md: {'✓ ' + str(len(safe_io.read_verified(wb) or '')) + ' 字' if wb.exists() else '✗ 缺（应在生成总纲前就位：import-world-book 或 auto-world-bible）'}")
     print(bc.status_path(book).read_text(encoding="utf-8")
           if bc.status_path(book).exists() else "（无 status.md）")
 

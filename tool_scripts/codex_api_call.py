@@ -339,12 +339,11 @@ def main():
     parser = argparse.ArgumentParser(description="Codex Agent API调用器（5级降级）")
     parser.add_argument(
         "--agent", "-a", required=True,
-        # 2026-11-08 修：setting_auditor 之前缺登记。
-        # outline_pipeline.py 一直用 run_agent("setting_auditor", ...) 调建书审计，
-        # 但白名单里只有 critic，argparse 直接报 invalid choice —— 建书阶段
-        # 其实从来没真正跑通过。critic 作为别名保留，兼容旧调用。
-        choices=["creator", "critic", "setting_auditor", "router",
-                 "writer", "polisher", "auditor"],
+        # 2026-11-10 命名口径重定（见 AGENT_ROLES.md）：
+        #   critic=只做总纲评审 / worldbuilder=世界观生成 / setting_auditor=兼容旧名
+        # 三者不再混用。旧脚本里的 setting_auditor 仍可用（映射到审计 prompt）。
+        choices=["creator", "critic", "worldbuilder", "setting_auditor",
+                 "router", "writer", "polisher", "auditor"],
         help="Agent名称",
     )
     parser.add_argument(
@@ -415,9 +414,8 @@ def main():
         agent_name_map = {
             "creator": "00_世界构建Agent",
             "critic": "00_设定审计Agent",
-            # 2026-11-08：setting_auditor 与 critic 指向同一份审计 prompt，
-            # 但配置里的链名是 setting_auditor，两处都要能查到 prompt。
-            "setting_auditor": "00_设定审计Agent",
+            "worldbuilder": "00_世界观Agent",   # 2026-11-10 新增：世界观专职
+            "setting_auditor": "00_设定审计Agent",  # 兼容旧名，等价 critic
             "router": "01_路由规划Agent",
             "writer": "03_正文执笔Agent",
             "polisher": "05_文笔润色Agent",

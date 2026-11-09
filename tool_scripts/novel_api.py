@@ -1182,19 +1182,58 @@ def action_outline_pick(book: str | None, cand: str, chapters: int) -> int:
                 **op.inspect_outline(name)})
 
 
-def action_world_bible(book: str | None, force: bool) -> int:
-    """独立世界观阶段：基于总纲定稿生成 世界观设定.md（长任务，调模型）。
+def action_import_world_book(book: str | None, file: str, force: bool,
+                             keep_raw: bool) -> int:
+    """导入外部世界观母本（WorldBook md）→ 本书 世界观设定.md（方案 A 导入模式）。
 
-    取经开源项目的「设定独立阶段」。--force 时忽略已有文件重新生成
-    （作者手改了总纲定稿后用）。step_pick 也会自动调用它。
+    世界观是上游：导入后生成三版总纲时作为锁死约束注入；写正文时只读。
+    """
+    import book_context as bc
+    name = book or bc.active_book()
+    sys.path.insert(0, str(TOOL_DIR))
+    import import_world_book as iwb
+
+    if not file:
+        return fail("需要 --file 指定外部 md 路径")
+    p = Path(file)
+    if not p.is_absolute():
+        # 相对路径按 repo 根解析（_协作/ 在 repo 上层，允许 ../）
+        p = (PROJECT_ROOT / p).resolve()
+    emit("import", 20, f"导入世界观母本：{p.name}")
+    say(f"《{name}》导入世界观母本 {p.name}")
+    try:
+        out_path = iwb.import_world_book(name, p, force=force, keep_raw=keep_raw)
+    except Exception as e:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        emit("import", None, "失败")
+        return fail(f"导入失败: {type(e).__name__}: {e}")
+    emit("import", 100, "世界观设定已导入")
+    return out({"ok": True, "book": name, "file": str(out_path),
+                "chars": len(safe_read(out_path))})
+
+
+def safe_read(p) -> str:
+    try:
+        return Path(p).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def action_world_bible(book: str | None, force: bool) -> int:
+    """世界观阶段（生成模式·上游）：从 book.json 生成 世界观设定.md（长任务，调模型）。
+
+    2026-11-10 方案 A：世界观是上游，**不再依赖总纲**。
+    - 已有（导入模式或已生成）→ 默认跳过，不覆盖锁死设定；--force 才重写。
+    - step_new 在生成三版总纲前会自动兜底调用它。
     """
     import book_context as bc
     name = book or bc.active_book()
     sys.path.insert(0, str(TOOL_DIR))
     import outline_pipeline as op
 
-    emit("bible", 10, "生成世界观设定（setting_auditor 专职）")
-    say(f"《{name}》独立世界观阶段开始")
+    emit("bible", 10, "生成世界观设定（worldbuilder 专职·上游）")
+    say(f"《{name}》世界观阶段（生成模式）开始")
     try:
         p = op.step_world_bible(name, force=force,
                                 on_progress=lambda pct, msg: emit("bible", pct, msg))
@@ -1342,6 +1381,11 @@ def main() -> int:
     p = sub.add_parser("world-bible")
     p.add_argument("--book", default=None)
     p.add_argument("--force", action="store_true")
+    p = sub.add_parser("import-world-book")
+    p.add_argument("--book", default=None)
+    p.add_argument("--file", required=True, help="外部 WorldBook md 路径")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--keep-raw", action="store_true")
     # 书管理
     p = sub.add_parser("switch-book")
     p.add_argument("--name", required=True)
@@ -1483,6 +1527,9 @@ def main() -> int:
             return action_outline_pick(args.book, args.cand, args.chapters)
         if args.cmd == "world-bible":
             return action_world_bible(args.book, args.force)
+        if args.cmd == "import-world-book":
+            return action_import_world_book(args.book, args.file, args.force,
+                                            args.keep_raw)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
         if args.cmd == "switch-book":
