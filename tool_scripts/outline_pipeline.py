@@ -2,15 +2,24 @@
 """
 outline_pipeline.py — 新书总纲流水线（闭环入口②）
 
-点子 → 调研 → 3版总纲PK → Critic打分 → 人工裁决 → 卷一卷纲 + 规则回填
+点子 → 调研 → 3版总纲PK → Critic打分 → 人工裁决
+     → 卷一卷纲 + 规则回填 + 【独立世界观设定.md】→ 可写正文
 
 状态机（写进 book.json 的 phase + 大纲目录里的候选文件，断点可续）：
-    init → researching → drafted(3候选) → scored → picked(定稿+卷纲)
+    init → researching → drafted(3候选) → scored
+         → picked(定稿+卷纲+世界观设定.md+rules.json)
+
+2026-11-09 新增「独立世界观阶段」step_world_bible：取经 awesome-novel-agent
+（设定独立阶段）/ NovelClaw（world_agent 专职、写作期只读）/ StoryMemory-Studio
+（结构化 world bible）。由 setting_auditor 基于已选定的总纲定稿产出
+01_大纲与规划/世界观设定.md，写正文时 bc.load_worldview 只读它。
+book_context.worldview_path 已去掉跨书回退，杜绝新书串到旧书设定。
 
 用法：
     python tool_scripts/outline_pipeline.py new    --book "书名" --idea "一句话点子" [--bench 龙族]
     python tool_scripts/outline_pipeline.py status --book "书名"
     python tool_scripts/outline_pipeline.py pick   --book "书名" --cand A [--chapters 10]
+    python tool_scripts/outline_pipeline.py bible  --book "书名" [--force]   # 单独补世界观
 """
 from __future__ import annotations
 
@@ -142,6 +151,7 @@ def inspect_outline(book: str) -> dict:
     final_p = odir / "总纲_定稿.md"
     volume_p = odir / f"卷一_卷纲_前10章.md"
     research_p = odir / "调研笔记.md"
+    bible_p = bc.worldview_path(book)   # 01_大纲与规划/世界观设定.md
 
     # 从评审报告里抠出 RECOMMEND: A|B|C
     recommend = None
@@ -162,6 +172,8 @@ def inspect_outline(book: str) -> dict:
         "recommend": recommend,
         "hasFinal": final_p.exists(),
         "hasVolume": volume_p.exists(),
+        "hasWorldBible": bible_p.exists(),
+        "worldBibleExcerpt": head(bible_p, 400),
         "finalExcerpt": head(final_p, 600),
     }
 
@@ -320,9 +332,122 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
 
 
 # ── pick：裁决 + 卷纲 + 规则回填 ────────────────────────
+# ── 独立世界观阶段（2026-11-09 新增）──────────────────────────────
+#
+# 取经 awesome-novel-agent（设定是独立 setup 阶段/独立文件、作者确认）、
+# NovelClaw（world_agent 专职、第0阶段生成后写作阶段只读）、
+# StoryMemory-Studio（generate_world_bible 只输出结构化设定）：
+# 世界观由独立的 setting_auditor 基于「已选定的总纲定稿」产出，落盘成
+# 01_大纲与规划/世界观设定.md，之后写正文只读不写 —— 不让写总纲的 creator
+# 顺带背这么多内容（用户担心的「一个 agent 无法产出这么多」）。
+SYSTEM_WORLD_BIBLE = (
+    "你是长篇小说的世界观设定编纂者。只做一件事：把已选定的总纲里"
+    "关于世界规则的设定，整理成一份可直接指导章节写作的《世界观设定》。"
+    "不写剧情、不写人物小传、不写章节大纲、不续写任何内容。"
+    "严格基于给定总纲，禁止凭空新增主线/超自然设定/地名；总纲没写的"
+    "细节标「待补」而不是编造。全程中文，只输出设定文档正文。")
+
+WORLD_BIBLE_SECTIONS = [
+    ("一、世界基础", "时代背景、地理格局、核心区域，以及这个世界的「一句话规则」"),
+    ("二、力量体系", "能力/修炼/境界的完整分级，每级的代价与限制（禁止无代价变强）"),
+    ("三、势力与组织", "主要势力、诉求、彼此关系；主角所属势力"),
+    ("四、规则与禁忌", "硬性规则、不可违背设定、越界后果"),
+    ("五、资源与道具", "关键资源/货币/道具及其归属规则"),
+    ("六、核心概念与独有名词", "本书特有概念表（名词→定义），供全书统一用词"),
+    ("七、对写作的硬约束", "给执笔 Agent 的 3-6 条：什么能写、什么绝不能写、用词红线"),
+]
+
+
+def step_world_bible(book: str, on_progress=None, force: bool = False) -> Path:
+    """独立世界观阶段：基于总纲定稿产出 01_大纲与规划/世界观设定.md。
+
+    - 只依赖「总纲_定稿.md」（必须由 step_pick 采用某版后生成），不碰候选/卷纲。
+    - 用 setting_auditor agent 专职产出（与 NovelClaw 的 world_agent 同构）。
+    - 幂等：文件已存在且通过 safe_io.read_verified 校验则跳过，可安全重跑。
+      force=True 时忽略已有文件重新生成（作者改了总纲定稿后用）。
+    - 结构化七段，末段是给执笔的硬约束；这样 hermes_pipeline 只读它就有世界观。
+
+    返回写出的路径。缺定稿或模型返回空则抛错（不落半截文件）。
+    """
+    def tick(pct, msg):
+        if on_progress:
+            on_progress(pct, msg)
+        print(f"  {msg}")
+
+    odir = bc.outline_dir(book)
+    final = odir / "总纲_定稿.md"
+    src_text = safe_io.read_verified(final) if final.exists() else None
+    if src_text is None:
+        raise RuntimeError(
+            "缺 总纲_定稿.md 或内容不完整：世界观设定必须先「采用某版总纲」。")
+
+    out_path = bc.worldview_path(book)   # 书库/<书>/01_大纲与规划/世界观设定.md
+    if not force:
+        prev = safe_io.read_verified(out_path) if out_path.exists() else None
+        if prev is not None:
+            tick(95, "世界观设定已存在且完整，跳过生成")
+            return out_path
+
+    sections = "\n".join(
+        f"## {title}\n（{desc}）" for title, desc in WORLD_BIBLE_SECTIONS)
+    prompt = f"""基于下面已选定的《总纲定稿》，编纂一份《世界观设定》文档。
+
+严格按以下七个章节输出（用「## 一、世界基础」这样的二级标题，逐章写，缺项写「待补」）：
+{sections}
+
+硬要求：
+1. 只整理总纲里已有的世界规则，禁止新增总纲没写的设定/地名/主线；
+2. 「力量体系」必须写清每级代价（这是防止后续写崩的关键）；
+3. 「对写作的硬约束」要具体可执行，别写空话；
+4. 不要写正文、不要写人物对话、不要复述剧情梗概；
+5. 直接输出设定文档，不要开场白、不要解释。
+
+===== 总纲定稿 =====
+{src_text[:9000]}
+"""
+    tick(80, "生成世界观设定（setting_auditor 专职，基于总纲定稿）")
+    text = run_agent("setting_auditor", prompt, system=SYSTEM_WORLD_BIBLE,
+                     temperature=0.3, max_tokens=8192)
+    if not (text or "").strip():
+        raise RuntimeError("世界观设定模型返回空内容，不落盘（可重试）")
+
+    header = (f"# 《{book}》世界观设定\n\n"
+              f"> 由独立世界观阶段基于 总纲_定稿.md 编纂，{datetime.now():%F %T}。\n"
+              f"> 此文件是写正文时的上层约束（bc.load_worldview 读它）。"
+              f"改设定请走 step_world_bible --force 或手工编辑本文件。\n\n")
+    safe_io.write_text_atomic(out_path, header + text.strip() + "\n")
+    tick(95, f"世界观设定 ✓ {out_path.name}（{len(text)} 字）")
+
+    # 同步把 rules.json 的能力铁律补齐（若 step_pick 那步曾中断）
+    _backfill_power_rules(book, text)
+    return out_path
+
+
+def _backfill_power_rules(book: str, bible_text: str) -> None:
+    """把世界观设定里的「对写作的硬约束」摘进 rules.json.power_rules_md。
+
+    step_pick 里的规则回填是另一次 LLM 调用，曾中断导致 realm_order 为空。
+    这里用已产出的世界观文本补一个纯本地兜底（不再调模型），保证
+    world_check 上线即有 teeth。realm_order 仍由 step_pick 的 JSON 回填负责。
+    """
+    rp = bc.rules_path(book)
+    rules = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
+    if rules.get("power_rules_md", "").strip():
+        return
+    m = re.search(r"##\s*七、对写作的硬约束\s*(.*?)(?=\n##|\Z)",
+                  bible_text, re.DOTALL)
+    snippet = (m.group(1).strip() if m else "")[:800]
+    if not snippet:
+        return
+    rules["power_rules_md"] = f"（来自世界观设定·对写作的硬约束）\n{snippet}"
+    rules["_世界观回填"] = f"{datetime.now():%F}"
+    safe_io.write_text_atomic(rp, json.dumps(rules, ensure_ascii=False, indent=1),
+                              mark_complete=False)
+
+
 def step_pick(book: str, cand: str, chapters: int,
               on_progress=None) -> None:
-    """裁决某版 → 定稿 + 卷纲 + 规则回填。
+    """裁决某版 → 定稿 + 卷纲 + 规则回填 + 独立世界观设定。
 
     on_progress(pct, msg)：可选回调，插件用它显示细粒度进度。
     没有回调时（命令行直跑）就只是 print，行为不变。
@@ -382,10 +507,14 @@ def step_pick(book: str, cand: str, chapters: int,
 
 总纲：
 {final.read_text(encoding='utf-8')[:6000]}"""
-        out = run_agent("setting_auditor", prompt, temperature=0.1)
-        m = re.search(r"\{.*\}", out, re.DOTALL)
-        if m:
-            try:
+        # 2026-11-09 加固：这次 LLM 调用曾超时抛异常，导致 step_pick 写完
+        # 定稿+卷纲后中断、phase 没推进、rules 没回填（用户实测的半截状态）。
+        # 规则回填是「锦上添花」不是闭环必需 —— 失败只告警，绝不阻断
+        # 后面的世界观阶段与 phase 写入。后续可由 world-bible 本地兜底补。
+        try:
+            out = run_agent("setting_auditor", prompt, temperature=0.1)
+            m = re.search(r"\{.*\}", out, re.DOTALL)
+            if m:
                 got = json.loads(m.group(0))
                 rules.setdefault("characters", {})["protagonist_pronouns"] = {
                     "subject": got.get("protagonist_pronoun", "他"),
@@ -396,29 +525,39 @@ def step_pick(book: str, cand: str, chapters: int,
                 if got.get("realm_order"):
                     rules["high_realm_pattern"] = "|".join(
                         re.escape(r) for r in got["realm_order"][-3:])
-                rules["power_rules_md"] = got.get("power_rules_md", "")
+                # 不覆盖已有 power_rules_md（step_world_bible 已本地回填过）
+                pr = got.get("power_rules_md", "")
+                if pr and not rules.get("power_rules_md", "").strip():
+                    rules["power_rules_md"] = pr
                 rules.setdefault("worldview", {})[
                     "forbidden_terms"] = got.get("worldview_forbidden", [])
                 rules["_回填自"] = f"{final.name} ({datetime.now():%F})"
-                # rules.json 必须原子写：半截 JSON 会让 world_check 读崩
                 safe_io.write_text_atomic(
                     rp, json.dumps(rules, ensure_ascii=False, indent=1),
                     mark_complete=False)
                 tick(90, "规则已回填（world_check 已带电）")
-            except json.JSONDecodeError:
-                print("  ⚠ 规则JSON解析失败，请手填 04_规则/rules.json")
+        except Exception as e:
+            print(f"  ⚠ 规则回填失败（不阻断，继续世界观阶段）: {type(e).__name__}: {e}")
+
+    # 独立世界观阶段（2026-11-09）：基于已选定的总纲定稿，专职产出
+    # 世界观设定.md。放在规则回填之后、写 phase 之前 —— 中途失败时
+    # phase 保持 scored，重跑本函数即可补齐（幂等）。
+    tick(92, "进入独立世界观阶段")
+    wb = step_world_bible(book, on_progress=on_progress)
 
     meta["phase"] = "picked"
     meta["pending_decisions"] = [
-        f"抽查 {vp.name} 与 rules.json 后，跑 hermes_pipeline --chapter 1"]
+        f"抽查 {vp.name} / 世界观设定.md / rules.json 后，跑 hermes_pipeline --chapter 1"]
     _save_meta(book, meta)
     bc.refresh_status(book)
-    print(f"\n✅ 《{book}》闭环就绪：{final} → {vp} → hermes_pipeline.py --chapter 1")
+    print(f"\n✅ 《{book}》闭环就绪：{final} → {vp} → {wb.name} → hermes_pipeline.py --chapter 1")
 
 
 def step_status(book: str) -> None:
     meta = _meta(book)
     print(f"《{book}》 phase = {meta.get('phase', '?')}")
+    wb = bc.worldview_path(book)
+    print(f"世界观设定.md: {'✓ ' + str(len(safe_io.read_verified(wb) or '')) + ' 字' if wb.exists() else '✗ 缺（采用总纲后自动生成）'}")
     print(bc.status_path(book).read_text(encoding="utf-8")
           if bc.status_path(book).exists() else "（无 status.md）")
 
@@ -438,12 +577,18 @@ def main() -> int:
     p2.add_argument("--chapters", type=int, default=10)
     p3 = sp.add_parser("status")
     p3.add_argument("--book", required=True)
+    p4 = sp.add_parser("bible", help="独立世界观阶段：基于总纲定稿生成 世界观设定.md")
+    p4.add_argument("--book", required=True)
+    p4.add_argument("--force", action="store_true", help="忽略已有文件重新生成")
     args = ap.parse_args()
 
     if args.cmd == "new":
         step_new(args.book, args.idea, args.bench)
     elif args.cmd == "pick":
         step_pick(args.book, args.cand, args.chapters)
+    elif args.cmd == "bible":
+        p = step_world_bible(args.book, force=args.force)
+        print(f"世界观设定 → {p}")
     else:
         step_status(args.book)
     return 0

@@ -117,7 +117,7 @@ def archive_dir(name: Optional[str] = None) -> Path:
 
 
 def worldview_path(name: Optional[str] = None) -> Path:
-    """世界观设定文档（2026-11 新增）。
+    """世界观设定文档（2026-11 新增，2026-11-09 修）。
 
     位置：书库/<书>/01_大纲与规划/世界观设定.md
 
@@ -125,24 +125,14 @@ def worldview_path(name: Optional[str] = None) -> Path:
       世界观是**人写的上层约束**（生成正文时要遵循它），
       记忆库是**从正文里提取出来的**（正文的产物）。性质相反。
 
-    为什么不再用全局的 worldbuilding_output/：
-      那是单本书时代的设计。多书之后每本必须有自己的一份，
-      否则开新书会读到老书的世界观。2026-11 已把旧文件
-      归档到 _legacy/，并把九曲锈河那份复制进书目录。
-
-    兼容：新位置不存在时回退查旧位置（防止还没迁移的机器突然读不到）。
+    ⚠️ 2026-11-09 修：原来这里在新书缺世界观设定.md 时会回退读
+       _legacy/worldbuilding_output/终版_卷一设定.md（旧《九曲锈河》v2.0
+       设定：金阙市/神骨/钝化/七阶）。实测开《剑悬诸天》后 load_worldview()
+       返回的是旧书设定 —— 直接串书。多书时代绝不能跨书回退：每本书
+       只读自己目录下的世界观设定.md，缺了就返回空（调用方已有告警）。
+       世界观设定.md 由 outline_pipeline.step_world_bible 在采用总纲后生成。
     """
-    new = outline_dir(name) / "世界观设定.md"
-    if new.exists():
-        return new
-    # 旧位置（全局单份）——只作为过渡兼容
-    old = HERMES_ROOT / "worldbuilding_output" / "终版_卷一设定.md"
-    if old.exists():
-        return old
-    legacy = HERMES_ROOT / "_legacy" / "worldbuilding_output" / "终版_卷一设定.md"
-    if legacy.exists():
-        return legacy
-    return new
+    return outline_dir(name) / "世界观设定.md"
 
 
 def load_worldview(name: Optional[str] = None) -> str:

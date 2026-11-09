@@ -392,7 +392,9 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     # zonggang_text 永远是空串 —— 细纲拿不到世界观/阶位/人物档案，
     # 只能靠意象库和上一章结尾硬凑。这是「AI 写出来没魂」的直接原因之一。
     # 现在走 book_context.worldview_path()：每本书一份，
-    # 位置 书库/<书>/01_大纲与规划/世界观设定.md，并兼容旧位置过渡。
+    # 位置 书库/<书>/01_大纲与规划/世界观设定.md，由独立世界观阶段
+    # (outline_pipeline.step_world_bible) 在采用总纲后生成；
+    # 2026-11-09 已去掉跨书回退，缺了就告警裸写，绝不再串到旧书设定。
     zonggang_text = bc.load_worldview(BOOK_NAME)
     if zonggang_text:
         logger.info(f"  世界观设定已载入 ({len(zonggang_text)} 字)")

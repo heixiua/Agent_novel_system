@@ -1182,6 +1182,32 @@ def action_outline_pick(book: str | None, cand: str, chapters: int) -> int:
                 **op.inspect_outline(name)})
 
 
+def action_world_bible(book: str | None, force: bool) -> int:
+    """独立世界观阶段：基于总纲定稿生成 世界观设定.md（长任务，调模型）。
+
+    取经开源项目的「设定独立阶段」。--force 时忽略已有文件重新生成
+    （作者手改了总纲定稿后用）。step_pick 也会自动调用它。
+    """
+    import book_context as bc
+    name = book or bc.active_book()
+    sys.path.insert(0, str(TOOL_DIR))
+    import outline_pipeline as op
+
+    emit("bible", 10, "生成世界观设定（setting_auditor 专职）")
+    say(f"《{name}》独立世界观阶段开始")
+    try:
+        p = op.step_world_bible(name, force=force,
+                                on_progress=lambda pct, msg: emit("bible", pct, msg))
+    except Exception as e:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        emit("bible", None, "失败")
+        return fail(f"世界观设定生成失败: {type(e).__name__}: {e}")
+    emit("bible", 100, "世界观设定完成")
+    return out({"ok": True, "book": name, "file": p.name,
+                **op.inspect_outline(name)})
+
+
 def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
     """读某个总纲文本（候选A/B/C、评审报告、定稿、卷纲）供界面弹窗显示。"""
     import book_context as bc
@@ -1192,6 +1218,7 @@ def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
         "final": "总纲_定稿.md",
         "volume": "卷一_卷纲_前10章.md",
         "research": "调研笔记.md",
+        "worldbible": "世界观设定.md",   # 独立世界观阶段产物
     }
     if name_kind == "cand":
         if cand not in ("A", "B", "C"):
@@ -1312,6 +1339,9 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--cand", required=True)
     p.add_argument("--chapters", type=int, default=10)
+    p = sub.add_parser("world-bible")
+    p.add_argument("--book", default=None)
+    p.add_argument("--force", action="store_true")
     # 书管理
     p = sub.add_parser("switch-book")
     p.add_argument("--name", required=True)
@@ -1418,7 +1448,7 @@ def main() -> int:
     p = sub.add_parser("read-outline")
     p.add_argument("--book", default=None)
     p.add_argument("--kind", default="report",
-                   choices=["cand", "report", "final", "volume", "research"])
+                   choices=["cand", "report", "final", "volume", "research", "worldbible"])
     p.add_argument("--cand", default="")
 
     args = ap.parse_args()
@@ -1451,6 +1481,8 @@ def main() -> int:
             return action_outline_new(args.book, args.idea, args.bench)
         if args.cmd == "outline-pick":
             return action_outline_pick(args.book, args.cand, args.chapters)
+        if args.cmd == "world-bible":
+            return action_world_bible(args.book, args.force)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
         if args.cmd == "switch-book":
