@@ -622,8 +622,23 @@ def step_pick(book: str, cand: str, chapters: int,
     print(f"  总纲定稿 ✓ {final.name}")
 
     # 卷一卷纲（含前 chapters 章节拍）
+    # 卷纲：定稿换了就必须重出。
+    #
+    # 2026-11-10 修（作家会话报告的真 bug）：原来只判「文件不存在」才生成，
+    # 于是 pick 了新的候选后，旧卷纲（15:01，人物还是李莫/王执/赵九）一直
+    # 留着不被替换，直接跑第1章会串人物。
+    # 现在加「定稿比卷纲新 → 视为过期，重出」。
     vp = odir / f"卷一_卷纲_前{chapters}章.md"
-    if safe_io.read_verified(vp) is None:
+    _vp_stale = False
+    if vp.exists() and final.exists():
+        try:
+            _vp_stale = final.stat().st_mtime > vp.stat().st_mtime + 1
+        except OSError:
+            _vp_stale = False
+    if _vp_stale:
+        tick(34, "定稿已更新 → 旧卷纲过期，重出")
+        print(f"  卷纲比定稿旧（{vp.name}），重出")
+    if safe_io.read_verified(vp) is None or _vp_stale:
         tick(35, f"生成卷纲：前 {chapters} 章节拍（调 router，较慢）")
         prompt = f"""根据以下总纲，细化【卷一卷纲】：
 - 卷核心冲突一句话；
@@ -670,6 +685,22 @@ def step_pick(book: str, cand: str, chapters: int,
         rules["protagonist_name"] = hero_meta
         safe_io.write_text_atomic(rp, json.dumps(rules, ensure_ascii=False, indent=1),
                                   mark_complete=False)
+    # 规则回填：同样要看「是否按这份定稿填过」。
+    # 2026-11-10 修：原来 `if not rules.get("realm_order")` 一旦填过就永不更新，
+    # 换了定稿后 rules 里的境界名/女角名单还停留在旧版（作家会话实测：
+    # rules.json 18:06 vs 定稿 20:34）。改为：realm_order 缺失 **或** 定稿比
+    # rules 新 → 重新回填。
+    _rules_stale = False
+    if rp.exists() and final.exists():
+        try:
+            _rules_stale = final.stat().st_mtime > rp.stat().st_mtime + 1
+        except OSError:
+            _rules_stale = False
+    if _rules_stale and rules.get("realm_order"):
+        tick(69, "定稿已更新 → 规则表过期，重新回填")
+        print(f"  规则比定稿旧（{rp.name}），重新回填")
+        rules.pop("realm_order", None)      # 触发下面重新生成
+        rules.pop("power_rules_md", None)
     if not rules.get("realm_order"):
         tick(70, "回填规则：境界表/主角/女角名单/能力铁律")
         # hero_meta 已在上面取好（主角名以问卷为准，不让模型从总纲再抽一次）
