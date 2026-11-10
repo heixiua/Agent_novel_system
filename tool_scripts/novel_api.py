@@ -89,6 +89,38 @@ def action_ping() -> int:
                 "hermesRoot": str(HERMES_ROOT)})
 
 
+def action_list_world_books() -> int:
+    """列出可作为 WorldBook 导入的候选 md（供界面下拉选择，只读）。
+
+    扫描工作区 `_协作/` 下的 .md（调研/作家产出），排除说明/共享/模板类，
+    返回相对 repo 根的路径 —— 正好是 create-from-worldbook / import-world-book
+    的 --file 参数格式（如 ../_协作/调研/交接给作家/驿路残影_WorldBook.md）。
+    """
+    base = HERMES_ROOT.parent / "_协作"      # repo/ 上一层的工作区根
+    skip_names = {"README.md", "当前状态.md", "决策记录.md", "_template.md", ".gitkeep"}
+    # 只把「世界观母本」列为候选：文件名带 WorldBook/世界观/设定，且落在
+    # 调研/交接给作家 或 作家/创意与设定 这类产出目录；启动卡/说明文档排除。
+    wb_kw = ("worldbook", "世界观", "设定", "world_bible", "worldbible")
+    items = []
+    if base.is_dir():
+        for p in sorted(base.rglob("*.md")):
+            low = p.name.lower()
+            if p.name in skip_names or "共享" in p.parts:
+                continue
+            if not any(k in low for k in wb_kw):
+                continue
+            if "交接给作家" not in p.parts and "创意与设定" not in p.parts and "交接给插件" not in p.parts:
+                continue
+            rel = "../" + str(p.relative_to(HERMES_ROOT.parent)).replace("\\", "/")
+            items.append({
+                "file": rel,
+                "name": p.name,
+                "dir": str(p.parent.relative_to(base)).replace("\\", "/"),
+                "chars": len(p.read_text(encoding="utf-8", errors="replace")),
+            })
+    return out({"ok": True, "worldBooks": items})
+
+
 def action_books() -> int:
     import book_context as bc
     books = []
@@ -1378,7 +1410,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="小说工坊 JSON 接口")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    for name in ("ping", "books"):
+    for name in ("ping", "books", "list-world-books"):
         sub.add_parser(name)
 
     for name in ("status", "chapters", "rules"):
@@ -1541,6 +1573,8 @@ def main() -> int:
             return action_ping()
         if args.cmd == "books":
             return action_books()
+        if args.cmd == "list-world-books":
+            return action_list_world_books()
         if args.cmd == "status":
             return action_status(args.book)
         if args.cmd == "chapters":
