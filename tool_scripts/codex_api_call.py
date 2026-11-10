@@ -198,10 +198,22 @@ def call_llm_with_fallback(
     chain = get_agent_chain(config, agent_key)
     providers = config.get("api_providers", {})
     if force_first:
-        if force_first in providers:
-            chain = [force_first] + [p for p in chain if p != force_first]
+        # 2026-11-10 修：force_first 现在可能是 "env:AGNES_API_KEY"（.env 供应商），
+        # 它不在 api_providers 里，原来会被判"无配置"静默忽略 —— 于是三版总纲
+        # 全部落到链首同一个账号，互相拖慢直到超时。
+        # 判定：能匹配链里任意一项的 provider 部分即可（env: 与裸 key 都算）。
+        chain_keys = {str(x).split("||")[0] for x in chain}
+        if force_first in chain_keys:
+            # 从链里取原项（保留 ||model），把它提到最前
+            orig = next(x for x in chain if str(x).split("||")[0] == force_first)
+            chain = [orig] + [p for p in chain
+                              if str(p).split("||")[0] != force_first]
+            logger.info(f"[{agent_key}] 分散到账号 {force_first}（{orig}）")
+        elif force_first in providers:
+            chain = [force_first] + [p for p in chain
+                                     if str(p).split("||")[0] != force_first]
         else:
-            logger.warning(f"[{agent_key}] 指定的 provider「{force_first}」无配置，忽略")
+            logger.warning(f"[{agent_key}] 指定的 provider「{force_first}」不在链中，忽略")
 
     tried = []
     last_error = None

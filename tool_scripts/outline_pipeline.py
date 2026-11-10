@@ -275,8 +275,36 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     #   - 原子写：先 .part 再改名，中断最多留 .part（可清理），不污染正式文件。
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    # 候选 -> 专属账号（把三个并发请求分散到不同 agnes 账号）
-    CAND_PROVIDER = {"A": "agnes1", "B": "agnes2", "C": "agnes3"}
+    # 候选 -> 专属账号：把并行请求分散到不同账号，避免全打同一个账号。
+    #
+    # 2026-11-10 修：原来写死 {"A":"agnes1","B":"agnes2","C":"agnes3"}，
+    # 而链路已改成 "env:AGNES_API_KEY||..." 形式 —— `agnes1` 不在 providers 里，
+    # force_first 被静默忽略，三个候选全部落到链首同一个账号，
+    # 一个账号扛 3 个 1.3 万字请求 → 互相拖慢 → 全部 600s 超时。
+    # 现在从**本 agent 的实际链路**里挑前 N 个不同的 provider 当分散目标，
+    # 链路怎么配就跟怎么分散，不再写死账号名。
+    def _spread_providers(agent_key: str, n: int) -> list:
+        try:
+            import yaml
+            import codex_api_call as _c
+            cfg = yaml.safe_load(
+                (Path(__file__).resolve().parent.parent / "codex_api_config.yaml")
+                .read_text(encoding="utf-8"))
+            chain = _c.get_agent_chain(cfg, agent_key)
+        except Exception:
+            return []
+        out = []
+        for item in chain:
+            key = str(item).split("||")[0]
+            if key and key not in out:
+                out.append(key)
+            if len(out) >= n:
+                break
+        return out
+
+    _spread = _spread_providers("creator", 3)
+    CAND_PROVIDER = {cid: (_spread[i] if i < len(_spread) else None)
+                     for i, cid in enumerate(("A", "B", "C"))}
 
     # 主角名先定下来（2026-11-10 修）：
     # 用户实测「投喂世界观后 3 个总纲的名字都不一样」。根因是 book.json 的
@@ -365,10 +393,11 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
             raise RuntimeError(f"候选{cid}: {last}")
 
         errors = []
-        # 2026-11-10：并发度收到 2。三并发时每个请求都带 1.3 万字世界观，
-        # 账号带宽被抢，实测三版全部 timed out after 600 seconds。
-        # 收到 2 并配自适应超时（见 run_agent），既留并发收益又不至于全灭。
-        workers = max(1, min(2, len(todo)))
+        # 并发度 = 实际可用账号数（最多 3）。账号已经在上面分散好了，
+        # 每个候选走自己的账号，互不抢带宽 —— 所以可以安全恢复 3 并发。
+        # （之前收到 2 是因为 force_first 失效、三版全挤链首；根因已修。）
+        _acct = [v for v in CAND_PROVIDER.values() if v]
+        workers = max(1, min(len(_acct) or 1, len(todo), 3))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futs = {pool.submit(gen_one, cid, p, angle): cid
                     for cid, (p, angle) in todo.items()}
