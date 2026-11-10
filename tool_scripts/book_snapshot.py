@@ -1,0 +1,442 @@
+# -*- coding: utf-8 -*-
+"""book_snapshot.py — 资产注入器（架构纠偏 · 2026-11-11）
+
+## 这个模块要解决的问题
+
+旧架构：工坊插件里跑 subprocess 调 API，自己拉起 agent 串行接力 →
+上下文越滚越长、任一环慢就整体超时、失败无降级。
+
+新架构（见 novel-agent-kit/03-architecture/架构纠偏说明.md）：
+**工坊不发起任何 LLM 请求。** 它只做三件事：
+  ① 书籍资产持久化
+  ② 可视化视图
+  ③ 资产注入器 ← 本模块
+
+会话（作家/调研/质检）通过本模块**按需读取**本书资产，
+读完在会话自己的上下文里推理，推理完把变更写回文件。
+
+## 核心契约
+
+- 本模块**不调任何 LLM**，只读写本地文件
+- 读出来的东西是「本轮快照」，用完即弃，不写全局记忆
+- 写回通过 save_* 系列，只写本地文件
+
+## 用法（会话里直接调）
+
+    from book_snapshot import load_book_snapshot, save_foreshadow, save_character_state
+
+    snap = load_book_snapshot("BK-001", chapter_no=45)
+    # snap["worldbook"] / snap["characters"] / snap["foreshadow"] /
+    # snap["style_skill"] / snap["card"] / snap["prev_ending"]
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
+
+# 新规范目录（novel_workspace）与旧生产目录（repo/书库）双兼容
+def _workspace_root() -> Path:
+    return Path(__file__).resolve().parent.parent.parent / "novel_workspace"
+
+
+def _book_dir(book: str) -> Path:
+    """优先新规范目录，退化到旧生产目录。"""
+    ws = _workspace_root() / "books" / book
+    if ws.exists():
+        return ws
+    return bc.book_root(book)
+
+
+# ─────────────────────────────────────────────────────────────────
+# 快照装配（核心）
+# ─────────────────────────────────────────────────────────────────
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _read(p: Path, limit: Optional[int] = None) -> str:
+    if not p.exists():
+        return ""
+    try:
+        t = p.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return t[:limit] if limit else t
+
+
+def _load_json(p: Path) -> Any:
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def load_book_snapshot(book: str, chapter_no: int = 1,
+                       characters: Optional[List[str]] = None) -> Dict[str, Any]:
+    """装配本轮写作快照。**不写文件、不调 LLM、不写记忆。**
+
+    返回结构：
+      book_id / chapter_no / captured_at
+      worldbook          世界观全文（或摘要）
+      worldbook_hash     用于判断是否变更
+      characters         出场角色卡（含 current_state）
+      foreshadow         伏笔台账（含统计）
+      foreshadow_plant_targets / foreshadow_recover_targets
+      style_skill        绑定的风格 Skill 名
+      style_params       风格参数
+      card               本章节拍卡片
+      prev_ending        上一章结尾 800 字
+      meta               书名/类型/字数配置
+    """
+    d = _book_dir(book)
+    now = datetime.now().isoformat(timespec="seconds")
+
+    # --- 世界观 ---
+    wb_path = d / "WorldBook.md"
+    if not wb_path.exists():
+        # 旧结构
+        wb_path = bc.outline_dir(book) / "世界观设定.md"
+    worldbook = _read(wb_path)
+
+    # --- 角色卡 ---
+    chars_raw = _load_json(d / "characters.json")
+    if chars_raw is None:
+        # 旧结构：从 rules.json 的 character_actions + story_state 组合
+        chars_raw = {"characters": []}
+        try:
+            import story_state as ss
+            names = characters or []
+            if names:
+                st = ss.get_character_state(book, max(chapter_no - 1, 0), names)
+                for nm, s in st.items():
+                    chars_raw["characters"].append({
+                        "id": nm, "role": "", "current_state": s,
+                    })
+        except Exception:
+            pass
+    char_list = (chars_raw or {}).get("characters") or []
+    if characters:
+        active = [c for c in char_list
+                  if c.get("id") in characters or c.get("name") in characters]
+    else:
+        active = char_list
+
+    # --- 伏笔台账 ---
+    fs_raw = _load_json(d / "foreshadow.json")
+    if fs_raw is None:
+        try:
+            import story_state as ss
+            items = ss.active_foreshadows(book)
+            fs_raw = {"items": items, "stats": {"active": len(items)}}
+        except Exception:
+            fs_raw = {"items": [], "stats": {}}
+    items = (fs_raw or {}).get("items") or []
+
+    # 本弧匹配的埋/收目标
+    arc_name = ""
+    try:
+        import outline_pipeline as op
+        arc = op.load_arc_for_chapter(book, chapter_no)
+        if arc:
+            m = re.search(r"^##\s*弧\s*(\S+)\s*[·:：]\s*(.+?)（", arc, re.M)
+            arc_name = m.group(0)[2:].strip() if m else ""
+    except Exception:
+        pass
+
+    plant_targets, recover_targets = [], []
+    for f in items:
+        planned = (f.get("planned_recover_chapter") or
+                   f.get("planned_payoff_arc") or "")
+        planted = f.get("planted_chapter")
+        status = f.get("status", "active")
+        # 计划本章回收
+        if str(planned).isdigit() and int(planned) == chapter_no:
+            recover_targets.append(f.get("id") or f.get("code"))
+        # 计划本章埋
+        if planted is not None and int(planted) == chapter_no and status == "待埋":
+            plant_targets.append(f.get("id") or f.get("code"))
+
+    # --- 风格 Skill ---
+    style_bind = _load_json(d / "style_bind.json") or {}
+    style_skill = style_bind.get("style_skill", "")
+    style_params = style_bind.get("params", {})
+    style_text = ""
+    if style_skill:
+        sp = _workspace_root() / "style_skill" / f"{style_skill}.md"
+        style_text = _read(sp)
+
+    # --- 本章节拍卡片 ---
+    card = _load_json(d / "chapters" / f"{chapter_no:03d}.cards.json")
+    if card is None:
+        # 旧结构：从卷纲抽
+        card = {}
+        try:
+            import outline_pipeline as op
+            vp = bc.outline_dir(book) / "卷一_卷纲_前10章.md"
+            vt = _read(vp)
+            if vt:
+                card = {"beat": op._extract_chapter_outline(vt, chapter_no)}
+        except Exception:
+            pass
+
+    # --- 上一章结尾（衔接用）---
+    prev_ending = ""
+    for cand in (d / "chapters" / f"{chapter_no - 1:03d}.md",
+                 bc.chapters_dir(book) / f"第{chapter_no - 1:02d}章.md"):
+        t = _read(cand)
+        if t:
+            t = t.split("```json")[0]
+            prev_ending = t.rstrip()[-800:]
+            break
+
+    # --- meta ---
+    meta = _load_json(d / "meta.json") or {}
+    if not meta:
+        try:
+            import book_settings as bs
+            m2 = _load_json(bc.meta_path(book)) or {}
+            meta = {**m2, "settings": bs.get_settings(book)}
+        except Exception:
+            meta = {}
+
+    return {
+        "book_id": book,
+        "chapter_no": chapter_no,
+        "captured_at": now,
+        "worldbook": worldbook,
+        "worldbook_hash": _hash(worldbook),
+        "arc": arc_name,
+        "characters": active,
+        "foreshadow": {"items": items, "stats": (fs_raw or {}).get("stats", {})},
+        "foreshadow_plant_targets": plant_targets,
+        "foreshadow_recover_targets": recover_targets,
+        "style_skill": style_skill,
+        "style_params": style_params,
+        "style_skill_text": style_text,
+        "card": card,
+        "prev_ending": prev_ending,
+        "meta": meta,
+    }
+
+
+def snapshot_to_prompt(snap: Dict[str, Any], max_worldbook: int = 12000) -> str:
+    """把快照渲染成可直接塞进会话上下文的文本块。"""
+    parts = []
+    parts.append(f"# 本轮写作快照 · 《{snap['book_id']}》第 {snap['chapter_no']} 章")
+    parts.append(f"> 抓取时间 {snap['captured_at']}｜WorldBook 哈希 {snap['worldbook_hash']}")
+    if snap.get("arc"):
+        parts.append(f"> 所属弧：{snap['arc']}")
+
+    wb = snap.get("worldbook") or ""
+    if wb:
+        parts.append("\n## 世界观（硬设定锁死，不得违背）")
+        parts.append(wb[:max_worldbook] + ("\n…（以下省略）" if len(wb) > max_worldbook else ""))
+    else:
+        parts.append("\n## 世界观\n（缺失！请检查 WorldBook.md）")
+
+    chars = snap.get("characters") or []
+    if chars:
+        parts.append("\n## 本章出场角色")
+        for c in chars:
+            lines = [f"### {c.get('name') or c.get('id')}"]
+            for k in ("role", "want", "fear", "wont", "voice", "arc"):
+                if c.get(k):
+                    lines.append(f"- {k}：{c[k]}")
+            st = c.get("current_state")
+            if isinstance(st, dict):
+                for k, v in st.items():
+                    if v and k not in ("character",):
+                        lines.append(f"- {k}：{v}")
+            elif st:
+                lines.append(f"- current_state：{st}")
+            parts.append("\n".join(lines))
+
+    fs = snap.get("foreshadow") or {}
+    items = fs.get("items") or []
+    if items:
+        parts.append(f"\n## 伏笔台账（共 {len(items)} 条未回收）")
+        for f in items:
+            fid = f.get("id") or f.get("code")
+            title = f.get("content") or f.get("title") or ""
+            parts.append(f"- {fid}｜{f.get('status', 'active')}｜{title}")
+        if snap.get("foreshadow_plant_targets"):
+            parts.append(f"\n🔴 本章计划埋入：{', '.join(snap['foreshadow_plant_targets'])}")
+        if snap.get("foreshadow_recover_targets"):
+            parts.append(f"🔴 本章计划回收：{', '.join(snap['foreshadow_recover_targets'])}")
+        if len(items) > 10:
+            parts.append(f"\n⚠️ 未回收已达 {len(items)} 条，建议先收 1-2 条再埋新的。")
+
+    if snap.get("style_skill"):
+        parts.append(f"\n## 风格范式：{snap['style_skill']}")
+        if snap.get("style_params"):
+            parts.append(f"参数：{json.dumps(snap['style_params'], ensure_ascii=False)}")
+        if snap.get("style_skill_text"):
+            parts.append(snap["style_skill_text"][:6000])
+
+    card = snap.get("card") or {}
+    if card:
+        parts.append("\n## 本章节拍卡片")
+        parts.append(json.dumps(card, ensure_ascii=False, indent=1)[:3000])
+
+    if snap.get("prev_ending"):
+        parts.append("\n## 上一章结尾（必须从此刻继续，严禁时间线倒退）")
+        parts.append(snap["prev_ending"])
+
+    return "\n".join(parts)
+
+
+# ─────────────────────────────────────────────────────────────────
+# 写回接口（会话产出 → 本地文件，不写记忆）
+# ─────────────────────────────────────────────────────────────────
+
+def save_foreshadow(book: str, item: Dict[str, Any]) -> Dict[str, Any]:
+    """新增/更新一条伏笔。只写本地文件。"""
+    d = _book_dir(book)
+    p = d / "foreshadow.json"
+    data = _load_json(p) or {"book_id": book, "items": [], "stats": {}}
+    items = data.setdefault("items", [])
+    fid = item.get("id") or item.get("code")
+    if not fid:
+        # 自动编号
+        n = len(items) + 1
+        fid = f"FS-{n:03d}"
+        item["id"] = fid
+    for i, x in enumerate(items):
+        if (x.get("id") or x.get("code")) == fid:
+            items[i] = {**x, **item}
+            break
+    else:
+        items.append(item)
+    # 重算统计
+    st = {"total": len(items)}
+    for x in items:
+        s = x.get("status", "待埋")
+        st[s] = st.get(s, 0) + 1
+    data["stats"] = st
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+    return data
+
+
+def save_character_state(book: str, char_id: str, state: Dict[str, Any]) -> None:
+    """更新角色当前状态。同时写 characters.json 与 story_state（兼容旧结构）。"""
+    d = _book_dir(book)
+    p = d / "characters.json"
+    data = _load_json(p) or {"characters": []}
+    chars = data.setdefault("characters", [])
+    for c in chars:
+        if c.get("id") == char_id or c.get("name") == char_id:
+            c["current_state"] = {**(c.get("current_state") or {}), **state}
+            break
+    else:
+        chars.append({"id": char_id, "current_state": state})
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+    # 同步到 story_state（供旧流水线使用）
+    try:
+        import story_state as ss
+        st = dict(state)
+        st["character"] = char_id
+        ss.record_character_state(book, int(state.get("chapter", 1)), st)
+    except Exception:
+        pass
+
+
+def bind_style_skill(book: str, skill_name: str) -> Dict[str, Any]:
+    """绑定风格 Skill（互斥校验：一本书只能一个）。"""
+    d = _book_dir(book)
+    p = d / "style_bind.json"
+    cur = _load_json(p) or {}
+    if cur.get("style_skill") and cur["style_skill"] != skill_name:
+        raise ValueError(
+            f"本书已绑定 {cur['style_skill']}。风格 Skill 互斥，"
+            f"同一本书只能生效一个（范式互斥，同时加载会导致叙事节奏自相矛盾）。"
+            f"要换请先解绑。")
+    sp = _workspace_root() / "style_skill" / f"{skill_name}.md"
+    if not sp.exists():
+        raise FileNotFoundError(f"找不到 Skill 文件：{sp}")
+    data = {"book_id": book, "style_skill": skill_name,
+            "params": cur.get("params", {})}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+    return data
+
+
+def list_books() -> List[Dict[str, Any]]:
+    """列出所有书 + 状态。"""
+    out = []
+    ws = _workspace_root() / "books"
+    if ws.exists():
+        for d in sorted(ws.iterdir()):
+            if d.is_dir():
+                meta = _load_json(d / "meta.json") or {}
+                out.append({"book_id": d.name, "source": "novel_workspace",
+                            **meta})
+    for name in bc.list_books():
+        if name not in [x["book_id"] for x in out]:
+            m = _load_json(bc.meta_path(name)) or {}
+            out.append({"book_id": name, "source": "书库", **m})
+    return out
+
+
+# ─────────────────────────────────────────────────────────────────
+# CLI：会话可以直接 shell 调用，不必写 Python
+# ─────────────────────────────────────────────────────────────────
+
+def _main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description="书籍资产注入器（不调 LLM）")
+    ap.add_argument("cmd", choices=["snapshot", "books", "bind-style"])
+    ap.add_argument("--book", default=None)
+    ap.add_argument("--chapter", type=int, default=1)
+    ap.add_argument("--skill", default=None)
+    ap.add_argument("--json", action="store_true", help="输出原始 JSON")
+    args = ap.parse_args()
+
+    if args.cmd == "books":
+        print(json.dumps(list_books(), ensure_ascii=False, indent=1))
+        return 0
+
+    if args.cmd == "bind-style":
+        if not (args.book and args.skill):
+            print("需要 --book 与 --skill")
+            return 2
+        print(json.dumps(bind_style_skill(args.book, args.skill),
+                         ensure_ascii=False, indent=1))
+        return 0
+
+    book = args.book or bc.active_book()
+    snap = load_book_snapshot(book, args.chapter)
+    if args.json:
+        print(json.dumps(snap, ensure_ascii=False, indent=1))
+    else:
+        print(snapshot_to_prompt(snap))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main())
