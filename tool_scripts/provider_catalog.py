@@ -113,7 +113,10 @@ def read_dsh_catalog() -> dict:
             continue
         seen_secrets.add(key_val)
         groups.append({
-            "id": env_name,               # 供应商用 .env 变量名做稳定 id
+            # id 必须带 env: 前缀 —— 前端会用它拼 chain 项（"id||modelId"），
+            # 后端 codex_api_call 靠这个前缀识别「从 .env 取密钥」。
+            # 曾经 id 只有裸变量名，导致保存时报「未知 provider AGNES_API_KEY」。
+            "id": f"env:{env_name}",
             "name": display,              # 中文显示名（主号/2号/备用企业号…）
             "envKey": env_name,
             "baseURL": base,              # 供 codex_api_call 调 API（不回传前端）

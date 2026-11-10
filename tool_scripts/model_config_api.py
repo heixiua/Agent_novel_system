@@ -312,13 +312,18 @@ def write_chains(updates: dict) -> dict:
                 continue
             # 支持 "env:VAR||modelId"（.env 供应商）与 "providerKey||modelId"（yaml 老式）
             pkey = p.split("||", 1)[0].strip()
+            try:
+                import provider_catalog
+                valid_env = {e for e, _d, _p in provider_catalog.ENV_PROVIDER_MAP}
+            except Exception:
+                valid_env = set()
+            # 容错：裸环境变量名（如 "AGNES_API_KEY"）也认，自动补 env: 前缀。
+            # 曾因 groups.id 不带前缀导致保存全失败，这里兜住历史数据与手填。
+            if pkey in valid_env and not pkey.startswith("env:"):
+                p = f"env:{pkey}||{p.split('||', 1)[1]}" if "||" in p else f"env:{pkey}"
+                pkey = f"env:{pkey}"
             if pkey.startswith("env:"):
                 env_name = pkey[4:]
-                try:
-                    import provider_catalog
-                    valid_env = {e for e, _d, _p in provider_catalog.ENV_PROVIDER_MAP}
-                except Exception:
-                    valid_env = set()
                 if env_name not in valid_env:
                     errors.append(f"{key}: 未知 .env 供应商「{env_name}」")
                     continue
@@ -334,7 +339,16 @@ def write_chains(updates: dict) -> dict:
         return {"ok": False, "error": "；".join(errors)}
     cfg["agent_api_chains"] = chains
     _save(cfg)
-    return {"ok": True, "saved": {k: len(v) for k, v in updates.items() if k in AGENT_LABELS}}
+    # 返回完整配置（含 dshCatalog），前端保存后可直接用它刷新，不必再请求一次
+    try:
+        full = read_config()
+    except Exception:
+        full = {}
+    return {"ok": True,
+            "saved": {k: len(v) for k, v in updates.items() if k in AGENT_LABELS},
+            "agents": full.get("agents", []),
+            "dshCatalog": full.get("dshCatalog"),
+            "providers": full.get("providers", [])}
 
 
 if __name__ == "__main__":
