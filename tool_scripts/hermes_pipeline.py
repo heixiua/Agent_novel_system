@@ -540,6 +540,27 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     except Exception as e:
         logger.warning(f"  ⚠️ 卷弧读取失败（忽略）: {e}")
 
+    # ── P1 一致性三件套（2026-11-10）──────────────────────────────
+    # 角色状态机 / 伏笔闭环 / 三级摘要。全部在"写之前"注入，
+    # 而不是写完再补救 —— 本轮质量改造的核心原则。
+    p1_state = p1_foreshadow = p1_summary = ""
+    try:
+        import story_state as _ss
+        if _chars:
+            p1_state = _ss.render_character_state_block(BOOK_NAME, chapter_num, _chars)
+            if p1_state:
+                logger.info(f"  角色当前状态已载入（{len(p1_state)} 字，{len(_chars)} 人）")
+            else:
+                logger.info("  角色状态库暂无记录（第 1 章属正常）")
+        p1_foreshadow = _ss.render_foreshadow_block(BOOK_NAME, chapter_num, arc_block)
+        if p1_foreshadow:
+            logger.info(f"  伏笔台账已载入（{len(p1_foreshadow)} 字）")
+        p1_summary = _ss.render_summary_block(BOOK_NAME, chapter_num, arc_block)
+        if p1_summary:
+            logger.info(f"  三级摘要已载入（{len(p1_summary)} 字）")
+    except Exception as e:
+        logger.warning(f"  ⚠️ P1 一致性数据读取失败（忽略）: {e}")
+
     chapter_outline_specific = _extract_chapter_outline(_volume_text, chapter_num)
     if chapter_outline_specific.startswith("（未找到"):
         # 卷纲里也没有 → 退回世界观（至少有骨架），并明确告警
@@ -580,6 +601,12 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 
 ## 卷纲全文（本章节拍的唯一真源；本章大纲与它冲突时以它为准）
 {_volume_text[:6000] if _volume_text else '（无卷纲，本章只能依据世界观骨架）'}
+
+{p1_state}
+
+{p1_foreshadow}
+
+{p1_summary}
 
 🔴🔴 绝对禁令（2026-11-10 加，实测第1章全犯过）🔴🔴
 1. **只用本章大纲里点名的人物**。没点名的人（包括后续章节的反派/同伴）
@@ -1193,6 +1220,93 @@ def step_archive(chapter_num: int, dry_run: bool = False):
             logger.warning(f"  ⚠️ 记忆库更新失败: {e}")
 
     # 归档到 task_queue/done/
+    #
+    # ★ P1 · 2026-11-10：归档时同步更新一致性三件套
+    #   1. 抽取本章角色状态变化 → 追加到状态机（写下一章时注入"当前状态"）
+    #   2. 生成本章 200 字摘要 → 三级摘要库
+    #   3. 检测本章是否回收了伏笔 → 自动标记 resolved
+    # 全部失败只告警，不阻断归档（归档本身已成功）。
+    if chapter_path.exists():
+        try:
+            import story_state as _ss
+            content = chapter_path.read_text(encoding="utf-8")
+            body = content.split("```json")[0]
+            wc = len(re.sub(r'[^\u4e00-\u9fff]', '', body))
+
+            # (3) 伏笔回收检测（确定性，先跑）
+            hit = _ss.detect_resolved_from_text(BOOK_NAME, chapter_num, body)
+            if hit:
+                logger.info(f"  ✅ 伏笔已自动标记回收: {', '.join(hit)}")
+
+            # (1)(2) 一次 LLM 调用同时抽「状态变化 + 摘要」
+            extract_prompt = f"""你在为长篇小说的记忆库做归档抽取。读下面这一章正文，输出一个 JSON。
+
+## 正文（第{chapter_num}章）
+{body[:9000]}
+
+## 输出格式（只输出 JSON，不要解释、不要 markdown 代码块标记）
+{{
+  "summary": "本章发生了什么，200字以内，按时间顺序，不要评价",
+  "key_facts": ["本章新确立的事实，最多5条，每条一句话"],
+  "characters": [
+    {{
+      "character": "角色名（必须是正文里出现过的）",
+      "location": "本章结束时在哪",
+      "condition": "身体/精神状态（简短）",
+      "injuries": ["本章新增或加重的伤势"],
+      "possessions": ["本章结束时持有的关键物品"],
+      "knows": ["本章他【新知道】了什么（只写确实得知的，不写猜测）"],
+      "unknown": ["本章结束时他【仍然不知道】的关键信息"],
+      "hiding": ["他在瞒什么（如果正文体现了）"]
+    }}
+  ]
+}}
+
+## 硬性要求
+1. characters 只列**本章实际出场并有行动/对话**的角色，路人不要列
+2. knows / unknown 必须区分清楚：正文没写他得知的，就不许放进 knows
+3. 没有内容的字段给空数组 []，不要瞎编
+4. summary 必须是"发生了什么"，不是"这章写得很精彩"这类评价"""
+
+            d = run_api_call("auditor", extract_prompt,
+                             max_tokens=2048, temperature=0.2, json_output=True)
+            # run_api_call 返回 {success, content} 包装；content 才是模型输出。
+            # 需要再解一次 JSON（模型可能带 ```json 围栏）。
+            payload = None
+            if isinstance(d, dict):
+                raw = d.get("content") if d.get("success") is not False else None
+                if isinstance(raw, str) and raw.strip():
+                    s = raw.strip()
+                    if s.startswith("```"):
+                        s = re.sub(r"^```[a-zA-Z]*\s*", "", s)
+                        s = re.sub(r"\s*```$", "", s)
+                    m = re.search(r"\{.*\}", s, re.S)
+                    if m:
+                        try:
+                            payload = json.loads(m.group(0))
+                        except json.JSONDecodeError:
+                            payload = None
+                elif isinstance(raw, dict):
+                    payload = raw
+
+            if isinstance(payload, dict):
+                sm = (payload.get("summary") or "").strip()
+                if sm:
+                    _ss.save_summary(BOOK_NAME, "chapter", chapter_num, sm,
+                                     key_facts=payload.get("key_facts") or [])
+                    logger.info(f"  ✅ 章摘要已入库（{len(sm)} 字）")
+                n_char = 0
+                for st in (payload.get("characters") or []):
+                    if isinstance(st, dict) and st.get("character"):
+                        _ss.record_character_state(BOOK_NAME, chapter_num, st)
+                        n_char += 1
+                if n_char:
+                    logger.info(f"  ✅ 角色状态已更新（{n_char} 人）")
+            else:
+                logger.warning("  ⚠️ 归档抽取未取到有效 JSON，状态/摘要未更新")
+        except Exception as e:
+            logger.warning(f"  ⚠️ P1 归档抽取失败（不阻断归档）: {e}")
+
     meta = {
         "chapter": chapter_num,
         "timestamp": datetime.now().isoformat(),
