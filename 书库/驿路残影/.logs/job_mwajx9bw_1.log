@@ -1,0 +1,10 @@
+重新生成：已清 0 个旧文件（定稿/卷纲保留，采用后覆盖）
+《驿路残影》总纲流水线开始__NOVEL__ {"step": "research", "percent": 5, "message": "联网调研同类题材"}
+
+__NOVEL__ {"step": "outline", "percent": 3, "message": "世界观设定已就位（导入模式或已生成），作为上游锁死约束"}
+  世界观设定已就位（导入模式或已生成），作为上游锁死约束
+__NOVEL__ {"step": "outline", "percent": 5, "message": "联网调研同类题材"}
+  联网调研同类题材
+  调研笔记 ✓
+__NOVEL__ {"step": "outline", "percent": 15, "message": "并行写 3 版总纲（A/B/C，各用独立账号）"}
+  并行写 3 版总纲（A/B/C，各用独立账号）
