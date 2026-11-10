@@ -214,16 +214,42 @@ def read_config() -> dict:
     # 也避免任何未来扩展不小心把密钥带出来。base_url/model/密钥一律不回传。
     plist = [{"id": k, "name": (v.get("name") or k) if isinstance(v, dict) else k}
              for k, v in providers.items()]
-    # 迁移：老 chain 项只有 providerKey（如 "agnes1"），补成 "agnes1||<默认模型>"
-    # 这样 UI 每行都有明确的「账号 + 模型」，也便于用户直接换模型。
+    # 迁移（2026-11-10 第二次）：把 yaml provider key 形式的链项换成 .env 供应商形式，
+    # 这样下拉能对上、账号也能按中文名区分。映射规则：baseURL → 对应 .env 变量；
+    # 同平台多账号（agnes）优先按 key 值精确匹配到具体账号。
     providers_cfg = {k: v for k, v in (cfg.get("api_providers", {}) or {}).items()
                      if isinstance(v, dict)}
+    try:
+        import provider_catalog as _pc
+        _env = _pc._read_env()
+        _plat = _pc._read_platform_models()
+        _base2env = {}
+        for _en, _disp, _pid in _pc.ENV_PROVIDER_MAP:
+            _kv = _env.get(_en)
+            if not _kv:
+                continue
+            _info = _plat.get(_pid)
+            if not _info:
+                continue
+            _base2env.setdefault((_info[1], _kv), _en)   # (baseURL, 密钥) → env 变量
+    except Exception:
+        _base2env = {}
+
     def _migrate(item: str) -> str:
         s = str(item)
-        if "||" in s:
+        if s.startswith("env:"):
             return s
-        own = str((providers_cfg.get(s) or {}).get("model") or "")
-        return f"{s}||{own}" if own else s
+        key_part, sep, model_part = s.partition("||")
+        info = providers_cfg.get(key_part) or {}
+        base = str(info.get("base_url") or "").lower().rstrip("/")
+        secret = str(info.get("key") or "")
+        envname = _base2env.get((base, secret))
+        if not envname:
+            # 找不到对应 .env 账号：原样保留（老 key 仍可跑，只是下拉里不出现）
+            own = str(info.get("model") or "")
+            return f"{key_part}||{model_part or own}" if (model_part or own) else s
+        model = model_part or str(info.get("model") or "")
+        return f"env:{envname}||{model}" if model else f"env:{envname}"
 
     migrated = False
     for key, ch in chains.items():
@@ -247,14 +273,16 @@ def read_config() -> dict:
             "name": ch.get("name", label),
             "chain": list(ch.get("chain", [])),
         })
-    # 附带 DSH 原生模型目录（前端下拉用它，不用我们写死的模型）
+    # 附带供应商目录（前端下拉用它）：供应商 = .env 平台密钥（中文账号名），
+    # 每个供应商下是该平台全部模型（来自 DSH 原生配置）。绝不含密钥值。
     try:
-        catalog = read_dsh_catalog()
+        import provider_catalog
+        catalog = provider_catalog.read_dsh_catalog()
     except Exception as e:
         catalog = {"ok": False, "groups": [], "error": str(e)}
     return {"ok": True, "providers": plist, "agents": agent_list,
             "dshCatalog": catalog, "configPath": str(CONFIG),
-            "note": "chain 按顺序降级、个数不限；密钥不回传前端；模型下拉来自 DSH 原生配置"}
+            "note": "chain 按顺序降级、个数不限；密钥不回传前端；供应商来自 .env，模型来自 DSH 配置"}
 
 
 def write_chains(updates: dict) -> dict:
@@ -282,9 +310,19 @@ def write_chains(updates: dict) -> dict:
             p = str(p).strip()
             if not p:
                 continue
-            # 支持 "providerKey||modelId"：校验 provider 部分存在即可（model 由平台决定）
+            # 支持 "env:VAR||modelId"（.env 供应商）与 "providerKey||modelId"（yaml 老式）
             pkey = p.split("||", 1)[0].strip()
-            if pkey not in valid:
+            if pkey.startswith("env:"):
+                env_name = pkey[4:]
+                try:
+                    import provider_catalog
+                    valid_env = {e for e, _d, _p in provider_catalog.ENV_PROVIDER_MAP}
+                except Exception:
+                    valid_env = set()
+                if env_name not in valid_env:
+                    errors.append(f"{key}: 未知 .env 供应商「{env_name}」")
+                    continue
+            elif pkey not in valid:
                 errors.append(f"{key}: 未知 provider「{pkey}」")
                 continue
             clean.append(p)

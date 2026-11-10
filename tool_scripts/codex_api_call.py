@@ -209,21 +209,39 @@ def call_llm_with_fallback(
     first_provider = str(chain[0]).partition("||")[0] if chain else "unknown"
 
     for _entry in chain:
-        # 2026-11-10：chain 项支持 "providerKey||modelId" 语法 —— 同一个 provider
-        # （平台+密钥）可以选它支持的任意模型，不必为每个模型单独配一个 provider。
-        # 不带 "||" 的老写法仍然有效（用 provider 自己的 model 字段）。
+        # 2026-11-10：chain 项支持两种写法
+        #   "env:AGNES_API_KEY2||agnes-3.0-flash"  ← 模型配置窗口产出的新写法：
+        #        供应商 = .env 变量名（账号），密钥从 .env 读，baseURL 按平台查
+        #   "agnes1||agnes-3.0-flash" / "agnes1"    ← 老写法：读 codex_api_config.yaml
         provider_key, _, _model_override = str(_entry).partition("||")
-        if provider_key not in providers:
-            tried.append(f"{provider_key}(无配置)")
-            continue
 
-        info = providers[provider_key]
-        base_url = info.get("base_url", "")
-        api_key = info.get("key", "")
-        # 模型名：chain 里指定了就用它；否则用配置文件 model: 字段
-        # （2026-11-07：旧版硬编码 MODEL_NAME_MAP，换模型必须改代码；现在改 yaml 即可）
-        model_name = (_model_override or info.get("model")
-                      or MODEL_NAME_MAP.get(provider_key, provider_key))
+        if provider_key.startswith("env:"):
+            try:
+                import provider_catalog
+                _base, _key = provider_catalog.resolve_api(provider_key)
+            except Exception as e:
+                tried.append(f"{provider_key}(解析失败:{e})")
+                continue
+            if not _base or not _key:
+                tried.append(f"{provider_key}(缺key/url)")
+                continue
+            base_url, api_key = _base, _key
+            model_name = _model_override or ""
+            # env 形式必须指定模型（供应商本身不带默认模型）
+            if not model_name:
+                tried.append(f"{provider_key}(未指定模型)")
+                continue
+            info = {"timeout": 300}
+        else:
+            if provider_key not in providers:
+                tried.append(f"{provider_key}(无配置)")
+                continue
+            info = providers[provider_key]
+            base_url = info.get("base_url", "")
+            api_key = info.get("key", "")
+            # 模型名：chain 里指定了就用它；否则用配置文件 model: 字段
+            model_name = (_model_override or info.get("model")
+                          or MODEL_NAME_MAP.get(provider_key, provider_key))
 
         if not base_url or not api_key:
             tried.append(f"{provider_key}(缺key/url)")
