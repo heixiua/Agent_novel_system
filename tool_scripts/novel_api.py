@@ -89,6 +89,29 @@ def action_ping() -> int:
                 "hermesRoot": str(HERMES_ROOT)})
 
 
+def action_model_config_get() -> int:
+    """读模型/降级链配置的安全视图（无密钥）。"""
+    sys.path.insert(0, str(TOOL_DIR))
+    try:
+        import model_config_api as mca
+        return out(mca.read_config())
+    except Exception as e:
+        return fail(f"读取模型配置失败: {type(e).__name__}: {e}")
+
+
+def action_model_config_set(chains: dict) -> int:
+    """写各 agent 的降级链（只改 chain，不动密钥/provider）。"""
+    sys.path.insert(0, str(TOOL_DIR))
+    try:
+        import model_config_api as mca
+        r = mca.write_chains(chains or {})
+        if not r.get("ok"):
+            return fail(r.get("error", "写入失败"))
+        return out(r)
+    except Exception as e:
+        return fail(f"写入模型配置失败: {type(e).__name__}: {e}")
+
+
 def action_list_world_books() -> int:
     """列出可作为 WorldBook 导入的候选 md（供界面下拉选择，只读）。
 
@@ -1410,8 +1433,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="小说工坊 JSON 接口")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    for name in ("ping", "books", "list-world-books"):
+    for name in ("ping", "books", "list-world-books", "model-config-get"):
         sub.add_parser(name)
+    p = sub.add_parser("model-config-set")
+    p.add_argument("--data", required=True, help='JSON: {"writer":["agnes3","glm_flash"],...}')
 
     for name in ("status", "chapters", "rules"):
         p = sub.add_parser(name)
@@ -1575,6 +1600,14 @@ def main() -> int:
             return action_books()
         if args.cmd == "list-world-books":
             return action_list_world_books()
+        if args.cmd == "model-config-get":
+            return action_model_config_get()
+        if args.cmd == "model-config-set":
+            try:
+                payload = json.loads(args.data or "{}")
+            except json.JSONDecodeError as e:
+                return fail(f"--data JSON 解析失败: {e}")
+            return action_model_config_set(payload)
         if args.cmd == "status":
             return action_status(args.book)
         if args.cmd == "chapters":
