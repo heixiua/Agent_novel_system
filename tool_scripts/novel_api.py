@@ -1182,6 +1182,38 @@ def action_outline_pick(book: str | None, cand: str, chapters: int) -> int:
                 **op.inspect_outline(name)})
 
 
+def action_create_from_worldbook(book: str | None, file: str, protagonist: str,
+                                 genre: str, idea: str, bench: str,
+                                 force: bool) -> int:
+    """从 WorldBook 一步建书（世界观上游·第一输入）。
+
+    用户给「书名 + WorldBook 路径」，系统建书 + 落 世界观设定.md + 抽题材/点子，
+    不再「先填问卷建书 → 再导入」。长任务（含一次纯本地规范化，很快）。
+    """
+    import book_context as bc
+    sys.path.insert(0, str(TOOL_DIR))
+    import create_book_from_worldbook as cfw
+
+    if not book:
+        return fail("需要书名（--book）")
+    p = Path(file)
+    if not p.is_absolute():
+        p = (HERMES_ROOT / p).resolve()
+    emit("create", 20, f"从 WorldBook 建书：{p.name}")
+    say(f"《{book}》从 WorldBook 一步建书（世界观上游）")
+    try:
+        r = cfw.create_from_worldbook(book, p, protagonist=protagonist,
+                                      genre=genre, idea=idea, bench=bench,
+                                      set_active=True, force=force)
+    except Exception as e:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        emit("create", None, "失败")
+        return fail(f"建书失败: {type(e).__name__}: {e}")
+    emit("create", 100, "书与世界观已就位")
+    return out({"ok": True, **r})
+
+
 def action_import_world_book(book: str | None, file: str, force: bool,
                              keep_raw: bool) -> int:
     """导入外部世界观母本（WorldBook md）→ 本书 世界观设定.md（方案 A 导入模式）。
@@ -1386,6 +1418,14 @@ def main() -> int:
     p.add_argument("--file", required=True, help="外部 WorldBook md 路径")
     p.add_argument("--force", action="store_true")
     p.add_argument("--keep-raw", action="store_true")
+    p = sub.add_parser("create-from-worldbook", help="从 WorldBook 一步建书（世界观上游）")
+    p.add_argument("--book", required=True)
+    p.add_argument("--file", required=True)
+    p.add_argument("--protagonist", default="")
+    p.add_argument("--genre", default="")
+    p.add_argument("--idea", default="")
+    p.add_argument("--bench", default="")
+    p.add_argument("--force", action="store_true")
     # 书管理
     p = sub.add_parser("switch-book")
     p.add_argument("--name", required=True)
@@ -1530,6 +1570,10 @@ def main() -> int:
         if args.cmd == "import-world-book":
             return action_import_world_book(args.book, args.file, args.force,
                                             args.keep_raw)
+        if args.cmd == "create-from-worldbook":
+            return action_create_from_worldbook(args.book, args.file,
+                                                args.protagonist, args.genre,
+                                                args.idea, args.bench, args.force)
         if args.cmd == "read-outline":
             return action_read_outline(args.book, args.kind, args.cand)
         if args.cmd == "switch-book":
