@@ -759,12 +759,158 @@ def step_pick(book: str, cand: str, chapters: int,
     else:
         tick(92, "世界观设定已就位（上游锁死约束），跳过生成")
 
+    # ── 卷弧规划（2026-11-10 新增 · P0）─────────────────────────────
+    #
+    # 为什么必须加这一层：
+    #   原来层级是「世界观 → 总纲 → 卷纲(前10章节拍) → 单章」，没有「弧」。
+    #   写到第 11 章之后就没有任何规划，agent 只知道"这一章写什么"，
+    #   不知道"这 5-8 章要完成什么情绪任务" —— 于是每章独立发挥，
+    #   开头结尾雷同、意象重复（《九曲锈河》8.4分≠满意的根因）。
+    #
+    # 参考 ainovel-cli 的「卷弧双层滚动规划」：
+    #   初始只把第一卷切成若干弧（弧骨架：目标+章数+情绪走向），
+    #   每弧写到跟前再展开详细章节。不自欺地一次规划 70 章。
+    try:
+        step_arc_plan(book, chapters=chapters, on_progress=on_progress)
+    except Exception as e:                      # 弧规划失败不阻断主流程
+        print(f"  ⚠ 卷弧规划失败（不阻断，可用 arc-plan 单独重跑）: {e}")
+
     meta["phase"] = "picked"
     meta["pending_decisions"] = [
-        f"抽查 {vp.name} / 世界观设定.md / rules.json 后，跑 hermes_pipeline --chapter 1"]
+        f"抽查 卷弧_V1 大纲 / {vp.name} / rules.json 后，跑 hermes_pipeline --chapter 1"]
     _save_meta(book, meta)
     bc.refresh_status(book)
-    print(f"\n✅ 《{book}》闭环就绪：{final} → {vp} → {wb.name} → hermes_pipeline.py --chapter 1")
+    print(f"\n✅ 《{book}》闭环就绪：{final} → 卷弧_V1 → {vp} → {wb.name}")
+    print(f"   下一步：hermes_pipeline.py --chapter 1")
+
+
+# ── 卷弧规划（P0 · 2026-11-10）──────────────────────────────────────
+#
+# 层级：世界观 → 总纲 → 卷纲 → 【弧】 → 单章
+#
+# 为什么是「弧」而不是「更细的卷纲」：
+#   卷纲回答"这一卷发生什么"，弧回答"这几章让读者感受到什么"。
+#   前者是事件序列，后者是情绪工程 —— 后者才是决定"好不好看"的东西。
+#   网文作者真实工作流也是先想"这一段我要写他从怕到敢"，
+#   再拆成 5-8 章。直接拆章必然每章独立、互相重复。
+
+ARC_SYSTEM = (
+    "你是长篇小说的叙事架构师。任务：把一卷拆成若干【弧】（Arc）。"
+    "每个弧 4-10 章，是一段完整的情绪旅程（有起点状态、有终点状态）。"
+    "你不写正文章节，只输出结构化的弧规划文档。全程中文。"
+    "严禁编造世界观里没有的设定；与世界观冲突时以世界观为准。")
+
+
+def _arc_plan_path(book: str, volume: int = 1):
+    return bc.outline_dir(book) / f"卷弧_第{volume}卷.md"
+
+
+def step_arc_plan(book: str, volume: int = 1, chapters: int = 10,
+                  on_progress=None, force: bool = False) -> Path:
+    """把卷纲切成弧：弧目标 / 情绪走向 / 冲突阶梯 / 信息差 / 伏笔 / 钩子。
+
+    幂等：已存在且非 force 时，只在它比定稿旧时才重出。
+    """
+    out = _arc_plan_path(book, volume)
+    final = bc.outline_dir(book) / "总纲_定稿.md"
+    volume_p = bc.outline_dir(book) / f"卷一_卷纲_前{chapters}章.md"
+
+    stale = False
+    if out.exists() and not force:
+        try:
+            newest_src = max(final.stat().st_mtime if final.exists() else 0,
+                             volume_p.stat().st_mtime if volume_p.exists() else 0)
+            stale = newest_src > out.stat().st_mtime + 1
+        except OSError:
+            stale = False
+        if not stale:
+            print(f"  卷弧已存在且未过期，跳过：{out.name}")
+            return out
+
+    # 注意：tick 是 step_pick/step_new 内部闭包，本函数独立调用时不存在，
+    # 所以这里自己上报进度（on_progress 由调用方传入）。
+    if on_progress:
+        on_progress(94, "卷弧规划：把第一卷切成弧（情绪工程）")
+    print("  卷弧规划：把第一卷切成弧（情绪工程）")
+
+    volume_text = safe_io.read_verified(volume_p) or ""
+    if not volume_text:
+        raise RuntimeError(f"缺少卷纲 {volume_p.name}，无法做弧规划（请先 pick 总纲）")
+    bible = safe_io.read_verified(bc.worldview_path(book)) or ""
+    final_text = safe_io.read_verified(final) or ""
+
+    prompt = f"""把下面这一卷拆成【若干弧】。
+
+## 世界观锁死设定（摘要）
+{bible[:6000]}
+
+## 总纲定稿（摘要）
+{final_text[:3000]}
+
+## 卷纲（本卷的章节目录，弧必须覆盖它）
+{volume_text[:6000]}
+
+## 输出格式（严格遵守，每个弧一个二级标题）
+
+# 第一卷 卷弧规划
+
+## 弧 V1-A · <2-4字弧名>（第1-8章）
+- **弧目标**：这一段的**状态变化**（从什么变成什么），一句话，必须可验证
+- **情绪走向**：起点情绪 → 中段情绪 → 弧末情绪（用 3-5 个词，不要用"紧张"这种笼统词）
+- **冲突阶梯**：本弧冲突分几层递进？每层是什么压力、靠什么升级
+- **信息差设计**：读者知道什么而主角不知道？谁在瞒什么？何时给读者一个新信息
+- **主角代价**：本弧他会失去什么（具体物件/关系/能力，不是"失去信心"）
+- **本弧必须露/必须收的伏笔**：列出编号或明确描述（没有就写"无"）
+- **弧内章节节奏建议**：哪几章是高压章、哪几章是呼吸章（给章号区间）
+- **弧末钩子**：这一段结束时，读者最想知道什么？用一句话描述画面，不要用"接下来会怎样"
+- **下一弧预告**：一句话，说明下一段要接什么
+
+## 弧 V1-B · ...（第9-…章）
+（同上格式，直到把卷纲覆盖完）
+
+## 硬性要求
+1. **弧必须覆盖卷纲里出现的所有章节**，区间连续不重叠、不留空
+2. 每个弧 4-10 章（少于 4 章撑不起情绪旅程，多于 10 章读者会疲）
+3. **弧与弧之间必须有状态跃迁**（A 弧末的状态 = B 弧初的状态，但整体是往前走）
+4. 冲突阶梯必须是**递进**的（后一层比前一层更难，不能平行反复）
+5. 信息差设计每弧至少一条新的（不能全书一个悬念用到底）
+6. 只输出上述结构，不要解释、不要前言
+直接输出正文。"""
+
+    text = run_agent("router", prompt, system=ARC_SYSTEM, temperature=0.6,
+                     max_tokens=4096)
+    if not (text or "").strip():
+        raise RuntimeError("卷弧规划模型返回空内容，不落盘（可重试）")
+
+    safe_io.write_text_atomic(out, text, mark_complete=False)
+    print(f"  ✓ 卷弧规划已保存：{out.name}（{len(text)} 字）")
+    return out
+
+
+def load_arc_for_chapter(book: str, chapter_num: int, volume: int = 1) -> str:
+    """取「本章属于哪个弧」的那一段原文。
+
+    hermes_pipeline 写细纲时调用：把本弧的目标/情绪走向/冲突阶梯/信息差/
+    伏笔/钩子注入 prompt —— 这是让 agent 知道"这几章要干什么"的关键。
+    找到弧就返回该弧全文，找不到返回空串（调用方负责告警）。
+    """
+    p = _arc_plan_path(book, volume)
+    text = safe_io.read_verified(p)
+    if not text:
+        return ""
+    # 按「## 弧 V1-X · 名称（第a-b章）」切块，找出覆盖本章的那块
+    blocks = re.split(r"\n(?=##\s*弧\s)", text)
+    for blk in blocks:
+        m = re.match(r"##\s*弧\s*\S+\s*·\s*(.+?)（第\s*(\d+)\s*[-–~]\s*(\d+)\s*章）", blk)
+        if not m:
+            continue
+        try:
+            lo, hi = int(m.group(2)), int(m.group(3))
+        except (TypeError, ValueError):
+            continue
+        if lo <= chapter_num <= hi:
+            return blk.strip()
+    return ""
 
 
 def step_status(book: str) -> None:
@@ -794,6 +940,12 @@ def main() -> int:
     p4 = sp.add_parser("bible", help="独立世界观阶段：基于总纲定稿生成 世界观设定.md")
     p4.add_argument("--book", required=True)
     p4.add_argument("--force", action="store_true", help="忽略已有文件重新生成")
+    # 卷弧规划（P0 · 2026-11-10）：把一卷切成弧
+    p5 = sp.add_parser("arc-plan", help="卷弧规划：把卷纲切成若干弧（情绪工程）")
+    p5.add_argument("--book", required=True)
+    p5.add_argument("--volume", type=int, default=1)
+    p5.add_argument("--chapters", type=int, default=10)
+    p5.add_argument("--force", action="store_true")
     args = ap.parse_args()
 
     if args.cmd == "new":
@@ -803,6 +955,10 @@ def main() -> int:
     elif args.cmd == "bible":
         p = step_world_bible(args.book, force=args.force)
         print(f"世界观设定 → {p}")
+    elif args.cmd == "arc-plan":
+        p = step_arc_plan(args.book, volume=args.volume,
+                          chapters=args.chapters, force=args.force)
+        print(f"卷弧规划 → {p}")
     else:
         step_status(args.book)
     return 0

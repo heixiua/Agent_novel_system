@@ -148,6 +148,27 @@ def build_compact_context(
             if prof:
                 add(f"配角：{nm}", prof, 450)
 
+    # ── 4.5 出场角色的【专属微动作】（P0 · 2026-11-10）────────────
+    #
+    # 质检（style_consistency_check）会检查"每个出场角色至少有一个专属微动作"，
+    # 但以前写正文时**根本没人告诉 writer 有哪些微动作** —— 于是质检必然报缺失，
+    # 报的还可能是旧书的角色（已修）。现在把本书 rules.json 的
+    # character_actions 按出场角色注入，writer 才知道该写什么。
+    try:
+        _rules = bc.load_rules(book)
+        _ca = _rules.get("character_actions") or {}
+        if isinstance(_ca, dict) and characters_in_chapter:
+            lines = []
+            for nm in characters_in_chapter:
+                moves = _ca.get(nm)
+                if moves:
+                    lines.append(f"  · {nm}：{'、'.join(str(m) for m in moves)}")
+            if lines:
+                add("本章出场角色的专属微动作（每人至少用 1 个，写进动作里，不要旁白说明）",
+                    "\n".join(lines), 400)
+    except Exception:
+        pass
+
     # ── 5. 伏笔：只给 active，最多 8 条 ──────────────
     try:
         import sqlite3

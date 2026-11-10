@@ -115,15 +115,40 @@ def check_god_perspective(text: str) -> int:
     return count
 
 
-def check_character_actions(text: str) -> Dict[str, bool]:
-    """检查人物专属微动作覆盖率"""
-    actions = {
-        "林渊·摸虎口/舔嘴唇/看糖纸": r'(林渊.*?(?:摸.*?虎口|舔.*?嘴唇|看.*?糖纸|掐.*?虎口|攥.*?糖纸))|(?:(?:摸.*?虎口|舔.*?嘴唇|看.*?糖纸|掐.*?虎口|攥.*?糖纸).*?林渊)',
-        "秦烈·拍肩膀/嘴角挂血/猛灌豆浆": r'(秦烈.*?(?:拍.*?肩膀|嘴角.*?血|灌.*?豆浆|指节.*?白))|(?:(?:拍.*?肩膀|嘴角.*?血|灌.*?豆浆|指节.*?白).*?秦烈)',
-        "顾轻舟·食指敲桌面/插白大褂口袋": r'(顾轻舟.*?(?:食指.*?敲|敲.*?桌面|插.*?口袋|白大褂))|(?:(?:食指.*?敲|敲.*?桌面|插.*?口袋|白大褂).*?顾轻舟)',
-        "沈孤鸿·攥拳/砸东西/踹椅子/虹膜褪色": r'(沈孤鸿.*?(?:攥拳|砸|踹|虹膜.*?褪|褪色))|(?:(?:攥拳|砸|踹|虹膜.*?褪|褪色).*?沈孤鸿)',
-        "锈·歪头笑/指太阳穴/伸手穿镜子": r'(锈.*?(?:歪头|指.*?太阳穴|伸手|穿.*?镜))|(?:(?:歪头|指.*?太阳穴|伸手|穿.*?镜).*?锈)',
-    }
+def check_character_actions(text: str, book: str | None = None) -> Dict[str, bool]:
+    """检查人物专属微动作覆盖率。
+
+    ★ 2026-11-10 修（严重）：原来写死《九曲锈河》的五个角色
+    （林渊/秦烈/顾轻舟/沈孤鸿/锈）及其专属动作。换成《驿路残影》后，
+    质检仍然拿旧书角色去比对，必然报「缺失人物微动作: 林渊·摸虎口…」
+    —— 噪音，而且会把 writer 往旧书风格拽。
+
+    现在改为：从本书规则里读 `character_actions`
+    （rules.json 的 character_actions 字段，形如
+      {"陈疾": ["擦汗避开旧疤", "先护文书"], "老贺": ["摩挲酒葫芦"]}），
+    没配就返回空字典 —— 不检查，而不是拿别人的角色来检查。
+    """
+    actions: Dict[str, str] = {}
+    try:
+        import book_context as _bc
+        rules = _bc.load_rules(book)
+        raw = rules.get("character_actions") or {}
+        if isinstance(raw, dict):
+            for name, moves in raw.items():
+                if not isinstance(moves, (list, tuple)) or not moves:
+                    continue
+                # 用整句动作原文做特征（不做 [:12] 截断 —— 截断会把
+                # 「擦汗避开旧疤」这种 6 字词切坏，导致永远匹配不上）。
+                alts = "|".join(
+                    re.escape(str(m)) for m in moves if str(m).strip())
+                if not alts:
+                    continue
+                n = re.escape(str(name))
+                actions[f"{name}·{'/'.join(str(m) for m in moves[:3])}"] = (
+                    rf"({n}.*?(?:{alts}))|(?:(?:{alts}).*?{n})")
+    except Exception:
+        actions = {}
+
     result = {}
     for name, pattern in actions.items():
         result[name] = bool(re.search(pattern, text, re.DOTALL))
@@ -140,7 +165,23 @@ def analyze_chapter(filepath: Path) -> dict:
     mind_count, mind_ratio = check_mind_narration_ratio(body)
     sentence_stats = check_sentence_length(body)
     god_count = check_god_perspective(body)
-    char_actions = check_character_actions(body)
+    # 从路径推本书名（…/书库/<书>/02_正文/xx.md），让微动作规则按书取
+    # 注意：Path.parts 在 Windows 上含盘符与全部层级，不能只靠 index("书库")
+    # 猜（中文目录名 + resolve 行为不一致时会拿不到）。改为向上找：
+    # 从文件所在目录逐级上溯，遇到「书库」的下一级即书名。
+    _book = None
+    try:
+        cur = filepath.resolve().parent
+        for _ in range(6):
+            if cur.name == "书库" or cur.name.lower() == "bookstore":
+                _book = filepath.resolve().relative_to(cur).parts[0]
+                break
+            if cur.parent == cur:
+                break
+            cur = cur.parent
+    except (ValueError, OSError):
+        _book = None
+    char_actions = check_character_actions(body, _book)
 
     return {
         "file": filepath.name,
