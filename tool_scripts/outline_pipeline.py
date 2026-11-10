@@ -263,6 +263,32 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     # 候选 -> 专属账号（把三个并发请求分散到不同 agnes 账号）
     CAND_PROVIDER = {"A": "agnes1", "B": "agnes2", "C": "agnes3"}
 
+    # 主角名先定下来（2026-11-10 修）：
+    # 用户实测「投喂世界观后 3 个总纲的名字都不一样」。根因是 book.json 的
+    # protagonist 为空（导入 WorldBook 时母本只给"身份锚"没给姓名），三版各自编名。
+    # 现在：若为空，先让 creator 定一个名字并回写 book.json，三版强制同名。
+    if not (meta.get("protagonist") or "").strip():
+        tick(12, "主角姓名未指定 → 先定名（保证三版总纲同名）")
+        try:
+            named = run_agent(
+                "creator",
+                f"""为下面这本书起一个主角姓名（只输出姓名，2-3 个汉字，不要任何解释、
+不要引号、不要多余文字）。
+
+书名：《{book}》
+题材：{meta.get('genre','未指定')}
+一句话点子：{meta.get('one_line_idea','')[:200]}
+{('【世界观要点】' + _worldbook_block(book)[:1200]) if _worldbook_block(book) else ''}
+""",
+                temperature=0.7, max_tokens=32)
+            name = re.sub(r"[^\u4e00-\u9fa5]", "", named or "")[:3]
+            if name:
+                meta["protagonist"] = name
+                _save_meta(book, meta)
+                tick(14, f"主角姓名已定为「{name}」（已写入 book.json，三版共用）")
+        except Exception as e:
+            print(f"  ⚠ 定名失败（三版可能各自命名）: {e}")
+
     def build_prompt(cid: str, angle: str) -> str:
         # 主角名以问卷(book.json)为唯一权威。2026-11-09 修：以前 prompt 里
         # 完全没给主角名，模型自己编了一个（实测《剑悬诸天》问卷主角「林渊」，
@@ -526,10 +552,28 @@ def step_pick(book: str, cand: str, chapters: int,
     else:
         tick(60, "卷纲已存在，跳过生成")
 
+    # 主角名兜底（2026-11-10）：若 book.json 还没主角名，从**定稿全文**里抽一个，
+    # 并回写 book.json + rules.json。修「三版各自编名、最后不知道谁是主角」。
+    if not (meta.get("protagonist") or "").strip():
+        final_text = final.read_text(encoding="utf-8")
+        picked = ""
+        # 优先「姓名：XXX」这种显式写法
+        m = re.search(r"姓\s*名\s*[：:\*]{1,3}\s*[\*【\[]*([\u4e00-\u9fa5]{2,4})", final_text)
+        if m:
+            picked = m.group(1)
+        if not picked:
+            m = re.search(r"主角[^\n]{0,20}?[叫名是为][：:]?\s*[\*「“\"]*([\u4e00-\u9fa5]{2,3})", final_text)
+            if m:
+                picked = m.group(1)
+        if picked:
+            meta["protagonist"] = picked
+            _save_meta(book, meta)
+            tick(65, f"主角名从定稿抽回：「{picked}」（已写入 book.json）")
+
     # 规则回填（让 world_check 上线即有牙齿）
     rp = bc.rules_path(book)
     rules = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
-    # 主角名校正：无论规则是否回填过，都以问卷为准覆盖（修历史抽错的名字）。
+    # 主角名校正：无论规则是否回填过，都以 book.json 为准覆盖（修历史抽错的名字）。
     hero_meta = _meta(book).get("protagonist", "") or ""
     if hero_meta and rules.get("protagonist_name") != hero_meta:
         rules["protagonist_name"] = hero_meta
