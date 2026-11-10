@@ -557,14 +557,16 @@ def step_pick(book: str, cand: str, chapters: int,
     if not (meta.get("protagonist") or "").strip():
         final_text = final.read_text(encoding="utf-8")
         picked = ""
-        # 优先「姓名：XXX」这种显式写法
-        m = re.search(r"姓\s*名\s*[：:\*]{1,3}\s*[\*【\[]*([\u4e00-\u9fa5]{2,4})", final_text)
-        if m:
-            picked = m.group(1)
-        if not picked:
-            m = re.search(r"主角[^\n]{0,20}?[叫名是为][：:]?\s*[\*「“\"]*([\u4e00-\u9fa5]{2,3})", final_text)
-            if m:
+        # 按可靠性从高到低试多种写法（含「姓名：【固定锁死】陈疾」这种母本格式）
+        for pat in (
+            r"姓\s*名\s*[：:\*]{1,3}\s*[\*【\[]{0,3}\s*(?:【[^】]*】)?\s*[\*]*\s*([\u4e00-\u9fa5]{2,4})",
+            r"主角姓名[：:]\s*[【\[（(]?[^】\]）)\n]{0,8}[】\]）)]?\s*[\*\s]*([\u4e00-\u9fa5]{2,4})",
+            r"主角[^\n]{0,20}?[叫名是为][：:]?\s*[\*「“\"]*([\u4e00-\u9fa5]{2,3})",
+        ):
+            m = re.search(pat, final_text)
+            if m and m.group(1) not in ("固定锁死", "锁死设定", "主角姓名", "待定"):
                 picked = m.group(1)
+                break
         if picked:
             meta["protagonist"] = picked
             _save_meta(book, meta)

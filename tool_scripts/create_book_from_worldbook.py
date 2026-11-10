@@ -70,12 +70,24 @@ def derive_meta(raw: str, book: str, overrides: dict) -> dict:
             genre = g
             break
 
-    # 主角名：WorldBook 若有「主角预设位置 / 主角（【固定锁死·身份锚】）」附近的名字，
-    # 常带「主角」但不一定给姓名；抽不到就留空，由用户传 --protagonist。
+    # 主角名：从 WorldBook 里抽。按可靠性从高到低尝试多种写法：
+    #   1. 「主角姓名：【固定锁死】陈疾」（v1.1 母本的标准写法）
+    #   2. 「姓名：陈疾」（人物骨架段）
+    #   3. 「主角姓名：陈疾」
+    # 抽不到就留空，由用户传 --protagonist 或后续定名。
     protagonist = ""
-    m = re.search(r"主角(?:姓名|叫|为|：)\s*[「\"]?([^\s「」\"，,。]{2,4})", head)
-    if m:
-        protagonist = m.group(1)
+    for pat in (
+        r"主角姓名[：:]\s*[【\[（(]?[^】\]）)\n]{0,8}[】\]）)]?\s*[\*\s]*([\u4e00-\u9fa5]{2,4})",
+        r"姓\s*名\s*[：:\*]{1,3}\s*[\*【\[]{0,3}\s*(?:【[^】]*】)?\s*[\*]*\s*([\u4e00-\u9fa5]{2,4})",
+        r"主角[（(]?【[^】]*】?[）)]?[：:]?\s*([\u4e00-\u9fa5]{2,4})",
+    ):
+        m = re.search(pat, head)
+        if m:
+            cand = m.group(1)
+            # 排除把「固定锁死」这类元信息当成名字
+            if cand not in ("固定锁死", "锁死设定", "主角姓名", "待定"):
+                protagonist = cand
+                break
 
     meta = {"genre": genre, "one_line_idea": idea, "protagonist": protagonist,
             "benchmark": ""}

@@ -1184,12 +1184,28 @@ def action_outline_state(book: str | None) -> int:
     return out({"ok": True, **op.inspect_outline(name)})
 
 
-def action_outline_new(book: str | None, idea: str, bench: str) -> int:
-    """出三版总纲 + 评审。长任务：会真调模型，几分钟。"""
+def action_outline_new(book: str | None, idea: str, bench: str,
+                       regen: bool = False) -> int:
+    """出三版总纲 + 评审。长任务：会真调模型，几分钟。
+
+    regen=True：先清掉旧候选/定稿/卷纲再重跑（换世界观或换方向时用）。
+    不清的话 step_new 的幂等逻辑会把已存在的候选全部跳过，等于什么都没发生。
+    """
     import book_context as bc
     name = book or bc.active_book()
     sys.path.insert(0, str(TOOL_DIR))
     import outline_pipeline as op
+
+    if regen:
+        odir = bc.outline_dir(name)
+        removed = []
+        for fname in ("总纲_候选A.md", "总纲_候选B.md", "总纲_候选C.md",
+                      "总纲_评审报告.md"):
+            p = odir / fname
+            if p.exists():
+                p.unlink(missing_ok=True)
+                removed.append(fname)
+        say(f"重新生成：已清 {len(removed)} 个旧文件（定稿/卷纲保留，采用后覆盖）")
 
     emit("research", 5, "联网调研同类题材")
     say(f"《{name}》总纲流水线开始")
@@ -1463,6 +1479,7 @@ def main() -> int:
     p.add_argument("--book", default=None)
     p.add_argument("--idea", default="")
     p.add_argument("--bench", default="")
+    p.add_argument("--regen", action="store_true", help="清掉旧候选/评审后重新生成")
     p = sub.add_parser("outline-pick")
     p.add_argument("--book", default=None)
     p.add_argument("--cand", required=True)
@@ -1629,7 +1646,8 @@ def main() -> int:
         if args.cmd == "outline-state":
             return action_outline_state(args.book)
         if args.cmd == "outline-new":
-            return action_outline_new(args.book, args.idea, args.bench)
+            return action_outline_new(args.book, args.idea, args.bench,
+                                      getattr(args, "regen", False))
         if args.cmd == "outline-pick":
             return action_outline_pick(args.book, args.cand, args.chapters)
         if args.cmd == "world-bible":
