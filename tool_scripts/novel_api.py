@@ -383,6 +383,34 @@ def action_pipeline(book: str | None, chapter: int) -> int:
     return out({"ok": True, "chapter": chapter, "tail": (se or so)[-1200:]})
 
 
+def action_set_style(book: str | None, preset: str) -> int:
+    """设置本书的章节参数（字数区间 / 每章爽点数 / 调性）。
+
+    power-fantasy（番茄爽文）：2500-3000 字，每章至少 1 个爽点
+    tragedy（悲剧/历史向）：3000-4000 字，不要求爽点
+    suspense（悬疑）：3000-3500 字，每章 1 个钩子
+    """
+    import book_settings as bs
+    import book_context as bc
+    name = book or bc.active_book()
+    try:
+        s = bs.apply_preset(name, preset)
+    except Exception as e:
+        return fail(f"设置风格失败: {type(e).__name__}: {e}")
+    say(f"《{name}》风格已设为 {preset}：{s['word_min']}-{s['word_max']} 字，"
+        f"每章爽点 {s['payoff_per_chapter']} 个，调性 {s['tone']}")
+    return out({"ok": True, "book": name, "preset": preset, "settings": s})
+
+
+def action_get_style(book: str | None) -> int:
+    """查看本书的章节参数。"""
+    import book_settings as bs
+    import book_context as bc
+    name = book or bc.active_book()
+    return out({"ok": True, "book": name, "settings": bs.get_settings(name),
+                "presets": list(bs.STYLE_PRESETS)})
+
+
 def action_init_book(args) -> int:
     import book_context as bc
     cli = ["--title", args.title, "--genre", args.genre,
@@ -398,7 +426,23 @@ def action_init_book(args) -> int:
     if rc != 0:
         return fail(f"建书失败: {(se or so)[-500:]}")
     emit("init", 100, "骨架完成")
-    return out({"ok": True, "book": args.title, "tail": (so or se)[-600:]})
+
+    # 风格预设（2026-11-10）：建完书立刻套，这样后面生成的总纲/正文
+    # 一上来就是对的字数和爽点密度，不用事后补。
+    preset = (getattr(args, "style_preset", "") or "").strip()
+    style_info = None
+    if preset:
+        try:
+            import book_settings as bs
+            style_info = bs.apply_preset(args.title, preset)
+            say(f"已套用风格预设 {preset}：{style_info['word_min']}-"
+                f"{style_info['word_max']} 字，每章爽点 "
+                f"{style_info['payoff_per_chapter']} 个")
+        except Exception as e:
+            say(f"套用风格预设失败（不影响建书）: {e}")
+
+    return out({"ok": True, "book": args.title,
+                "style": style_info, "tail": (so or se)[-600:]})
 
 
 # ---------------------------------------------------- 世界状态：实体 + 关系图谱
@@ -1492,6 +1536,19 @@ def main() -> int:
     p.add_argument("--protagonist", default="")
     p.add_argument("--idea", default="")
     p.add_argument("--bench", default="")
+    # 风格预设（2026-11-10）：建书时直接定字数/爽点密度/调性
+    p.add_argument("--style-preset", default="",
+                   choices=["", "power-fantasy", "tragedy", "suspense"],
+                   help="power-fantasy=番茄爽文(2500-3000字/每章至少1爽点) "
+                        "tragedy=悲剧向(3000-4000/无爽点) suspense=悬疑")
+
+    # 风格预设（单独设置，用于已存在的书）
+    p = sub.add_parser("set-style", help="设置本书的章节参数（字数/爽点/调性）")
+    p.add_argument("--book", default=None)
+    p.add_argument("--preset", required=True,
+                   choices=["power-fantasy", "tragedy", "suspense"])
+    p = sub.add_parser("get-style", help="查看本书的章节参数")
+    p.add_argument("--book", default=None)
 
     # 总纲流水线
     p = sub.add_parser("outline-state")
@@ -1664,6 +1721,10 @@ def main() -> int:
             return action_pipeline(args.book, args.chapter)
         if args.cmd == "init-book":
             return action_init_book(args)
+        if args.cmd == "set-style":
+            return action_set_style(args.book, args.preset)
+        if args.cmd == "get-style":
+            return action_get_style(args.book)
         if args.cmd == "outline-state":
             return action_outline_state(args.book)
         if args.cmd == "outline-new":

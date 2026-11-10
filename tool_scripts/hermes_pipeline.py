@@ -153,6 +153,28 @@ def emit_step(step: int, percent: int | None = None, message: str = "") -> None:
 # 步骤1: 生成细纲
 # ---------------------------------------------------------------------------
 
+def _chapter_params():
+    """读本书章节参数（字数/爽点/调性）。模块级，多个 step 共用。"""
+    try:
+        import book_settings as _bs
+        s = _bs.get_settings(BOOK_NAME)
+    except Exception:
+        s = {"word_min": 3000, "word_max": 4000,
+             "payoff_per_chapter": 0, "tone": "tragedy"}
+    wmin, wmax = int(s["word_min"]), int(s["word_max"])
+    payoff = int(s.get("payoff_per_chapter", 0))
+    payoff_line = (
+        f"每章至少 {payoff} 个明确爽点（打脸/获得/翻盘/解锁），"
+        f"爽点必须落在具体事件上，不能靠旁白概括"
+        if payoff > 0 else "本章不要求爽点，按情节自然推进")
+    return wmin, wmax, payoff, s.get("tone", "tragedy"), payoff_line
+
+
+# ── 步骤1: 生成细纲 ──────────────────────────────────────────────
+#
+# 上下文构建（2026-11-08 大改：从 12120 字砍到 ~3000 字）
+# ---------------------------------------------------------------------------
+
 def _worldview_index(zv: str) -> str:
     """只给世界观的标题索引（不塞全文）。让模型知道「有哪些设定存在」，
     需要细节时它会从精简上下文里已给出的部分取。"""
@@ -586,6 +608,14 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
     else:
         logger.warning(f"  ⚠️ 未找到第{chapter_num}章的卷弧 compass，将无弧层约束！")
 
+    # 章节参数按书配置（2026-11-10）：字数区间/爽点密度/调性不再写死。
+    _wmin, _wmax, _payoff, _tone, _payoff_line = _chapter_params()
+    _payoff_check = (
+        f"- [ ] 本章有 {_payoff} 个明确爽点（位置已标注：第几段、什么事件、"
+        f"主角得到什么/谁被打脸）" if _payoff > 0
+        else "- [ ] 本章情绪推进自然，不强行塞爽点")
+    logger.info(f"  章节参数：{_wmin}-{_wmax} 字 / 爽点{_payoff}/章 / 调性{_tone}")
+
     prompt = f"""{world_memory_text}
 
 🔴🔴🔴 顶层铁律——以下约束绝对不可违反，优先级高于一切 🔴🔴🔴
@@ -621,7 +651,7 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
    - 也错：写"跑动中的余韵残留""残影在静止中缓缓浮现"
    - 铁律原文：**停下 = 立刻失去能力**，没有例外，没有余韵，没有"静止时更清楚"。
 5. **禁止在正文里写"（本章完）"**。整章是一个连续整体，不要中途收尾再接续。
-6. **本章字数必须 ≥3000 中文字**（平台硬门槛），不足视为未完成。
+6. **本章字数必须 ≥{_wmin} 中文字**（不足视为未完成），目标 {_wmin}-{_wmax} 字。
 
 {director_plans}
 
@@ -699,7 +729,7 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 ## 🔴 规则冲突裁定（冲突时高优先级压倒低优先级）
 1. 世界观锁死设定（残影规则/历史年代/人物身份）—— 任何情况下不得违反
 2. 本章节拍（场景/人物/事件/钩子）—— 不得改剧情走向
-3. 字数 ≥3000 中文字 —— 硬门槛，不足视为未完成
+3. 字数 ≥{_wmin} 中文字 —— 硬门槛；目标区间 {_wmin}-{_wmax}
 4. 人物状态一致性（谁知道什么/伤在哪/在哪）—— 不得矛盾
 5. 本弧伏笔安排（该露/该收）—— 不得漏
 6. 反 AI 腔规则（禁词/句式）—— 可局部让步于叙事功能
@@ -713,6 +743,7 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 - [ ] 伏笔埋藏方式为碎片暗示（纸条/物品/环境细节），非直白口述
 - [ ] 节奏标注与情绪强度匹配（高强度=短句，低强度=长句）
 - [ ] 收尾钩子是动作/意象，非心理总结
+{_payoff_check}
 
 ## 本章硬性指标
 - 核心钩子：（一句话，让读者想点下一章）
@@ -721,7 +752,7 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 - 新增人物：（仅限总纲本章指定出场的人物，禁止擅自新增）
 - 禁止出场人物：（总纲中本章未提及的人物绝对不能出现）
 - 核心事件锚点（必须与总纲一致）：
-- 🔴 全章纯正文（不含JSON）字数：3000-4000字
+- 🔴 全章纯正文（不含JSON）字数：{_wmin}-{_wmax}字
 
 输出格式：用Markdown"""
 
@@ -771,6 +802,10 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
     )
     logger.info(f"  精简上下文 {len(world_memory_text)} 字（writer）")
     writer_imagery = _imagery_pool()       # 本书意象（动态）
+
+    # 章节参数（字数/爽点/调性）—— 与细纲同步，按书配置
+    _wmin, _wmax, _payoff, _tone, _payoff_line = _chapter_params()
+    logger.info(f"  writer 参数：{_wmin}-{_wmax} 字 / 爽点{_payoff}/章")
 
     # 读取上一章结尾（用于衔接）
     # 2026-11 修：同 step_generate_outline，原来只找 CHAPTERS_DIR，
@@ -878,7 +913,7 @@ def step_write_chapter(chapter_num: int, outline: str, dry_run: bool = False) ->
 - 正文一律不得出现 Markdown 记号：禁止 **加粗**、*斜体*、*** 分隔线（分场用空行）、
   [方括号]、英文三点省略号 ... 。
 - 标题行固定格式：# 第N章 章名，严禁用 ** 加粗当标题、严禁写「第N章：」冒号式标题。
-- 纯正文（不含JSON）字数：3000-4000字
+- 纯正文（不含JSON）字数：{_wmin}-{_wmax}字
 - 正文末尾必须附JSON登记块（新人物/力量层级变化/新伏笔/关键事件）"""
         # 世界记忆已通过最高权重注入，不再重复添加
 
