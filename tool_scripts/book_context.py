@@ -198,7 +198,17 @@ def tracking_db_path(name: Optional[str] = None) -> Path:
     old = HERMES_ROOT / "tracking_db" / f"{name}.db"
     if old.exists():
         return old
-    # 都不存在：返回新位置（让调用方按需创建）
+    # 都不存在：返回新位置，并**主动建父目录**。
+    #
+    # 2026-11-10 修：原来只注释「让调用方按需创建」，但调用方（tracking_system）
+    # 直接 sqlite3.connect(路径)，父目录不存在时抛
+    # 「unable to open database file」—— 追踪数据（人物/伏笔/物品）全部丢失。
+    # 作家会话实测第1章跑完后 05_追踪库 目录不存在、facts.db 0 行。
+    # 这里建目录不建文件：空库由 sqlite3.connect 自己生成，避免造无表空壳。
+    try:
+        new.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return new
 
 

@@ -480,7 +480,41 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 严禁时间线倒退。"""
 
     # 提取本章专用大纲
-    chapter_outline_specific = _extract_chapter_outline(zonggang_text, chapter_num)
+    #
+    # 2026-11-10 修（作家会话实测：第1章跑出了「黑影三人组刀袭 + 老赵篡改军报」，
+    # 与定稿第1章《暴雨勾魂》完全无关）。根因：
+    #   zonggang_text = bc.load_worldview() 读的是**世界观设定.md**，
+    #   而世界观里根本没有逐章规划（章节目录在 卷一_卷纲_前N章.md）。
+    #   _extract_chapter_outline 从世界观里当然找不到「**第1章：」，
+    #   于是返回「（未找到第N章专用大纲，请根据总纲整体规划生成）」
+    #   → 细纲 agent 收到"你自己编"的指令，就自由发挥了。
+    #
+    # 修法：先读卷纲（真正的章节目录真源）抽本章节拍；抽不到再退回世界观，
+    # 都没有才提示——但至少把卷纲原文一起塞进 prompt，让 agent 有据可依。
+    _volume_text = ""
+    for _vp_name in (f"卷一_卷纲_前{max(chapter_num, 10)}章.md", "卷一_卷纲_前10章.md"):
+        _vp = bc.outline_dir(BOOK_NAME) / _vp_name
+        if _vp.exists():
+            try:
+                _volume_text = _vp.read_text(encoding="utf-8")
+                logger.info(f"  卷纲已载入 ({len(_volume_text)} 字，来自 {_vp.name})")
+            except OSError:
+                _volume_text = ""
+            if _volume_text:
+                break
+    if not _volume_text:
+        logger.warning("  ⚠️ 未找到卷一_卷纲，本章细纲将缺少逐章节拍约束！")
+
+    chapter_outline_specific = _extract_chapter_outline(_volume_text, chapter_num)
+    if chapter_outline_specific.startswith("（未找到"):
+        # 卷纲里也没有 → 退回世界观（至少有骨架），并明确告警
+        chapter_outline_specific = _extract_chapter_outline(zonggang_text, chapter_num)
+        if chapter_outline_specific.startswith("（未找到"):
+            logger.error(f"  ❌ 卷纲与世界观都没有第{chapter_num}章节拍 —— 细纲将自行发挥！")
+        else:
+            logger.warning(f"  ⚠️ 卷纲无第{chapter_num}章，退回用世界观骨架")
+    else:
+        logger.info(f"  第{chapter_num}章节拍已抽取（来自卷纲，{len(chapter_outline_specific)} 字）")
 
     # 导演台排片（GM 硬指令）：作者按章排的挂彩/获得/失去/回收伏笔，
     # 必须进 router 细纲，否则细纲不带、writer 更不可能凭空写出来。
@@ -505,6 +539,20 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 
 ## 第{chapter_num}章专用大纲（必须严格遵循，不得偏离）
 {chapter_outline_specific}
+
+## 卷纲全文（本章节拍的唯一真源；本章大纲与它冲突时以它为准）
+{_volume_text[:6000] if _volume_text else '（无卷纲，本章只能依据世界观骨架）'}
+
+🔴🔴 绝对禁令（2026-11-10 加，实测第1章全犯过）🔴🔴
+1. **只用本章大纲里点名的人物**。没点名的人（包括后续章节的反派/同伴）
+   一个都不能出场，更不能开口说话。自创人物 = 无效稿。
+2. **不得自行添加战斗/追杀/截杀桥段**，除非本章大纲明确写了。
+   本书主调是"制度压迫下的宿命悲剧"，不是动作惊悚文。
+3. **不得让主角用能力做决策**。残影 = 瞥见"已被杀死的可能"，
+   不是预知、不是验伪工具、不是读心。看到之后主角必须仍按规矩办事。
+4. **停下即失效**。主角停步/站定/交谈时，残影必须消失；停下后还持续存在 = 违反铁律。
+5. **禁止在正文里写"（本章完）"**。整章是一个连续整体，不要中途收尾再接续。
+6. **本章字数必须 ≥3000 中文字**（平台硬门槛），不足视为未完成。
 
 {arc_compass}
 
