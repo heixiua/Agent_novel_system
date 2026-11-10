@@ -1205,7 +1205,28 @@ def action_outline_new(book: str | None, idea: str, bench: str,
             if p.exists():
                 p.unlink(missing_ok=True)
                 removed.append(fname)
-        say(f"重新生成：已清 {len(removed)} 个旧文件（定稿/卷纲保留，采用后覆盖）")
+
+        # 旧定稿归档（重命名而非删除）：既保留可对比，又不会挡住新候选。
+        # 2026-11-10：之前 regen 保留定稿，而插件看到 hasFinal=true 就渲染
+        # 「已定稿」视图，新候选被挡掉 → 用户以为"没生成/没让我选"。
+        # 归档后 inspect_outline 的 pendingPick 会正确为 true，界面显示选择卡。
+        old_final = odir / "总纲_定稿.md"
+        archived = None
+        if old_final.exists():
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            archived = odir / f"总纲_定稿_旧版_{stamp}.md"
+            try:
+                old_final.rename(archived)
+            except OSError as e:
+                say(f"旧定稿归档失败（继续）: {e}")
+                archived = None
+
+        msg = f"重新生成：已清 {len(removed)} 个旧文件"
+        if archived:
+            msg += f"，旧定稿已归档为 {archived.name}"
+        else:
+            msg += "，定稿/卷纲保留"
+        say(msg)
 
     emit("research", 5, "联网调研同类题材")
     say(f"《{name}》总纲流水线开始")

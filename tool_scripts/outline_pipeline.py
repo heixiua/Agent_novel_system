@@ -191,6 +191,22 @@ def inspect_outline(book: str) -> dict:
         if m:
             recommend = m.group(1)
 
+    # pendingPick：是否有「比定稿更新」的候选等待裁决。
+    #
+    # 2026-11-10 修：之前插件只看到 hasFinal=true 就渲染「已定稿」视图，
+    # 而定稿一旦存在就永远为真 —— 重新生成出的新候选被挡掉，
+    # 用户看到的是旧定稿、以为"没生成/没让我选"。
+    # 现在用 mtime 比较：# 候选比定稿新 → 有待裁决（应该显示选择卡）。
+    def _mtime(p):
+        try:
+            return p.stat().st_mtime if p.exists() else 0
+        except OSError:
+            return 0
+
+    final_mt = _mtime(final_p)
+    newest_cand_mt = max((_mtime(odir / f"总纲_候选{c}.md") for c in CANDS), default=0)
+    pending_pick = bool(newest_cand_mt and newest_cand_mt > final_mt)
+
     return {
         "book": book,
         "phase": meta.get("phase", "init"),
@@ -202,6 +218,8 @@ def inspect_outline(book: str) -> dict:
         "reportExcerpt": head(report_p, 1200),
         "recommend": recommend,
         "hasFinal": final_p.exists(),
+        "pendingPick": pending_pick,          # ★ 有更新候选待裁决
+        "candidatesNewer": pending_pick,
         "hasVolume": volume_p.exists(),
         "hasWorldBible": bible_p.exists(),
         "worldBibleExcerpt": head(bible_p, 400),
