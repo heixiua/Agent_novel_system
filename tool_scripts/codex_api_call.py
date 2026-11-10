@@ -205,9 +205,14 @@ def call_llm_with_fallback(
 
     tried = []
     last_error = None
-    first_provider = chain[0] if chain else "unknown"
+    # chain 项可能是 "key||model"，统计口径只取 provider 部分
+    first_provider = str(chain[0]).partition("||")[0] if chain else "unknown"
 
-    for provider_key in chain:
+    for _entry in chain:
+        # 2026-11-10：chain 项支持 "providerKey||modelId" 语法 —— 同一个 provider
+        # （平台+密钥）可以选它支持的任意模型，不必为每个模型单独配一个 provider。
+        # 不带 "||" 的老写法仍然有效（用 provider 自己的 model 字段）。
+        provider_key, _, _model_override = str(_entry).partition("||")
         if provider_key not in providers:
             tried.append(f"{provider_key}(无配置)")
             continue
@@ -215,9 +220,10 @@ def call_llm_with_fallback(
         info = providers[provider_key]
         base_url = info.get("base_url", "")
         api_key = info.get("key", "")
-        # 模型名以配置文件 model: 字段为准（2026-11-07：旧版硬编码 MODEL_NAME_MAP，
-        # 换模型必须改代码；现在改 yaml 即可）。MODEL_NAME_MAP 仅作兜底。
-        model_name = info.get("model") or MODEL_NAME_MAP.get(provider_key, provider_key)
+        # 模型名：chain 里指定了就用它；否则用配置文件 model: 字段
+        # （2026-11-07：旧版硬编码 MODEL_NAME_MAP，换模型必须改代码；现在改 yaml 即可）
+        model_name = (_model_override or info.get("model")
+                      or MODEL_NAME_MAP.get(provider_key, provider_key))
 
         if not base_url or not api_key:
             tried.append(f"{provider_key}(缺key/url)")

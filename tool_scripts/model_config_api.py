@@ -87,84 +87,107 @@ def _default_chain(cfg: dict) -> list:
 
 
 def read_dsh_catalog() -> dict:
-    """读 DSH 原生已配置的模型目录（学 dsh-llm-fallbacks）。
+    """读「可用的模型选项」，按**账号(provider key)** 分组列出该平台全部模型。
 
-    数据源（都是 DSH 宿主自己的配置，不是我们写死的）：
-      - profile/cordis.patch.yml 的 llm-pi-ai.config.providers（模型设置页配的厂商）
-      - .workbuddy-catalog.json（WorkBuddy 账号的可用模型）
-    只回 provider/model 的 id + 显示名，**绝不回传 apiKey/baseURL/密钥**。
+    2026-11-10 修正（用户指出两个真问题）：
+      1. 以前按 baseURL+model 交集映射，导致 3 个同名 Agnes 账号无法区分；
+      2. 以前只列我们 yaml 里已配 model 的那几个，AMD 只出来 4 个——
+         但同一个平台密钥能调它支持的**全部**模型（DSH 配置里 AMD 有 8 个）。
 
-    再和 codex_api_config.yaml 的 provider key 做交集：
-      - base_url 相同 + model 相同 → targetKey（我们降级链里的 key）
-      - 同 baseURL+model 有多个 key（如 agnes1/2/3 三个账号）→ targetKeys 列表
-      - 没有对应密钥 → usable=False（灰显，但选项仍在，像参考图的「未配置」）
+    新模型（正确抽象）：
+      真正的"账号"= codex_api_config.yaml 里的 provider key（含独立密钥）；
+      每个账号下可选的模型 = DSH 原生配置里**同 baseURL 平台**声明的全部模型。
+      chain 项写成 "providerKey||modelId"，于是同一账号能换任意模型、账号也能区分。
+
+    数据源：profile/cordis.patch.yml 的 llm-pi-ai.providers（平台 → 模型清单）
+            + .workbuddy-catalog.json（WorkBuddy 账号模型）
+    安全：只回 id/name，绝不回传 apiKey/baseURL。
     """
-    groups = []
+    # 1) DSH：平台(baseURL) → [(modelId, modelName)]
+    platform_models = {}
     try:
         patch = yaml.safe_load(DSH_PATCH.read_text(encoding="utf-8")) or []
         for row in patch:
             if not isinstance(row, dict) or row.get("id") != "llm-pi-ai":
                 continue
-            provs = ((row.get("config") or {}).get("providers") or {})
-            for pid, pv in provs.items():
+            for pid, pv in ((row.get("config") or {}).get("providers") or {}).items():
                 if not isinstance(pv, dict):
                     continue
-                models = []
+                base = str(pv.get("baseURL") or "").lower().rstrip("/")
+                if not base:
+                    continue
+                bucket = platform_models.setdefault(base, [])
                 for m in (pv.get("models") or []):
                     if not isinstance(m, dict) or not m.get("id"):
                         continue
                     mid = str(m["id"])
                     # 排除图片/视频/嵌入等非对话模型
-                    if any(k in mid.lower() for k in ("image", "video", "diffusion", "vision", "tts", "embed")):
+                    if any(k in mid.lower() for k in ("image", "video", "diffusion", "tts", "embed")):
                         continue
-                    models.append({"id": mid, "name": str(m.get("name") or mid)})
-                if models:
-                    groups.append({"id": pid, "name": str(pv.get("displayName") or pid),
-                                   "baseURL": str(pv.get("baseURL") or ""), "models": models})
+                    if not any(x[0] == mid for x in bucket):
+                        bucket.append((mid, str(m.get("name") or mid)))
             break
     except Exception:
         pass
 
-    # WorkBuddy 账号模型
+    # 2) WorkBuddy 账号模型（单独一组，没有 baseURL 匹配）
+    wb_models = []
     try:
         wb = json.loads(WB_CATALOG.read_text(encoding="utf-8"))
-        wm = []
         for entry in (wb.get("entries") or {}).values():
             for m in (entry.get("models") or []):
-                if m.get("id") and not any(x["id"] == m["id"] for x in wm):
-                    wm.append({"id": m["id"], "name": m.get("name") or m["id"]})
-        if wm:
-            groups.append({"id": "workbuddy", "name": "WorkBuddy", "baseURL": "", "models": wm})
+                if m.get("id") and not any(x[0] == m["id"] for x in wb_models):
+                    wb_models.append((m["id"], str(m.get("name") or m["id"])))
     except Exception:
         pass
 
-    # 交集映射：我们的 provider key（只看 name/base_url/model，绝不外泄 key 值）
+    # 3) 用我们的 provider key 当「账号」：每个 key 下方列同平台全部模型
     cfg = _load()
-    targets = []
-    for k, v in (cfg.get("api_providers", {}) or {}).items():
-        if isinstance(v, dict):
-            targets.append({"key": k, "base": str(v.get("base_url") or ""),
-                            "model": str(v.get("model") or "")})
+    # 平台显示名：从 DSH 配置的 displayName 取（同 baseURL 的多个账号共用一个平台名）
+    platform_name = {}
+    try:
+        patch = yaml.safe_load(DSH_PATCH.read_text(encoding="utf-8")) or []
+        for row in patch:
+            if isinstance(row, dict) and row.get("id") == "llm-pi-ai":
+                for _pid, pv in ((row.get("config") or {}).get("providers") or {}).items():
+                    if isinstance(pv, dict) and pv.get("baseURL"):
+                        b = str(pv["baseURL"]).lower().rstrip("/")
+                        platform_name.setdefault(b, str(pv.get("displayName") or _pid))
+                break
+    except Exception:
+        pass
 
-    def norm(s):
-        return str(s or "").lower().rstrip("/")
+    groups = []
+    for key, v in (cfg.get("api_providers", {}) or {}).items():
+        if not isinstance(v, dict):
+            continue
+        base = str(v.get("base_url") or "").lower().rstrip("/")
+        models = platform_models.get(base) or []
+        if not models:
+            # 平台没在 DSH 配置里声明模型，退回它自己配的那一个（保证不空）
+            own = str(v.get("model") or "")
+            models = [(own, own)] if own else []
+        plat = platform_name.get(base) or str(v.get("name") or key)
+        groups.append({
+            "id": key,
+            # 显示名 = 平台名 · 账号 key：同名账号（Agnes 主号/2号/备用号）也能区分
+            "name": f"{plat} · {key}",
+            "models": [{"id": mid, "name": mname, "targetKey": key} for mid, mname in models],
+        })
 
-    def nmodel(s):
-        return str(s or "").lower().split("/")[-1]
+    # WorkBuddy 若本机有可用密钥（yaml 里存在 workbuddy 之类 key）才列出
+    if wb_models:
+        wb_key = next((k for k, v in (cfg.get("api_providers", {}) or {}).items()
+                       if isinstance(v, dict) and "workbuddy" in str(v.get("base_url", "")).lower()), None)
+        if wb_key:
+            groups.append({"id": wb_key, "name": f"WorkBuddy（{wb_key}）",
+                           "models": [{"id": m, "name": n, "targetKey": wb_key}
+                                      for m, n in wb_models]})
 
-    for g in groups:
-        for m in g["models"]:
-            hits = [t["key"] for t in targets
-                    if t["base"] and norm(t["base"]) == norm(g["baseURL"])
-                    and nmodel(t["model"]) == nmodel(m["id"])]
-            m["targetKeys"] = hits
-            m["usable"] = bool(hits)
-
-    # 回传前去掉 baseURL（避免把内部地址带出去，虽不是密钥但也没必要）
-    return {"ok": True,
-            "groups": [{"id": g["id"], "name": g["name"], "models": g["models"]} for g in groups],
+    return {"ok": True, "groups": groups,
             "source": "DSH 原生模型配置（cordis.patch.yml + workbuddy catalog）",
-            "note": "下拉来自 DSH 宿主已配置模型；targetKeys 是小说系统降级链里对应的 provider key。"}
+            "note": "每组=一个账号(provider key，含独立密钥)；组内模型=该平台支持的全部模型。"
+                    "chain 项写 providerKey||modelId。"}
 
 
 def read_config() -> dict:
@@ -191,6 +214,30 @@ def read_config() -> dict:
     # 也避免任何未来扩展不小心把密钥带出来。base_url/model/密钥一律不回传。
     plist = [{"id": k, "name": (v.get("name") or k) if isinstance(v, dict) else k}
              for k, v in providers.items()]
+    # 迁移：老 chain 项只有 providerKey（如 "agnes1"），补成 "agnes1||<默认模型>"
+    # 这样 UI 每行都有明确的「账号 + 模型」，也便于用户直接换模型。
+    providers_cfg = {k: v for k, v in (cfg.get("api_providers", {}) or {}).items()
+                     if isinstance(v, dict)}
+    def _migrate(item: str) -> str:
+        s = str(item)
+        if "||" in s:
+            return s
+        own = str((providers_cfg.get(s) or {}).get("model") or "")
+        return f"{s}||{own}" if own else s
+
+    migrated = False
+    for key, ch in chains.items():
+        if not isinstance(ch, dict):
+            continue
+        old = ch.get("chain") or []
+        new = [_migrate(x) for x in old]
+        if new != old:
+            ch["chain"] = new
+            migrated = True
+    if migrated:
+        cfg["agent_api_chains"] = chains
+        _save(cfg)
+
     agent_list = []
     for key, label in KNOWN_AGENTS:
         ch = chains.get(key, {})
@@ -235,8 +282,10 @@ def write_chains(updates: dict) -> dict:
             p = str(p).strip()
             if not p:
                 continue
-            if p not in valid:
-                errors.append(f"{key}: 未知 provider「{p}」")
+            # 支持 "providerKey||modelId"：校验 provider 部分存在即可（model 由平台决定）
+            pkey = p.split("||", 1)[0].strip()
+            if pkey not in valid:
+                errors.append(f"{key}: 未知 provider「{pkey}」")
                 continue
             clean.append(p)
         if key not in chains or not isinstance(chains[key], dict):
