@@ -397,9 +397,22 @@ def action_set_style(book: str | None, preset: str) -> int:
         s = bs.apply_preset(name, preset)
     except Exception as e:
         return fail(f"设置风格失败: {type(e).__name__}: {e}")
+
+    # 同时生成/刷新题材写作约束文件（2026-11-11）：
+    # 让 prompt 里的题材禁令来自这本书的配置，而不是代码里写死。
+    rules_written = None
+    try:
+        import book_rules as br
+        p = br.ensure_template(name, preset)
+        rules_written = str(p)
+        say(f"题材约束已就位：{p.name}（可手改，改完即生效，不用改代码）")
+    except Exception as e:
+        say(f"生成题材约束失败（不影响设置）: {e}")
+
     say(f"《{name}》风格已设为 {preset}：{s['word_min']}-{s['word_max']} 字，"
         f"每章爽点 {s['payoff_per_chapter']} 个，调性 {s['tone']}")
-    return out({"ok": True, "book": name, "preset": preset, "settings": s})
+    return out({"ok": True, "book": name, "preset": preset,
+                "settings": s, "writingRules": rules_written})
 
 
 def action_get_style(book: str | None) -> int:
@@ -438,8 +451,22 @@ def action_init_book(args) -> int:
             say(f"已套用风格预设 {preset}：{style_info['word_min']}-"
                 f"{style_info['word_max']} 字，每章爽点 "
                 f"{style_info['payoff_per_chapter']} 个")
+            # 生成题材写作约束文件（prompt 里的题材禁令从这里读）
+            try:
+                import book_rules as br
+                rp = br.ensure_template(args.title, preset)
+                say(f"题材约束已生成：{rp.name}（可手改）")
+            except Exception as _re:
+                say(f"题材约束生成失败（不影响建书）: {_re}")
         except Exception as e:
             say(f"套用风格预设失败（不影响建书）: {e}")
+    else:
+        # 没选预设也要给一份默认模板，避免以后 prompt 里题材段是空的
+        try:
+            import book_rules as br
+            br.ensure_template(args.title, "tragedy")
+        except Exception:
+            pass
 
     return out({"ok": True, "book": args.title,
                 "style": style_info, "tail": (so or se)[-600:]})

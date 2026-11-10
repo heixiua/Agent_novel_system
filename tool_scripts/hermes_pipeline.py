@@ -614,6 +614,33 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
         f"- [ ] 本章有 {_payoff} 个明确爽点（位置已标注：第几段、什么事件、"
         f"主角得到什么/谁被打脸）" if _payoff > 0
         else "- [ ] 本章情绪推进自然，不强行塞爽点")
+
+    # 题材相关约束（2026-11-11 改造）：不再把《驿路残影》的禁令写死在 prompt 里。
+    # 来源两处：
+    #   1. genre_profile.json 的结构化开关（禁战斗/禁能力决策/额外禁令）
+    #   2. .agent/writing_rules.md 的自由文本（调研/作家 Agent 可编辑）
+    # 这样开新书只要改这本书的两个文件，不用改代码。
+    _genre_bans = ""
+    _rules_block = ""
+    try:
+        import book_rules as _br
+        _prof = _br.get_genre_profile(BOOK_NAME)
+        _lines = []
+        if _prof.get("forbid_combat"):
+            _lines.append("**不得自行添加战斗/追杀/截杀桥段**，除非本章大纲明确写了。")
+        if _prof.get("forbid_decision_by_ability"):
+            _lines.append("**不得让主角用能力/系统直接做决策**（不能当预知、读心、"
+                          "验伪工具用）；能力受限条件必须遵守。")
+        for b in (_prof.get("extra_bans") or []):
+            _lines.append(str(b) + "。")
+        if _lines:
+            _genre_bans = "\n" + "\n".join(
+                f"{i}. {s}" for i, s in enumerate(_lines, start=6))
+        _rules_block = "\n\n" + _br.render_rules_block(BOOK_NAME) \
+            if _br.render_rules_block(BOOK_NAME) else ""
+    except Exception as _e:
+        logger.warning(f"  ⚠️ 题材约束读取失败（用通用规则）: {_e}")
+
     logger.info(f"  章节参数：{_wmin}-{_wmax} 字 / 爽点{_payoff}/章 / 调性{_tone}")
 
     prompt = f"""{world_memory_text}
@@ -638,20 +665,14 @@ def step_generate_outline(chapter_num: int, dry_run: bool = False, skip_outline:
 
 {p1_summary}
 
-🔴🔴 绝对禁令（2026-11-10 加，实测第1章全犯过）🔴🔴
+🔴🔴 通用禁令（题材无关，任何书都适用）🔴🔴
 1. **只用本章大纲里点名的人物**。没点名的人（包括后续章节的反派/同伴）
    一个都不能出场，更不能开口说话。自创人物 = 无效稿。
-2. **不得自行添加战斗/追杀/截杀桥段**，除非本章大纲明确写了。
-   本书主调是"制度压迫下的宿命悲剧"，不是动作惊悚文。
-3. **不得让主角用能力做决策**。残影 = 瞥见"已被杀死的可能"，
-   不是预知、不是验伪工具、不是读心。看到之后主角必须仍按规矩办事。
-4. **停下即失效（最容易写反，逐字遵守）**：
-   - 正确：奔跑中才看得见；脚步一停，残影**立刻消失**（"碎片碎掉/雨还是雨"）
-   - 错误：写"停下反而更清晰""停下才能看清""停下来仔细辨认"
-   - 也错：写"跑动中的余韵残留""残影在静止中缓缓浮现"
-   - 铁律原文：**停下 = 立刻失去能力**，没有例外，没有余韵，没有"静止时更清楚"。
-5. **禁止在正文里写"（本章完）"**。整章是一个连续整体，不要中途收尾再接续。
-6. **本章字数必须 ≥{_wmin} 中文字**（不足视为未完成），目标 {_wmin}-{_wmax} 字。
+2. **本章字数必须 ≥{_wmin} 中文字**（不足视为未完成），目标 {_wmin}-{_wmax} 字。
+3. **禁止在正文里写"（本章完）"**。整章是一个连续整体，不要中途收尾再接续。
+4. **禁止力量层级旁白标注**（不写"某某境/第几阶"，靠动作侧写）。
+5. **禁止直白内心概括**（"他意识到""他明白了"），换成外部动作。
+{_genre_bans}{_rules_block}
 
 {director_plans}
 
