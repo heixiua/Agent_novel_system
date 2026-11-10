@@ -1,27 +1,35 @@
 # ============================================================
-# .gitignore — AI 批量小说生产系统（九曲锈河）
+# .gitignore — 小说工坊（多书化后的实际路径）
 # ============================================================
-# 核心原则：绝不提交任何密钥/密码；运行时产物不入库
+# 核心原则：绝不提交任何密钥/密码；运行时产物不入库。
 
 # ---- 密钥与账号（绝对禁止提交）----
 账号密码汇总.txt
 代码/密钥*.txt
 codex_api_config.yaml
-01_当前主线_Hermes/model_switch.yaml
+codex_api_config.yaml.bak
+model_switch.yaml
+.env
+.env.*
 
-# ---- 运行时遥测/日志产物 ----
-01_当前主线_Hermes/runtime_stats/
+# ---- 书库（每本书的数据，含正文，不入代码库）----
+# 2026-11-11：书库内容由用户管理，可能含未定稿正文，
+# 且体积会越来越大。要备份请单独处理。
+书库/
 
-# ---- 向量数据库（体积大且可由 facts.db 重建）----
-01_当前主线_Hermes/memory_db/chroma_store/
-# 2026-11 多书化后向量库移到书库/<书>/03_记忆库/chroma_store
-01_当前主线_Hermes/书库/*/03_记忆库/chroma_store/
+# ---- 运行时产物 ----
+runtime_stats/
+task_queue/
+tracking_db/
+03_报告与日志/
+*.log
 
-# ---- 活动书登记表（本机状态，不该跨机器同步）----
-01_当前主线_Hermes/active_book.json
+# ---- 向量库（体积大，可由 facts.db 重建）----
+**/chroma_store/
+**/03_记忆库/chroma_store/
 
-# ---- 运行时统计 ----
-01_当前主线_Hermes/**/runtime_stats/
+# ---- 活动书登记表（本机状态，不跨机器同步）----
+active_book.json
 
 # ---- Python 缓存 ----
 __pycache__/
@@ -39,6 +47,7 @@ env/
 Thumbs.db
 nul
 
-# ---- 任务队列临时产物 ----
-01_当前主线_Hermes/task_queue/wait/*.tmp
-01_当前主线_Hermes/task_queue/report/*.tmp
+# ---- 临时产物 ----
+*.tmp
+*.part
+_cm.txt
