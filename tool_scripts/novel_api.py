@@ -1197,8 +1197,8 @@ def action_import_world_book(book: str | None, file: str, force: bool,
         return fail("需要 --file 指定外部 md 路径")
     p = Path(file)
     if not p.is_absolute():
-        # 相对路径按 repo 根解析（_协作/ 在 repo 上层，允许 ../）
-        p = (PROJECT_ROOT / p).resolve()
+        # 相对路径按 repo 根解析（HERMES_ROOT = repo/；_协作/ 在 repo 上层）
+        p = (HERMES_ROOT / p).resolve()
     emit("import", 20, f"导入世界观母本：{p.name}")
     say(f"《{name}》导入世界观母本 {p.name}")
     try:
