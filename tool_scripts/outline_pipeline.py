@@ -102,20 +102,32 @@ def _worldbook_block(book: str) -> str:
 
 def run_agent(agent: str, prompt: str, system: str = SYSTEM_CREATOR,
               temperature: float = 0.9, max_tokens: int = 8192,
-              provider: str | None = None) -> str:
+              provider: str | None = None, timeout: int | None = None) -> str:
     """调一次 Agent。
 
     provider（2026-11-08）：把指定 provider 提到链首。并发跑多个独立任务
     （三版总纲 PK）时用它把请求分散到不同账号，避免单账号限流。
+
+    timeout（2026-11-10）：原来写死 600 秒。世界观上限提到 20000 字后，
+    单次请求的 prompt 逼近 1.3 万字 + 要求 8192 token 输出，实测三版全部
+    「timed out after 600 seconds」。改为按 prompt 长度自适应：
+    基础 600s，每 2000 字 prompt 加 120s，上限 1800s。
+    （用户实测 12997 字母本 → 约 600 + 6×120 = 1320s，足够。）
     """
     cmd = [PYTHON_EXE, str(TOOL_DIR / "codex_api_call.py"),
            "--agent", agent, "--system", system, "--prompt", prompt,
            "--temperature", str(temperature), "--max-tokens", str(max_tokens)]
     if provider:
         cmd += ["--provider", provider]
+
+    if timeout is None:
+        # 长 prompt 需要更长等待：600s 基线 + 每 2000 字符 +120s，封顶 1800s
+        est = 600 + (len(prompt) // 2000) * 120
+        timeout = min(max(est, 600), 1800)
+
     r = subprocess.run(
         cmd,
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         cwd=str(TOOL_DIR.parent))
     if r.returncode != 0:
         raise RuntimeError(f"agent {agent} 失败: {r.stderr[-400:]}")
@@ -337,14 +349,27 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
         tick(15, f"并行写 {len(todo)} 版总纲（{'/'.join(todo)}，各用独立账号）")
 
         def gen_one(cid, p, angle):
-            text = run_agent("creator", build_prompt(cid, angle),
-                             temperature=0.9, provider=CAND_PROVIDER.get(cid))
-            if not (text or "").strip():
-                raise RuntimeError(f"候选{cid} 模型返回空内容，不落盘（可重试）")
-            return cid, p, text
+            """生成一版。失败重试一次（换链首账号），仍失败则抛出。"""
+            last = None
+            for attempt in range(2):
+                try:
+                    text = run_agent("creator", build_prompt(cid, angle),
+                                     temperature=0.9, provider=CAND_PROVIDER.get(cid))
+                    if (text or "").strip():
+                        return cid, p, text
+                    last = "模型返回空内容"
+                except Exception as e:            # noqa: BLE001 — 超时/限流都走重试
+                    last = f"{type(e).__name__}: {e}"
+                    if attempt == 0:
+                        print(f"  候选{cid} 第 1 次失败（{last[:80]}），重试…")
+            raise RuntimeError(f"候选{cid}: {last}")
 
         errors = []
-        with ThreadPoolExecutor(max_workers=len(todo)) as pool:
+        # 2026-11-10：并发度收到 2。三并发时每个请求都带 1.3 万字世界观，
+        # 账号带宽被抢，实测三版全部 timed out after 600 seconds。
+        # 收到 2 并配自适应超时（见 run_agent），既留并发收益又不至于全灭。
+        workers = max(1, min(2, len(todo)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             futs = {pool.submit(gen_one, cid, p, angle): cid
                     for cid, (p, angle) in todo.items()}
             for fut in as_completed(futs):
@@ -356,8 +381,14 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
                 safe_io.write_text_atomic(p, text)
                 print(f"  候选{cid} ✓（{CAND_PROVIDER.get(cid)}）")
                 tick(15 + len(drafts) * 18, f"候选{cid} 完成")
+        # 2026-11-10：部分失败不再整批丢弃 —— 已成功的候选已落盘、可读可评，
+        # 只为缺失的候选报错。之前 raise 会让用户以为"全都没生成"，实际有产出。
         if errors:
-            raise RuntimeError("并行生成部分失败：\n  " + "\n  ".join(errors))
+            ok = len(drafts)
+            msg = "生成不完整：\n  " + "\n  ".join(errors)
+            if ok == 0:
+                raise RuntimeError(msg)
+            print(f"  ⚠ {msg}\n  （已有 {ok} 版可用：{'/'.join(drafts)}，可先读可先选）")
 
     meta["phase"] = "drafted"
     _save_meta(book, meta)
@@ -366,18 +397,26 @@ def step_new(book: str, idea: str, bench: str, on_progress=None) -> None:
     score_p = odir / "总纲_评审报告.md"
     if safe_io.read_verified(score_p) is None:
         tick(85, "评审打分：六维评分 + 淘汰理由")
+        if not drafts:
+            raise RuntimeError("没有任何候选可评审（三版全部生成失败，请重试）")
         joined = "\n\n".join(
             f"=====候选{cid}=====\n{t[:4000]}" for cid, t in drafts.items())
-        prompt = f"""你是毒舌企划评审。给三份总纲按6维打分（每项10分）并给总分与淘汰理由：
+        # 候选可能不足三版（有版本超时/失败）：明确告诉评审"只有这几版"，
+        # 否则它会去点评不存在的候选、或把 RECOMMEND 指向空版本。
+        have = "/".join(drafts)
+        only_note = ("" if len(drafts) >= 3
+                     else f"\n🔴 本次只有 {len(drafts)} 版可用（{have}），"
+                          f"其余版本生成失败。只评这几版，RECOMMEND 只能从 {have} 里选。\n")
+        prompt = f"""你是毒舌企划评审。给总纲按6维打分（每项10分）并给总分与淘汰理由：
 ①独创性（换个皮的套路=低分）②可写性（设定能否直接指导章节）③冲突引擎（不靠巧合能否持续供冲突）
 ④角色立体度⑤付费钩子密度⑥目标读者匹配。对标：{meta.get('benchmark','未指定')}
 特别检查：力量体系有没有写明代价；前10章第1章有没有钩子；配角是否有独立欲望。
-
+{only_note}
 {joined}
 
 输出格式：
 每候选一段：分数表 + 致命伤（没有就写「无」）
-最后一行必须：RECOMMEND: A|B|C|无"""
+最后一行必须：RECOMMEND: {have.replace('/', '|')}"""
         report = run_agent("setting_auditor", prompt, temperature=0.2)
         if not (report or "").strip():
             raise RuntimeError("评审报告模型返回空内容，不落盘（可重试）")
