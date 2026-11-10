@@ -1318,11 +1318,32 @@ class TrackingSystem:
                 )
                 stats["new_relationships"] += 1
 
+        # ── 自动发现的伏笔 → 走「提案」，不直接进台账（2026-11-10）
+        #
+        # 为什么改：实测第 1 章跑一次就自动新增 F006/F007/F008 三条。
+        # 这些是 LLM 从正文里"觉得像伏笔"的东西，不受卷弧规划控制，
+        # 会和手写的 F001-F005 混在一起，越积越多，最后没人知道哪条是真的。
+        # 参考 novel-studio：AI 抽取先落提案，人工勾选采纳后才入账。
+        # 现在自动发现的落 .proposals/facts，由人决定要不要提升为台账伏笔。
         for h in parsed.get("new_foreshadows", []):
-            if h.get("content"):
-                h.setdefault("planted_chapter", chapter_num)
+            if not h.get("content"):
+                continue
+            h.setdefault("planted_chapter", chapter_num)
+            _proposed = False
+            try:
+                from proposal import ProposalStore
+                ProposalStore(self.book_name).propose(
+                    "facts",
+                    {"type": "new_foreshadow", **h},
+                    note=f"第{chapter_num}章自动发现伏笔（未入台账，待人工采纳）",
+                    chapter=chapter_num)
+                _proposed = True
+            except Exception:
+                _proposed = False
+            if not _proposed:
+                # 提案机制不可用时才退回直接入账（保底不丢信息）
                 self.add_foreshadow(h)
-                stats["new_foreshadows"] += 1
+            stats["new_foreshadows"] += 1
 
         for l in parsed.get("new_locations", []):
             if l.get("name"):

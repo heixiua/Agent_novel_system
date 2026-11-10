@@ -1290,6 +1290,20 @@ def step_archive(chapter_num: int, dry_run: bool = False):
                     payload = raw
 
             if isinstance(payload, dict):
+                # ── 入账提案（P1 · 2026-11-10）──────────────────────
+                # AI 抽的事实先登记成提案，供人事后核对「抽对了没有」。
+                # 默认不阻断：仍照常入库（否则连续性会断），但提案留痕，
+                # 发现抽错可以顺着 id 追回去改。
+                try:
+                    from proposal import ProposalStore
+                    _ps = ProposalStore(BOOK_NAME)
+                    _pid = _ps.propose("facts", payload,
+                                       note=f"第{chapter_num}章归档抽取",
+                                       chapter=chapter_num)
+                    logger.info(f"  📋 事实抽取已登记提案 {_pid}（待人工复核）")
+                except Exception as _pe:
+                    logger.warning(f"  ⚠️ 提案登记失败（忽略）: {_pe}")
+
                 sm = (payload.get("summary") or "").strip()
                 if sm:
                     _ss.save_summary(BOOK_NAME, "chapter", chapter_num, sm,
@@ -1304,6 +1318,48 @@ def step_archive(chapter_num: int, dry_run: bool = False):
                     logger.info(f"  ✅ 角色状态已更新（{n_char} 人）")
             else:
                 logger.warning("  ⚠️ 归档抽取未取到有效 JSON，状态/摘要未更新")
+
+            # ── 弧/卷边界：自动生成上一级摘要（P1 续 · 2026-11-10）──
+            # 弧是 4-10 章的情绪单元。写完一弧的最后一章，必须生成弧摘要，
+            # 否则后面章节只能看到"近 3 章"，中距离记忆直接丢失。
+            _arc = _ss.is_arc_boundary(BOOK_NAME, chapter_num)
+            if _arc:
+                logger.info(f"  弧边界：{_arc['name']} 结束，生成弧摘要…")
+                try:
+                    ap = _ss.build_arc_summary_prompt(BOOK_NAME, _arc)
+                    ar = run_api_call("auditor", ap,
+                                      max_tokens=1200, temperature=0.3)
+                    txt = ""
+                    if isinstance(ar, dict):
+                        txt = (ar.get("content") or "").strip()
+                    if txt:
+                        _ss.save_arc_summary_for_boundary(
+                            BOOK_NAME, chapter_num, txt, _arc)
+                        logger.info(f"  ✅ 弧摘要已入库（{len(txt)} 字）：{_arc['name']}")
+                    else:
+                        logger.warning("  ⚠️ 弧摘要为空，跳过")
+                except Exception as e:
+                    logger.warning(f"  ⚠️ 弧摘要生成失败（不阻断）: {e}")
+
+            # 卷边界（本卷最后一个弧结束）
+            if _ss.is_volume_boundary(BOOK_NAME, chapter_num):
+                logger.info("  卷边界：第一卷结束，生成卷摘要…")
+                try:
+                    vp = _ss.build_volume_summary_prompt(BOOK_NAME, "V1")
+                    vr = run_api_call("auditor", vp,
+                                      max_tokens=2000, temperature=0.3)
+                    txt = (vr.get("content") or "").strip() if isinstance(vr, dict) else ""
+                    if txt:
+                        _ss.save_summary(BOOK_NAME, "volume", chapter_num, txt,
+                                         scope="V1")
+                        logger.info(f"  ✅ 卷摘要已入库（{len(txt)} 字）")
+                except Exception as e:
+                    logger.warning(f"  ⚠️ 卷摘要生成失败（不阻断）: {e}")
+
+            # 状态衰减：老的轻伤自动消失，避免第3章的擦伤到第30章还在流血
+            _n = _ss.decay_character_state(BOOK_NAME, chapter_num)
+            if _n:
+                logger.info(f"  ✅ 状态衰减：清理 {_n} 条已愈合伤势")
         except Exception as e:
             logger.warning(f"  ⚠️ P1 归档抽取失败（不阻断归档）: {e}")
 
@@ -1401,8 +1457,41 @@ def main():
     logger.info(f"Hermes 全流程编排 — 第{ch}章")
     logger.info(f"{'='*60}")
 
+    # ── 断点恢复（P1 · 2026-11-10）────────────────────────────────
+    # 每步成功后落 checkpoint；重跑同一章时，已完成且产物仍在的步骤直接跳过。
+    # 目的：跑到第 5 步崩了不用从第 1 步重来（白烧 API 钱）。
+    cp = None
+    try:
+        from checkpoint import Checkpoint
+        cp = Checkpoint(BOOK_NAME, ch)
+        if not args.dry_run:
+            logger.info(f"  断点状态：{cp.summary()}")
+    except Exception as e:
+        logger.warning(f"  ⚠️ checkpoint 初始化失败（忽略）: {e}")
+
+    def _cp_done(step: str, artifact=None):
+        if cp and not args.dry_run:
+            try:
+                cp.done(step, artifact)
+            except Exception:
+                pass
+
+    def _cp_skip(step: str) -> bool:
+        if not cp or args.dry_run:
+            return False
+        try:
+            return cp.is_done(step)
+        except Exception:
+            return False
+
     # 步骤1: 生成细纲
-    outline = step_generate_outline(ch, args.dry_run)
+    outline_path = OUTLINE_DIR / f"细纲_第{ch:02d}章.md"
+    if _cp_skip("outline") and outline_path.exists():
+        logger.info("  ⏭ 细纲已完成（断点恢复），跳过生成")
+        outline = outline_path.read_text(encoding="utf-8")
+    else:
+        outline = step_generate_outline(ch, args.dry_run)
+        _cp_done("outline", outline_path)
 
     # 闸门1: 细纲确认
     if not args.dry_run and not args.auto:
@@ -1419,7 +1508,14 @@ def main():
             outline = step_generate_outline(ch, args.dry_run)
 
     # 步骤2: 撰写正文
-    content = step_write_chapter(ch, outline, args.dry_run)
+    ch_path = CHAPTERS_DIR / f"第{ch:02d}章.md"
+    if _cp_skip("write") and ch_path.exists():
+        logger.info("  ⏭ 正文已完成（断点恢复），跳过生成")
+        content = ch_path.read_text(encoding="utf-8")
+    else:
+        content = step_write_chapter(ch, outline, args.dry_run)
+        if content:
+            _cp_done("write", ch_path)
     if not content and not args.dry_run:
         logger.error("正文生成失败，流程终止")
         sys.exit(1)
@@ -1439,7 +1535,12 @@ def main():
             content = step_write_chapter(ch, outline, args.dry_run)
 
     # 步骤3: 质检
-    qc = step_quality_check(ch, args.dry_run)
+    if _cp_skip("check"):
+        logger.info("  ⏭ 质检已完成（断点恢复），跳过")
+        qc = {"passed": True, "p0_count": 0, "skipped": True}
+    else:
+        qc = step_quality_check(ch, args.dry_run)
+        _cp_done("check")
     if not qc.get("passed") and not args.dry_run:
         # 闸门3: 质检未通过
         if not args.auto:
@@ -1456,11 +1557,18 @@ def main():
     # 步骤4: 润色
     if args.skip_polish:
         emit_step(4, message="跳过润色")
+    elif _cp_skip("polish"):
+        logger.info("  ⏭ 润色已完成（断点恢复），跳过")
     else:
         step_polish(ch, args.dry_run)
+        _cp_done("polish")
 
     # 步骤5: 归档
-    step_archive(ch, args.dry_run)
+    if _cp_skip("archive"):
+        logger.info("  ⏭ 归档已完成（断点恢复），跳过")
+    else:
+        step_archive(ch, args.dry_run)
+        _cp_done("archive")
 
     # 步骤5.5: 追踪系统更新
     if not args.dry_run:

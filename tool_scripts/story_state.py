@@ -419,6 +419,164 @@ def render_summary_block(book: str, chapter: int, arc_name: str = "",
 
 
 # ─────────────────────────────────────────────────────────────────
+# 四、弧/卷边界检测 + 自动摘要（P1 续 · 2026-11-10）
+# ─────────────────────────────────────────────────────────────────
+
+def list_arcs(book: str, volume: int = 1) -> List[Dict]:
+    """解析卷弧文件，返回 [{name, start, end}]。"""
+    p = bc.outline_dir(book) / f"卷弧_第{volume}卷.md"
+    text = p.read_text(encoding="utf-8") if p.exists() else ""
+    if not text:
+        return []
+    out = []
+    for m in re.finditer(
+            r"^##\s*弧\s*(\S+)\s*[·:：]\s*(.+?)\s*[（(]\s*第?\s*(\d+)\s*[-–~]\s*(\d+)\s*章",
+            text, re.M):
+        out.append({"code": m.group(1), "name": m.group(2).strip(),
+                    "start": int(m.group(3)), "end": int(m.group(4))})
+    return out
+
+
+def arc_of_chapter(book: str, chapter: int, volume: int = 1) -> Optional[Dict]:
+    for a in list_arcs(book, volume):
+        if a["start"] <= chapter <= a["end"]:
+            return a
+    return None
+
+
+def is_arc_boundary(book: str, chapter: int, volume: int = 1) -> Optional[Dict]:
+    """本章是否为某弧的最后一章？是则返回该弧信息。
+
+    用途：写完整弧的最后一章后，自动生成这个弧的摘要，
+    供后面章节（以及下一弧）当"中距离记忆"用。
+    """
+    a = arc_of_chapter(book, chapter, volume)
+    if a and a["end"] == chapter:
+        return a
+    return None
+
+
+def is_volume_boundary(book: str, chapter: int, volume: int = 1) -> bool:
+    arcs = list_arcs(book, volume)
+    return bool(arcs) and max(x["end"] for x in arcs) == chapter
+
+
+def build_arc_summary_prompt(book: str, arc: Dict) -> str:
+    """构造「生成本弧摘要」的 prompt（含本弧各章摘要作为素材）。"""
+    c = _conn(book)
+    try:
+        rows = c.execute(
+            """SELECT chapter, summary FROM chapter_summary
+               WHERE book=? AND level='chapter' AND chapter BETWEEN ? AND ?
+               ORDER BY chapter""",
+            (book, arc["start"], arc["end"])).fetchall()
+    finally:
+        c.close()
+    material = "\n".join(f"第{ch}章：{sm}" for ch, sm in rows) or "（无章摘要）"
+
+    return f"""你在为长篇小说做「弧摘要」。一个弧是 4-10 章的一段情绪旅程。
+
+## 本弧：{arc['name']}（第{arc['start']}-{arc['end']}章）
+
+## 各章摘要
+{material}
+
+## 输出要求（450-550 字，纯文本，不要 markdown 标题）
+1. 本弧完成了什么**状态变化**（主角从什么变成什么，要可验证）
+2. 本弧确立/改变的**关键事实**（人物关系、身份、能力认知）
+3. 本弧**埋了哪些伏笔**、**收了哪些**（用"埋：… / 收：…"）
+4. 本弧结束时**悬而未决**的是什么（1-2 条，供下一弧接续）
+5. 不要评价"写得如何"，只陈述发生了什么"""
+
+
+def save_arc_summary_for_boundary(book: str, chapter: int,
+                                  summary: str, arc: Dict) -> None:
+    save_summary(book, "arc", chapter, summary, scope=arc["name"])
+
+
+def build_volume_summary_prompt(book: str, volume_scope: str = "V1") -> str:
+    c = _conn(book)
+    try:
+        rows = c.execute(
+            """SELECT scope, chapter, summary FROM chapter_summary
+               WHERE book=? AND level='arc' ORDER BY chapter""", (book,)).fetchall()
+    finally:
+        c.close()
+    material = "\n".join(f"【{sc}】（至第{ch}章）：{sm}" for sc, ch, sm in rows) \
+        or "（无弧摘要）"
+    return f"""你在为长篇小说做「卷摘要」。这是给后续每章当"远距离记忆"用的。
+
+## 本卷（{volume_scope}）各弧摘要
+{material}
+
+## 输出要求（900-1100 字，纯文本）
+1. 本卷整体**主角弧线**（从什么状态到什么状态）
+2. 本卷确立的**世界规则/制度**（后续不能违背的）
+3. 本卷**人物关系图谱的最终状态**（谁信谁、谁恨谁）
+4. 本卷已收/未收的**长线伏笔清单**
+5. 下一卷必须承接的**3 个硬约束**
+只陈述事实，不评价。"""
+
+
+# ─────────────────────────────────────────────────────────────────
+# 五、状态衰减（P1 续 · 2026-11-10）
+# ─────────────────────────────────────────────────────────────────
+
+# 伤势自然恢复：轻伤 1 章、中伤 3 章、重伤不退（需剧情处理）
+INJURY_DECAY = [
+    (r"擦伤|淤青|皮外伤|鼻血|耳鸣", 1),
+    (r"骨裂|骨折|刀伤|箭伤|内伤|错位", 3),
+    (r"断|废|瞎|失明|毒|残", 0),      # 0 = 不退，必须由剧情解决
+]
+
+
+def decay_character_state(book: str, up_to_chapter: int) -> int:
+    """给「当前状态」做衰减：老的轻伤自动消失。
+
+    为什么需要：如果不衰减，第 3 章擦破的手到第 30 章还在渗血，
+    写出来就是笑话。这是"状态机"和"静态档案"的关键区别。
+
+    返回被清理的伤势条数（便于日志）。
+    """
+    c = _conn(book)
+    cleaned = 0
+    try:
+        rows = c.execute(
+            """SELECT id, chapter, injuries FROM character_state
+               WHERE book=? AND chapter<=? AND injuries IS NOT NULL
+                     AND injuries!='' AND injuries!='[]'""",
+            (book, up_to_chapter)).fetchall()
+        for rid, chap, inj_json in rows:
+            try:
+                inj = json.loads(inj_json)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(inj, list):
+                continue
+            age = up_to_chapter - int(chap or 0)
+            keep = []
+            for item in inj:
+                s = str(item)
+                ttl = 3          # 默认 3 章
+                for pat, t in INJURY_DECAY:
+                    if re.search(pat, s):
+                        ttl = t
+                        break
+                if ttl == 0 or age < ttl:
+                    keep.append(item)
+                else:
+                    cleaned += 1
+            if len(keep) != len(inj):
+                c.execute("UPDATE character_state SET injuries=? WHERE id=?",
+                          (json.dumps(keep, ensure_ascii=False), rid))
+        if cleaned:
+            c.commit()
+    finally:
+        c.close()
+    return cleaned
+
+
+# ─────────────────────────────────────────────────────────────────
 # CLI（便于单独调试）
 # ─────────────────────────────────────────────────────────────────
 
