@@ -378,7 +378,9 @@ def cmd_check(data: dict) -> dict:
             tmp = bc.chapters_dir(book) / f"_wcheck_{chapter:02d}.md"
             tmp.write_text(text, encoding="utf-8")
             try:
-                r = wc.check_chapter(tmp, book=book)
+                # 2026-11-11 修：原代码调 wc.check_chapter()，但该函数不存在。
+                # world_check 的真实入口是 check_file(path, chapter_num)。
+                r = wc.check_file(str(tmp), chapter)
             finally:
                 tmp.unlink(missing_ok=True)
             for it in (r.get("issues") or []):
@@ -389,6 +391,29 @@ def cmd_check(data: dict) -> dict:
                                 "p1": r.get("p1_count", 0)}
         except Exception as e:
             issues.append({"level": "info", "cat": "world",
+                           "detail": f"检查跳过: {type(e).__name__}: {e}"})
+
+    # ---- AI 腔检查（来自 writing-dna-skill 的规则集，2026-11-11 接入）----
+    #
+    # style_consistency_check 是黑名单（禁用词/模板句），抓不到新出现的 AI 腔。
+    # ai_tone_check 是规则化的（翻案腔/破折号/提示语冒号/序数词标题/
+    # 拟人喻体/具体数据被概括/禁用起手式/翻译腔 3 种/段首零主语），
+    # 每条带实测倍率，比黑名单精确。两者都跑。
+    if kind in ("style", "all"):
+        try:
+            import ai_tone_check as at
+            r = at.check(text)
+            for it in (r.get("issues") or []):
+                issues.append({
+                    "level": it["level"],
+                    "cat": f"aiTone.{it['rule']}",
+                    "detail": (f"{it['count']} 处（{it['per_1k']}/千字）"
+                               f"｜例：{' / '.join(str(s)[:24] for s in it['samples'][:2])}"
+                               + (f"｜{it['note']}" if it.get("note") else "")),
+                })
+            summary["aiTone"] = {"p0": r["p0_rules"], "p1": r["p1_rules"]}
+        except Exception as e:
+            issues.append({"level": "info", "cat": "aiTone",
                            "detail": f"检查跳过: {type(e).__name__}: {e}"})
 
     p0 = [i for i in issues if str(i.get("level")).upper() == "P0"]
