@@ -64,7 +64,9 @@ window.__ModuleLoader__.load({
         'panel.empty': '书库为空',
         'panel.emptyHint': '点下方「新建书」开一本。',
         'empty.title': '从这里开始一本书',
-        'empty.leadNew': '新建书 → 选风格预设 → 建好后去「作家会话」说「写第 1 章」。',
+        'empty.leadNew': '新建书走 DSH 会话，插件不再提供建书表单。',
+        'empty.howTitle': '怎么建一本新书',
+        'empty.howBody': '切到作家会话（或调研会话），说「新建一本书：书名 XX，题材 XX」——它会调 novel_save_outline 把世界观与骨架存进书库，回来点右上角「刷新」就能看到这本书。',
         'empty.start': '新建书',
         'empty.afterNote': '世界观、总纲、正文都由会话产出并通过工具存回书库；插件只负责展示与编辑。',
         'book.pick': '当前书籍',
@@ -430,7 +432,9 @@ window.__ModuleLoader__.load({
         'panel.empty': 'No books yet',
         'panel.emptyHint': 'Click "New book" below to start.',
         'empty.title': 'Start a book here',
-        'empty.leadNew': 'New book → pick a style preset → then tell the writer session "write chapter 1".',
+        'empty.leadNew': 'Books are created from a DSH session; this plugin has no create form.',
+        'empty.howTitle': 'How to create a book',
+        'empty.howBody': 'Switch to the writer (or research) session and say "create a book: title XX, genre XX" — it calls novel_save_outline to store the world book and skeleton, then hit Refresh here.',
         'empty.start': 'New book',
         'empty.afterNote': 'World book, outlines and prose are produced by the session and saved back through tools; this plugin only displays and edits them.',
         'book.pick': 'Current book',
@@ -765,20 +769,20 @@ window.__ModuleLoader__.load({
 .ns-head { display:flex; align-items:center; gap:10px; padding:14px 16px 10px;
   border-bottom:1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
 /* 头尾通栏，内容居中限宽。
-   2026-11-11：1240 → 960。1240 在宽屏上太散（一行 3-4 张卡，眼睛要横着扫），
-   960 是「两列卡片 + 单列正文」都舒服的宽度，且留白够，不挤。 */
-.ns-head-inner, .ns-body-inner { width:100%; max-width:960px; margin:0 auto; }
+   2026-11-11 二次调整：1240 → 960（嫌太散）→ 1600（嫌太窄）。
+   1600 在 2K/4K 屏上刚好：两列卡片各 780 左右不空旷，
+   单列正文也不会拉成一行 100 字的超长行。 */
+.ns-head-inner, .ns-body-inner { width:100%; max-width:1600px; margin:0 auto; }
 .ns-head { justify-content:center; }
 .ns-head-inner { display:flex; align-items:center; gap:10px; }
 .ns-head h1 { margin:0; font-size:15px; font-weight:600; letter-spacing:.2px; }
 .ns-head .ns-sub { font-size:11px; color: var(--dsw-alias-label-tertiary, #8b8b8b); }
 .ns-head .ns-spacer { flex:1; }
 .ns-body { flex:1; overflow-y:auto; padding:14px 16px 28px; }
-/* 内容区最宽 960px 居中；卡片网格按可用宽度自适应列数
-   （≥960 → 2 列；700-960 → 2 列；<700 → 1 列）。 */
-.ns-body > * { max-width:960px; margin-left:auto; margin-right:auto; }
-.ns-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr));
-  gap:12px; align-items:start; max-width:960px; margin:0 auto; }
+/* 内容区最宽 1600 居中；卡片网格按可用宽度自适应列数。 */
+.ns-body > * { max-width:1600px; margin-left:auto; margin-right:auto; }
+.ns-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(420px,1fr));
+  gap:14px; align-items:start; max-width:1600px; margin:0 auto; }
 .ns-grid > .ns-card { margin-bottom:0; }\n.ns-grid > .ns-card:not(.ns-col-span) { min-height:120px; }
 /* 需要整行的卡片（图谱、记忆这种横向内容多的） */
 .ns-col-span { grid-column:1 / -1; }
@@ -1020,7 +1024,7 @@ window.__ModuleLoader__.load({
 .ns-mc-sel { font-size:12px; min-width:0; }
 
 /* 空书库引导：别再是一大片空白 */
-.ns-empty { padding:8px 2px; max-width:720px; }
+.ns-empty { padding:8px 2px; max-width:1100px; }
 .ns-empty-title { font-size:18px; font-weight:600; margin:0 0 8px;
   color: var(--dsw-alias-label-primary); }
 .ns-empty-steps { display:grid; gap:10px; margin:18px 0 4px;
@@ -2362,7 +2366,12 @@ body[data-ds-dark-theme] .nv-root {
             key: b.name, className: 'nv-nav-item' + (b.name === book ? ' nv-on' : ''),
             onClick: () => onSwitchBook(b.name),
           }, '· ' + b.name, b.active ? h('span', { className: 'nv-tag' }, '当前') : null)),
-          h('button', { className: 'nv-nav-item', onClick: onNewBook }, '＋ ' + t('book.new')),
+          // 2026-11-11：新建书改走 DSH 会话，这里保留一个引导入口
+          // （不是表单，点了只弹说明），避免用户找不到"从哪开始"。
+          h('button', {
+            className: 'nv-nav-item',
+            onClick: () => alert(t('empty.howTitle') + '\n\n' + t('empty.howBody')),
+          }, '＋ ' + t('book.new')),
         ),
         h('div', { className: 'nv-nav-group' },
           h('div', { className: 'nv-nav-label' }, '模式'),
@@ -3086,7 +3095,7 @@ body[data-ds-dark-theme] .nv-root {
           book, chapter: nextChapter, apiCall, books, chapters,
           onBack: () => setGameMode(false),
           onSwitchBook: n => void switchBook(n),
-          onNewBook: () => ui.set(s => ({ ...s, creating: true })),
+          onNewBook: () => alert(t('empty.howTitle') + '\n\n' + t('empty.howBody')),
           onPickChapter: n => ui.set(s => ({ ...s, readingChapter: n })),
           onPathC: () => setJobError('对话式改设定（路径 C）规划中：导演台章节级排片跑通后开放'),
         })
@@ -3144,9 +3153,12 @@ body[data-ds-dark-theme] .nv-root {
             onClick: () => setModelCfgOpen(true),
             title: t('modelCfg.title'),
           }, t('modelCfg.button')),
+          // 2026-11-11：新建书表单已移除（改走 DSH 会话）。
+          // 按钮保留但只弹引导，不再打开 NewBookOverlay。
           h('button', {
             className: 'ns-btn',
-            onClick: () => ui.set(s => ({ ...s, creating: true })),
+            onClick: () => alert(t('empty.howTitle') + '\n\n' + t('empty.howBody')),
+            title: t('empty.howTitle'),
           }, t('book.new')),
           h('button', {
             className: 'ns-btn ns-primary',
@@ -3173,7 +3185,6 @@ body[data-ds-dark-theme] .nv-root {
             }, t('panel.retry')),
           ),
           h(ReaderOverlay, null),
-          h(NewBookOverlay, { onJob: reportJob }),
         )
       }
 
@@ -3187,13 +3198,10 @@ body[data-ds-dark-theme] .nv-root {
             'div',
             { className: 'ns-body' },
             h(Section, { title: t('panel.empty'), span: true },
-              h(EmptyLibraryPanel, {
-                onNewBook: () => ui.set(s => ({ ...s, creating: true })),
-              }),
+              h(EmptyLibraryPanel, null),
             ),
           ),
           h(ReaderOverlay, null),
-          h(NewBookOverlay, { onJob: reportJob }),
         )
       }
 
@@ -3421,7 +3429,6 @@ body[data-ds-dark-theme] .nv-root {
         loading && !status ? h('div', { className: 'ns-body' },
           h('div', { className: 'ns-muted' }, t('panel.loading'))) : body,
         h(ReaderOverlay, null),
-        h(NewBookOverlay, { onJob: reportJob }),
         h(DocOverlay, { doc: readingDoc, onClose: () => setReadingDoc(null) }),
         h(EntityOverlay, {
           entity: entityDetail,
@@ -3479,21 +3486,23 @@ body[data-ds-dark-theme] .nv-root {
     // 以前空库只显示一句「书库为空」，正文区一大片空白、没有下一步。
     // 现在给一个明确的「从这里开始」：三步流程 + 主行动按钮 + 世界观上游说明。
     // 独立组件、无内部 hook，不影响 NovelPanel 的 hook 计数。
-    // ── 空书库引导（2026-11-11 精简）──
+    // ── 空书库引导（2026-11-11 二改：不再由插件建书）──
     //
-    // 原来是「三步卡片」：拿 WorldBook 建书 / 世界观自动就位 / 生成总纲→写章。
-    // 架构纠偏后第 2、3 步都不在插件里做了（世界观与总纲由会话产出），
-    // 留着会误导用户以为点按钮就能生成。现在只说一句真话：先建书。
-    function EmptyLibraryPanel(props) {
-      const { onNewBook } = props
+    // 用户定案：新建书以后都走 DSH 会话（会话调 novel_save_outline 存世界观，
+    // 建书骨架也由会话完成），插件不再提供「新建书」弹窗 —— 那个流程要填
+    // 一堆问卷、还绑着已废弃的骨架生成逻辑。
+    // 所以这里改成纯引导：告诉用户去哪、说什么。
+    function EmptyLibraryPanel() {
       return h(
         'div',
         { className: 'ns-empty' },
         h('h2', { className: 'ns-empty-title' }, t('empty.title')),
-        h('p', { className: 'ns-muted', style: { marginBottom: 16 } },
+        h('p', { className: 'ns-muted', style: { marginBottom: 14 } },
           t('empty.leadNew')),
-        h('button', { className: 'ns-btn ns-primary', onClick: onNewBook },
-          t('empty.start')),
+        h('div', { className: 'ns-empty-steps' },
+          h('div', { className: 'ns-empty-step' },
+            h('strong', null, t('empty.howTitle')),
+            h('div', { className: 'ns-hint' }, t('empty.howBody')))),
         h('div', { className: 'ns-hint', style: { marginTop: 14 } },
           t('empty.afterNote')),
       )
