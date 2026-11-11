@@ -768,21 +768,21 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-bg-layer-1, #1b1b1d); }
 .ns-head { display:flex; align-items:center; gap:10px; padding:14px 16px 10px;
   border-bottom:1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
-/* 头尾通栏，内容居中限宽。
-   2026-11-11 二次调整：1240 → 960（嫌太散）→ 1600（嫌太窄）。
-   1600 在 2K/4K 屏上刚好：两列卡片各 780 左右不空旷，
-   单列正文也不会拉成一行 100 字的超长行。 */
-.ns-head-inner, .ns-body-inner { width:100%; max-width:1600px; margin:0 auto; }
+/* 头尾通栏，内容居中限宽（资产视图专用；阅读模式走 .nv-* 另一套）
+   2026-11-11 调整史：1240 → 960（嫌窄）→ 1600（还嫌窄，两侧白）→ 2200。
+   2560 窗口下 2200 只留 180*2 的边距，几乎撑满，卡片能铺开。
+   只有超宽屏（>2200）才会再出现明显留白，那种屏幕本来就该留边距。 */
+.ns-head-inner, .ns-body-inner { width:100%; max-width:2200px; margin:0 auto; }
 .ns-head { justify-content:center; }
 .ns-head-inner { display:flex; align-items:center; gap:10px; }
 .ns-head h1 { margin:0; font-size:15px; font-weight:600; letter-spacing:.2px; }
 .ns-head .ns-sub { font-size:11px; color: var(--dsw-alias-label-tertiary, #8b8b8b); }
 .ns-head .ns-spacer { flex:1; }
 .ns-body { flex:1; overflow-y:auto; padding:14px 16px 28px; }
-/* 内容区最宽 1600 居中；卡片网格按可用宽度自适应列数。 */
-.ns-body > * { max-width:1600px; margin-left:auto; margin-right:auto; }
-.ns-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(420px,1fr));
-  gap:14px; align-items:start; max-width:1600px; margin:0 auto; }
+/* 内容区最宽 2200 居中；卡片网格按可用宽度自适应列数。 */
+.ns-body > * { max-width:2200px; margin-left:auto; margin-right:auto; }
+.ns-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(460px,1fr));
+  gap:14px; align-items:start; max-width:2200px; margin:0 auto; }
 .ns-grid > .ns-card { margin-bottom:0; }\n.ns-grid > .ns-card:not(.ns-col-span) { min-height:120px; }
 /* 需要整行的卡片（图谱、记忆这种横向内容多的） */
 .ns-col-span { grid-column:1 / -1; }
@@ -1024,7 +1024,7 @@ window.__ModuleLoader__.load({
 .ns-mc-sel { font-size:12px; min-width:0; }
 
 /* 空书库引导：别再是一大片空白 */
-.ns-empty { padding:8px 2px; max-width:1100px; }
+.ns-empty { padding:8px 2px; max-width:1600px; }
 .ns-empty-title { font-size:18px; font-weight:600; margin:0 0 8px;
   color: var(--dsw-alias-label-primary); }
 .ns-empty-steps { display:grid; gap:10px; margin:18px 0 4px;
@@ -1221,19 +1221,23 @@ body[data-ds-dark-theme] .nv-root {
 .nv-mini:hover { background: var(--nv-hover); }
 .nv-mini.nv-del { color: var(--nv-danger); border-color: var(--nv-danger); }
 
-/* 三栏栅格
-   2026-11-11 四次调整，记录踩过的坑：
-     ① 不限宽          → 四栏摊在 2560px 屏上，左右贴边、中间大片空白
-     ② max-width:1320 + width:100% → 被 flex 压到 615px，中栏只剩 55px（错）
-     ③ padding 左右呼吸区 clamp(...) → 中间栏被 padding 吃掉，一行只剩 8 个字（也错）
-     ④ 现在：把限宽放在**外层包装**上（.nv-wrap），nv-cols 本身继续 flex:1
-        撑满包装宽度。这样既不与 flex 打架，也不会把中栏压扁。
-   限宽 1680：2560 屏上两侧各留约 440 的呼吸区，中栏能拿到 1680-250-360-2*14
-   ≈ 1042px，正文按 780 居中，读起来不挤也不散。 */
-.nv-wrap { flex:1; min-height:0; display:flex; justify-content:center; }
+/* 三栏栅格 —— 阅读模式
+   2026-11-11 用户明确指出：「资产视图太宽，阅读模式还不够宽」，
+   所以两个视图各用各的宽度，不再共用一套：
+     · 资产视图（.ns-*）：居中限宽 1600，卡片两列，太宽会散
+     · 阅读模式（.nv-*）：**不限宽**，撑满可用宽度。
+       三栏位置固定（250 / 自适应 / 360），屏越宽中间正文区越大，
+       正文本身由 --nv-reading-width:780 居中约束，所以行宽不会失控。
+   踩过的坑：
+     ① 不限宽 → 用户觉得左右空白多（那是资产视图的问题，不是阅读视图）
+     ② max-width:1320 + width:100% → 与 flex:1 打架，中栏被压成 55px
+     ③ padding 呼吸区 clamp() → padding 吃掉中栏，一行只剩 8 个字
+     ④ 外层 .nv-wrap 限 1680 → 中栏变宽了，但两侧仍有空白
+     ⑤ 现在：阅读模式彻底不限宽，撑满。 */
+.nv-wrap { flex:1; min-height:0; display:flex; width:100%; }
 .nv-cols { display:grid; grid-template-columns: var(--nv-nav-w) minmax(0,1fr) var(--nv-side-w);
   gap: var(--nv-gap); flex:1; min-height:0; padding: var(--nv-gap);
-  align-items:start; overflow:hidden; width:100%; max-width:1680px; }
+  align-items:start; overflow:hidden; width:100%; }
 @media (max-width:1180px){
   .nv-cols { grid-template-columns: var(--nv-nav-w) minmax(0,1fr); }
   .nv-side { grid-column: 1 / -1; }
@@ -3546,10 +3550,6 @@ body[data-ds-dark-theme] .nv-root {
         // 由会话读原文后调 novel_save_outline(kind="worldbook") 存进来。
         alert(t('legacy.worldbookGuide', { file: file.trim() }))
       }
-      const doGenerate = () => {
-        // worldBible 也走旧流水线（直调 API），已移除。
-        alert(t('legacy.worldGuide'))
-      }
 
       return h(
         'div',
@@ -3586,6 +3586,10 @@ body[data-ds-dark-theme] .nv-root {
                   title: t('world.reload') }, '⟳'),
               ),
               // 手填路径（自定义位置 / 下拉里没有时）
+              //
+              // 2026-11-11：删掉「在会话里生成」按钮 —— 世界观由调研会话产出，
+              // 插件这边只能「读原文」或「从文件导入」。留着一个只会弹说明的
+              // 按钮属于噪音（用户圈出来点名要去掉）。
               h('div', { className: 'ns-row', style: { flexWrap: 'wrap', gap: 6 } },
                 h('input', {
                   className: 'ns-input',
@@ -3596,8 +3600,6 @@ body[data-ds-dark-theme] .nv-root {
                 }),
                 h('button', { className: 'ns-btn', disabled: busy, onClick: doImport },
                   t('world.importBtn')),
-                h('button', { className: 'ns-btn', disabled: busy, onClick: doGenerate },
-                  t('world.generate')),
               ),
             ),
         msg ? h('div', { className: 'ns-hint', style: { marginTop: 6 } }, msg) : null,
@@ -3652,7 +3654,10 @@ body[data-ds-dark-theme] .nv-root {
         ? !!state.pendingPick
         : (anyCand && !state.hasFinal)     // 兼容旧后端
 
-      // ── 阶段 1：还没生成过 ──
+      // ── 阶段 1：还没有总纲 ──
+      //
+      // 2026-11-11：删掉「到会话里生成总纲」按钮。总纲由会话产出后存进来，
+      // 插件这边只负责展示，留一个只会弹说明的按钮是噪音。
       if (!anyCand && !state.hasFinal) {
         return h(
           Section,
@@ -3660,15 +3665,6 @@ body[data-ds-dark-theme] .nv-root {
           worldBar,
           h('div', { className: 'ns-muted', style: { marginBottom: 10 } },
             t('outline.noCandHint')),
-          h(
-            'div',
-            { className: 'ns-row' },
-            h('button', {
-              className: 'ns-btn ns-primary',
-              disabled: running,
-              onClick: () => onStart(),
-            }, running ? t('action.running') : t('outline.generate')),
-          ),
         )
       }
 
@@ -3694,13 +3690,9 @@ body[data-ds-dark-theme] .nv-root {
                   onClick: () => onRead({ kind: 'volume' }),
                 }, t('outline.readVolume'))
               : null,
-            // 重新生成三版总纲：定稿后仍要能重来（换世界观/换方向时用）
-            h('button', {
-              className: 'ns-btn',
-              disabled: running,
-              title: t('outline.regenHint'),
-              onClick: () => onStart(true),
-            }, t('outline.regen')),
+            // 2026-11-11：删掉「重新生成三版总纲」按钮 ——
+            // 总纲由会话产出，重出也在会话里做（说一句「重新出三版总纲」），
+            // 插件留这个按钮只会弹说明，属于噪音（用户点名要去掉）。
           ),
           state.finalExcerpt
             ? h('div', { className: 'ns-excerpt' }, state.finalExcerpt.slice(0, 260) + '…')
