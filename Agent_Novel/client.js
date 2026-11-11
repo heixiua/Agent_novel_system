@@ -1217,10 +1217,14 @@ body[data-ds-dark-theme] .nv-root {
 .nv-mini:hover { background: var(--nv-hover); }
 .nv-mini.nv-del { color: var(--nv-danger); border-color: var(--nv-danger); }
 
-/* 三栏栅格 */
+/* 三栏栅格
+   2026-11-11：加 max-width + 居中。原来三栏铺满整个窗口，
+   宽屏下左栏和右栏贴边、中间正文被拉得很散（截图可见左侧栏挤在
+   屏幕中间偏左、右侧栏贴到最右）。限到 1320 后三栏紧凑居中。 */
 .nv-cols { display:grid; grid-template-columns: var(--nv-nav-w) minmax(0,1fr) var(--nv-side-w);
   gap: var(--nv-gap); flex:1; min-height:0; padding: var(--nv-gap);
-  align-items:start; overflow:hidden; }
+  align-items:start; overflow:hidden;
+  width:100%; max-width:1320px; margin:0 auto; }
 @media (max-width:1180px){
   .nv-cols { grid-template-columns: var(--nv-nav-w) minmax(0,1fr); }
   .nv-side { grid-column: 1 / -1; }

@@ -40,7 +40,27 @@ export class NovelService {
         },
         (error, stdout, stderr) => {
           if (error && !stdout) {
-            reject(new Error(`${error.message}${stderr ? ` :: ${String(stderr).slice(-400)}` : ''}`))
+            // 2026-11-11：不要把 execFile 的原始 message 甩给界面 ——
+            // 它形如 "spawn D:\...\python.exe ENOENT"，用户看到根本不知道
+            // 是什么意思（截图里就出现过这串噪音占据面板顶部）。
+            // 按错误码给可操作的说明，细节只写日志。
+            const code = error.code || ''
+            let hint
+            if (code === 'ENOENT') {
+              hint = `找不到 Python 解释器或脚本：\n`
+                + `  解释器 ${this.pythonPath}\n`
+                + `  脚本目录 ${this.novelRoot}\n`
+                + `插件配置的路径与实际不符时会出现这个错。改了目录结构后需要重启 DSH。`
+            } else if (code === 'ETIMEDOUT') {
+              hint = `脚本执行超时（${READ_TIMEOUT_MS}ms）：${args[0]}`
+            } else if (code === 'EACCES') {
+              hint = `没有执行权限：${this.pythonPath}`
+            } else {
+              hint = `调用 novel_api 失败（${code || error.message}）`
+            }
+            this.log?.(`_call 失败 args=${args.join(' ')} code=${code}`,
+              new Error(String(stderr || error.message).slice(-500)))
+            reject(new Error(hint))
             return
           }
           const text = String(stdout ?? '').trim()
