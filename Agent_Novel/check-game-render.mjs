@@ -270,8 +270,11 @@ const cssAudit = (() => {
   const ce = norm.indexOf('\n`\n\n    // ---------------------------------------------------------------- store', ci)
   const css = ce > ci ? norm.slice(ci + 'const CSS = `'.length, ce) : ''
   const hasDark = css.includes('body[data-ds-dark-theme] .nv-root')
-  const hasTokens = css.includes('--nv-reading-size: 17px') &&
-                    css.includes('--nv-reading-leading: 1.9') &&
+  // 阅读三件套都用正则匹配任意数值：字号/行高/行宽都会随版式调
+  // （17→18px、1.9→1.95、720→780→980）。断言只要求「token 存在且数值合法」，
+  // 不锁死具体数字，否则每次调版式都要改自检。
+  const hasTokens = /--nv-reading-size:\s*\d+px/.test(css) &&
+                    /--nv-reading-leading:\s*[\d.]+/.test(css) &&
                     // 阅读宽度用正则匹配任意值：它会随版式调整（720 → 780），
   // 断言只要求「这个 token 存在且是 px」，不锁死具体数字，
   // 否则每次调版式都要改自检。

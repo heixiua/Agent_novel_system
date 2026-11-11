@@ -769,20 +769,22 @@ window.__ModuleLoader__.load({
 .ns-head { display:flex; align-items:center; gap:10px; padding:14px 16px 10px;
   border-bottom:1px solid var(--dsw-alias-border-l2, rgba(0,0,0,.1)); }
 /* 头尾通栏，内容居中限宽（资产视图专用；阅读模式走 .nv-* 另一套）
-   2026-11-11 调整史：1240 → 960（嫌窄）→ 1600（还嫌窄，两侧白）→ 2200。
-   2560 窗口下 2200 只留 180*2 的边距，几乎撑满，卡片能铺开。
-   只有超宽屏（>2200）才会再出现明显留白，那种屏幕本来就该留边距。 */
-.ns-head-inner, .ns-body-inner { width:100%; max-width:2200px; margin:0 auto; }
+   2026-11-11 最终值：1280。
+   用户原话「资产视图太宽了」——之前 2200 在 2560 屏上几乎铺满，
+   一行能塞三张卡片、眼睛要横着扫，信息密度过高反而难读。
+   1280 是「两列卡片 + 单列正文」都舒服的宽度，两侧留白明确。
+   改动史：1240 → 960（嫌窄）→ 1600（觉得还可以）→ 2200（太宽）→ 1280。 */
+.ns-head-inner, .ns-body-inner { width:100%; max-width:1280px; margin:0 auto; }
 .ns-head { justify-content:center; }
 .ns-head-inner { display:flex; align-items:center; gap:10px; }
 .ns-head h1 { margin:0; font-size:15px; font-weight:600; letter-spacing:.2px; }
 .ns-head .ns-sub { font-size:11px; color: var(--dsw-alias-label-tertiary, #8b8b8b); }
 .ns-head .ns-spacer { flex:1; }
 .ns-body { flex:1; overflow-y:auto; padding:14px 16px 28px; }
-/* 内容区最宽 2200 居中；卡片网格按可用宽度自适应列数。 */
-.ns-body > * { max-width:2200px; margin-left:auto; margin-right:auto; }
-.ns-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(460px,1fr));
-  gap:14px; align-items:start; max-width:2200px; margin:0 auto; }
+/* 内容区最宽 1280 居中；卡片网格两列（600 起，1280 下稳定两列）。 */
+.ns-body > * { max-width:1280px; margin-left:auto; margin-right:auto; }
+.ns-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(420px,1fr));
+  gap:14px; align-items:start; max-width:1280px; margin:0 auto; }
 .ns-grid > .ns-card { margin-bottom:0; }\n.ns-grid > .ns-card:not(.ns-col-span) { min-height:120px; }
 /* 需要整行的卡片（图谱、记忆这种横向内容多的） */
 .ns-col-span { grid-column:1 / -1; }
@@ -1024,7 +1026,7 @@ window.__ModuleLoader__.load({
 .ns-mc-sel { font-size:12px; min-width:0; }
 
 /* 空书库引导：别再是一大片空白 */
-.ns-empty { padding:8px 2px; max-width:1600px; }
+.ns-empty { padding:8px 2px; max-width:1100px; }
 .ns-empty-title { font-size:18px; font-weight:600; margin:0 0 8px;
   color: var(--dsw-alias-label-primary); }
 .ns-empty-steps { display:grid; gap:10px; margin:18px 0 4px;
@@ -1149,11 +1151,11 @@ window.__ModuleLoader__.load({
   --nv-font-reading: var(--dsw-font-serif, "Songti SC", "STSong", "SimSun", Georgia, serif);
   --nv-fs-meta: 11px;  --nv-fs-small: 12px;  --nv-fs-body: 13px;
   --nv-fs-heading: 15px;  --nv-fs-title: 17px;
-  --nv-reading-size: 17px; --nv-reading-leading: 1.9; --nv-reading-width: 780px;
+  --nv-reading-size: 18px; --nv-reading-leading: 1.95; --nv-reading-width: 980px;
   --nv-fw-normal: 400; --nv-fw-strong: 600;
   --nv-radius: 8px; --nv-radius-lg: 12px; --nv-radius-pill: 999px;
   --nv-gap: 14px; --nv-gap-tight: 8px;
-  --nv-nav-w: 250px; --nv-side-w: 360px;
+  --nv-nav-w: 280px; --nv-side-w: 400px;
   --nv-ease: cubic-bezier(.23, 1, .32, 1);
   /* 浅色语义色 */
   --nv-bg: #faf7f1; --nv-surface: #fffdf9; --nv-surface-2: #f3ece0;
