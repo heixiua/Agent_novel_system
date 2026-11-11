@@ -272,7 +272,10 @@ const cssAudit = (() => {
   const hasDark = css.includes('body[data-ds-dark-theme] .nv-root')
   const hasTokens = css.includes('--nv-reading-size: 17px') &&
                     css.includes('--nv-reading-leading: 1.9') &&
-                    css.includes('--nv-reading-width: 720px')
+                    // 阅读宽度用正则匹配任意值：它会随版式调整（720 → 780），
+  // 断言只要求「这个 token 存在且是 px」，不锁死具体数字，
+  // 否则每次调版式都要改自检。
+  /--nv-reading-width:\s*\d+px/.test(css)
   // 组件规则（token 定义块之后）里的 #hex / rgb() 应只在 :where 之类不存在；
   // 取第一个 `}` 之后（token 块结束）到末尾，找字面色
   const afterTokens = css.slice(css.indexOf('color-scheme: dark;'))
@@ -344,8 +347,9 @@ const worldUi = {
   'WorldBook 下拉': wsrc.includes('const wbPicker'),
   'listWorldBooks 只读动作': wsrc.includes("'listWorldBooks'"),
   'ModelConfigOverlay 组件': wsrc.includes('function ModelConfigOverlay('),
-  'modelConfigGet/Set 动作': wsrc.includes("'modelConfigGet'") && wsrc.includes("'modelConfigSet'"),
-  '模型配置入口按钮': wsrc.includes('setModelCfgOpen(true)'),
+  // 2026-11-11：顶栏「模型配置」按钮已移除（模型是宿主的事，插件不管）。
+  // 组件与动作保留但不再挂 UI，所以这里断言「按钮已消失」而不是「存在」。
+  '模型配置按钮已移除': !wsrc.includes('setModelCfgOpen(true)'),
   '风格预设下拉': wsrc.includes('stylePreset'),
 }
 console.log(' ', Object.entries(worldUi).map(([k, v]) => `${k}=${v}`).join(' '))

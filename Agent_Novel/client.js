@@ -1149,11 +1149,11 @@ window.__ModuleLoader__.load({
   --nv-font-reading: var(--dsw-font-serif, "Songti SC", "STSong", "SimSun", Georgia, serif);
   --nv-fs-meta: 11px;  --nv-fs-small: 12px;  --nv-fs-body: 13px;
   --nv-fs-heading: 15px;  --nv-fs-title: 17px;
-  --nv-reading-size: 17px; --nv-reading-leading: 1.9; --nv-reading-width: 720px;
+  --nv-reading-size: 17px; --nv-reading-leading: 1.9; --nv-reading-width: 780px;
   --nv-fw-normal: 400; --nv-fw-strong: 600;
   --nv-radius: 8px; --nv-radius-lg: 12px; --nv-radius-pill: 999px;
   --nv-gap: 14px; --nv-gap-tight: 8px;
-  --nv-nav-w: 232px; --nv-side-w: 328px;
+  --nv-nav-w: 250px; --nv-side-w: 360px;
   --nv-ease: cubic-bezier(.23, 1, .32, 1);
   /* 浅色语义色 */
   --nv-bg: #faf7f1; --nv-surface: #fffdf9; --nv-surface-2: #f3ece0;
@@ -1222,14 +1222,18 @@ body[data-ds-dark-theme] .nv-root {
 .nv-mini.nv-del { color: var(--nv-danger); border-color: var(--nv-danger); }
 
 /* 三栏栅格
-   2026-11-11：撤销上一版的 max-width:1320 + margin:0 auto。
-   加限宽后出问题：nv-cols 在 flex 父级里同时有 flex:1 与 width:100%，
-   max-width 生效时把整个栅格压到 615px 左右，于是固定宽的左右栏
-   吃掉几乎所有空间，中间正文栏被挤成 55px（截图可见中栏几乎没了）。
-   原来的写法（不限宽、flex:1 撑满）才是对的，恢复它。 */
+   2026-11-11 四次调整，记录踩过的坑：
+     ① 不限宽          → 四栏摊在 2560px 屏上，左右贴边、中间大片空白
+     ② max-width:1320 + width:100% → 被 flex 压到 615px，中栏只剩 55px（错）
+     ③ padding 左右呼吸区 clamp(...) → 中间栏被 padding 吃掉，一行只剩 8 个字（也错）
+     ④ 现在：把限宽放在**外层包装**上（.nv-wrap），nv-cols 本身继续 flex:1
+        撑满包装宽度。这样既不与 flex 打架，也不会把中栏压扁。
+   限宽 1680：2560 屏上两侧各留约 440 的呼吸区，中栏能拿到 1680-250-360-2*14
+   ≈ 1042px，正文按 780 居中，读起来不挤也不散。 */
+.nv-wrap { flex:1; min-height:0; display:flex; justify-content:center; }
 .nv-cols { display:grid; grid-template-columns: var(--nv-nav-w) minmax(0,1fr) var(--nv-side-w);
   gap: var(--nv-gap); flex:1; min-height:0; padding: var(--nv-gap);
-  align-items:start; overflow:hidden; }
+  align-items:start; overflow:hidden; width:100%; max-width:1680px; }
 @media (max-width:1180px){
   .nv-cols { grid-template-columns: var(--nv-nav-w) minmax(0,1fr); }
   .nv-side { grid-column: 1 / -1; }
@@ -2507,7 +2511,10 @@ body[data-ds-dark-theme] .nv-root {
         ),
       )
 
-      const body = h('div', { className: 'nv-cols' }, nav, main, side)
+      // 2026-11-11：外面包一层 .nv-wrap 做居中限宽。
+      // 直接把 max-width 放在 .nv-cols 上会和它的 flex:1 打架，把中栏压扁。
+      const body = h('div', { className: 'nv-wrap' },
+        h('div', { className: 'nv-cols' }, nav, main, side))
 
       return h('div', { className: 'ns-panel nv-root' },
         h('style', null, CSS),
@@ -3133,33 +3140,17 @@ body[data-ds-dark-theme] .nv-root {
             onClick: () => void loadAll(book),
             disabled: loading,
           }, loading ? t('panel.loading') : t('panel.refresh')),
-          h('button', {
-            className: 'ns-btn',
-            onClick: () => void openHistory(),
-            title: t('history.title'),
-          }, t('history.button')),
-          h('button', {
-            className: 'ns-btn',
-            onClick: () => void openLogs(),
-            title: t('logs.title'),
-          }, t('logs.button')),
+          // 2026-11-11 精简顶栏：删掉「历史 / 日志 / 模型配置 / 新建书」四个。
+          //   - 历史：编辑快照，只在手动改资产时才有内容，且很少用
+          //   - 日志：任务日志，插件现在不跑任务（写作在会话里），常年空
+          //   - 模型配置：模型是 DSH 宿主的事，插件不该管
+          //   - 新建书：已改走 DSH 会话（见空库引导），按钮只会弹说明
+          // 只留「书籍」（切换/删除）与「阅读模式」，顶栏才不臃肿。
           h('button', {
             className: 'ns-btn',
             onClick: () => setBookMgrOpen(true),
             title: t('bookMgr.title'),
           }, t('bookMgr.button')),
-          h('button', {
-            className: 'ns-btn',
-            onClick: () => setModelCfgOpen(true),
-            title: t('modelCfg.title'),
-          }, t('modelCfg.button')),
-          // 2026-11-11：新建书表单已移除（改走 DSH 会话）。
-          // 按钮保留但只弹引导，不再打开 NewBookOverlay。
-          h('button', {
-            className: 'ns-btn',
-            onClick: () => alert(t('empty.howTitle') + '\n\n' + t('empty.howBody')),
-            title: t('empty.howTitle'),
-          }, t('book.new')),
           h('button', {
             className: 'ns-btn ns-primary',
             onClick: () => setGameMode(true),

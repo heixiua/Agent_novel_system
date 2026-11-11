@@ -351,21 +351,30 @@ def ensure_skeleton(name: str) -> Path:
 
 # ── 进度状态 ─────────────────────────────────────────────
 def latest_chapter(name: Optional[str] = None) -> int:
-    """定稿归档里最大章号（从文件名 第NN章 解析）。"""
+    """最大章号（从文件名 第NN章 解析）：定稿归档 + 草稿区都算。
+
+    2026-11-11 修：原来写成
+        d = archive_dir(name)
+        if not d.is_dir(): return 0     ← 归档目录不存在就直接返回 0
+    但「还没归档过任何一章」是常态（新建书、刚写几章都还没归档），
+    结果 latest_chapter 永远 0，界面上「最新章：0 / 下一章：1」永不前进，
+    即使书里已经有 3 章正文。现在归档目录缺失时跳过它，继续统计草稿区。
+    """
     import re
-    d = archive_dir(name)
-    if not d.is_dir():
-        return 0
     best = 0
-    for f in d.iterdir():
-        m = re.search(r"第(\d{1,3})章", f.stem)
-        if m:
-            best = max(best, int(m.group(1)))
+    d = archive_dir(name)
+    if d.is_dir():
+        for f in d.iterdir():
+            m = re.search(r"第(\d{1,3})章", f.stem)
+            if m:
+                best = max(best, int(m.group(1)))
     # 草稿区也算（未归档但已写）
-    for f in chapters_dir(name).glob("第*章*.md"):
-        m = re.search(r"第(\d{1,3})章", f.stem)
-        if m:
-            best = max(best, int(m.group(1)))
+    cd = chapters_dir(name)
+    if cd.is_dir():
+        for f in cd.glob("第*章*.md"):
+            m = re.search(r"第(\d{1,3})章", f.stem)
+            if m:
+                best = max(best, int(m.group(1)))
     return best
 
 
