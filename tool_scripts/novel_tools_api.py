@@ -1,0 +1,411 @@
+# -*- coding: utf-8 -*-
+"""novel_tools_api.py — 给 DSH 会话工具调用的统一入口（架构纠偏 · 2026-11-11）
+
+## 为什么单独一个文件
+
+`novel_api.py` 是给插件 UI 用的（走 HTTP + JobRunner，要返回进度流）。
+本文件是给 **DSH 会话工具** 用的：一次调用一个动作，返回 JSON，无进度流。
+
+两者共用底层（book_snapshot / story_state / book_context 等），不重复实现。
+
+## 子命令
+
+    save-chapter    --data '{...}'    存正文 + 一次性回填伏笔/角色状态
+    save-foreshadow --data '{...}'    单独增改一条伏笔
+    save-character  --data '{...}'    单独更新角色状态
+    save-outline    --data '{...}'    存 worldbook/outline/volume/arc/chapter_beat
+    check           --data '{...}'    跑确定性检查（style/world/all）
+
+## 硬约束
+
+- **不写任何全局记忆**，只读写本地文件
+- 所有输出必须是单行 JSON（工具层直接 parse），日志走 stderr
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_context as bc
+import safe_io
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
+
+
+def out(d: dict) -> None:
+    """输出单行 JSON 到 stdout。"""
+    print(json.dumps(d, ensure_ascii=False))
+
+
+def para(text: str) -> int:
+    """数中文字数（不含标点空白）。"""
+    return len(re.sub(r"[^\u4e00-\u9fff]", "", text or ""))
+
+
+def _meta(book: str) -> dict:
+    p = bc.meta_path(book)
+    if p.exists():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {}
+
+
+def _save_meta(book: str, meta: dict) -> None:
+    safe_io.write_text_atomic(
+        bc.meta_path(book),
+        json.dumps(meta, ensure_ascii=False, indent=1),
+        mark_complete=False)
+
+
+def _chapters_dir(book: str) -> Path:
+    d = bc.chapters_dir(book)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ─────────────────────────────────────────────────────────────────
+# save-chapter：存正文 + 回填（最重要）
+# ─────────────────────────────────────────────────────────────────
+
+def cmd_save_chapter(data: dict) -> dict:
+    book = (data.get("book") or "").strip()
+    chapter = int(data.get("chapter") or 0)
+    text = data.get("text") or ""
+    if not book or chapter <= 0 or not text.strip():
+        return {"ok": False, "error": "book / chapter / text 三者必填"}
+
+    if not bc.book_root(book).exists():
+        return {"ok": False,
+                "error": f"书库/<{book}> 不存在。先用 novel_list_books 确认书名。"}
+
+    # ---- 1. 写正文 ----
+    title = (data.get("title") or "").strip()
+    body = text.strip()
+    if not body.startswith("#"):
+        body = f"# 第{chapter}章 {title}\n\n{body}" if title else f"# 第{chapter}章\n\n{body}"
+
+    p = _chapters_dir(book) / f"第{chapter:02d}章.md"
+    if p.exists():
+        try:
+            p.with_suffix(".md.bak").write_text(
+                p.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
+    safe_io.write_text_atomic(p, body, mark_complete=False)
+
+    result = {
+        "ok": True,
+        "book": book,
+        "chapter": chapter,
+        "file": str(p),
+        "chars": para(body),
+        "new_foreshadows": 0,
+        "resolved_foreshadows": 0,
+        "character_states": 0,
+    }
+
+    # ---- 2. 回填新伏笔 ----
+    try:
+        import book_snapshot as bs
+        for fs in (data.get("new_foreshadows") or []):
+            if not isinstance(fs, dict) or not fs.get("content"):
+                continue
+            fs = dict(fs)
+            fs.setdefault("status", "已埋")
+            fs.setdefault("planted_chapter", chapter)
+            bs.save_foreshadow(book, fs)
+            result["new_foreshadows"] += 1
+    except Exception as e:
+        result["warn_foreshadow"] = f"{type(e).__name__}: {e}"
+
+    # ---- 3. 回填回收的伏笔 ----
+    try:
+        import story_state as ss
+        for rf in (data.get("resolved_foreshadows") or []):
+            if not isinstance(rf, dict):
+                continue
+            fid = rf.get("id") or rf.get("code")
+            if not fid:
+                continue
+            if ss.resolve_foreshadow(book, fid, chapter):
+                result["resolved_foreshadows"] += 1
+    except Exception as e:
+        result["warn_resolve"] = f"{type(e).__name__}: {e}"
+
+    # ---- 4. 回填角色状态 ----
+    try:
+        import book_snapshot as bs
+        for st in (data.get("character_states") or []):
+            if not isinstance(st, dict) or not st.get("character"):
+                continue
+            st = dict(st)
+            st["chapter"] = chapter
+            name = st.pop("character")
+            bs.save_character_state(book, name, st)
+            result["character_states"] += 1
+    except Exception as e:
+        result["warn_character"] = f"{type(e).__name__}: {e}"
+
+    # ---- 5. 更新 meta 的当前章节 ----
+    try:
+        meta = _meta(book)
+        if int(meta.get("current_chapter") or 0) < chapter:
+            meta["current_chapter"] = chapter
+            _save_meta(book, meta)
+    except Exception:
+        pass
+
+    # ---- 6. 状态衰减（老的轻伤自动愈合）----
+    try:
+        import story_state as ss
+        n = ss.decay_character_state(book, chapter)
+        if n:
+            result["decayed_injuries"] = n
+    except Exception:
+        pass
+
+    # ---- 7. 字数门槛提示（软提示，不阻止保存）----
+    try:
+        import book_settings as bs2
+        s = bs2.get_settings(book)
+        wmin = int(s.get("word_min") or 0)
+        if wmin and result["chars"] < wmin:
+            result["warn_length"] = (
+                f"本章 {result['chars']} 字，低于本书门槛 {wmin} 字。"
+                f"如需补足，请在会话里续写后再次调用本工具（会覆盖并保留 .bak）。")
+    except Exception:
+        pass
+
+    return result
+
+
+# ─────────────────────────────────────────────────────────────────
+# save-foreshadow / save-character
+# ─────────────────────────────────────────────────────────────────
+
+def cmd_save_foreshadow(data: dict) -> dict:
+    book = (data.get("book") or "").strip()
+    if not book or not data.get("content"):
+        return {"ok": False, "error": "book / content 必填"}
+    try:
+        import book_snapshot as bs
+        r = bs.save_foreshadow(book, data)
+        return {"ok": True, "book": book,
+                "total": len(r.get("items") or []),
+                "stats": r.get("stats", {})}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
+def cmd_save_character(data: dict) -> dict:
+    book = (data.get("book") or "").strip()
+    name = (data.get("character") or "").strip()
+    if not book or not name:
+        return {"ok": False, "error": "book / character 必填"}
+    try:
+        import book_snapshot as bs
+        st = dict(data)
+        st.pop("book", None)
+        st.pop("character", None)
+        bs.save_character_state(book, name, st)
+        return {"ok": True, "book": book, "character": name}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
+# ─────────────────────────────────────────────────────────────────
+# save-outline：worldbook / outline / volume / arc / chapter_beat
+# ─────────────────────────────────────────────────────────────────
+
+def _target_path(book: str, kind: str, volume: int, chapter: int) -> Path:
+    od = bc.outline_dir(book)
+    od.mkdir(parents=True, exist_ok=True)
+    if kind == "worldbook":
+        return bc.worldview_path(book)
+    if kind == "outline":
+        return od / "总纲.md"
+    if kind == "volume":
+        return od / f"卷纲_第{volume}卷.md"
+    if kind == "arc":
+        return od / f"卷弧_第{volume}卷.md"
+    if kind == "chapter_beat":
+        return od / f"细纲_第{chapter:02d}章.md"
+    raise ValueError(f"未知 kind: {kind}")
+
+
+def cmd_save_outline(data: dict) -> dict:
+    book = (data.get("book") or "").strip()
+    kind = (data.get("kind") or "").strip()
+    content = data.get("content") or ""
+    volume = int(data.get("volume") or 1)
+    chapter = int(data.get("chapter") or 0)
+
+    if not book or not kind or not content.strip():
+        return {"ok": False, "error": "book / kind / content 必填"}
+    if kind in ("volume", "arc") and volume <= 0:
+        return {"ok": False, "error": "kind=volume/arc 需要 volume 参数"}
+    if kind == "chapter_beat" and chapter <= 0:
+        return {"ok": False, "error": "kind=chapter_beat 需要 chapter 参数"}
+
+    try:
+        p = _target_path(book, kind, volume, chapter)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+
+    # 旧版备份
+    if p.exists():
+        try:
+            p.with_suffix(p.suffix + ".bak").write_text(
+                p.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
+
+    safe_io.write_text_atomic(p, content.strip(), mark_complete=False)
+
+    # 存世界观时同步 book.json 的来源标记
+    if kind == "worldbook":
+        try:
+            meta = _meta(book)
+            meta["worldview_source"] = "session"
+            meta["worldview_updated_at"] = datetime.now().isoformat(timespec="seconds")
+            _save_meta(book, meta)
+        except Exception:
+            pass
+
+    return {"ok": True, "book": book, "kind": kind, "file": str(p),
+            "chars": len(content)}
+
+
+# ─────────────────────────────────────────────────────────────────
+# check：确定性检查（不调模型）
+# ─────────────────────────────────────────────────────────────────
+
+def cmd_check(data: dict) -> dict:
+    book = (data.get("book") or "").strip()
+    chapter = int(data.get("chapter") or 0)
+    kind = (data.get("kind") or "all").strip()
+    text = data.get("text") or ""
+
+    if not book or chapter <= 0:
+        return {"ok": False, "error": "book / chapter 必填"}
+
+    # 没传正文就从书库读
+    if not text.strip():
+        p = bc.chapters_dir(book) / f"第{chapter:02d}章.md"
+        if not p.exists():
+            return {"ok": False,
+                    "error": f"找不到第{chapter:02d}章正文，请传 text 或先保存正文"}
+        text = p.read_text(encoding="utf-8")
+
+    issues = []
+    summary = {"chars": para(text)}
+
+    # ---- 文风检查 ----
+    if kind in ("style", "all"):
+        try:
+            import style_consistency_check as sc
+            from pathlib import Path as _P
+            tmp = bc.chapters_dir(book) / f"_check_{chapter:02d}.md"
+            tmp.write_text(text, encoding="utf-8")
+            try:
+                r = sc.analyze_chapter(tmp)
+            finally:
+                tmp.unlink(missing_ok=True)
+            for k in ("god_perspective", "mind_narration",
+                      "generic_phrases", "missing_actions"):
+                if r.get(k):
+                    issues.append({"level": "P1", "cat": f"style.{k}",
+                                   "detail": r[k]})
+            if r.get("total_images") and r["total_images"] > 4:
+                issues.append({"level": "P1", "cat": "style.意象密度",
+                               "detail": f"全章意象 {r['total_images']} 次，超过 4 次上限"})
+            summary["style"] = {k: r.get(k) for k in
+                                ("word_count", "total_images", "mind_ratio",
+                                 "god_perspective")}
+        except Exception as e:
+            issues.append({"level": "info", "cat": "style",
+                           "detail": f"检查跳过: {type(e).__name__}: {e}"})
+
+    # ---- 世界观检查 ----
+    if kind in ("world", "all"):
+        try:
+            import world_check as wc
+            from pathlib import Path as _P
+            tmp = bc.chapters_dir(book) / f"_wcheck_{chapter:02d}.md"
+            tmp.write_text(text, encoding="utf-8")
+            try:
+                r = wc.check_chapter(tmp, book=book)
+            finally:
+                tmp.unlink(missing_ok=True)
+            for it in (r.get("issues") or []):
+                issues.append({"level": it.get("level", "P1"),
+                               "cat": "world." + str(it.get("type", "?")),
+                               "detail": it.get("detail") or it.get("message")})
+            summary["world"] = {"p0": r.get("p0_count", 0),
+                                "p1": r.get("p1_count", 0)}
+        except Exception as e:
+            issues.append({"level": "info", "cat": "world",
+                           "detail": f"检查跳过: {type(e).__name__}: {e}"})
+
+    p0 = [i for i in issues if str(i.get("level")).upper() == "P0"]
+    return {
+        "ok": True,
+        "book": book,
+        "chapter": chapter,
+        "summary": summary,
+        "p0_count": len(p0),
+        "p1_count": len([i for i in issues if str(i.get("level")).upper() == "P1"]),
+        "issues": issues[:40],
+        "note": "这是机械检查，查不出人设崩/逻辑漏洞/情绪不到位——那些要靠审阅。",
+    }
+
+
+# ─────────────────────────────────────────────────────────────────
+# 入口
+# ─────────────────────────────────────────────────────────────────
+
+CMDS = {
+    "save-chapter": cmd_save_chapter,
+    "save-foreshadow": cmd_save_foreshadow,
+    "save-character": cmd_save_character,
+    "save-outline": cmd_save_outline,
+    "check": cmd_check,
+}
+
+
+def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=list(CMDS))
+    ap.add_argument("--data", required=True, help="JSON 参数")
+    args = ap.parse_args()
+
+    try:
+        data = json.loads(args.data)
+    except json.JSONDecodeError as e:
+        out({"ok": False, "error": f"参数不是合法 JSON: {e}"})
+        return 2
+
+    try:
+        r = CMDS[args.cmd](data)
+    except Exception as e:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        r = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+    out(r)
+    return 0 if r.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -324,6 +324,10 @@ def save_foreshadow(book: str, item: Dict[str, Any]) -> Dict[str, Any]:
             break
     else:
         items.append(item)
+    # 补齐默认状态（避免出现 status=None 的条目）
+    for x in items:
+        if not x.get("status"):
+            x["status"] = "待埋" if x.get("planted_chapter") is None else "已埋"
     # 重算统计
     st = {"total": len(items)}
     for x in items:
