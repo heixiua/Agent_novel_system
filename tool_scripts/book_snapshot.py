@@ -151,14 +151,94 @@ _ARC_HEAD_RE = re.compile(
     re.M)
 
 
-def _arc_paths(book: str) -> list:
+def _vol_num(filename: str) -> int:
+    """从「卷弧_第3卷.md」里取卷号，取不到返回 0（排最后）。"""
+    m = re.search(r"第(\d+)卷", filename)
+    return int(m.group(1)) if m else 0
+
+
+def _all_arc_files(book: str) -> list:
+    """所有卷弧文件，按卷号升序。"""
     od = bc.outline_dir(book)
-    return [od / "卷弧_第1卷.md", od / "卷弧规划.md"]
+    if not od.is_dir():
+        return []
+    return sorted(od.glob("卷弧_第*卷.md"), key=lambda p: _vol_num(p.name))
 
 
-def load_arc_plan_text(book: str) -> str:
-    """读卷弧规划全文（两个历史文件名都认）。"""
-    for p in _arc_paths(book):
+def volume_of_chapter(book: str, chapter_no: int) -> int:
+    """本章属于第几卷。
+
+    判定顺序（取第一个能确定的）：
+      1. 各卷弧文件里的弧章段（弧标题写了「第1-3章」）
+      2. 各卷纲文件里的章段（标题写了「第X章 - 第Y章」）
+      3. 从 book.json 的 chapters_per_volume ÷ volume_count 推算
+    都定不出来返回 0。
+    """
+    # 1. 卷弧
+    for p in _all_arc_files(book):
+        try:
+            t = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for m in _ARC_HEAD_RE.finditer(t):
+            if int(m.group(3)) <= chapter_no <= int(m.group(4)):
+                return _vol_num(p.name)
+    # 2. 卷纲
+    od = bc.outline_dir(book)
+    if od.is_dir():
+        for p in sorted(od.glob("卷纲_第*卷.md"), key=lambda x: _vol_num(x.name)):
+            try:
+                t = p.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            for m in re.finditer(r"第?\s*(\d+)\s*章\s*[-–~至]\s*第?\s*(\d+)\s*章", t):
+                if int(m.group(1)) <= chapter_no <= int(m.group(2)):
+                    return _vol_num(p.name)
+    # 3. 按每卷章数推算
+    try:
+        meta = json.loads(bc.meta_path(book).read_text(encoding="utf-8"))
+        cpv = int(meta.get("chapters_per_volume") or 0)
+        vc = int(meta.get("volume_count") or 0)
+        if cpv > 0 and vc > 0 and chapter_no > 0:
+            v = (chapter_no - 1) // cpv + 1
+            return v if v <= vc else 0
+    except Exception:
+        pass
+    return 0
+
+
+def _arc_paths(book: str, chapter_no: int = 0) -> list:
+    """卷弧文件路径，按优先级排。
+
+    2026-11-11 修：原来写死 [卷弧_第1卷.md, 卷弧规划.md]，
+    写到第 2 卷就再也读不到本卷弧（实测第25/45/65/85 章全返回空）。
+    现在：
+      1. 若给了章号，先算本章属于第几卷，那个文件排最前
+      2. 再把所有 卷弧_第N卷.md 按卷号排进去（兜底：章号算不出卷号时逐个试）
+      3. 最后兼容旧文件名 卷弧规划.md
+    """
+    od = bc.outline_dir(book)
+    paths = []
+    if chapter_no > 0:
+        v = volume_of_chapter(book, chapter_no)
+        if v:
+            cand = od / f"卷弧_第{v}卷.md"
+            if cand.exists():
+                paths.append(cand)
+    # 兜底：所有卷弧按序
+    for p in _all_arc_files(book):
+        if p not in paths:
+            paths.append(p)
+    # 旧名兼容
+    legacy = od / "卷弧规划.md"
+    if legacy.exists() and legacy not in paths:
+        paths.append(legacy)
+    return paths
+
+
+def load_arc_plan_text(book: str, chapter_no: int = 0) -> str:
+    """读卷弧规划全文（按章号定位到对应卷）。"""
+    for p in _arc_paths(book, chapter_no):
         t = _read(p)
         if t:
             return t
@@ -170,7 +250,7 @@ def load_arc_for_chapter(book: str, chapter_no: int) -> str:
 
     找不到返回空串（调用方负责告警）。
     """
-    text = load_arc_plan_text(book)
+    text = load_arc_plan_text(book, chapter_no)
     if not text:
         return ""
     blocks = re.split(r"\n(?=##\s*(?:弧\s*)?V)", text)
