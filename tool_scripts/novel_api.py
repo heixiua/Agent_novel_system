@@ -1558,6 +1558,10 @@ def main() -> int:
             return action_ping()
         if args.cmd == "books":
             return action_books()
+        # 2026-11-11 修：init-book 有 parser 但 dispatch 缺失 →
+        # 调用后静默返回 None（rc=0 但无输出），前端建书没反应。
+        if args.cmd == "init-book":
+            return action_init_book(args)
         if args.cmd == "list-world-books":
             return action_list_world_books()
         if args.cmd == "model-config-get":
@@ -1596,7 +1600,9 @@ def main() -> int:
         if args.cmd == "logs-index":
             return action_logs_index(args.book)
         if args.cmd == "job-log":
-            return action_job_log(args.id, args.since, args.book)
+            # 2026-11-11 修：parser 定义的是 --job-id（dest=job_id），
+            # 这里写 args.id → AttributeError。
+            return action_job_log(args.job_id, args.since, args.book)
         if args.cmd == "clean-partials":
             return action_clean_partials(args.book, args.also_empty)
         if args.cmd == "snapshots":
@@ -1618,7 +1624,9 @@ def main() -> int:
         if args.cmd == "switch-book":
             return action_switch_book(args.name)
         if args.cmd == "delete-book":
-            return action_delete_book(args.book, args.confirm, args.purge)
+            # 2026-11-11 修：parser 定义的是 --confirm-name（dest=confirm_name），
+            # 这里写成 args.confirm → AttributeError，删书功能整个不可用。
+            return action_delete_book(args.book, args.confirm_name, args.purge)
         if args.cmd == "edit-fact":
             return action_edit_fact(args)
         if args.cmd == "edit-entity":
