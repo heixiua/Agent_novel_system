@@ -3236,13 +3236,10 @@ body[data-ds-dark-theme] .nv-root {
           onClean: () => void cleanPartials(),
         }),
 
-        // ── 关系图谱：人物/地点/物品的连接 ────────────────────────
-        h(RelationGraph, {
-          world,
-          span: true,
-          onPick: nd => void openEntity(nd),
-          onEdit: () => setRelOpen(true),
-        }),
+        // 2026-11-11：删掉关系图谱（WORLD BOOK 那个拓扑图）。
+        // 用户指出不需要：4 个圆点+连线，信息量不如「队伍」列表直观，
+        // 而且节点里全是主角/配角/地点，已经在左栏队伍与右栏任务日志里有了。
+        // 想看角色关系去「队伍」点人物，比看拓扑图快。
 
         // ── 记忆区：事实库浏览 ────────────────────────────────────
         h(MemorySection, {
