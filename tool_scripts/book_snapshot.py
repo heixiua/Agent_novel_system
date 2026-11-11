@@ -265,10 +265,27 @@ def load_arc_for_chapter(book: str, chapter_no: int) -> str:
 
 
 def extract_beat_from_volume(volume_text: str, chapter_no: int) -> str:
-    """从卷纲抽某章节拍（兼容几种写法）。找不到返回提示串。"""
+    """从卷纲/卷弧抽某章节拍。找不到返回空串。
+
+    2026-11-11 修：原来只认「### 第N章」这种逐章格式，但调研产出的
+    是**弧级**文件（`## 弧 V1-A · 名（第1-5章）`），逐章根本不存在，
+    于是每章节拍都是空。现在优先按「（第X-Y章）」弧段匹配。
+    """
     if not volume_text:
         return ""
-    # 单章节拍卡格式：「### 第N章」或「**第N章：标题**」或「**第N章**」
+    # 弧级格式：「## 弧 V1-A · 名（第1-5章）」——命中该章所在弧
+    arc_pat = re.compile(r"^##\s*弧\s*[^\n（(]*[（(]第\s*(\d+)\s*[-–—]\s*(\d+)\s*章[）)]",
+                         re.M)
+    blocks = []
+    for m in arc_pat.finditer(volume_text):
+        lo, hi = int(m.group(1)), int(m.group(2))
+        blocks.append((lo, hi, m.start()))
+    for i, (lo, hi, start) in enumerate(blocks):
+        if lo <= chapter_no <= hi:
+            end = blocks[i + 1][2] if i + 1 < len(blocks) else len(volume_text)
+            return volume_text[start:end].strip()
+
+    # 单章格式（旧）：### 第N章 / **第N章：标题** / 第N章：
     pats = [
         rf"^###\s*第\s*{chapter_no}\s*章.*?(?=^###\s*第|\Z)",
         rf"\*\*第\s*{chapter_no}\s*章[：:].*?\*\*\n(.*?)(?=\n\*\*第\d+章|\Z)",
@@ -375,14 +392,24 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
     # --- 本章节拍卡片 ---
     card = _load_json(d / "chapters" / f"{chapter_no:03d}.cards.json")
     if card is None:
-        # 旧结构：从卷纲抽
+        # 旧结构：从卷弧/卷纲抽节拍。
+        # 2026-11-11 修：原来硬编码 `卷一_卷纲_前10章.md`（单卷时代命名），
+        # 且只读卷纲不读卷弧 —— 但调研产出的是**弧级**文件
+        # `卷弧_第{N}卷.md`（`## 弧 V1-A · 名（第1-5章）`），逐章节拍在弧里。
+        # 结果每章 card 都是空，作家拿不到本章节拍。
+        # 新顺序：本卷卷弧（有弧段）→ 本卷卷纲 → 旧名兜底。
         card = {}
-        vp = bc.outline_dir(book) / "卷一_卷纲_前10章.md"
-        vt = _read(vp)
-        if vt:
-            beat = extract_beat_from_volume(vt, chapter_no)
-            if beat:
-                card = {"beat": beat}
+        vnum = volume_of_chapter(book, chapter_no)
+        vt = ""
+        for cand in (bc.outline_dir(book) / f"卷弧_第{vnum}卷.md",
+                     bc.volume_outline_path(book, vnum),
+                     bc.outline_dir(book) / "卷一_卷纲_前10章.md"):
+            vt = _read(cand)
+            if vt:
+                card = {"beat": extract_beat_from_volume(vt, chapter_no),
+                        "source": cand.name}
+                if card["beat"]:
+                    break
 
     # --- 上一章结尾（衔接用）---
     prev_ending = ""

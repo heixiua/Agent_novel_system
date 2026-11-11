@@ -32,6 +32,7 @@ CLI：
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -172,6 +173,45 @@ def outline_dir(name: Optional[str] = None) -> Path:
 
 def chapters_dir(name: Optional[str] = None) -> Path:
     return book_root(name) / "02_正文"
+
+
+def volume_outline_path(name: Optional[str] = None, volume: int = 1) -> Path:
+    """某卷卷纲文件：01_大纲与规划/卷纲_第{N}卷.md
+
+    2026-11-11 修：界面「卷纲未存」误报。
+    根因不是文件没写，是这里（以及 novel_api 的 action_outline_state /
+    action_read_outline）还在用单卷时代的旧文件名 `卷一_卷纲_前10章.md`。
+    多卷改造后调研写的是 `卷纲_第{N}卷.md`，旧名永远不存在 → hasVolume 恒 false。
+    """
+    return outline_dir(name) / f"卷纲_第{int(volume)}卷.md"
+
+
+def arc_paths(name: Optional[str] = None) -> List[Path]:
+    """全部卷弧文件（按卷号升序）：01_大纲与规划/卷弧_第{N}卷.md"""
+    d = outline_dir(name)
+    if not d.exists():
+        return []
+
+    def _num(p: Path) -> int:
+        m = re.search(r"第(\d+)卷", p.stem)
+        return int(m.group(1)) if m else 0
+
+    return sorted(d.glob("卷弧_第*卷.md"), key=_num)
+
+
+def has_volume_outline(name: Optional[str] = None) -> bool:
+    """是否至少存了一卷卷纲。
+
+    兼容两种命名：
+      新：卷纲_第{N}卷.md（多卷，调研产出）
+      旧：卷一_卷纲_前10章.md（单卷时代，别再为新书生成这种名字）
+    """
+    d = outline_dir(name)
+    if not d.exists():
+        return False
+    if any(d.glob("卷纲_第*卷.md")):
+        return True
+    return (d / "卷一_卷纲_前10章.md").exists()
 
 
 def archive_dir(name: Optional[str] = None) -> Path:

@@ -1240,7 +1240,6 @@ def action_outline_state(book: str | None) -> int:
 
     report_p = odir / "总纲_评审报告.md"
     final_p = odir / "总纲_定稿.md"
-    volume_p = odir / "卷一_卷纲_前10章.md"
     bible_p = bc.worldview_path(name)
 
     recommend = None
@@ -1283,7 +1282,8 @@ def action_outline_state(book: str | None) -> int:
         "hasFinal": final_p.exists(),
         "pendingPick": pending,
         "candidatesNewer": pending,
-        "hasVolume": volume_p.exists(),
+        "hasVolume": bc.has_volume_outline(name),
+        "volumeCount": len(bc.arc_paths(name)),
         "hasWorldBible": bible_p.exists(),
         "worldBibleExcerpt": head(bible_p, 400),
         "finalExcerpt": head(final_p, 600),
@@ -1310,7 +1310,6 @@ def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
     mapping = {
         "report": "总纲_评审报告.md",
         "final": "总纲_定稿.md",
-        "volume": "卷一_卷纲_前10章.md",
         "research": "调研笔记.md",
         "worldbible": "世界观设定.md",   # 独立世界观阶段产物
     }
@@ -1318,6 +1317,28 @@ def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
         if cand not in ("A", "B", "C"):
             return fail("cand 必须是 A/B/C")
         fname = f"总纲_候选{cand}.md"
+    elif name_kind == "volume":
+        # 2026-11-11 修：多卷时代不再读旧名「卷一_卷纲_前10章.md」。
+        # 优先按 cand 参数当卷号；没给就取第一卷；再回退旧名（老书兼容）。
+        p = None
+        if cand and str(cand).isdigit():
+            vp = bc.volume_outline_path(name, int(cand))
+            if vp.exists():
+                p = vp
+        if p is None:
+            allv = sorted(odir.glob("卷纲_第*卷.md"))
+            if allv:
+                p = allv[0]
+        if p is None:
+            legacy = odir / "卷一_卷纲_前10章.md"
+            if legacy.exists():
+                p = legacy
+        if p is None:
+            return fail("卷纲未存：还没有任何 卷纲_第N卷.md")
+        text = p.read_text(encoding="utf-8")
+        return out({"ok": True, "kind": name_kind, "cand": cand,
+                    "file": p.name, "text": text,
+                    "chineseChars": len(re.findall(r"[\u4e00-\u9fff]", text))})
     else:
         fname = mapping.get(name_kind, "")
     if not fname:
