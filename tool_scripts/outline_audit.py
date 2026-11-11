@@ -80,6 +80,7 @@ def load_arcs(book: str) -> Dict[int, List[Dict[str, Any]]]:
             rec_raws = re.findall(r"\*\*本弧收\*\*[：:]\s*(.+)", body)
             goal_m = re.search(r"\*\*弧目标\*\*[：:]\s*(.+)", body)
             curve_m = re.search(r"\*\*情绪曲线\*\*[：:]\s*(.+)", body)
+            hook_m = re.search(r"\*\*弧末钩子\*\*[：:]\s*(.+)", body)
             plant_raw = "；".join(s.strip() for s in plant_raws)
             rec_raw = "；".join(s.strip() for s in rec_raws)
             arcs.append({
@@ -90,6 +91,7 @@ def load_arcs(book: str) -> Dict[int, List[Dict[str, Any]]]:
                 "ch_end": int(mm.group(5)),
                 "goal": goal_m.group(1).strip() if goal_m else "",
                 "curve": curve_m.group(1).strip() if curve_m else "",
+                "hook": hook_m.group(1).strip() if hook_m else "",
                 "plant_raw": plant_raw,
                 "rec_raw": rec_raw,
                 "plant": [f"FS-{x}" for raw in plant_raws for x in _FS_RE.findall(raw)],
@@ -284,11 +286,16 @@ def check(book: str) -> Dict[str, Any]:
                         break
                 if not real:
                     continue
-                if not any(k in real["goal"] for k in kws):
+                # 事件可以落在「弧目标」里，也可以落在「弧末钩子」里 ——
+                # 钩子本身就是该弧的收束事件（如 V1-B 钩子「查不到这条记录」，
+                # 正对应总纲第 10 章）。只查 goal 会误报。
+                hay = (real["goal"] + " " + real.get("hook", ""))
+                if not any(k in hay for k in kws):
                     add("P1", "OUTLINE_ARC_MISALIGN",
                         f"总纲说第 {line_no} 章发生「{label}」，但该章所属 "
                         f"V{real['vol']}-{real['letter']}「{real['name']}」"
-                        f"的目标是「{real['goal'][:40]}」——事件不在这一弧",
+                        f"的目标/钩子里都没有该事件"
+                        f"（目标「{real['goal'][:30]}」／钩子「{real.get('hook','')[:30]}」）",
                         chapter=line_no, arc=f"V{real['vol']}-{real['letter']}")
 
     p0 = [i for i in issues if i["level"] == "P0"]
