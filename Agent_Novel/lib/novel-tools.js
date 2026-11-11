@@ -458,7 +458,104 @@ export function registerNovelTools(tools, deps) {
     },
   })
 
-  deps.log?.(`已注册 ${disposers.length || 8} 个小说工具`)
+  // ────────────────────────────────────────────────────────────
+  // 9. 跨章检索（2026-11-11 新增）
+  // ────────────────────────────────────────────────────────────
+  add({
+    name: 'novel_search',
+    description: [
+      '在本书里跨章检索。**查前文怎么写的时候必须用它**，不要凭记忆。',
+      '',
+      '三种 action：',
+      '- `search`（默认）在正文/大纲/角色卡里搜关键词，返回命中段落 + 章号',
+      '- `mentions` 查某个角色/物品出现在哪几章（做一致性对比）',
+      '- `timeline` 按章列出时间锚点（查「第10章说三天后，第11章又回到当天」这类错乱）',
+      '',
+      '什么时候用：',
+      '- 写第 40 章前想知道「第 3 章怎么描写父亲的死」→ search',
+      '- 质检时想确认「他第 3 章怕水，这章下水了没」→ mentions',
+      '- 卷纲要接前文，确认没有矛盾 → search + timeline',
+      '',
+      '⚠️ 纯关键词匹配，不是语义检索。没搜到就换关键词再试。',
+      '⚠️ 只读，不写记忆。',
+    ].join('\n'),
+    parameters: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: '书名' },
+        action: {
+          type: 'string',
+          enum: ['search', 'mentions', 'timeline'],
+          description: 'search=关键词搜（默认）/ mentions=某名字出现位置 / timeline=时间线',
+        },
+        query: { type: 'string', description: 'action=search 时的关键词' },
+        name: { type: 'string', description: 'action=mentions 时的角色名或物品名' },
+        scope: {
+          type: 'string',
+          enum: ['chapters', 'outline', 'all', 'meta'],
+          description: 'search 的搜索范围：chapters 只搜正文 / outline 只搜大纲 / all 都搜（默认）/ meta 只搜角色卡伏笔物品',
+        },
+      },
+      required: ['book'],
+    },
+    async execute({ book, action = 'search', query, name, scope = 'all' }) {
+      const out2 = await run('novel_tools_api.py', [
+        'search', '--data',
+        JSON.stringify({ book, action, query, name, scope }),
+      ])
+      return ok(out2)
+    },
+  })
+
+  // ────────────────────────────────────────────────────────────
+  // 10. 全书体检 + 发布元数据（2026-11-11 新增）
+  // ────────────────────────────────────────────────────────────
+  add({
+    name: 'novel_audit',
+    description: [
+      '两个 action，解决「单章检查查不到」和「发布素材没处来」两个缺口。',
+      '',
+      '**action="audit"（默认）：跨章体检**',
+      '不查句子（那是 novel_check 的事），查结构：',
+      '- 章节断裂（第5章有、第6章缺、第7章有）',
+      '- 伏笔过期（计划第8章回收，写到30章还没收）→ 超10章报 P0',
+      '- 死伏笔堆积（未回收超 10 条）',
+      '- 物品幽灵（最近3章用了台账里没有的东西）',
+      '- 时间线锚点汇总（供人工确认有无倒退）',
+      '- 角色悬念过载（「尚不知道」超 6 条，读者记不住）',
+      '',
+      '**action="publish"：发布素材提取**',
+      '- 章节标题候选（从正文动作/物件提取）',
+      '- 简介原料（首段 + 冲突句）',
+      '- 字数与是否达标',
+      '',
+      '⚠️ 标题/简介是**原料**不是成品。好标题要理解剧情，',
+      '   必须由打磨会话重写，不要直接抽句子用。',
+      '⚠️ 只读，不写记忆。',
+    ].join('\n'),
+    parameters: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: '书名' },
+        action: {
+          type: 'string',
+          enum: ['audit', 'publish'],
+          description: 'audit=跨章体检（默认）/ publish=发布素材',
+        },
+        chapter: { type: 'integer', description: 'action=publish 时必填' },
+      },
+      required: ['book'],
+    },
+    async execute({ book, action = 'audit', chapter = 0 }) {
+      const payload = { book, action, chapter }
+      const out2 = await run('novel_tools_api.py', [
+        'audit', '--data', JSON.stringify(payload),
+      ])
+      return ok(out2)
+    },
+  })
+
+  deps.log?.(`已注册 ${disposers.length || 10} 个小说工具`)
 
   // 返回一个统一 dispose，供 ctx.effect 清理
   return () => {

@@ -449,6 +449,40 @@ def cmd_items(data: dict) -> dict:
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
 
+def cmd_search(data: dict) -> dict:
+    """跨章检索：找前文怎么写、某角色出现位置、时间线。"""
+    book = (data.get("book") or "").strip()
+    if not book:
+        return {"ok": False, "error": "book 必填"}
+    try:
+        import novel_search_lib as ns
+        action = (data.get("action") or "search").strip()
+        if action == "mentions":
+            return {"ok": True, **ns.find_mentions(book, data.get("name") or "")}
+        if action == "timeline":
+            return {"ok": True, **ns.timeline(book)}
+        return {"ok": True, **ns.search_chapters(
+            book, data.get("query") or "",
+            (data.get("scope") or "all"))}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
+def cmd_audit(data: dict) -> dict:
+    """全书体检（跨章）+ 发布元数据。"""
+    book = (data.get("book") or "").strip()
+    if not book:
+        return {"ok": False, "error": "book 必填"}
+    try:
+        import book_audit as ba
+        action = (data.get("action") or "audit").strip()
+        if action == "publish":
+            return ba.publish_meta(book, int(data.get("chapter") or 0))
+        return ba.audit_book(book)
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
 # ─────────────────────────────────────────────────────────────────
 # 入口
 # ─────────────────────────────────────────────────────────────────
@@ -460,6 +494,8 @@ CMDS = {
     "save-outline": cmd_save_outline,
     "check": cmd_check,
     "items": cmd_items,
+    "search": cmd_search,
+    "audit": cmd_audit,
 }
 
 
