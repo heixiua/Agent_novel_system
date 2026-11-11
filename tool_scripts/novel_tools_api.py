@@ -156,6 +156,40 @@ def cmd_save_chapter(data: dict) -> dict:
     except Exception as e:
         result["warn_character"] = f"{type(e).__name__}: {e}"
 
+    # ---- 4.5 回填物品/装备（第 1 层）+ 校验（第 2 层）----
+    #
+    # 会话写完一章时通过 items 字段把「这章出现的装备/物品/宠物」带进来。
+    # items_ledger 负责：
+    #   · 归一化判重（同义词合并，不产生重复条目）
+    #   · 校验（太笼统的词拒收、非法类别纠正、归属检查）
+    #   · 返回 warnings，由 tool 层报给用户
+    try:
+        import items_ledger as il
+        r = il.upsert_from_chapter(book, chapter, data.get("items") or [])
+        result["items_created"] = r["created"]
+        result["items_updated"] = r["updated"]
+        result["items_total"] = r["total"]
+        if r["warnings"]:
+            result["item_warnings"] = r["warnings"]
+
+        # 纯台账侧的跨章一致性检查
+        au = il.audit(book, chapter)
+        if au["issue_count"]:
+            result["item_issues"] = [
+                f"[{i['level']}] {i['type']}: {i['detail']}"
+                for i in au["issues"][:8]
+            ]
+
+        # 文本侧：找正文里出现但台账没有的东西（只提示，不登记）
+        ct = il.check_text(book, body, chapter)
+        if ct["candidates"]:
+            result["item_candidates"] = [
+                f"{c['word']}（出现 {c['count']} 次）"
+                for c in ct["candidates"][:8]
+            ]
+    except Exception as e:
+        result["warn_items"] = f"{type(e).__name__}: {e}"
+
     # ---- 5. 更新 meta 的当前章节 ----
     try:
         meta = _meta(book)
@@ -370,6 +404,26 @@ def cmd_check(data: dict) -> dict:
     }
 
 
+def cmd_items(data: dict) -> dict:
+    """物品台账：列出 / 跨章校验 / 正文候选抽取。"""
+    book = (data.get("book") or "").strip()
+    if not book:
+        return {"ok": False, "error": "book 必填"}
+    try:
+        import items_ledger as il
+        action = (data.get("action") or "list").strip()
+        if action == "audit":
+            return {"ok": True, **il.audit(book, int(data.get("chapter") or 999))}
+        if action == "check-text":
+            return {"ok": True, **il.check_text(
+                book, data.get("text") or "", int(data.get("chapter") or 0))}
+        # 默认 list
+        return {"ok": True, "items": il.list_items(
+            book, data.get("owner"), data.get("kind"), data.get("status"))}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
 # ─────────────────────────────────────────────────────────────────
 # 入口
 # ─────────────────────────────────────────────────────────────────
@@ -380,6 +434,7 @@ CMDS = {
     "save-character": cmd_save_character,
     "save-outline": cmd_save_outline,
     "check": cmd_check,
+    "items": cmd_items,
 }
 
 

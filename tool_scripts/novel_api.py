@@ -115,11 +115,11 @@ def action_model_config_set(chains: dict) -> int:
 def action_list_world_books() -> int:
     """列出可作为 WorldBook 导入的候选 md（供界面下拉选择，只读）。
 
-    扫描工作区 `_协作/` 下的 .md（调研/作家产出），排除说明/共享/模板类，
+    扫描工作区 `协作/` 下的 .md（调研/作家产出），排除说明/共享/模板类，
     返回相对 repo 根的路径 —— 正好是 create-from-worldbook / import-world-book
-    的 --file 参数格式（如 ../_协作/调研/交接给作家/驿路残影_WorldBook.md）。
+    的 --file 参数格式（如 ../协作/调研/交接给作家/驿路残影_WorldBook.md）。
     """
-    base = HERMES_ROOT.parent / "_协作"      # repo/ 上一层的工作区根
+    base = HERMES_ROOT / "协作"      # repo/ 上一层的工作区根
     skip_names = {"README.md", "当前状态.md", "决策记录.md", "_template.md", ".gitkeep"}
     # 只把「世界观母本」列为候选：文件名带 WorldBook/世界观/设定，且落在
     # 调研/交接给作家 或 作家/创意与设定 这类产出目录；启动卡/说明文档排除。

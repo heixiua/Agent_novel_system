@@ -48,28 +48,28 @@ if hasattr(sys.stdout, "reconfigure"):
     except (AttributeError, OSError):
         pass
 
-# 新规范目录（novel_workspace）与旧生产目录（书库）双兼容
+# 内容库（书库/风格范式/方法论）统一在 内容/ 下
 def _workspace_root() -> Path:
-    """novel_workspace 的位置。
+    """内容库根目录（2026-11-11 目录重组后叫「内容」）。
 
-    2026-11-11 仓库合并后：tool_scripts 直接在项目根，所以项目根 = parent.parent。
-    先用 book_context 的 HERMES_ROOT（它已带自愈），再退回原算法。
+    历史：曾叫 novel_workspace，与 书库/ 并列；重组后统一收进 内容/：
+        内容/书库/          所有书的数据
+        内容/style_skill/   成品风格范式
+        内容/knowledge/     写作方法论
+    这里优先找 内容/，再兼容旧名 novel_workspace（改名过渡期）。
     """
+    for name in ("内容", "novel_workspace"):
+        try:
+            cand = bc.HERMES_ROOT / name
+            if cand.is_dir():
+                return cand
+        except Exception:
+            pass
+    # 兜底：返回 HERMES_ROOT/内容（调用方会判存在性）
     try:
-        cand = bc.HERMES_ROOT / "novel_workspace"
-        if cand.is_dir():
-            return cand
+        return bc.HERMES_ROOT / "内容"
     except Exception:
-        pass
-    # 兜底：原算法（tool_scripts 在 repo/ 下的旧结构）
-    legacy = Path(__file__).resolve().parent.parent.parent / "novel_workspace"
-    if legacy.is_dir():
-        return legacy
-    # 都不存在就返回 HERMES_ROOT 下的（调用方会判存在性）
-    try:
-        return bc.HERMES_ROOT / "novel_workspace"
-    except Exception:
-        return legacy
+        return Path(__file__).resolve().parent.parent / "内容"
 
 
 def _book_dir(book: str) -> Path:
@@ -295,6 +295,40 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
         except Exception:
             meta = {}
 
+    # --- 物品/装备台账（2026-11-11 新增）---
+    #
+    # 会话写这一章时必须知道「主角手上有什么、谁的、什么状态」，
+    # 否则容易写出「掏出已经丢掉的东西」这类矛盾。
+    # 只带出场角色的物品（全书物品可能很多，全塞进去浪费上下文）。
+    items_block, items_list = "", []
+    try:
+        import items_ledger as il
+        char_names = [c.get("name") or c.get("id") for c in active]
+        for nm in char_names:
+            if nm:
+                items_list.extend(il.list_items(book, owner=nm))
+        if items_list:
+            items_block = il.render_block(book)
+            # render_block 不带 owner 参数会渲染全部，这里只用出场角色那部分
+            lines = []
+            by_owner = {}
+            for it in items_list:
+                by_owner.setdefault(it.get("owner") or "无主", []).append(it)
+            for who, arr in by_owner.items():
+                lines.append(f"### {who}")
+                for it in arr:
+                    st = it.get("status", "active")
+                    mark = {"active": "", "lost": "［已遗失］",
+                            "destroyed": "［已毁］", "consumed": "［已消耗］",
+                            "given_away": "［已给出］"}.get(st, "")
+                    eff = f"｜{it['effects']}" if it.get("effects") else ""
+                    lines.append(
+                        f"- {it['id']} {it['name']}（{it.get('kind')}）{mark}{eff}"
+                        f"｜第{it.get('acquired', {}).get('chapter', '?')}章得")
+            items_block = "\n".join(lines)
+    except Exception:
+        items_block, items_list = "", []
+
     return {
         "book_id": book,
         "chapter_no": chapter_no,
@@ -312,6 +346,8 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
         "card": card,
         "prev_ending": prev_ending,
         "meta": meta,
+        "items": items_list,          # 出场角色持有的物品（结构化）
+        "items_block": items_block,   # 同上，已渲染成文本
     }
 
 
@@ -373,6 +409,11 @@ def snapshot_to_prompt(snap: Dict[str, Any], max_worldbook: int = 12000) -> str:
     if card:
         parts.append("\n## 本章节拍卡片")
         parts.append(json.dumps(card, ensure_ascii=False, indent=1)[:3000])
+
+    # 物品/装备台账：让会话知道谁手上有什么、什么状态
+    if snap.get("items_block"):
+        parts.append("\n## 出场角色的物品/装备（写这一章时不得凭空变出/凭空消失）")
+        parts.append(snap["items_block"])
 
     if snap.get("prev_ending"):
         parts.append("\n## 上一章结尾（必须从此刻继续，严禁时间线倒退）")

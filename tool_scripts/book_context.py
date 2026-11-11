@@ -45,7 +45,7 @@ HERMES_ROOT = Path(__file__).resolve().parent.parent
 # 但加一个自愈：如果算出来那层没有 书库/ 且上一级有，就上溯一级。
 if not (HERMES_ROOT / "书库").is_dir() and (HERMES_ROOT.parent / "书库").is_dir():
     HERMES_ROOT = HERMES_ROOT.parent
-LIBRARY_DIR = HERMES_ROOT / "书库"
+LIBRARY_DIR = HERMES_ROOT / "内容" / "书库"
 REGISTRY_PATH = HERMES_ROOT / "active_book.json"
 
 _BOOK_DIRS = ("00_元数据", "01_大纲与规划", "02_正文",

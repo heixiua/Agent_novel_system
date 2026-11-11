@@ -1,9 +1,19 @@
 # ============================================================
-# .gitignore — 小说工坊（仓库根 = Agent_novel_system/）
+# .gitignore — 小说工坊（2026-11-11 目录精简后）
 # ============================================================
-# 2026-11-11 仓库合并：git 根从 repo/ 上提到 Agent_novel_system/，
-# 现在同时管理 插件(Agent_Novel) + 数据与脚本(repo 移入) + 协作(novel-agent-kit/_协作)。
-# 核心原则：绝不提交任何密钥；书库与运行时产物不入库。
+# 当前结构：
+#   Agent_Novel/   插件本体（前后端代码）
+#   tool_scripts/  Python 脚本
+#   codex_config/  兜底 prompt
+#   内容/
+#     ├─ 书库/         所有书的数据（不入库）
+#     ├─ style_skill/  成品风格范式
+#     ├─ knowledge/    写作方法论
+#     └─ books/        新规范预留
+#   协作/
+#     ├─ 会话装填/     三会话的 prompt + skill
+#     ├─ 作家/ 调研/ 共享/
+#     └─ 参考资料/     novel-agent-kit + 归档
 
 # ---- 密钥与账号（绝对禁止提交）----
 账号密码汇总.txt
@@ -14,9 +24,9 @@ model_switch.yaml
 .env
 .env.*
 
-# ---- 书库（每本书的数据，含正文，不入代码库）----
-书库/
-novel_workspace/books/
+# ---- 书籍数据（含正文，不入代码库）----
+内容/书库/
+内容/books/
 
 # ---- Python 虚拟环境（体积大，可重建）----
 .venv/
@@ -27,11 +37,12 @@ __pycache__/
 *$py.class
 *.egg-info/
 
-# ---- Node 依赖（插件本体可重建）----
+# ---- Node 依赖 ----
 node_modules/
 
 # ---- 插件运行时产物 ----
 Agent_Novel/*.bak
+Agent_Novel/*.bak-*
 Agent_Novel/.logs/
 *.log
 
@@ -57,18 +68,7 @@ nul
 # ---- 临时产物 ----
 *.tmp
 *.part
+*.bak
 _cm.txt
-_merge.py
-_fix.py
-_rm*.py
-_clean.py
-_dep.py
-_regress.py
-_rebuild_prompts.py
-
-# ---- 备份目录（在父级，不在仓库内，写了也无害）----
-_*.bak
-
-# ---- ��ȱ git ���ݣ���ɾԴ��Ŀ¼�������----
-.git_*_����/
-*_��ȱ_����/
+_*.py
+!__init__.py
