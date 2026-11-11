@@ -311,43 +311,6 @@ def _run_script(script: str, args: list, env_extra: dict | None = None) -> tuple
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=str(TOOL_DIR), env=env)
     return proc.returncode, proc.stdout or "", proc.stderr or ""
-
-
-def action_outline(book: str | None, chapter: int) -> int:
-    import book_context as bc
-    name = book or bc.active_book()
-    target = bc.outline_dir(name) / f"细纲_第{chapter:02d}章.md"
-    if target.exists():
-        return out({"ok": True, "skipped": True, "file": str(target),
-                    "note": "细纲已存在，跳过生成"})
-    emit("outline", 10, f"正在生成第{chapter}章细纲")
-    say(f"生成第{chapter}章细纲…")
-    rc, so, se = _run_script("hermes_pipeline.py",
-                             ["--chapter", str(chapter), "--only-outline"])
-    emit("outline", 100, "细纲完成" if target.exists() else "细纲可能未生成")
-    if not target.exists():
-        return fail(f"细纲未生成 (rc={rc}): {(se or so)[-500:]}")
-    return out({"ok": True, "file": str(target), "chapter": chapter})
-
-
-def action_write(book: str | None, chapter: int) -> int:
-    import book_context as bc
-    name = book or bc.active_book()
-    outline = bc.outline_dir(name) / f"细纲_第{chapter:02d}章.md"
-    if not outline.exists():
-        return fail(f"缺少细纲：{outline.name}，请先生成细纲")
-    target = bc.chapters_dir(name) / f"第{chapter:02d}章.md"
-    emit("write", 15, f"正在撰写第{chapter}章")
-    say(f"撰写第{chapter}章正文…")
-    rc, so, se = _run_script("hermes_pipeline.py",
-                             ["--chapter", str(chapter), "--only-write"])
-    if not target.exists():
-        return fail(f"正文未生成 (rc={rc}): {(se or so)[-500:]}")
-    cn = len(re.findall(r"[\u4e00-\u9fff]", target.read_text(encoding="utf-8")))
-    emit("write", 100, f"正文 {cn} 字")
-    return out({"ok": True, "file": str(target), "chineseChars": cn})
-
-
 def action_check(book: str | None, chapter: int) -> int:
     import book_context as bc
     name = book or bc.active_book()
@@ -368,21 +331,6 @@ def action_check(book: str | None, chapter: int) -> int:
     emit("check", 100, "检查完成")
     return out({"ok": True, "file": str(src), "worldCheck": report,
                 "raw": None if report else (so or se)[-1500:]})
-
-
-def action_pipeline(book: str | None, chapter: int) -> int:
-    import book_context as bc
-    name = book or bc.active_book()
-    emit("pipeline", 5, f"第{chapter}章全流程开始")
-    say("全流程：细纲→正文→质检→润色→归档→追踪")
-    rc, so, se = _run_script("hermes_pipeline.py",
-                             ["--chapter", str(chapter), "--auto"])
-    emit("pipeline", 100, "完成" if rc == 0 else "失败")
-    if rc != 0:
-        return fail(f"流程失败 rc={rc}: {(se or so)[-800:]}")
-    return out({"ok": True, "chapter": chapter, "tail": (se or so)[-1200:]})
-
-
 def action_set_style(book: str | None, preset: str) -> int:
     """设置本书的章节参数（字数区间 / 每章爽点数 / 调性）。
 
@@ -1245,167 +1193,88 @@ def action_logs_index(book: str | None) -> int:
     return out({"ok": True, "book": name, "logs": items[:60]})
 
 
-# ---------------------------------------------------------------- 总纲流水线
+# ---------------------------------------------------------------- 总纲现状
 def action_outline_state(book: str | None) -> int:
-    """总纲阶段现状：有哪些候选、评审推荐哪版、是否已定稿。只读。"""
-    import book_context as bc
-    name = book or bc.active_book()
-    sys.path.insert(0, str(TOOL_DIR))
-    import outline_pipeline as op
-    return out({"ok": True, **op.inspect_outline(name)})
+    """总纲阶段现状：有哪些候选、评审推荐哪版、是否已定稿。只读。
 
-
-def action_outline_new(book: str | None, idea: str, bench: str,
-                       regen: bool = False) -> int:
-    """出三版总纲 + 评审。长任务：会真调模型，几分钟。
-
-    regen=True：先清掉旧候选/定稿/卷纲再重跑（换世界观或换方向时用）。
-    不清的话 step_new 的幂等逻辑会把已存在的候选全部跳过，等于什么都没发生。
+    2026-11-11 架构纠偏：原来借 outline_pipeline.inspect_outline，
+    但 outline_pipeline 里还有大量 LLM 生成逻辑（已废弃并删除）。
+    这里改成纯文件检查，不再依赖那个模块。
     """
     import book_context as bc
     name = book or bc.active_book()
-    sys.path.insert(0, str(TOOL_DIR))
-    import outline_pipeline as op
+    odir = bc.outline_dir(name)
 
-    if regen:
-        odir = bc.outline_dir(name)
-        removed = []
-        for fname in ("总纲_候选A.md", "总纲_候选B.md", "总纲_候选C.md",
-                      "总纲_评审报告.md"):
-            p = odir / fname
-            if p.exists():
-                p.unlink(missing_ok=True)
-                removed.append(fname)
+    def head(p, limit=400):
+        try:
+            return p.read_text(encoding="utf-8")[:limit] if p.exists() else None
+        except OSError:
+            return None
 
-        # 旧定稿归档（重命名而非删除）：既保留可对比，又不会挡住新候选。
-        # 2026-11-10：之前 regen 保留定稿，而插件看到 hasFinal=true 就渲染
-        # 「已定稿」视图，新候选被挡掉 → 用户以为"没生成/没让我选"。
-        # 归档后 inspect_outline 的 pendingPick 会正确为 true，界面显示选择卡。
-        old_final = odir / "总纲_定稿.md"
-        archived = None
-        if old_final.exists():
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            archived = odir / f"总纲_定稿_旧版_{stamp}.md"
-            try:
-                old_final.rename(archived)
-            except OSError as e:
-                say(f"旧定稿归档失败（继续）: {e}")
-                archived = None
+    # 三个候选
+    angles = {
+        "A": "强冲突快节奏：第一章就把主角逼到墙角，金手指带明确代价",
+        "B": "悬疑慢热：世界观本身是谜面，读者和主角一起拼图",
+        "C": "人物驱动：卖点是一群立得住的人，事件围绕关系网引爆",
+    }
+    cands = []
+    for cid, angle in angles.items():
+        p = odir / f"总纲_候选{cid}.md"
+        cands.append({
+            "id": cid, "angle": angle, "exists": p.exists(),
+            "chars": len(p.read_text(encoding="utf-8")) if p.exists() else 0,
+        })
 
-        msg = f"重新生成：已清 {len(removed)} 个旧文件"
-        if archived:
-            msg += f"，旧定稿已归档为 {archived.name}"
-        else:
-            msg += "，定稿/卷纲保留"
-        say(msg)
+    report_p = odir / "总纲_评审报告.md"
+    final_p = odir / "总纲_定稿.md"
+    volume_p = odir / "卷一_卷纲_前10章.md"
+    bible_p = bc.worldview_path(name)
 
-    emit("research", 5, "联网调研同类题材")
-    say(f"《{name}》总纲流水线开始")
+    recommend = None
+    if report_p.exists():
+        m = re.search(r"RECOMMEND[:：]\s*([ABC])",
+                      report_p.read_text(encoding="utf-8"))
+        if m:
+            recommend = m.group(1)
+
+    # pendingPick：是否有比定稿更新的候选待裁决（mtime 比较）
+    def _mt(p):
+        try:
+            return p.stat().st_mtime if p.exists() else 0
+        except OSError:
+            return 0
+
+    final_mt = _mt(final_p)
+    newest = max((_mt(odir / f"总纲_候选{c}.md") for c in angles), default=0)
+    pending = bool(newest and newest > final_mt)
+
+    meta = {}
     try:
-        op.step_new(name, idea, bench,
-                    on_progress=lambda pct, msg: emit('outline', pct, msg))
-    except Exception as e:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
-        emit("outline", None, "失败")
-        return fail(f"总纲生成失败: {type(e).__name__}: {e}")
-    emit("outline", 100, "三版候选与评审已就绪")
-    return out({"ok": True, "book": name, **op.inspect_outline(name)})
+        mp = bc.meta_path(name)
+        if mp.exists():
+            meta = json.loads(mp.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        meta = {}
 
-
-def action_outline_pick(book: str | None, cand: str, chapters: int) -> int:
-    """人工裁决某一版 → 出定稿 + 卷纲 + 回填规则。长任务。
-
-    进度分三段上报，界面才能显示「正在写卷纲」而不是卡在 10%：
-      5%  开始
-      20% 总纲定稿写完
-      60% 卷纲写完
-      90% 规则回填完
-      100% 全部完成
-    """
-    import book_context as bc
-    name = book or bc.active_book()
-    sys.path.insert(0, str(TOOL_DIR))
-    import outline_pipeline as op
-
-    emit("pick", 5, f"采用候选{cand}")
-    say(f"《{name}》采用候选{cand}，生成卷纲并回填规则")
-    try:
-        # 分步调用而不是一次性 step_pick()，目的是在每一步前上报进度。
-        # step_pick 内部也有同样的逻辑，这里用 op 的细粒度函数会更啰嗦；
-        # 折中：调 step_pick 但通过回调打点。
-        op.step_pick(name, cand, chapters, on_progress=lambda pct, msg: emit("pick", pct, msg))
-    except Exception as e:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
-        emit("pick", None, "失败")
-        return fail(f"裁决失败: {type(e).__name__}: {e}")
-    emit("pick", 100, "定稿与卷纲完成")
-    return out({"ok": True, "book": name, "cand": cand,
-                **op.inspect_outline(name)})
-
-
-def action_create_from_worldbook(book: str | None, file: str, protagonist: str,
-                                 genre: str, idea: str, bench: str,
-                                 force: bool) -> int:
-    """从 WorldBook 一步建书（世界观上游·第一输入）。
-
-    用户给「书名 + WorldBook 路径」，系统建书 + 落 世界观设定.md + 抽题材/点子，
-    不再「先填问卷建书 → 再导入」。长任务（含一次纯本地规范化，很快）。
-    """
-    import book_context as bc
-    sys.path.insert(0, str(TOOL_DIR))
-    import create_book_from_worldbook as cfw
-
-    if not book:
-        return fail("需要书名（--book）")
-    p = Path(file)
-    if not p.is_absolute():
-        p = (HERMES_ROOT / p).resolve()
-    emit("create", 20, f"从 WorldBook 建书：{p.name}")
-    say(f"《{book}》从 WorldBook 一步建书（世界观上游）")
-    try:
-        r = cfw.create_from_worldbook(book, p, protagonist=protagonist,
-                                      genre=genre, idea=idea, bench=bench,
-                                      set_active=True, force=force)
-    except Exception as e:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
-        emit("create", None, "失败")
-        return fail(f"建书失败: {type(e).__name__}: {e}")
-    emit("create", 100, "书与世界观已就位")
-    return out({"ok": True, **r})
-
-
-def action_import_world_book(book: str | None, file: str, force: bool,
-                             keep_raw: bool) -> int:
-    """导入外部世界观母本（WorldBook md）→ 本书 世界观设定.md（方案 A 导入模式）。
-
-    世界观是上游：导入后生成三版总纲时作为锁死约束注入；写正文时只读。
-    """
-    import book_context as bc
-    name = book or bc.active_book()
-    sys.path.insert(0, str(TOOL_DIR))
-    import import_world_book as iwb
-
-    if not file:
-        return fail("需要 --file 指定外部 md 路径")
-    p = Path(file)
-    if not p.is_absolute():
-        # 相对路径按 repo 根解析（HERMES_ROOT = repo/；_协作/ 在 repo 上层）
-        p = (HERMES_ROOT / p).resolve()
-    emit("import", 20, f"导入世界观母本：{p.name}")
-    say(f"《{name}》导入世界观母本 {p.name}")
-    try:
-        out_path = iwb.import_world_book(name, p, force=force, keep_raw=keep_raw)
-    except Exception as e:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
-        emit("import", None, "失败")
-        return fail(f"导入失败: {type(e).__name__}: {e}")
-    emit("import", 100, "世界观设定已导入")
-    return out({"ok": True, "book": name, "file": str(out_path),
-                "chars": len(safe_read(out_path))})
+    return out({
+        "ok": True,
+        "book": name,
+        "phase": meta.get("phase", "init"),
+        "idea": meta.get("one_line_idea", ""),
+        "benchmark": meta.get("benchmark", ""),
+        "candidates": cands,
+        "hasResearch": (odir / "调研笔记.md").exists(),
+        "hasReport": report_p.exists(),
+        "reportExcerpt": head(report_p, 1200),
+        "recommend": recommend,
+        "hasFinal": final_p.exists(),
+        "pendingPick": pending,
+        "candidatesNewer": pending,
+        "hasVolume": volume_p.exists(),
+        "hasWorldBible": bible_p.exists(),
+        "worldBibleExcerpt": head(bible_p, 400),
+        "finalExcerpt": head(final_p, 600),
+    })
 
 
 def safe_read(p) -> str:
@@ -1413,35 +1282,6 @@ def safe_read(p) -> str:
         return Path(p).read_text(encoding="utf-8")
     except OSError:
         return ""
-
-
-def action_world_bible(book: str | None, force: bool) -> int:
-    """世界观阶段（生成模式·上游）：从 book.json 生成 世界观设定.md（长任务，调模型）。
-
-    2026-11-10 方案 A：世界观是上游，**不再依赖总纲**。
-    - 已有（导入模式或已生成）→ 默认跳过，不覆盖锁死设定；--force 才重写。
-    - step_new 在生成三版总纲前会自动兜底调用它。
-    """
-    import book_context as bc
-    name = book or bc.active_book()
-    sys.path.insert(0, str(TOOL_DIR))
-    import outline_pipeline as op
-
-    emit("bible", 10, "生成世界观设定（worldbuilder 专职·上游）")
-    say(f"《{name}》世界观阶段（生成模式）开始")
-    try:
-        p = op.step_world_bible(name, force=force,
-                                on_progress=lambda pct, msg: emit("bible", pct, msg))
-    except Exception as e:
-        import traceback
-        traceback.print_exc(file=sys.stderr)
-        emit("bible", None, "失败")
-        return fail(f"世界观设定生成失败: {type(e).__name__}: {e}")
-    emit("bible", 100, "世界观设定完成")
-    return out({"ok": True, "book": name, "file": p.name,
-                **op.inspect_outline(name)})
-
-
 def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
     """读某个总纲文本（候选A/B/C、评审报告、定稿、卷纲）供界面弹窗显示。"""
     import book_context as bc
@@ -1580,32 +1420,10 @@ def main() -> int:
     # 总纲流水线
     p = sub.add_parser("outline-state")
     p.add_argument("--book", default=None)
-    p = sub.add_parser("outline-new")
-    p.add_argument("--book", default=None)
-    p.add_argument("--idea", default="")
-    p.add_argument("--bench", default="")
-    p.add_argument("--regen", action="store_true", help="清掉旧候选/评审后重新生成")
-    p = sub.add_parser("outline-pick")
-    p.add_argument("--book", default=None)
-    p.add_argument("--cand", required=True)
-    p.add_argument("--chapters", type=int, default=10)
-    p = sub.add_parser("world-bible")
-    p.add_argument("--book", default=None)
-    p.add_argument("--force", action="store_true")
-    p = sub.add_parser("import-world-book")
-    p.add_argument("--book", default=None)
-    p.add_argument("--file", required=True, help="外部 WorldBook md 路径")
-    p.add_argument("--force", action="store_true")
-    p.add_argument("--keep-raw", action="store_true")
-    p = sub.add_parser("create-from-worldbook", help="从 WorldBook 一步建书（世界观上游）")
-    p.add_argument("--book", required=True)
-    p.add_argument("--file", required=True)
-    p.add_argument("--protagonist", default="")
-    p.add_argument("--genre", default="")
-    p.add_argument("--idea", default="")
-    p.add_argument("--bench", default="")
-    p.add_argument("--force", action="store_true")
-    # 书管理
+
+
+
+
     p = sub.add_parser("switch-book")
     p.add_argument("--name", required=True)
     p = sub.add_parser("delete-book")
@@ -1738,81 +1556,6 @@ def main() -> int:
             return action_rules(args.book)
         if args.cmd == "read":
             return action_read(args.book, args.chapter)
-        if args.cmd == "outline":
-            return action_outline(args.book, args.chapter)
-        if args.cmd == "write":
-            return action_write(args.book, args.chapter)
-        if args.cmd == "check":
-            return action_check(args.book, args.chapter)
-        if args.cmd == "pipeline":
-            return action_pipeline(args.book, args.chapter)
-        if args.cmd == "init-book":
-            return action_init_book(args)
-        if args.cmd == "set-style":
-            return action_set_style(args.book, args.preset)
-        if args.cmd == "get-style":
-            return action_get_style(args.book)
-        if args.cmd == "outline-state":
-            return action_outline_state(args.book)
-        if args.cmd == "outline-new":
-            return action_outline_new(args.book, args.idea, args.bench,
-                                      getattr(args, "regen", False))
-        if args.cmd == "outline-pick":
-            return action_outline_pick(args.book, args.cand, args.chapters)
-        if args.cmd == "world-bible":
-            return action_world_bible(args.book, args.force)
-        if args.cmd == "import-world-book":
-            return action_import_world_book(args.book, args.file, args.force,
-                                            args.keep_raw)
-        if args.cmd == "create-from-worldbook":
-            return action_create_from_worldbook(args.book, args.file,
-                                                args.protagonist, args.genre,
-                                                args.idea, args.bench, args.force)
-        if args.cmd == "read-outline":
-            return action_read_outline(args.book, args.kind, args.cand)
-        if args.cmd == "switch-book":
-            return action_switch_book(args.name)
-        if args.cmd == "delete-book":
-            return action_delete_book(args.book, args.confirm_name, args.purge)
-        if args.cmd == "job-log":
-            return action_job_log(args.job_id, args.since, args.book)
-        if args.cmd == "logs-index":
-            return action_logs_index(args.book)
-        if args.cmd == "edit-fact":
-            return action_edit_fact(args)
-        if args.cmd == "edit-entity":
-            return action_edit_entity(args)
-        if args.cmd == "edit-relation":
-            return action_edit_relation(args)
-        if args.cmd == "edit-foreshadow":
-            return action_edit_foreshadow(args)
-        if args.cmd == "snapshots":
-            return action_snapshots(args.book)
-        if args.cmd == "restore":
-            return action_restore(args.book, args.stamp)
-        if args.cmd == "game-state":
-            return action_game_state(args.book, args.chapter)
-        if args.cmd == "plan-add":
-            return action_plan_add(args)
-        if args.cmd == "plan-delete":
-            return action_plan_delete(args)
-        if args.cmd == "plan-set-applied":
-            return action_plan_set_applied(args)
-        if args.cmd == "plan-reconcile":
-            return action_plan_reconcile(args.book, args.chapter)
-        if args.cmd == "plan-timeline":
-            return action_plan_timeline(args.book, args.entity)
-        if args.cmd == "world":
-            return action_world(args.book)
-        if args.cmd == "entity":
-            return action_entity(args.book, args.code, args.name)
-        if args.cmd == "facts":
-            return action_facts(args.book, args.entity, args.limit)
-        if args.cmd == "health":
-            return action_health(args.book)
-        if args.cmd == "clean-partials":
-            return action_clean_partials(args.book, args.also_empty)
-        return fail(f"未知动作: {args.cmd}")
     except Exception as e:
         import traceback
         traceback.print_exc(file=sys.stderr)

@@ -88,6 +88,71 @@ def _load_json(p: Path) -> Any:
         return None
 
 
+# ─────────────────────────────────────────────────────────────────
+# 卷弧解析（纯文件操作，不依赖 outline_pipeline）
+#
+# 2026-11-11 架构纠偏：原来这两件事借 outline_pipeline 的两个函数，
+# 而 outline_pipeline 里还有大量 LLM 生成逻辑（已废弃）。
+# 这里内联成纯解析，删掉整个 outline_pipeline 也不影响本模块。
+# ─────────────────────────────────────────────────────────────────
+
+# 「## 弧 V1-A · 暴雨启程（第1-3章）」——「弧」「第」均可选，兼容旧格式
+_ARC_HEAD_RE = re.compile(
+    r"^##\s*(?:弧\s*)?(V\d+-?[A-Z]?)\s*[·:：]\s*(.+?)\s*"
+    r"[（(]\s*第?\s*(\d+)\s*[-–~]\s*(\d+)\s*章\s*[）)]",
+    re.M)
+
+
+def _arc_paths(book: str) -> list:
+    od = bc.outline_dir(book)
+    return [od / "卷弧_第1卷.md", od / "卷弧规划.md"]
+
+
+def load_arc_plan_text(book: str) -> str:
+    """读卷弧规划全文（两个历史文件名都认）。"""
+    for p in _arc_paths(book):
+        t = _read(p)
+        if t:
+            return t
+    return ""
+
+
+def load_arc_for_chapter(book: str, chapter_no: int) -> str:
+    """取「本章属于哪个弧」的那一段原文。
+
+    找不到返回空串（调用方负责告警）。
+    """
+    text = load_arc_plan_text(book)
+    if not text:
+        return ""
+    blocks = re.split(r"\n(?=##\s*(?:弧\s*)?V)", text)
+    for blk in blocks:
+        m = _ARC_HEAD_RE.search(blk)
+        if not m:
+            continue
+        lo, hi = int(m.group(3)), int(m.group(4))
+        if lo <= chapter_no <= hi:
+            return blk.strip()
+    return ""
+
+
+def extract_beat_from_volume(volume_text: str, chapter_no: int) -> str:
+    """从卷纲抽某章节拍（兼容几种写法）。找不到返回提示串。"""
+    if not volume_text:
+        return ""
+    # 单章节拍卡格式：「### 第N章」或「**第N章：标题**」或「**第N章**」
+    pats = [
+        rf"^###\s*第\s*{chapter_no}\s*章.*?(?=^###\s*第|\Z)",
+        rf"\*\*第\s*{chapter_no}\s*章[：:].*?\*\*\n(.*?)(?=\n\*\*第\d+章|\Z)",
+        rf"第\s*{chapter_no}\s*章[：:].*?\n(.*?)(?=\n第\d+章|\Z)",
+    ]
+    for pat in pats:
+        m = re.search(pat, volume_text, re.M | re.S)
+        if m:
+            return m.group(0).strip()
+    return ""
+
+
 def load_book_snapshot(book: str, chapter_no: int = 1,
                        characters: Optional[List[str]] = None) -> Dict[str, Any]:
     """装配本轮写作快照。**不写文件、不调 LLM、不写记忆。**
@@ -151,14 +216,11 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
 
     # 本弧匹配的埋/收目标
     arc_name = ""
-    try:
-        import outline_pipeline as op
-        arc = op.load_arc_for_chapter(book, chapter_no)
-        if arc:
-            m = re.search(r"^##\s*弧\s*(\S+)\s*[·:：]\s*(.+?)（", arc, re.M)
-            arc_name = m.group(0)[2:].strip() if m else ""
-    except Exception:
-        pass
+    arc = load_arc_for_chapter(book, chapter_no)
+    if arc:
+        m = _ARC_HEAD_RE.search(arc)
+        if m:
+            arc_name = f"{m.group(1)} {m.group(2).strip()}"
 
     plant_targets, recover_targets = [], []
     for f in items:
@@ -187,14 +249,12 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
     if card is None:
         # 旧结构：从卷纲抽
         card = {}
-        try:
-            import outline_pipeline as op
-            vp = bc.outline_dir(book) / "卷一_卷纲_前10章.md"
-            vt = _read(vp)
-            if vt:
-                card = {"beat": op._extract_chapter_outline(vt, chapter_no)}
-        except Exception:
-            pass
+        vp = bc.outline_dir(book) / "卷一_卷纲_前10章.md"
+        vt = _read(vp)
+        if vt:
+            beat = extract_beat_from_volume(vt, chapter_no)
+            if beat:
+                card = {"beat": beat}
 
     # --- 上一章结尾（衔接用）---
     prev_ending = ""

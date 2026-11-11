@@ -28,7 +28,7 @@ import book_context as bc
 
 RULES_TEMPLATE = {
     "_说明": "书专属规则。跨书通用的AI腔规则在 style_rules.py，别抄到这里。"
-             "总纲定稿后由 outline_pipeline 回填 protagonist/worldview 等字段。",
+             "总纲定稿后由会话调 novel_save_outline 回填 protagonist/worldview 等字段。",
     "characters": {
         "protagonist_pronouns": {"subject": "他", "forbidden": ["她"]},
         "known_errors": {}
@@ -66,7 +66,7 @@ def init_book(title: str, genre: str, protagonist: str, idea: str,
             "phase": "init",          # init → outline → drafting → serialized
             # 设定问卷：留空表示「让 AI 决定」
             "settings": settings or {},
-            "pending_decisions": ["总纲未生成：跑 outline_pipeline.py new"]
+            "pending_decisions": ["世界观与总纲未生成：在 DSH 会话里产出后调 novel_save_outline"]
         }, ensure_ascii=False, indent=1), encoding="utf-8")
         created.append("00_元数据/book.json")
 
@@ -81,7 +81,7 @@ def init_book(title: str, genre: str, protagonist: str, idea: str,
     st = bc.status_path(title)
     if not st.exists():
         st.write_text(f"# 《{title}》进度状态\n\n- 0 章，phase=init\n"
-                      f"- 下一步：outline_pipeline.py new --book \"{title}\"\n",
+                      f"- 下一步：在会话里生成世界观与总纲，用 novel_save_outline 存入 \"{title}\"\n",
                       encoding="utf-8")
         created.append(".agent/status.md")
 
@@ -125,7 +125,7 @@ def main() -> int:
                      args.bench, set_active=not args.no_set_active,
                      settings=settings)
     print(f"完成: {root}")
-    print("下一步: python tool_scripts/outline_pipeline.py new "
+    print("下一步: 在 DSH 会话里生成世界观与总纲（novel_save_outline），"
           f'--book "{args.title}"')
     return 0
 
