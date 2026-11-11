@@ -3315,10 +3315,8 @@ body[data-ds-dark-theme] .nv-root {
               className: 'ns-btn',
               onClick: () => alert(t('legacy.outlineGuide')),
             }, t('action.outline')),
-            h('button', {
-              className: 'ns-btn',
-              onClick: () => alert(t('legacy.writeGuide')),
-            }, t('action.write')),
+            // 2026-11-11：删掉「看正文」按钮 —— 正文在「阅读模式」里读，
+            // 这里留个只会弹说明的按钮是噪音（用户点名要去掉）。
             h('button', {
               className: 'ns-btn',
               onClick: () => void startJob('check', nextChapter),
