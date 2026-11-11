@@ -1218,13 +1218,14 @@ body[data-ds-dark-theme] .nv-root {
 .nv-mini.nv-del { color: var(--nv-danger); border-color: var(--nv-danger); }
 
 /* 三栏栅格
-   2026-11-11：加 max-width + 居中。原来三栏铺满整个窗口，
-   宽屏下左栏和右栏贴边、中间正文被拉得很散（截图可见左侧栏挤在
-   屏幕中间偏左、右侧栏贴到最右）。限到 1320 后三栏紧凑居中。 */
+   2026-11-11：撤销上一版的 max-width:1320 + margin:0 auto。
+   加限宽后出问题：nv-cols 在 flex 父级里同时有 flex:1 与 width:100%，
+   max-width 生效时把整个栅格压到 615px 左右，于是固定宽的左右栏
+   吃掉几乎所有空间，中间正文栏被挤成 55px（截图可见中栏几乎没了）。
+   原来的写法（不限宽、flex:1 撑满）才是对的，恢复它。 */
 .nv-cols { display:grid; grid-template-columns: var(--nv-nav-w) minmax(0,1fr) var(--nv-side-w);
   gap: var(--nv-gap); flex:1; min-height:0; padding: var(--nv-gap);
-  align-items:start; overflow:hidden;
-  width:100%; max-width:1320px; margin:0 auto; }
+  align-items:start; overflow:hidden; }
 @media (max-width:1180px){
   .nv-cols { grid-template-columns: var(--nv-nav-w) minmax(0,1fr); }
   .nv-side { grid-column: 1 / -1; }
