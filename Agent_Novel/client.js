@@ -1151,11 +1151,11 @@ window.__ModuleLoader__.load({
   --nv-font-reading: var(--dsw-font-serif, "Songti SC", "STSong", "SimSun", Georgia, serif);
   --nv-fs-meta: 11px;  --nv-fs-small: 12px;  --nv-fs-body: 13px;
   --nv-fs-heading: 15px;  --nv-fs-title: 17px;
-  --nv-reading-size: 17px; --nv-reading-leading: 1.9; --nv-reading-width: 640px;
+  --nv-reading-size: 18px; --nv-reading-leading: 1.95; --nv-reading-width: 1180px;
   --nv-fw-normal: 400; --nv-fw-strong: 600;
   --nv-radius: 8px; --nv-radius-lg: 12px; --nv-radius-pill: 999px;
   --nv-gap: 14px; --nv-gap-tight: 8px;
-  --nv-nav-w: 240px; --nv-side-w: 340px;
+  --nv-nav-w: 280px; --nv-side-w: 400px;
   --nv-ease: cubic-bezier(.23, 1, .32, 1);
   /* 浅色语义色 */
   --nv-bg: #faf7f1; --nv-surface: #fffdf9; --nv-surface-2: #f3ece0;
@@ -1239,7 +1239,7 @@ body[data-ds-dark-theme] .nv-root {
 .nv-wrap { flex:1; min-height:0; display:flex; width:100%; justify-content:center; }
 .nv-cols { display:grid; grid-template-columns: var(--nv-nav-w) minmax(0,1fr) var(--nv-side-w);
   gap: var(--nv-gap); flex:1; min-height:0; padding: var(--nv-gap);
-  align-items:start; overflow:hidden; width:100%; max-width:1280px; }
+  align-items:start; overflow:hidden; width:100%; max-width:2200px; }
 @media (max-width:1180px){
   .nv-cols { grid-template-columns: var(--nv-nav-w) minmax(0,1fr); }
   .nv-side { grid-column: 1 / -1; }
