@@ -390,7 +390,21 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
         style_text = _read(sp)
 
     # --- 本章节拍卡片 ---
-    card = _load_json(d / "chapters" / f"{chapter_no:03d}.cards.json")
+    #
+    # 优先级（2026-11-11 修，第三层）：
+    #   ① 细纲_第NN章.md   ← 作家用 outline-splitter 出的单章卡（最细、最该用）
+    #   ② chapters/NNN.cards.json  ← 旧结构
+    #   ③ 本卷卷弧（5 章一弧，粗）→ 本卷卷纲 → 旧名兜底
+    #
+    # 为什么必须把细纲排第一：卷弧是「5 章一个弧」，只有 1 条弧目标，
+    # 撑不起 5 章。若快照只给弧目标，作家等于单章无约束 —— 必然写散。
+    card = None
+    beat_p = bc.outline_dir(book) / f"细纲_第{chapter_no:02d}章.md"
+    beat_text = _read(beat_p)
+    if beat_text.strip():
+        card = {"beat": beat_text.strip(), "source": beat_p.name}
+    if card is None:
+        card = _load_json(d / "chapters" / f"{chapter_no:03d}.cards.json")
     if card is None:
         # 旧结构：从卷弧/卷纲抽节拍。
         # 2026-11-11 修：原来硬编码 `卷一_卷纲_前10章.md`（单卷时代命名），
@@ -407,7 +421,8 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
             vt = _read(cand)
             if vt:
                 card = {"beat": extract_beat_from_volume(vt, chapter_no),
-                        "source": cand.name}
+                        "source": cand.name,
+                        "coarse": True}
                 if card["beat"]:
                     break
 
@@ -543,7 +558,19 @@ def snapshot_to_prompt(snap: Dict[str, Any], max_worldbook: int = 12000) -> str:
 
     card = snap.get("card") or {}
     if card:
-        parts.append("\n## 本章节拍卡片")
+        if card.get("coarse"):
+            # 只有弧级节拍 = 作家跳过了第 0 步（没出细纲）。
+            # 必须当场喊出来，否则他拿 5 章的弧目标当单章目标写。
+            parts.append("\n## ⚠️ 本章节拍卡片（弧级粗节拍 —— 你还没出细纲！）")
+            parts.append(
+                f"> 来源：`{card.get('source')}`（5 章一个弧，只有弧目标）\n"
+                "> 这是**5 章共用**的粗节拍，不是本章的单章约束。\n"
+                "> 请先按 `outline-splitter` 出本章细纲：\n"
+                "> `novel_save_outline(kind=\"chapter_beat\", chapter=N)`\n"
+                "> 再回来写正文，否则本章节奏无约束（易写成 3 个以上核心事件）。"
+            )
+        else:
+            parts.append("\n## 本章节拍卡片（单章细纲）")
         parts.append(json.dumps(card, ensure_ascii=False, indent=1)[:3000])
 
     # 物品/装备台账：让会话知道谁手上有什么、什么状态
