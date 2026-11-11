@@ -3,8 +3,7 @@
 
 用法：
     python tracking_system.py init --book "九曲锈河"
-    python tracking_system.py extract --chapter 1 --book "九曲锈河"
-    python tracking_system.py list --book "九曲锈河" --type characters
+        python tracking_system.py list --book "九曲锈河" --type characters
     python tracking_system.py add --book "九曲锈河" --type character --data '{"name":"张三","role":"散修","first_appear":"第3章"}'
     python tracking_system.py link --book "九曲锈河" --from "林渊" --to "顾轻舟" --relation "观察者" --chapter 5
     python tracking_system.py foreshadow --id "H001" --status "mentioned" --chapter 10 --book "九曲锈河"
@@ -32,7 +31,6 @@ PYTHON_EXE = sys.executable
 PYTHON_ARGS = []
 
 TOOL_SCRIPTS_DIR = PROJECT_ROOT / "tool_scripts"
-API_CALL_SCRIPT = TOOL_SCRIPTS_DIR / "codex_api_call.py"
 sys.path.insert(0, str(TOOL_SCRIPTS_DIR))
 import book_context as bc  # 唯一路径入口（2026-11：多书化）
 TRACKING_DIR = PROJECT_ROOT / "tracking_db"
@@ -1125,142 +1123,6 @@ class TrackingSystem:
 
         return "\n".join(lines)
 
-    # ---- LLM 自动提取 ----
-
-    def extract_from_chapter(self, chapter_num: int) -> dict:
-        """从章节正文中提取新增人物、法宝、伏笔、关系变化"""
-        chapter_path = CHAPTERS_DIR / f"第{chapter_num:02d}章.md"
-        if not chapter_path.exists():
-            logger.error(f"章节文件不存在: {chapter_path}")
-            return {"success": False, "error": f"章节文件不存在: {chapter_path}"}
-
-        content = chapter_path.read_text(encoding="utf-8")
-        logger.info(f"📖 读取第{chapter_num}章正文 ({len(content)}字)")
-
-        # 加载已有追踪数据作为上下文
-        existing_chars = self._load("characters").get("characters", [])
-        existing_arts = self._load("artifacts").get("artifacts", [])
-        existing_hooks = self._load("foreshadows").get("foreshadows", [])
-        existing_rels = self._load("relationships").get("relationships", [])
-
-        known_names = json.dumps(
-            [c["name"] for c in existing_chars], ensure_ascii=False
-        )
-        known_arts = json.dumps(
-            [a["name"] for a in existing_arts], ensure_ascii=False
-        )
-        known_hooks = json.dumps(
-            [{"id": h["id"], "content": h["content"], "status": h["status"]}
-             for h in existing_hooks], ensure_ascii=False, indent=2
-        )
-        known_rels = json.dumps(
-            [{"from": r["from"], "to": r["to"], "relation": r["relation"]}
-             for r in existing_rels], ensure_ascii=False, indent=2
-        )
-
-        prompt = f"""你是一个小说追踪审计员。请仔细阅读以下章节正文，提取新增的追踪信息。
-
-## 已有追踪数据（避免重复提取）
-
-已知人物: {known_names}
-已知法宝: {known_arts}
-已知关系: {known_rels}
-已知伏笔: {known_hooks}
-
-## 第{chapter_num}章正文
-
-{content[:12000]}
-
-## 提取要求
-
-请以JSON格式输出以下内容（只输出JSON，不要其他文字）：
-
-```json
-{{
-  "new_characters": [
-    {{
-      "name": "人物名",
-      "type": "主角/配角/反派/路人",
-      "first_appear": "第{chapter_num}章",
-      "attributes": {{"修为": "凡人", "身份": "铁匠学徒"}},
-      "added_by": "agent"
-    }}
-  ],
-  "new_artifacts": [
-    {{
-      "name": "法宝名",
-      "type": "法器/法宝/丹药/功法/材料",
-      "first_appear": "第{chapter_num}章",
-      "owner": "持有者名",
-      "description": "简要描述",
-      "added_by": "agent"
-    }}
-  ],
-  "new_relationships": [
-    {{
-      "from": "人物A",
-      "to": "人物B",
-      "relation": "师徒/盟友/敌对/亲人/暧昧",
-      "chapter": "{chapter_num}"
-    }}
-  ],
-  "new_foreshadows": [
-    {{
-      "content": "伏笔内容描述",
-      "type": "物品/人物/事件/世界观",
-      "planted_chapter": {chapter_num},
-      "related_characters": ["关联人物名"]
-    }}
-  ],
-  "foreshadow_updates": [
-    {{
-      "id": "已有伏笔ID",
-      "status": "mentioned或resolved",
-      "chapter": {chapter_num}
-    }}
-  ],
-  "new_locations": [
-    {{
-      "name": "地点名",
-      "type": "城镇/宗门/秘境/野外",
-      "first_appear": "第{chapter_num}章",
-      "description": "简要描述",
-      "added_by": "agent"
-    }}
-  ]
-}}
-```
-
-注意事项：
-- 只提取本章新增的，已在"已知"列表中的不要重复添加
-- 如果某类没有新增，返回空数组 []
-- 伏笔updates要引用已有伏笔的id
-- 人物type从以下选择：主角、配角、反派、路人
-- 法宝type从以下选择：法器、法宝、丹药、功法、材料
-- 关系从以下选择：师徒、盟友、敌对、亲人、暧昧、同门、主仆"""
-
-        result = run_api_call(
-            agent="auditor",
-            prompt=prompt,
-            max_tokens=4096,
-            temperature=0.2,
-        )
-
-        if not result.get("success"):
-            return {"success": False, "error": result.get("error", "API调用失败")}
-
-        # 解析LLM返回的JSON
-        raw = result.get("content", "")
-        parsed = self._parse_json_from_response(raw)
-
-        if not parsed:
-            return {"success": False, "error": "无法解析LLM返回的JSON"}
-
-        # 应用提取结果
-        stats = self._apply_extraction(parsed, chapter_num)
-
-        return {"success": True, "stats": stats, "raw": parsed}
-
     def _parse_json_from_response(self, raw: str) -> Optional[dict]:
         """从LLM响应中提取JSON"""
         # 尝试直接解析
@@ -1404,53 +1266,6 @@ class TrackingSystem:
                 max_ch = max(max_ch, ch)
         return max_ch if max_ch > 0 else None
 
-
-# ---------------------------------------------------------------------------
-# API 调用辅助
-# ---------------------------------------------------------------------------
-
-def run_api_call(
-    agent: str,
-    prompt: str,
-    max_tokens: int = 4096,
-    temperature: float = 0.7,
-) -> dict:
-    """调用 codex_api_call.py"""
-    if not API_CALL_SCRIPT.exists():
-        return {
-            "success": False,
-            "error": f"API调用脚本不存在: {API_CALL_SCRIPT}",
-        }
-
-    cmd = [
-        PYTHON_EXE, *PYTHON_ARGS,
-        str(API_CALL_SCRIPT),
-        "--agent", agent,
-        "--prompt", prompt,
-        "--max-tokens", str(max_tokens),
-        "--temperature", str(temperature),
-        "--json",
-    ]
-    try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            cwd=str(PROJECT_ROOT), timeout=360,
-        )
-        if result.returncode != 0:
-            return {"success": False, "error": result.stderr[:500]}
-        return json.loads(result.stdout)
-    except subprocess.TimeoutExpired:
-        return {"success": False, "error": "API调用超时(180s)"}
-    except json.JSONDecodeError:
-        return {"success": True, "content": result.stdout.strip()}
-    except Exception as e:
-        return {"success": False, "error": str(e)[:500]}
-
-
-# ---------------------------------------------------------------------------
-# 命令行接口
-# ---------------------------------------------------------------------------
-
 def main():
     parser = argparse.ArgumentParser(
         description="追踪系统 — 管理小说写作过程中的动态追踪表",
@@ -1458,8 +1273,7 @@ def main():
         epilog="""
 示例:
   python tracking_system.py init --book "九曲锈河"
-  python tracking_system.py extract --chapter 1 --book "九曲锈河"
-  python tracking_system.py list --book "九曲锈河" --type characters
+    python tracking_system.py list --book "九曲锈河" --type characters
   python tracking_system.py add --book "九曲锈河" --type character --data '{"name":"张三","role":"散修","first_appear":"第3章"}'
   python tracking_system.py link --book "九曲锈河" --from "林渊" --to "顾轻舟" --relation "观察者" --chapter 5
   python tracking_system.py foreshadow --id "F001" --status "mentioned" --chapter 10 --book "九曲锈河"
@@ -1474,9 +1288,6 @@ def main():
     p_init.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
 
     # ---- extract ----
-    p_extract = subparsers.add_parser("extract", help="从章节中提取新增追踪信息")
-    p_extract.add_argument("--chapter", "-c", type=int, required=True, help="章节号")
-    p_extract.add_argument("--book", "-b", default=None, help="书名（缺省=活动书）")
 
     # ---- list ----
     p_list = subparsers.add_parser("list", help="查看追踪表")
@@ -1547,91 +1358,6 @@ def main():
     if args.command == "init":
         ts.init()
 
-    elif args.command == "extract":
-        logger.info(f"🔄 从第{args.chapter}章提取追踪信息...")
-        result = ts.extract_from_chapter(args.chapter)
-        if result.get("success"):
-            stats = result.get("stats", {})
-            logger.info("✅ 提取完成:")
-            for k, v in stats.items():
-                if v > 0:
-                    logger.info(f"   {k}: {v}")
-            if all(v == 0 for v in stats.values()):
-                logger.info("   本章无新增追踪信息")
-        else:
-            logger.error(f"❌ 提取失败: {result.get('error')}")
-            sys.exit(1)
-
-    elif args.command == "list":
-        output = ts.list_table(args.type)
-        print(output)
-
-    elif args.command == "add":
-        try:
-            data = json.loads(args.data)
-        except json.JSONDecodeError as e:
-            logger.error(f"JSON解析失败: {e}")
-            sys.exit(1)
-
-        type_handlers = {
-            "character": ts.add_character,
-            "artifact": ts.add_artifact,
-            "location": ts.add_location,
-            "foreshadow": ts.add_foreshadow,
-        }
-        handler = type_handlers.get(args.type)
-        if handler:
-            handler(data)
-
-    elif args.command == "link":
-        ts.link_characters(args.from_name, args.to_name, args.relation, args.chapter)
-
-    elif args.command == "foreshadow":
-        ts.update_foreshadow_status(args.id, args.status, args.chapter)
-
-    elif args.command == "group":
-        if args.action == "add":
-            if not args.name:
-                logger.error("--name 参数不能为空")
-                sys.exit(1)
-            if args.data:
-                try:
-                    data = json.loads(args.data)
-                except json.JSONDecodeError as e:
-                    logger.error(f"JSON解析失败: {e}")
-                    sys.exit(1)
-            else:
-                data = {}
-            ts.add_group_image_character(args.name, data)
-        elif args.action == "arc":
-            if not args.name or not args.stage:
-                logger.error("--name 和 --stage 参数不能为空")
-                sys.exit(1)
-            ts.update_arc_stage(args.name, args.stage, args.chapter or 0)
-        elif args.action == "emotion":
-            if not args.name or not args.emotion:
-                logger.error("--name 和 --emotion 参数不能为空")
-                sys.exit(1)
-            ts.update_emotional_rhythm(args.name, args.emotion, args.trend or "稳定", args.chapter or 0)
-        elif args.action == "line":
-            if not args.name or not args.line:
-                logger.error("--name 和 --line 参数不能为空")
-                sys.exit(1)
-            ts.add_key_line(args.name, args.line)
-        elif args.action == "health":
-            health = ts.get_ensemble_health()
-            print(json.dumps(health, ensure_ascii=False, indent=2))
-
-    elif args.command == "report":
-        report = ts.generate_report()
-        print(report)
-        if args.output:
-            output_path = Path(args.output)
-            if not output_path.is_absolute():
-                output_path = PROJECT_ROOT / args.output
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            output_path.write_text(report, encoding="utf-8")
-            logger.info(f"📄 报告已保存: {output_path}")
 
 
 if __name__ == "__main__":
