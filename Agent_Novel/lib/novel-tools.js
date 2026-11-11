@@ -555,7 +555,65 @@ export function registerNovelTools(tools, deps) {
     },
   })
 
-  deps.log?.(`已注册 ${disposers.length || 10} 个小说工具`)
+  // ────────────────────────────────────────────────────────────
+  // 10. 物品台账（2026-11-11 补注册）
+  //     之前只有 Python 侧 cmd_items，没注册成会话可调的工具，
+  //     导致质检会话照文档去调 novel_items 会调不到（三个会话都报了这点）。
+  // ────────────────────────────────────────────────────────────
+  add({
+    name: 'novel_items',
+    description: [
+      '物品/装备/宠物台账，只读查询与一致性检查。',
+      '',
+      '三种 action：',
+      '- `list`（默认）列出物品，可按 owner/kind/status 过滤',
+      '- `audit` 台账侧跨章检查：长期未出现的物品（>20章）、归属矛盾',
+      '- `check-text` 从正文里找「拿出X/掏出X/「X」」候选，',
+      '   看有哪些东西出现了但台账没登记（启发式，有噪声）',
+      '',
+      '什么时候用：',
+      '- 质检时确认「这章用的东西台账里有吗」→ check-text',
+      '- 质检时确认「这个东西是不是丢了忘了标」→ audit',
+      '- 打磨时看角色手上到底有什么 → list',
+      '',
+      '⚠️ 只读。登记走 novel_save_chapter 的 items 参数。',
+      '⚠️ 不写记忆。',
+    ].join('\n'),
+    parameters: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: '书名' },
+        action: {
+          type: 'string',
+          enum: ['list', 'audit', 'check-text'],
+          description: 'list=列出（默认）/ audit=跨章检查 / check-text=从正文找候选',
+        },
+        owner: { type: 'string', description: 'action=list 时按持有者过滤' },
+        kind: {
+          type: 'string',
+          enum: ['装备', '消耗品', '宠物', '关键道具', '货币', '其它'],
+          description: 'action=list 时按类别过滤',
+        },
+        status: {
+          type: 'string',
+          enum: ['active', 'lost', 'destroyed', 'consumed', 'given_away'],
+          description: 'action=list 时按状态过滤',
+        },
+        chapter: { type: 'integer', description: 'action=audit/check-text 时的章号' },
+        text: { type: 'string', description: 'action=check-text 时传正文；不传则读该章文件' },
+      },
+      required: ['book'],
+    },
+    async execute({ book, action = 'list', owner, kind, status, chapter = 0, text }) {
+      const payload = { book, action, owner, kind, status, chapter, text }
+      const out2 = await run('novel_tools_api.py', [
+        'items', '--data', JSON.stringify(payload),
+      ])
+      return ok(out2)
+    },
+  })
+
+  deps.log?.(`已注册 ${disposers.length || 11} 个小说工具`)
 
   // 返回一个统一 dispose，供 ctx.effect 清理
   return () => {

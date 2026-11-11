@@ -48,13 +48,42 @@ if hasattr(sys.stdout, "reconfigure"):
     except (AttributeError, OSError):
         pass
 
+def _style_dir() -> Path:
+    """风格范式所在目录。
+
+    2026-11-11 A 方案：从 内容/style_skill/ 挪到 协作/会话装填/skill/风格范式/。
+    理由：风格范式本质是「给会话注入的说明书」，不该混在书的数据里。
+
+    这里按顺序找，兼容两者（迁移期可能有旧位置）：
+      1. 协作/会话装填/skill/风格范式/   ← 当前正确位置
+      2. 内容/style_skill/                ← 旧位置（已不存在，兜底）
+    """
+    try:
+        cand = bc.HERMES_ROOT / "协作" / "会话装填" / "skill" / "风格范式"
+        if cand.is_dir():
+            return cand
+    except Exception:
+        pass
+    try:
+        legacy = _workspace_root() / "style_skill"
+        if legacy.is_dir():
+            return legacy
+    except Exception:
+        pass
+    # 都不存在：返回正确位置（调用方会判文件存在性）
+    try:
+        return bc.HERMES_ROOT / "协作" / "会话装填" / "skill" / "风格范式"
+    except Exception:
+        return Path(__file__).resolve().parent.parent / "协作" / "会话装填" / "skill" / "风格范式"
+
+
 # 内容库（书库/风格范式/方法论）统一在 内容/ 下
 def _workspace_root() -> Path:
     """内容库根目录（2026-11-11 目录重组后叫「内容」）。
 
     历史：曾叫 novel_workspace，与 书库/ 并列；重组后统一收进 内容/：
         内容/书库/          所有书的数据
-        内容/style_skill/   成品风格范式
+        协作/会话装填/skill/风格范式/   成品风格范式（见 _style_dir）
         内容/knowledge/     写作方法论
     这里优先找 内容/，再兼容旧名 novel_workspace（改名过渡期）。
     """
@@ -260,7 +289,7 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
     style_params = style_bind.get("params", {})
     style_text = ""
     if style_skill:
-        sp = _workspace_root() / "style_skill" / f"{style_skill}.md"
+        sp = _style_dir() / f"{style_skill}.md"
         style_text = _read(sp)
 
     # --- 本章节拍卡片 ---
@@ -498,7 +527,7 @@ def bind_style_skill(book: str, skill_name: str) -> Dict[str, Any]:
             f"本书已绑定 {cur['style_skill']}。风格 Skill 互斥，"
             f"同一本书只能生效一个（范式互斥，同时加载会导致叙事节奏自相矛盾）。"
             f"要换请先解绑。")
-    sp = _workspace_root() / "style_skill" / f"{skill_name}.md"
+    sp = _style_dir() / f"{skill_name}.md"
     if not sp.exists():
         raise FileNotFoundError(f"找不到 Skill 文件：{sp}")
     data = {"book_id": book, "style_skill": skill_name,

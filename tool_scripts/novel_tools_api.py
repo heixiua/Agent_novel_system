@@ -440,8 +440,14 @@ def cmd_items(data: dict) -> dict:
         if action == "audit":
             return {"ok": True, **il.audit(book, int(data.get("chapter") or 999))}
         if action == "check-text":
-            return {"ok": True, **il.check_text(
-                book, data.get("text") or "", int(data.get("chapter") or 0))}
+            txt = data.get("text") or ""
+            ch = int(data.get("chapter") or 0)
+            # 没传正文时从书库读该章（工具层常不传，让它自己找）
+            if not txt.strip() and ch > 0:
+                p = bc.chapters_dir(book) / f"第{ch:02d}章.md"
+                if p.exists():
+                    txt = p.read_text(encoding="utf-8")
+            return {"ok": True, **il.check_text(book, txt, ch)}
         # 默认 list
         return {"ok": True, "items": il.list_items(
             book, data.get("owner"), data.get("kind"), data.get("status"))}
