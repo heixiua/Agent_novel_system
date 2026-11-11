@@ -384,7 +384,13 @@ def cmd_check(data: dict) -> dict:
             finally:
                 tmp.unlink(missing_ok=True)
             for it in (r.get("issues") or []):
-                issues.append({"level": it.get("level", "P1"),
+                # 2026-11-12 修：world_check 的级别字段是 `severity`，不是 `level`。
+                # 原代码用 it.get("level", "P1") 取不到就一律默认 P1，
+                # 于是 4 个 P2 被虚报成 P1（打磨会话早就报过，一直没修）。
+                # 后果：质检/打磨看到的 P1 数虚高，无法判断「改前改后 P1 有没有增加」，
+                # 直接污染打磨的「P1 不增加」验收线。
+                lv = it.get("severity") or it.get("level") or "P1"
+                issues.append({"level": lv,
                                "cat": "world." + str(it.get("type", "?")),
                                "detail": it.get("detail") or it.get("message")})
             summary["world"] = {"p0": r.get("p0_count", 0),
