@@ -165,9 +165,16 @@ def action_books() -> int:
 
 
 def action_status(book: str | None) -> int:
-    """进度 + 事实库 + 伏笔风险。全部现算，不读缓存。"""
+    """进度 + 事实库 + 伏笔风险。全部现算，不读缓存。
+
+    2026-11-11：书库为空时返回 {ok:true, empty:true}（不再抛异常）。
+    """
     import book_context as bc
     name = book or bc.active_book()
+    if not name:
+        return out({"ok": True, "empty": True, "books": bc.list_books(),
+                    "active": None,
+                    "message": "书库为空，先新建一本书"})
     meta = bc.book_meta(name)
     latest = bc.latest_chapter(name)
     next_ch = latest + 1
@@ -314,11 +321,17 @@ def _run_script(script: str, args: list, env_extra: dict | None = None) -> tuple
 def action_check(book: str | None, chapter: int) -> int:
     import book_context as bc
     name = book or bc.active_book()
+    if not name:
+        return out({"ok": True, "empty": True,
+                    "note": "书库为空，没有可检查的章节"})
     cands = [bc.chapters_dir(name) / f"第{chapter:02d}章.md",
              bc.archive_dir(name) / f"第{chapter:02d}章_最终定稿.md"]
     src = next((p for p in cands if p.exists()), None)
     if src is None:
-        return fail(f"找不到第{chapter}章正文")
+        # 还没写这一章不是错误，是「还没写」。返回 ok:true + 说明，
+        # 让界面显示「本章还没正文」而不是红色错误条。
+        return out({"ok": True, "empty": True, "chapter": chapter,
+                    "note": f"第{chapter}章还没有正文（先在会话里写）"})
     emit("check", 40, "world_check 检查中")
     rc, so, se = _run_script("world_check.py", ["--file", str(src)])
     report = None
@@ -1286,6 +1299,13 @@ def action_read_outline(book: str | None, name_kind: str, cand: str) -> int:
     """读某个总纲文本（候选A/B/C、评审报告、定稿、卷纲）供界面弹窗显示。"""
     import book_context as bc
     name = book or bc.active_book()
+    if not name:
+        # 空书库：这不是错误，是「还没有书」。返回空文本让界面显示占位，
+        # 而不是弹一个「文件不存在」的错误框。
+        return out({"ok": True, "kind": name_kind, "cand": cand,
+                    "file": "", "text": "",
+                    "empty": True,
+                    "note": "书库为空，先新建一本书"})
     odir = bc.outline_dir(name)
     mapping = {
         "report": "总纲_评审报告.md",
@@ -1556,6 +1576,61 @@ def main() -> int:
             return action_rules(args.book)
         if args.cmd == "read":
             return action_read(args.book, args.chapter)
+        if args.cmd == "check":
+            return action_check(args.book, args.chapter)
+        # ── 以下分支曾被 2026-11-11 的清理脚本误删（删 dispatch 时正则吃多了），
+        #    导致这些 action 调用后直接返回 None、无任何输出。这里补回，
+        #    签名与 parser 参数已逐个核对。 ──
+        if args.cmd == "outline-state":
+            return action_outline_state(args.book)
+        if args.cmd == "read-outline":
+            return action_read_outline(args.book, args.kind, args.cand)
+        if args.cmd == "world":
+            return action_world(args.book)
+        if args.cmd == "entity":
+            return action_entity(args.book, args.code, args.name)
+        if args.cmd == "facts":
+            return action_facts(args.book, args.entity, args.limit)
+        if args.cmd == "health":
+            return action_health(args.book)
+        if args.cmd == "logs-index":
+            return action_logs_index(args.book)
+        if args.cmd == "job-log":
+            return action_job_log(args.id, args.since, args.book)
+        if args.cmd == "clean-partials":
+            return action_clean_partials(args.book, args.also_empty)
+        if args.cmd == "snapshots":
+            return action_snapshots(args.book)
+        if args.cmd == "restore":
+            return action_restore(args.book, args.stamp)
+        if args.cmd == "game-state":
+            return action_game_state(args.book, args.chapter)
+        if args.cmd == "plan-add":
+            return action_plan_add(args)
+        if args.cmd == "plan-delete":
+            return action_plan_delete(args)
+        if args.cmd == "plan-set-applied":
+            return action_plan_set_applied(args)
+        if args.cmd == "plan-reconcile":
+            return action_plan_reconcile(args.book, args.chapter)
+        if args.cmd == "plan-timeline":
+            return action_plan_timeline(args.book, args.entity)
+        if args.cmd == "switch-book":
+            return action_switch_book(args.name)
+        if args.cmd == "delete-book":
+            return action_delete_book(args.book, args.confirm, args.purge)
+        if args.cmd == "edit-fact":
+            return action_edit_fact(args)
+        if args.cmd == "edit-entity":
+            return action_edit_entity(args)
+        if args.cmd == "edit-relation":
+            return action_edit_relation(args)
+        if args.cmd == "edit-foreshadow":
+            return action_edit_foreshadow(args)
+        if args.cmd == "set-style":
+            return action_set_style(args.book, args.preset)
+        if args.cmd == "get-style":
+            return action_get_style(args.book)
     except Exception as e:
         import traceback
         traceback.print_exc(file=sys.stderr)

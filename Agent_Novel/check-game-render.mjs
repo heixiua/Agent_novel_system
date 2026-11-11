@@ -192,8 +192,10 @@ console.log('文本长度:', r2.text.length, '| 异常:', throws2.length ? throw
 // 首次渲染 status=null（useEffect 在桩里不跑），显示 loading 占位而非 ns-grid —— 预期。
 // 流水线模式判定：不再是游戏三栏，且顶部出现「◈ 游戏模式」切回按钮（game 文案）。
 const noGameCols = !r2.classes.some(c => c.includes('nv-cols'))
-const hasSwitchBack = r2.text.includes('游戏模式')   // pipeline 头部的切回按钮
-console.log('无游戏三栏:', noGameCols, '| 有切回游戏按钮:', hasSwitchBack)
+// 流水线模式判定：不再是游戏三栏，且顶部出现切回「阅读模式」的按钮。
+// 2026-11-11 文案改定位后，游戏模式按钮显示为「阅读模式」，所以按这个找。
+const hasSwitchBack = r2.text.includes('阅读模式') || r2.text.includes('游戏模式')
+console.log('无游戏三栏:', noGameCols, '| 有切回按钮:', hasSwitchBack)
 if (throws2.length) { console.log('!! 流水线模式渲染抛错'); process.exit(1) }
 if (!noGameCols || !hasSwitchBack) { console.log('!! 切到流水线后布局不对'); process.exit(1) }
 

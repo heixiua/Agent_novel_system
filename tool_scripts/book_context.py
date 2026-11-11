@@ -55,10 +55,25 @@ _BOOK_DIRS = ("00_元数据", "01_大纲与规划", "02_正文",
 
 # ── 活动书 ────────────────────────────────────────────────
 def list_books() -> List[str]:
+    """书库里所有书的名字。
+
+    过滤规则（2026-11-11 加固）：
+    - 下划线开头 → 内部目录（_deleted 回收站、_none_ 占位）
+    - 已知系统目录名 → 绝不能当书（曾经 05_追踪库 被误当书，
+      导致 active_book 返回它、tracking_db_path 又往里建目录，自激循环）
+    """
     if not LIBRARY_DIR.is_dir():
         return []
-    return sorted(d.name for d in LIBRARY_DIR.iterdir()
-                  if d.is_dir() and not d.name.startswith("_"))
+    SYSTEM_DIRS = {"05_追踪库", "03_记忆库", "02_正文", "01_大纲与规划",
+                   "00_元数据", "04_规则", "_deleted", "_none_"}
+    return sorted(
+        d.name for d in LIBRARY_DIR.iterdir()
+        if d.is_dir()
+        and not d.name.startswith("_")
+        and d.name not in SYSTEM_DIRS
+        # 真正的书一定带 00_元数据/book.json（幽灵目录没有）
+        and (d / "00_元数据" / "book.json").exists()
+    )
 
 
 def active_book() -> str:
@@ -91,11 +106,42 @@ def active_book() -> str:
     if len(books) == 1:
         return books[0]
     if not books:
-        raise RuntimeError("书库为空，先跑 init_new_book.py 建一本新书")
+        # 2026-11-11：书库为空是**正常状态**（新建项目就是空的），不该抛异常。
+        # 以前这里 raise RuntimeError，导致 status/chapters/outline-state/world/
+        # facts/health/logs-index/read-outline 等 7 个 action 在空库时全崩，
+        # 前端把 Python traceback（含 spawn 命令行）当错误文字渲染到界面顶部，
+        # 用户看到一大段 "spawn D:\...\python.exe ENDENT" 的噪音。
+        # 现在返回空串，调用方按空书名走「空状态」分支。
+        return ""
+    # 有多本书但登记表缺失：仍然抛（这是真配置问题，需要用户指定）
     raise RuntimeError(
         f"书库里有多本书 {books} 但 active_book.json 缺失，"
         f"运行: python book_context.py set <书名>")
 
+
+
+
+def safe_active_book(name: Optional[str] = None) -> tuple:
+    """取活动书，**不抛异常**。返回 (书名 or None, 是否成功)。
+
+    2026-11-11：书库为空是正常状态（新建项目时就是空的），
+    不该让每个 action 都抛 RuntimeError 把 traceback 甩到界面上。
+    调用方拿到 (None, False) 就返回 {ok:true, empty:true}。
+    """
+    if name:
+        return (name, (LIBRARY_DIR / name).is_dir())
+    try:
+        n = active_book()
+        return (n, True)
+    except Exception:
+        # 退一步：书库里有书就用第一本
+        try:
+            books = list_books()
+            if books:
+                return (books[0], True)
+        except Exception:
+            pass
+        return (None, False)
 
 def set_active(name: str) -> None:
     if not (LIBRARY_DIR / name).is_dir():
@@ -108,7 +154,16 @@ def set_active(name: str) -> None:
 
 # ── 路径解析（唯一入口）──────────────────────────────────
 def book_root(name: Optional[str] = None) -> Path:
-    return LIBRARY_DIR / (name or active_book())
+    """某本书的根目录。
+
+    2026-11-11：空书名不再回退到 active_book()（那会与 tracking_db_path
+    形成自激循环），直接返回一个不存在的占位路径。
+    """
+    if not name:
+        name = active_book()
+    if not name:
+        return LIBRARY_DIR / "_none_"
+    return LIBRARY_DIR / name
 
 
 def outline_dir(name: Optional[str] = None) -> Path:
@@ -199,6 +254,13 @@ def tracking_db_path(name: Optional[str] = None) -> Path:
     过程中（或还没跑迁移的机器）不会突然读不到库。
     """
     name = name or active_book()
+    if not name:
+        # 2026-11-11 修：空书名时不能走下面的 book_root(name) ——
+        # 那会用空名拼出 书库/ 本身，再 mkdir 造出 书库/05_追踪库 这种
+        # 幽灵目录，然后 list_books() 把它当成一本书，形成自激循环
+        # （active_book → list_books → 幽灵书 → book_root 又建目录）。
+        # 返回一个不存在的占位路径，调用方看到 .exists()==False 会走空状态。
+        return LIBRARY_DIR / "_none_" / "_none_.db"
     new = book_root(name) / "05_追踪库" / f"{name}.db"
     if new.exists():
         return new
