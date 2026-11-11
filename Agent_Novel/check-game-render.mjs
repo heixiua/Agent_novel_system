@@ -175,11 +175,18 @@ const v3 = {
   '右栏 nv-side': r1.classes.some(c => c.includes('nv-side')),
   '折叠面板 nv-panel': r1.classes.some(c => c.includes('nv-panel')),
   '主题根 nv-root': r1.classes.some(c => c.includes('nv-root')),
-  '路径C占位': joined.includes('对话式改设定'),
+  // 2026-11-11：路径C占位与导演台面板已按用户要求删除，
+  // 断言改为「已删」而不是「存在」。
+  '路径C已删': !joined.includes('对话式改设定'),
+  // 导演台/路径C 面板已从侧栏删除。渲染文本里可能仍出现「导演台」
+  // （i18n 字典里有 game.desk.title），所以改断言源码里没有面板定义，
+  // 而不是断言渲染文本不含该词。
+  '导演台面板已删': !src.includes("id: 'desk'"),
+  '路径C面板已删': !src.includes("id: 'pathc'"),
 }
 console.log('v3 结构:', Object.entries(v3).map(([k, v]) => `${k}=${v}`).join(' '))
 console.log('关键文本命中:',
-  ['导演台', '队伍', '任务日志', '小说工坊'].map(k => `${k}=${joined.includes(k)}`).join(' '))
+  ['队伍', '任务日志', '小说工坊'].map(k => `${k}=${joined.includes(k)}`).join(' '))
 if (throws.length) { console.log('!! 渲染抛错'); process.exit(1) }
 if (Object.values(v3).some(v => !v)) { console.log('!! v3 三栏结构不全'); process.exit(1) }
 

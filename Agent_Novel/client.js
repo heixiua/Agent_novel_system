@@ -350,7 +350,7 @@ window.__ModuleLoader__.load({
         'game.faction.other': '未归类',
         'game.char.status': '状态卡',
         'game.char.equip': '装备栏',
-        'game.char.equipEmpty': '暂无装备（在导演台排「装备/获得」后归档会登记）',
+        'game.char.equipEmpty': '暂无装备（章节里出现过的物品会在归档时登记到这里）',
         'game.char.relations': '关系网',
         'game.char.timeline': '事件时间线',
         'game.char.timelineEmpty': '还没有事件（挂彩/获得/失去…）',
@@ -373,7 +373,7 @@ window.__ModuleLoader__.load({
         'game.quest.empty': '还没有伏笔任务',
         'game.quest.revealed': '读者已知',
         'game.quest.hidden': '读者未知',
-        'game.desk.title': '导演台',
+        'game.desk.title': '本章排片',
         'game.desk.subtitle': '给第 {n} 章排片，AI 写正文时逐条落实',
         'game.desk.summary': '排片 {t} · 已落实 {a} · 待落实 {p}',
         'game.desk.add': '排一条',
@@ -2376,12 +2376,8 @@ body[data-ds-dark-theme] .nv-root {
             key: b.name, className: 'nv-nav-item' + (b.name === book ? ' nv-on' : ''),
             onClick: () => onSwitchBook(b.name),
           }, '· ' + b.name, b.active ? h('span', { className: 'nv-tag' }, '当前') : null)),
-          // 2026-11-11：新建书改走 DSH 会话，这里保留一个引导入口
-          // （不是表单，点了只弹说明），避免用户找不到"从哪开始"。
-          h('button', {
-            className: 'nv-nav-item',
-            onClick: () => alert(t('empty.howTitle') + '\n\n' + t('empty.howBody')),
-          }, '＋ ' + t('book.new')),
+          // 2026-11-11：删掉「新建书」入口。建书走 DSH 会话，
+          // 阅读模式只负责读书，不放建书按钮。
         ),
         h('div', { className: 'nv-nav-group' },
           h('div', { className: 'nv-nav-label' }, '模式'),
@@ -2399,10 +2395,8 @@ body[data-ds-dark-theme] .nv-root {
             }, String(c.chapter)))),
           chapterNumbers.length ? null : h('span', { className: 'nv-hint' }, t('chapters.empty')),
         ),
-        h('div', { className: 'nv-nav-group' },
-          h('div', { className: 'nv-nav-label' }, '规划中'),
-          h('button', { className: 'nv-phc', onClick: onPathC }, '▢ 对话式改设定（将来）'),
-        ),
+        // 2026-11-11：删掉「新建书」按钮与「规划中·对话式改设定」占位块。
+        // 建书走 DSH 会话；对话式改设定（路径 C）从未实现，占位只是噪音。
         h('div', { className: 'nv-nav-foot' }, '小说工坊 v3 · 阅读优先工作台'),
       )
     }
@@ -2507,14 +2501,10 @@ body[data-ds-dark-theme] .nv-root {
         h(NvPanel, { id: 'quests', title: t('game.quest.title'), summary: `${activeQuests} 进行中 / ${questCount} 总` },
           h(QuestLog, { foreshadows: game?.foreshadows || [] }),
         ),
-        h(NvPanel, { id: 'desk', title: t('game.desk.title'), summary: `第 ${chapter} 章 · 落实 ${s.applied}/${s.total}` },
-          h(DirectorDesk, { chapter, game, apiCall, onChanged: async () => { await load() } }),
-        ),
-        h(NvPanel, { id: 'pathc', title: '对话式改设定', summary: '规划中' },
-          h('p', { className: 'nv-hint' },
-            '路径 C：用一句话改角色/设定（如「让秦烈更冲动」），Agent 先给方案、确认后写入。'),
-          h('button', { className: 'nv-phc', onClick: onPathC }, '▢ 入口占位 · 待导演台跑通后开放'),
-        ),
+        // 2026-11-11：删掉「导演台」与「对话式改设定」两个面板。
+        // 导演台是给旧流水线注入排片用的（生成时会读），现在写作在会话里，
+        // 会话直接读 foreshadow/character 资产，不需要这层中转；
+        // 对话式改设定（路径 C）从未实现，占位只是噪音。
       )
 
       // 2026-11-11：外面包一层 .nv-wrap 做居中限宽。
