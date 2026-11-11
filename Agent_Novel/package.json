@@ -1,0 +1,65 @@
+{
+  "name": "dsh-novel-studio",
+  "version": "0.7.1",
+  "description": "DSH 小说工坊：多书创作流水线的图形界面（新书初始化、总纲、章节生产、质检、伏笔追踪）",
+  "type": "module",
+  "main": "./index.js",
+  "license": "MIT",
+  "scripts": {
+    "check": "node check-contract.mjs"
+  },
+  "author": {
+    "name": "heixiua",
+    "url": "https://github.com/heixiua"
+  },
+  "keywords": [
+    "dsh",
+    "cordis",
+    "plugin",
+    "novel",
+    "writing",
+    "creative-writing"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "check-contract.mjs"
+  ],
+  "dsh": {
+    "icon": "./icon.svg",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

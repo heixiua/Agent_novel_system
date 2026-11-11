@@ -48,9 +48,28 @@ if hasattr(sys.stdout, "reconfigure"):
     except (AttributeError, OSError):
         pass
 
-# 新规范目录（novel_workspace）与旧生产目录（repo/书库）双兼容
+# 新规范目录（novel_workspace）与旧生产目录（书库）双兼容
 def _workspace_root() -> Path:
-    return Path(__file__).resolve().parent.parent.parent / "novel_workspace"
+    """novel_workspace 的位置。
+
+    2026-11-11 仓库合并后：tool_scripts 直接在项目根，所以项目根 = parent.parent。
+    先用 book_context 的 HERMES_ROOT（它已带自愈），再退回原算法。
+    """
+    try:
+        cand = bc.HERMES_ROOT / "novel_workspace"
+        if cand.is_dir():
+            return cand
+    except Exception:
+        pass
+    # 兜底：原算法（tool_scripts 在 repo/ 下的旧结构）
+    legacy = Path(__file__).resolve().parent.parent.parent / "novel_workspace"
+    if legacy.is_dir():
+        return legacy
+    # 都不存在就返回 HERMES_ROOT 下的（调用方会判存在性）
+    try:
+        return bc.HERMES_ROOT / "novel_workspace"
+    except Exception:
+        return legacy
 
 
 def _book_dir(book: str) -> Path:

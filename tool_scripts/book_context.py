@@ -37,7 +37,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-HERMES_ROOT = Path(__file__).resolve().parent.parent   # repo 根（2026-11 扁平化后）
+HERMES_ROOT = Path(__file__).resolve().parent.parent
+# 2026-11-11 仓库合并校验：
+# 原来是 repo/tool_scripts/ → parent.parent = repo/
+# 现在扁平化成 tool_scripts/ 直接在项目根 → parent.parent = 项目根
+# 两者都指向「含 书库/ codex_api_config.yaml 的那一层」，所以表达式不用改，
+# 但加一个自愈：如果算出来那层没有 书库/ 且上一级有，就上溯一级。
+if not (HERMES_ROOT / "书库").is_dir() and (HERMES_ROOT.parent / "书库").is_dir():
+    HERMES_ROOT = HERMES_ROOT.parent
 LIBRARY_DIR = HERMES_ROOT / "书库"
 REGISTRY_PATH = HERMES_ROOT / "active_book.json"
 

@@ -27,6 +27,11 @@ from openai import OpenAI
 # 配置
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# 2026-11-11 仓库合并：扁平化后 tool_scripts/ 直接在项目根，
+# parent.parent 就是项目根。加自愈：若那层没有 codex_api_config.yaml 就上溯一级。
+if not (PROJECT_ROOT / "codex_api_config.yaml").exists() and \
+        (PROJECT_ROOT.parent / "codex_api_config.yaml").exists():
+    PROJECT_ROOT = PROJECT_ROOT.parent
 CONFIG_PATH = PROJECT_ROOT / "codex_api_config.yaml"
 
 # 运行时统计：记录每次API调用的提供商、耗时、是否降级

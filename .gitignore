@@ -1,7 +1,9 @@
 # ============================================================
-# .gitignore — 小说工坊（多书化后的实际路径）
+# .gitignore — 小说工坊（仓库根 = Agent_novel_system/）
 # ============================================================
-# 核心原则：绝不提交任何密钥/密码；运行时产物不入库。
+# 2026-11-11 仓库合并：git 根从 repo/ 上提到 Agent_novel_system/，
+# 现在同时管理 插件(Agent_Novel) + 数据与脚本(repo 移入) + 协作(novel-agent-kit/_协作)。
+# 核心原则：绝不提交任何密钥；书库与运行时产物不入库。
 
 # ---- 密钥与账号（绝对禁止提交）----
 账号密码汇总.txt
@@ -13,32 +15,37 @@ model_switch.yaml
 .env.*
 
 # ---- 书库（每本书的数据，含正文，不入代码库）----
-# 2026-11-11：书库内容由用户管理，可能含未定稿正文，
-# 且体积会越来越大。要备份请单独处理。
 书库/
+novel_workspace/books/
+
+# ---- Python 虚拟环境（体积大，可重建）----
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# ---- Node 依赖（插件本体可重建）----
+node_modules/
+
+# ---- 插件运行时产物 ----
+Agent_Novel/*.bak
+Agent_Novel/.logs/
+*.log
 
 # ---- 运行时产物 ----
 runtime_stats/
 task_queue/
 tracking_db/
 03_报告与日志/
-*.log
 
 # ---- 向量库（体积大，可由 facts.db 重建）----
 **/chroma_store/
-**/03_记忆库/chroma_store/
 
 # ---- 活动书登记表（本机状态，不跨机器同步）----
 active_book.json
-
-# ---- Python 缓存 ----
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.venv/
-venv/
-env/
 
 # ---- 编辑器 / 系统文件 ----
 .vscode/
@@ -51,3 +58,17 @@ nul
 *.tmp
 *.part
 _cm.txt
+_merge.py
+_fix.py
+_rm*.py
+_clean.py
+_dep.py
+_regress.py
+_rebuild_prompts.py
+
+# ---- 备份目录（在父级，不在仓库内，写了也无害）----
+_*.bak
+
+# ---- ��ȱ git ���ݣ���ɾԴ��Ŀ¼�������----
+.git_*_����/
+*_��ȱ_����/
