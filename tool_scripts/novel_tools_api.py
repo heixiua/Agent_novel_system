@@ -455,6 +455,113 @@ def cmd_items(data: dict) -> dict:
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
 
+# ─────────────────────────────────────────────────────────────────
+# book-meta：篇幅规划写进 book.json（2026-11-11 新增）
+#
+# 为什么需要：
+#   调研会话在立项表里写「3 卷 × 70 章 × 2500 字 ≈ 52 万」，这只是 markdown
+#   文本，代码完全不知道。结果：
+#     · volume_of_chapter() 的第 3 级判定（chapters_per_volume 推算）永远走不通
+#     · novel_audit 无法检查「计划 3 卷实际写了 5 卷」这类偏离
+#     · 用户自己算错（120万 vs 63万）系统不会提醒
+#   本命令把这些数字真正写进 book.json，并做一致性校验。
+# ─────────────────────────────────────────────────────────────────
+
+def cmd_book_meta(data: dict) -> dict:
+    book = (data.get("book") or "").strip()
+    if not book:
+        return {"ok": False, "error": "book 必填"}
+    if not bc.book_root(book).exists():
+        return {"ok": False, "error": f"书库/<{book}> 不存在"}
+
+    meta = _meta(book)
+    warnings = []
+    updated = {}
+
+    # ---- 数值字段（0 或 None 表示不改）----
+    NUM_FIELDS = ("volume_count", "chapters_per_volume", "target_words",
+                  "word_min", "word_max", "payoff_per_chapter")
+    for k in NUM_FIELDS:
+        v = data.get(k)
+        if v in (None, "", 0):
+            continue
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            warnings.append(f"{k}={data.get(k)!r} 不是整数，已忽略")
+            continue
+        if v < 0:
+            warnings.append(f"{k} 不能为负，已忽略")
+            continue
+        if k in ("word_min", "word_max", "payoff_per_chapter"):
+            meta.setdefault("settings", {})[k] = v
+        else:
+            meta[k] = v
+        updated[k] = v
+
+    # 文本字段
+    for k in ("title", "genre", "protagonist", "one_line_idea", "platform"):
+        v = data.get(k)
+        if v:
+            meta[k] = str(v)
+            updated[k] = v
+
+    # ---- 一致性校验（这是本命令的核心价值）----
+    vc = int(meta.get("volume_count") or 0)
+    cpv = int(meta.get("chapters_per_volume") or 0)
+    tw = int(meta.get("target_words") or 0)
+    st = meta.get("settings") or {}
+    wmin = int(st.get("word_min") or 0)
+    wmax = int(st.get("word_max") or 0)
+
+    calc = {}
+    if vc and cpv:
+        total_ch = vc * cpv
+        calc["total_chapters"] = total_ch
+        if wmin:
+            calc["min_words"] = total_ch * wmin
+        if wmax:
+            calc["max_words"] = total_ch * wmax
+
+    if tw and calc.get("min_words"):
+        lo, hi = calc["min_words"], calc.get("max_words") or calc["min_words"]
+        if tw < lo * 0.95 or tw > hi * 1.05:
+            warnings.append(
+                f"总字数对不上：{vc}卷 × {cpv}章 × {wmin}-{wmax}字 "
+                f"= {lo//10000}-{hi//10000} 万字，"
+                f"但 target_words 写的是 {tw//10000} 万。"
+                f"（要么改卷数/章数/单章字数，要么改目标字数）")
+
+    if vc and not cpv:
+        warnings.append("设了 volume_count 但没设 chapters_per_volume，"
+                        "无法推算总章数")
+    if cpv and not vc:
+        warnings.append("设了 chapters_per_volume 但没设 volume_count，"
+                        "卷号推算的上限是 0（会一直返回 0）")
+
+    # ---- 写回 ----
+    _save_meta(book, meta)
+
+    return {
+        "ok": True,
+        "book": book,
+        "updated": updated,
+        "current": {
+            "volume_count": vc or None,
+            "chapters_per_volume": cpv or None,
+            "target_words": tw or None,
+            "word_min": wmin or None,
+            "word_max": wmax or None,
+        },
+        "calculated": calc,
+        "warnings": warnings,
+        "note": ("这些数字现在写进了 book.json，系统会用它们："
+                 "① 卷号反推（第N章属第几卷）"
+                 "② novel_audit 检查「实际写了多少 vs 计划多少」"
+                 "③ 单章字数由 novel_check 校验"),
+    }
+
+
 def cmd_search(data: dict) -> dict:
     """跨章检索：找前文怎么写、某角色出现位置、时间线。"""
     book = (data.get("book") or "").strip()
@@ -502,6 +609,7 @@ CMDS = {
     "items": cmd_items,
     "search": cmd_search,
     "audit": cmd_audit,
+    "book-meta": cmd_book_meta,
 }
 
 

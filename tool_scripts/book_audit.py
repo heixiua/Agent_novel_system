@@ -162,6 +162,78 @@ def audit_book(book: str) -> Dict[str, Any]:
                           f"读者可能记不住。考虑收掉几条。",
             })
 
+    # ---- 7. 篇幅偏离（2026-11-11 新增）----
+    #
+    # 需要 book.json 里有 volume_count / chapters_per_volume / target_words
+    # （由 novel_book_meta 工具写入）。没有就跳过，不误报。
+    meta = _jsonp(bc.meta_path(book)) or {}
+    vc = int(meta.get("volume_count") or 0)
+    cpv = int(meta.get("chapters_per_volume") or 0)
+    tw = int(meta.get("target_words") or 0)
+
+    file_vols = []
+    od = bc.outline_dir(book)
+    if od.is_dir():
+        for p in od.glob("卷纲_第*卷.md"):
+            m = re.search(r"第(\d+)卷", p.name)
+            if m:
+                file_vols.append(int(m.group(1)))
+        for p in od.glob("卷弧_第*卷.md"):
+            m = re.search(r"第(\d+)卷", p.name)
+            if m and int(m.group(1)) not in file_vols:
+                file_vols.append(int(m.group(1)))
+    file_vols = sorted(set(file_vols))
+
+    if vc:
+        # 实际有卷纲/卷弧的卷数 vs 计划
+        if len(file_vols) > vc:
+            issues.append({
+                "level": "P1", "type": "卷数超出规划",
+                "detail": f"计划 {vc} 卷，但已有 {len(file_vols)} 卷的大纲文件"
+                          f"（{file_vols}）。要么改计划，要么砍掉多余的。",
+            })
+        elif len(file_vols) < vc and latest > 0:
+            missing = [v for v in range(1, vc + 1) if v not in file_vols]
+            if missing:
+                issues.append({
+                    "level": "P1", "type": "卷纲缺失",
+                    "detail": f"计划 {vc} 卷，但第 {missing} 卷还没有卷纲/卷弧文件。"
+                              f"写到那些章时会拿不到本卷弧。",
+                })
+
+        # 每卷实际章数 vs 计划（按章号粗算）
+        if cpv and latest > 0:
+            cur_vol = (latest - 1) // cpv + 1
+            cur_vol_ch = latest - (cur_vol - 1) * cpv
+            if cur_vol_ch > cpv * 1.2:
+                issues.append({
+                    "level": "P1", "type": "单卷超章",
+                    "detail": f"第 {cur_vol} 卷已写到该卷第 {cur_vol_ch} 章，"
+                              f"超过计划每卷 {cpv} 章。",
+                })
+            if cur_vol > vc:
+                issues.append({
+                    "level": "P0", "type": "总章数超出规划",
+                    "detail": f"已写到第 {latest} 章（第 {cur_vol} 卷），"
+                              f"但计划只有 {vc} 卷 × {cpv} 章 = {vc * cpv} 章。",
+                })
+
+    if tw and latest > 0:
+        # 实际字数 vs 目标（按已写字数外推）
+        actual = 0
+        for _, p in chs:
+            t = _read(p)
+            actual += len(re.sub(r"[^\u4e00-\u9fff]", "", t))
+        if actual:
+            avg = actual / latest
+            est_total = int(avg * (vc * cpv)) if (vc and cpv) else 0
+            note = f"已写 {latest} 章 / {actual} 字（均 {int(avg)} 字/章）"
+            if est_total:
+                note += f"；按此速度写满 {vc * cpv} 章约 {est_total // 10000} 万字"
+                if abs(est_total - tw) > tw * 0.2:
+                    note += f"，与目标 {tw // 10000} 万偏差超 20%"
+            issues.append({"level": "info", "type": "篇幅进度", "detail": note})
+
     p0 = sum(1 for i in issues if i["level"] == "P0")
     p1 = sum(1 for i in issues if i["level"] == "P1")
 

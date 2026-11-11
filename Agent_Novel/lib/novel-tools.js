@@ -613,7 +613,54 @@ export function registerNovelTools(tools, deps) {
     },
   })
 
-  deps.log?.(`已注册 ${disposers.length || 11} 个小说工具`)
+  // ────────────────────────────────────────────────────────────
+  // 12. 篇幅规划（2026-11-11 新增）
+  //     之前「几卷、每卷几章、总字数」只存在于调研会话写的 markdown 立项表里，
+  //     代码完全不知道 → 卷号反推的第 3 级判定永远走不通，
+  //     novel_audit 也无法检查「计划 3 卷实际写了 5 卷」。
+  // ────────────────────────────────────────────────────────────
+  add({
+    name: 'novel_book_meta',
+    description: [
+      '把篇幅规划写进 book.json，并做一致性校验。**调研会话在立项阶段必须调一次。**',
+      '',
+      '为什么需要：不写进去，系统就不知道这本书有几卷、每卷几章。后果：',
+      '  · 卷号反推失效（卷弧没写章段时算不出本章属第几卷）',
+      '  · novel_audit 查不出「计划 3 卷实际写了 5 卷」这类偏离',
+      '  · 总字数算错（如 3卷×70章×3000字=63万 却写 120万）系统不会提醒',
+      '',
+      '**它自带算数校验**：调了会自动算「卷数 × 每卷章数 × 单章字数」',
+      '与 target_words 对不对得上，对不上就进 warnings。',
+      '',
+      '只传要改的字段，不传的保持不变。',
+      '⚠️ 不写记忆。',
+    ].join('\n'),
+    parameters: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: '书名' },
+        volume_count: { type: 'integer', description: '总共几卷' },
+        chapters_per_volume: { type: 'integer', description: '每卷多少章（用于反推卷号）' },
+        target_words: { type: 'integer', description: '目标总字数（会与计算值校验）' },
+        word_min: { type: 'integer', description: '单章最少字数（novel_check 会校验）' },
+        word_max: { type: 'integer', description: '单章最多字数' },
+        payoff_per_chapter: { type: 'integer', description: '每章最少爽点数' },
+        genre: { type: 'string', description: '题材' },
+        protagonist: { type: 'string', description: '主角名' },
+        one_line_idea: { type: 'string', description: '一句话钩子' },
+        platform: { type: 'string', description: '发布平台（番茄/起点…）' },
+      },
+      required: ['book'],
+    },
+    async execute(input) {
+      const out2 = await run('novel_tools_api.py', [
+        'book-meta', '--data', JSON.stringify(input),
+      ])
+      return ok(out2)
+    },
+  })
+
+  deps.log?.(`已注册 ${disposers.length || 12} 个小说工具`)
 
   // 返回一个统一 dispose，供 ctx.effect 清理
   return () => {
