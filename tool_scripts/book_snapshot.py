@@ -298,6 +298,47 @@ def extract_beat_from_volume(volume_text: str, chapter_no: int) -> str:
     return ""
 
 
+def _continuity_anchor(book: str, chapter_no: int) -> Dict[str, Any]:
+    """上一章的时间/地点/在场人物锚点，供作家写下一章起算。
+
+    从 chapter_continuity.py 自动扫正文抽取，不依赖人工填写。
+    第 1 章（无上一章）返回空结构但带提示，让作家知道本章要自定基准。
+    """
+    out: Dict[str, Any] = {"prev_chapter": chapter_no - 1,
+                           "prev_start": None, "prev_end": None,
+                           "prev_place": None, "prev_date": None,
+                           "prev_cast": [], "warnings": []}
+    if chapter_no <= 1:
+        out["warnings"].append(
+            "这是第 1 章：请在本章细纲里定死 start/place/date，"
+            "并用 chapter_continuity.py set 登记，供第 2 章起算")
+        return out
+    try:
+        import chapter_continuity as cc
+        # 扫上一章正文
+        p = bc.chapters_dir(book) / f"第{chapter_no-1:02d}章.md"
+        if p.exists():
+            r = cc.scan_chapter(p.read_text(encoding="utf-8"), chapter_no - 1)
+            out["prev_start"] = r.get("start")
+            out["prev_end"] = r.get("end")
+            out["prev_place"] = r.get("main_place") or (r.get("places") or [None])[0]
+            for i in r.get("issues", []):
+                if i.get("level") == "P0":
+                    out["warnings"].append(f"上章时间线有 P0：{i.get('msg')}")
+        # 台账里的第几夜/人物
+        d = cc.load(book)
+        meta = d.get("chapters", {}).get(str(chapter_no - 1), {})
+        out["prev_date"] = meta.get("date")
+        out["prev_cast"] = meta.get("cast", [])
+        if out["prev_end"]:
+            out["warnings"].append(
+                f"本章 start 必须 >= 上章 end {out['prev_end']}（同一夜）；"
+                f"若换夜，开头必须点明「第二天/又一夜」，且地点延续「{out['prev_place']}」或写明转场")
+    except Exception as e:
+        out["warnings"].append(f"连续性锚点读取失败: {type(e).__name__}: {e}")
+    return out
+
+
 def load_book_snapshot(book: str, chapter_no: int = 1,
                        characters: Optional[List[str]] = None) -> Dict[str, Any]:
     """装配本轮写作快照。**不写文件、不调 LLM、不写记忆。**
@@ -496,6 +537,12 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
         "style_skill_text": style_text,
         "card": card,
         "prev_ending": prev_ending,
+        # 2026-11-12 加：跨章时间/地点锚点。
+        # 之前只给「上章结尾 800 字」，没有可比较的时间，
+        # 于是第 2 章开头写了「凌晨两点半」，比第 1 章的 03:40 还早；
+        # 第 1 章内部还出现「3:40 → 半小时后 → 3:52」的倒退。
+        # 时间与地点必须是被管理的数据，不能靠模型从散文里猜。
+        "continuity": _continuity_anchor(book, chapter_no),
         "meta": meta,
         "items": items_list,          # 出场角色持有的物品（结构化）
         "items_block": items_block,   # 同上，已渲染成文本
@@ -581,6 +628,26 @@ def snapshot_to_prompt(snap: Dict[str, Any], max_worldbook: int = 12000) -> str:
     if snap.get("prev_ending"):
         parts.append("\n## 上一章结尾（必须从此刻继续，严禁时间线倒退）")
         parts.append(snap["prev_ending"])
+
+    # 时间/地点锚点：比散文结尾更硬的约束，必须显式给出
+    cont = snap.get("continuity") or {}
+    if cont:
+        parts.append("\n## ⏱ 时间 / 地点连续性锚点（写本章前先读）")
+        if cont.get("prev_chapter"):
+            parts.append(
+                f"> 上一章：第 {cont['prev_chapter']} 章｜"
+                f"时间 {cont.get('prev_start')} → {cont.get('prev_end')}｜"
+                f"第几夜 {cont.get('prev_date') or '（未登记）'}｜"
+                f"地点 {cont.get('prev_place') or '（未抽出）'}"
+            )
+            if cont.get("prev_cast"):
+                parts.append(f"> 在场：{'、'.join(cont['prev_cast'])}")
+        for w in cont.get("warnings", []):
+            parts.append(f"> ⚠️ {w}")
+        parts.append(
+            "> 本章开头的时间必须接续上一章；换夜必须在第一句点明。"
+            "写完后跑 `python tool_scripts/chapter_continuity.py check --book <书名>` 自检。"
+        )
 
     return "\n".join(parts)
 

@@ -26,6 +26,11 @@ priority: P2
 {
   "chapter_no": 45,
   "title": "（暂定，可空）",
+  "time_start": "03:40",
+  "time_end": "05:02",
+  "date_in_story": "夜班第1夜",
+  "place": "市立第三人民医院 夜班预检登记台",
+  "cast": ["顾准", "老周"],
   "event": "本章发生的核心事件（一句话）",
   "gain": "主角获得什么（可空）",
   "loss": "主角失去/付出什么（可空）",
@@ -36,6 +41,37 @@ priority: P2
   "ending_hook": "章末留下的未解决问题",
   "worldbook_note": "需要补入设定的内容（可空）"
 }
+```
+
+### ⏱ 时间 / 地点是硬字段，不是可选项（2026-11-12 加）
+
+第 1 章出现「凌晨三点四十 → 半小时后 → 三点五十二」倒退 18 分钟；
+第 2 章开头写「凌晨两点半」，比第 1 章起点还早一小时。
+根因：细纲模板里**根本没有时间和地点字段**，作家只能凭上章结尾的散文猜。
+
+**每张卡片必填 5 项**：
+
+| 字段 | 规则 |
+|---|---|
+| `time_start` / `time_end` | **24h `HH:MM`**，不用「凌晨三点四十」这种自然语言（才可比较） |
+| `date_in_story` | 第几夜/第几天，如「夜班第2夜」。跨夜时 `time_start` 可以早于上章 `end`，**但正文第一句必须点明「第二天 / 又一夜」** |
+| `place` | 与上一章相同时沿用；不同时**必须在正文写明转场** |
+| `cast` | 本章在场人物，用于一致性检查 |
+
+**取值来源**：`novel_snapshot` 返回的 `continuity` 锚点
+（`prev_end` / `prev_place` / `prev_date` / `prev_cast`）。不要自己编。
+
+**写完自检**：
+```
+python tool_scripts/chapter_continuity.py check --book "<书名>"
+```
+P0 必须为 0 才能交稿；P1（`PLACE_JUMP` / `CROSS_EARLIER_NEW_DAY`）
+要在正文里补一句转场/点明换夜后重跑。
+
+同时用 `set` 把本章基准登记进台账（供下一章取锚点）：
+```
+python tool_scripts/chapter_continuity.py set --book "<书名>" --chapter N \
+  --date "<第几夜>" --place "<地点>" --cast "<逗号分隔>" --summary "<一句话>"
 ```
 
 ---
@@ -85,6 +121,8 @@ priority: P2
 ❌ 让连续 4 章情绪同型
 ❌ 安排回收一个尚未埋设的伏笔
 ❌ 忘记给每章一个 chapter_no
+❌ **不填 `time_start` / `time_end` / `date_in_story` / `place` / `cast` 就出卡**
+❌ **不读 `novel_snapshot.continuity` 锚点就自己编本章起始时间**
 
 ---
 
