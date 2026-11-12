@@ -209,14 +209,21 @@ def cmd_save_chapter(data: dict) -> dict:
         pass
 
     # ---- 7. 字数门槛提示（软提示，不阻止保存）----
+    # 2026-11-12 修：原来一律读 book.json 的 word_min=2500，
+    # 但范式「藏拙期变体」允许 2200-2800，作家按变体写 2200 字
+    # 会被误报 warn_length、publish 也报 chars_ok:false。
+    # 统一改走 book_settings.chapter_word_range（按章判定）。
     try:
         import book_settings as bs2
-        s = bs2.get_settings(book)
-        wmin = int(s.get("word_min") or 0)
+        wmin, wmax, mode = bs2.chapter_word_range(book, chapter)
         if wmin and result["chars"] < wmin:
             result["warn_length"] = (
-                f"本章 {result['chars']} 字，低于本书门槛 {wmin} 字。"
+                f"本章 {result['chars']} 字，低于{mode}门槛 {wmin} 字。"
                 f"如需补足，请在会话里续写后再次调用本工具（会覆盖并保留 .bak）。")
+        elif wmax and result["chars"] > wmax:
+            result["warn_length"] = (
+                f"本章 {result['chars']} 字，超出{mode}上限 {wmax} 字。")
+        result["word_range"] = {"min": wmin, "max": wmax, "mode": mode}
     except Exception:
         pass
 

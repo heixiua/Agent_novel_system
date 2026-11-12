@@ -315,12 +315,12 @@ def publish_meta(book: str, chapter: int) -> Dict[str, Any]:
                 and w not in [x["text"] for x in cands]:
             cands.append({"angle": "物件", "text": w})
 
-    # 字数配置
+    # 字数配置（2026-11-12 修：按章判定藏拙期，不再一律 2500-3000）
     try:
         import book_settings as bs
-        s = bs.get_settings(book)
+        wmin, wmax, mode = bs.chapter_word_range(book, chapter)
     except Exception:
-        s = {}
+        wmin, wmax, mode = 0, 99999, "standard"
 
     return {
         "ok": True,
@@ -328,9 +328,8 @@ def publish_meta(book: str, chapter: int) -> Dict[str, Any]:
         "chapter": chapter,
         "title_raw": title_raw,
         "chars": cn,
-        "word_range": {"min": s.get("word_min"), "max": s.get("word_max")},
-        "chars_ok": (s.get("word_min", 0) <= cn <= s.get("word_max", 99999)
-                     if s else None),
+        "word_range": {"min": wmin, "max": wmax, "mode": mode},
+        "chars_ok": (wmin <= cn <= wmax),
         "title_candidates": cands[:6],
         "summary_material": {
             "opening": opening,

@@ -4,6 +4,7 @@
 写进 book.json 的 settings 段，缺省值与驿路残影兼容。
 """
 import json
+import re
 import sys
 sys.path.insert(0, '.')
 import book_context as bc, safe_io
@@ -49,6 +50,43 @@ def get_settings(book: str) -> dict:
     s = dict(DEFAULTS)
     s.update(meta.get("settings") or {})
     return s
+
+
+# 藏拙期（无翻转章）的字数放宽，来自绑定范式 dual-engine 第二节「藏拙期变体」。
+# 标准章仍用 book.json 的 word_min/word_max，不全局改数字。
+CONCEAL_WORD_MIN = 2200
+CONCEAL_WORD_MAX = 2800
+
+
+def conceal_chapter(book: str, chapter: int) -> bool:
+    """本章是否藏拙期。单一事实源 = 该章细纲里的「藏拙期」标记。
+
+    为什么用细纲而不是卷弧章号硬编码：
+      V1-A（1-5 章）是本书第一处藏拙期，但换书/换卷后章段会变，
+      卷弧本身也没有「藏拙期」标签。细纲由作家按 outline-splitter 出，
+      已明确写「藏拙期变体约束: 字数2200-2800」，是最可靠的判据。
+    """
+    try:
+        p = bc.outline_dir(book) / f"细纲_第{int(chapter):02d}章.md"
+        if not p.exists():
+            return False
+        t = p.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return bool(re.search(r"藏拙期", t))
+
+
+def chapter_word_range(book: str, chapter: int) -> tuple:
+    """返回本章生效的 (min, max, mode)。
+
+    mode: "conceal" 藏拙期 / "standard" 标准章。
+    供 cmd_save_chapter 的 warn_length、book_audit.publish_meta 的
+    chars_ok、以及打磨判定共用 —— 三处口径统一到这里，不再各读各的。
+    """
+    s = get_settings(book)
+    if conceal_chapter(book, chapter):
+        return CONCEAL_WORD_MIN, CONCEAL_WORD_MAX, "conceal"
+    return int(s.get("word_min") or 0), int(s.get("word_max") or 99999), "standard"
 
 
 def apply_preset(book: str, preset: str) -> dict:
