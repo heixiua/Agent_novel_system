@@ -387,14 +387,16 @@ export function registerNovelTools(tools, deps) {
     description: [
       '对一章正文跑确定性检查（不调模型，纯代码规则）：',
       '',
-      '- style  文风：意象密度、直白心理占比、上帝视角、句长分布、人物微动作缺失',
-      '- world  世界观：禁词、力量层级旁白、认知动词超量',
-      '- all    两者都跑（默认）',
+      '- style  文风：意象密度、直白心理占比、上帝视角、句长分布、人物微动作缺失、AI 腔',
+      '- world  世界观：禁词、力量层级旁白、认知动词超量、标点、节奏、感官覆盖',
+      '- dup    跨章重复：与上 3 章整句复用 / 结尾套式 / n-gram 复用率',
+      '- all    全部跑（默认）',
       '',
       '返回问题清单（P0 必须改 / P1 建议改）。',
       '这是**机械检查**，不能替代你自己的审阅——语义问题（人设崩、逻辑漏洞、',
       '情绪不到位）它查不出来，那要靠你和质检会话。',
       '',
+      '⚠️ dup 只查字面重合：把上章骨架换一套措辞重写，它抓不到，那种要靠质检读。',
       '⚠️ 只读，不写记忆。',
     ].join('\n'),
     parameters: {
@@ -402,7 +404,7 @@ export function registerNovelTools(tools, deps) {
       properties: {
         book: { type: 'string' },
         chapter: { type: 'integer' },
-        kind: { type: 'string', enum: ['style', 'world', 'all'] },
+        kind: { type: 'string', enum: ['style', 'world', 'dup', 'all'] },
         text: {
           type: 'string',
           description: '要检查的正文；不传则读书库里该章的文件',

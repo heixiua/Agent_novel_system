@@ -44,6 +44,25 @@ if not p0:
 else:
     print(f"        {p0[0]['msg']}")
 
+# 换夜点明检测（2026-11-12 实报误报修复）
+NEWDAY_CASES = [
+    # (正文开头, 期望是否算「已点明换夜」, 说明)
+    ("# 第2章\n\n又是一夜。凌晨两点半，预检台前的电子钟跳了一下。", True, "又是一夜"),
+    ("# 第2章\n\n第二天，他七点就到了。", True, "第二天"),
+    ("# 第2章\n\n次日清晨，雨停了。", True, "次日"),
+    ("# 第2章\n\n隔了一天，登记台换了新表格。", True, "隔了一天"),
+    ("# 第2章\n\n凌晨两点半，他接班。", False, "没点明换夜"),
+    ("# 第2章\n\n接着刚才的话，他又问了一遍。", False, "写的是同一夜"),
+    ("# 第2章\n\nsecondly, the night shift began.", False, "英文不算"),
+]
+print()
+for text, want, note in NEWDAY_CASES:
+    got = cc._declares_new_day(text)
+    ok = (got == want)
+    print(f"  {'PASS' if ok else 'FAIL'}  换夜点明：{note}（期望 {want} 实得 {got}）")
+    if not ok:
+        fail += 1
+
 print("\n" + "=" * 66)
 print(f"{'✅ 全过' if not fail else f'❌ {fail} 项失败'}")
 print("=" * 66)

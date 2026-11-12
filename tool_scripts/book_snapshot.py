@@ -353,7 +353,8 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
       style_skill        绑定的风格 Skill 名
       style_params       风格参数
       card               本章节拍卡片
-      prev_ending        上一章结尾 800 字
+      prev_ending        上一章结尾 300 字（只作语境参考）
+      prev_facts         上一章事实摘要 + 已用过的长句（禁止复用清单）
       meta               书名/类型/字数配置
     """
     d = _book_dir(book)
@@ -468,13 +469,28 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
                     break
 
     # --- 上一章结尾（衔接用）---
+    #
+    # 2026-11-12 实报修：原先只给最后 800 字**原文**，结果作家把上章的
+    # 句式/意象/结尾套式整段搬过来（第2章复刻第1章，整句照搬 3 句，
+    # 结尾同套式，10-gram 复用 11.5%）。
+    # 800 字原文既是最强的「范文」，又是最弱的「事实」——
+    # 该给的是事实（时间/地点/在场/发生了什么），不是可供模仿的散文。
+    # 现在：原文**截短**为 300 字，并附结构化摘要 + 反重复硬警告。
     prev_ending = ""
+    prev_ending_long = ""
+    prev_facts: Dict[str, Any] = {}
     for cand in (d / "chapters" / f"{chapter_no - 1:03d}.md",
                  bc.chapters_dir(book) / f"第{chapter_no - 1:02d}章.md"):
         t = _read(cand)
         if t:
             t = t.split("```json")[0]
-            prev_ending = t.rstrip()[-800:]
+            prev_ending_long = t.rstrip()
+            prev_ending = prev_ending_long[-300:]
+            try:
+                import chapter_dup_check as _dc
+                prev_facts = _dc.prev_facts(prev_ending_long)
+            except Exception:
+                prev_facts = {}
             break
 
     # --- meta ---
@@ -537,6 +553,10 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
         "style_skill_text": style_text,
         "card": card,
         "prev_ending": prev_ending,
+        # 2026-11-12 加：上一章「事实」摘要（时间/地点/在场/已用过的句子）。
+        # 修复：只给 800 字原文时，作家会把上章当范文照着写，
+        # 第 2 章复刻第 1 章（整句照搬 3 句 / 结尾同套式 / 10-gram 11.5%）。
+        "prev_facts": prev_facts,
         # 2026-11-12 加：跨章时间/地点锚点。
         # 之前只给「上章结尾 800 字」，没有可比较的时间，
         # 于是第 2 章开头写了「凌晨两点半」，比第 1 章的 03:40 还早；
@@ -626,8 +646,28 @@ def snapshot_to_prompt(snap: Dict[str, Any], max_worldbook: int = 12000) -> str:
         parts.append(snap["items_block"])
 
     if snap.get("prev_ending"):
-        parts.append("\n## 上一章结尾（必须从此刻继续，严禁时间线倒退）")
-        parts.append(snap["prev_ending"])
+        parts.append("\n## 上一章结尾（只取事实，禁止照抄写法）")
+        pf = snap.get("prev_facts") or {}
+        if pf:
+            parts.append(
+                "\n**上一章事实**（本章从这些事实往后走）：\n"
+                f"- 结尾落点：『…{pf.get('ending_tail', '')}』\n"
+                f"- 上一章最后一段：{pf.get('ending_para', '')}"
+            )
+            if pf.get("longest_sentences"):
+                parts.append(
+                    "\n**以下几句话上一章已经用过 —— 本章不得整句复用，"
+                    "也不要换个近义词再写一遍**："
+                )
+                for s in pf["longest_sentences"]:
+                    parts.append(f"- 『{s[:40]}』")
+        parts.append(
+            "\n⚠️ 下面是上一章原文的最后 300 字。**它的唯一用途是让你确认真实语境**。\n"
+            "**不要**沿用它的句式、意象、比喻、结尾句式。\n"
+            "硬红线：本章与上 3 章不得有 ≥12 字整句相同；"
+            "结尾段不得与上章结尾段同套式（公共 ≥10 字且覆盖 ≥40%）。"
+        )
+        parts.append(f"\n```\n{snap['prev_ending']}\n```")
 
     # 时间/地点锚点：比散文结尾更硬的约束，必须显式给出
     cont = snap.get("continuity") or {}

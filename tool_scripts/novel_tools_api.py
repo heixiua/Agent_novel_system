@@ -429,6 +429,26 @@ def cmd_check(data: dict) -> dict:
             issues.append({"level": "info", "cat": "aiTone",
                            "detail": f"检查跳过: {type(e).__name__}: {e}"})
 
+    # ---- 跨章重复检查（2026-11-12 新增）----
+    #
+    # 实报问题：第 2 章把第 1 章的骨架整段搬过来，只换了人名与几处名词。
+    # 之前的四个检查器（style / world / aiTone / 意象）**全部只看单章内部**，
+    # 没有任何一项做跨章比对，所以这种「换皮复写」全链路绿灯。
+    # chapter_dup_check 只做跨章骨架比对，补的就是这个空档。
+    if kind in ("dup", "all"):
+        try:
+            import chapter_dup_check as dc
+            r = dc.check_chapter(book, chapter, text=text)
+            for it in (r.get("issues") or []):
+                issues.append({"level": it["level"], "cat": it["cat"],
+                               "detail": it["detail"]})
+            summary["dup"] = {"p0": r.get("p0_count", 0),
+                              "p1": r.get("p1_count", 0),
+                              "compared_with": r.get("compared_with", [])}
+        except Exception as e:
+            issues.append({"level": "info", "cat": "dup",
+                           "detail": f"检查跳过: {type(e).__name__}: {e}"})
+
     p0 = [i for i in issues if str(i.get("level")).upper() == "P0"]
     return {
         "ok": True,

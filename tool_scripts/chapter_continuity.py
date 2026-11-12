@@ -184,6 +184,28 @@ def fmt(m: int) -> str:
     return f"{m//60:02d}:{m%60:02d}"
 
 
+# 「换夜是否已在正文点明」的判据。
+# 只看开头 200 字（读者判断是否倒退，就看开头这一屏）。
+_RE_NEW_DAY = re.compile(
+    r"又是一夜|又一夜|第二天|次日|隔天|隔了一?天|第二夜|又一个夜班|"
+    r"再次值夜|下一个夜班|过了?一?天|另一天|转天|翌日")
+_RE_SAME_NIGHT = re.compile(r"同一夜|当晚|这一夜|接着|紧接着|没过多久|片刻后")
+
+
+def _declares_new_day(text: str, head: int = 200) -> bool:
+    """正文开头是否明确交代「换了一夜/一天」。
+
+    实报：第 2 章首句「又是一夜。凌晨两点半……」，时间早于上章 04:30，
+    旧逻辑只看 date 字段不同就报「没点明」，属于误报。
+    反向也要防：写了「接着/当晚」却报换夜，也是自相矛盾。
+    """
+    body = re.sub(r"^#.*$", "", text, flags=re.M)
+    body = re.sub(r"\s+", "", body)[:head]
+    if _RE_SAME_NIGHT.search(body) and not _RE_NEW_DAY.search(body):
+        return False
+    return bool(_RE_NEW_DAY.search(body))
+
+
 def ledger_path(book):
     return bc.book_root(book) / "chapter_continuity.json"
 
@@ -242,11 +264,15 @@ def cmd_check(a):
                         "msg": (f"跨章时间倒退：第{pn}章结束 {fmt(pend)} "
                                 f"→ 第{c}章开始 {r['start']}（同一{pdate or '夜'}）")})
                 else:
-                    all_issues.append({
-                        "level": "P1", "code": "CROSS_EARLIER_NEW_DAY", "chapter": c,
-                        "msg": (f"第{c}章 {r['start']} 早于上章结束 {fmt(pend)}，"
-                                f"虽标了不同夜（{meta.get('date')} vs {pdate}），"
-                                f"但正文必须在开头点明「第二天/又一夜」，否则读者会以为倒退")})
+                    # 2026-11-12 修：原来只看 date 字段不同就直接报 P1，
+                    # 但第 2 章开头明明写了「又是一夜」，仍被报「必须点明」。
+                    # 判据应是「正文有没有说」，不是「登记字段是否相同」。
+                    if not _declares_new_day(p.read_text(encoding="utf-8")):
+                        all_issues.append({
+                            "level": "P1", "code": "CROSS_EARLIER_NEW_DAY", "chapter": c,
+                            "msg": (f"第{c}章 {r['start']} 早于上章结束 {fmt(pend)}，"
+                                    f"虽标了不同夜（{meta.get('date')} vs {pdate}），"
+                                    f"但正文开头没点明「第二天/又一夜」，读者会以为倒退")})
             # 跨章地点（只比主场景，忽略楼内走廊移动）
             if prev and pplace and r.get("main_place") and pplace != r["main_place"]:
                 all_issues.append({
