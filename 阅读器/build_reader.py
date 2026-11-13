@@ -178,7 +178,9 @@ def main():
 
 def _write_reader(book_data, active_name):
     payload = json.dumps(book_data, ensure_ascii=False)
-    html_doc = _TEMPLATE.replace("__PAYLOAD__", payload).replace("__ACTIVE__", html.escape(active_name or ""))
+    # active_name 必须作为 JS 字符串字面量：json.dumps 自动加引号并转义（html.escape 不加引号，中文书名会变成裸标识符导致 JS 报错）
+    active_lit = json.dumps(active_name or "", ensure_ascii=False)
+    html_doc = _TEMPLATE.replace("__PAYLOAD__", payload).replace("__ACTIVE__", active_lit)
     (OUT_DIR / "reader.html").write_text(html_doc, encoding="utf-8")
 
 
