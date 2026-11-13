@@ -315,10 +315,22 @@ def _continuity_anchor(book: str, chapter_no: int) -> Dict[str, Any]:
         return out
     try:
         import chapter_continuity as cc
-        # 扫上一章正文
-        p = bc.chapters_dir(book) / f"第{chapter_no-1:02d}章.md"
-        if p.exists():
+        # 扫上一章正文：优先顶层工作稿，缺则读 定稿归档/（兼容 _最终定稿 与 无后缀 命名）
+        prev_no = f"第{chapter_no-1:02d}章"
+        cands = (bc.chapters_dir(book) / f"{prev_no}.md",
+                 bc.archive_dir(book) / f"{prev_no}_最终定稿.md",
+                 bc.archive_dir(book) / f"{prev_no}.md")
+        for p in cands:
+            if not p.exists():
+                continue
             r = cc.scan_chapter(p.read_text(encoding="utf-8"), chapter_no - 1)
+            out["prev_start"] = r.get("start")
+            out["prev_end"] = r.get("end")
+            out["prev_place"] = r.get("main_place") or (r.get("places") or [None])[0]
+            for i in r.get("issues", []):
+                if i.get("level") == "P0":
+                    out["warnings"].append(f"上章时间线有 P0：{i.get('msg')}")
+            break
             out["prev_start"] = r.get("start")
             out["prev_end"] = r.get("end")
             out["prev_place"] = r.get("main_place") or (r.get("places") or [None])[0]
@@ -479,8 +491,13 @@ def load_book_snapshot(book: str, chapter_no: int = 1,
     prev_ending = ""
     prev_ending_long = ""
     prev_facts: Dict[str, Any] = {}
-    for cand in (d / "chapters" / f"{chapter_no - 1:03d}.md",
-                 bc.chapters_dir(book) / f"第{chapter_no - 1:02d}章.md"):
+    prev_no = f"第{chapter_no - 1:02d}章"
+    # 优先顶层工作稿；若定稿后已删顶层，回退读 定稿归档/（兼容 _最终定稿 与 无后缀 两种命名）
+    cands = (d / "chapters" / f"{chapter_no - 1:03d}.md",
+             bc.chapters_dir(book) / f"{prev_no}.md",
+             bc.archive_dir(book) / f"{prev_no}_最终定稿.md",
+             bc.archive_dir(book) / f"{prev_no}.md")
+    for cand in cands:
         t = _read(cand)
         if t:
             t = t.split("```json")[0]

@@ -68,25 +68,36 @@ def collect_book(book_dir: Path):
     meta = load_json(book_dir / "00_元数据" / "book.json") or {}
     book["meta"] = meta
 
-    # 正文：02_正文/*.md（排除 .bak、排除 定稿归档/）
+    # 正文：顶层工作稿 + 定稿归档（去重：同章号优先顶层工作稿，无则定稿归档）
+    # 定稿归档可能叫 第NN章.md / 第NN章_最终定稿.md；_发布包 / .bak 不算正文
     chapters = []
     body_dir = book_dir / "02_正文"
-    if body_dir.exists():
-        for f in sorted(body_dir.glob("*.md")):
-            if ".bak" in f.name:
+    archive_dir = body_dir / "定稿归档"
+
+    def _scan(files):
+        out = []
+        for f in sorted(files):
+            if f.suffix != ".md" or ".bak" in f.name or "发布包" in f.name:
                 continue
             text = f.read_text(encoding="utf-8")
-            # 取标题：第一行 "# 第N章 ..."
-            title = ""
             m = re.match(r"#\s*(.+)\s*$", text.splitlines()[0] if text.splitlines() else "")
-            if m:
-                title = m.group(1)
-            else:
-                title = f.stem
-            # 纯中文字数
+            title = m.group(1) if m else f.stem
             cjk = len(re.findall(r"[\u4e00-\u9fff]", text))
-            chapters.append({"name": f.stem, "file": f.name, "title": title, "cjk": cjk, "html": md_to_html(text)})
-    chapters.sort(key=lambda c: _ch_num(c["name"]))
+            out.append({"name": f.stem, "file": f.name, "title": title,
+                        "cjk": cjk, "html": md_to_html(text), "num": _ch_num(f.stem)})
+        return out
+
+    top = _scan(body_dir.glob("*.md")) if body_dir.exists() else []
+    arc = _scan(archive_dir.glob("*.md")) if archive_dir.exists() else []
+    # 按章号合并：顶层优先（工作稿最新），定稿归档补缺
+    by_num = {}
+    for c in arc:
+        by_num[c["num"]] = c
+    for c in top:
+        by_num[c["num"]] = c
+    chapters = sorted(by_num.values(), key=lambda c: c["num"])
+    for c in chapters:
+        c.pop("num", None)
     book["chapters"] = chapters
 
     # 发布包（定稿归档/*_发布包.md）
