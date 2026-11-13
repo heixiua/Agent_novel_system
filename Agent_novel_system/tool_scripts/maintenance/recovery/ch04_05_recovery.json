@@ -1,0 +1,85 @@
+{
+  "_meta": {
+    "purpose": "第4-5章追踪数据人工补录（追踪表原停在第3章）",
+    "source_of_truth": "书库/九曲锈河/02_正文/定稿归档/第04章_最终定稿.md、第05章_最终定稿.md",
+    "verified_by": "逐条对照定稿正文，正文与细纲/world_unlocked 冲突时以正文为准",
+    "created": "2026-11-07"
+  },
+  "characters": [
+    {
+      "name": "小桃",
+      "type": "配角",
+      "first_appear_chapter": 1,
+      "first_appear_note": "第1章公交站彩蛋出场（未正式介绍，追踪表当时登记为「神秘女生」CHAR_004）",
+      "formal_appear_chapter": 3,
+      "last_appear_chapter": 5,
+      "attributes": {
+        "身份": "便利店打工（红围裙）",
+        "境界": "第一阶·失语（未突破）",
+        "特征": "天真、直觉敏锐，看人时有一种不太聪明的认真；碰到林渊手背时会缩手"
+      },
+      "merge_into_existing_id": "CHAR_004",
+      "note": "CHAR_004「神秘女生」即小桃，应改名并合并，不新建条目"
+    },
+    {
+      "name": "江寒衣",
+      "type": "配角",
+      "first_appear_chapter": 5,
+      "attributes": {
+        "身份": "未知（研究所高层相关）",
+        "境界": "未知（推测高阶）",
+        "特征": "约三十岁，深灰套装，短发如刀削；高跟鞋走近时声音被吸走；微笑弧度像精密计算过；目光像审视标本"
+      },
+      "note": "正文称她「就是那个钝化最快的？」，身份与目的未揭露"
+    }
+  ],
+  "renames": [
+    {"id": "CHAR_004", "from": "神秘女生", "to": "小桃", "reason": "第1章公交站给糖的女生在第3、5章确认名为小桃"}
+  ],
+  "artifacts": [
+    {"name": "纸条", "type": "材料", "first_appear_chapter": 3, "last_appear_chapter": 4,
+     "description": "无字，只有一道深透纸背的划痕，与锈手指划过镜面的痕迹一致，边缘有金属光泽；秦烈捡到",
+     "note": "facts.db 第3章已有此 item，但追踪表 artifacts 里没有"}
+  ],
+  "locations": [
+    {"name": "便利店", "type": "机构设施", "first_appear_chapter": 5,
+     "description": "街角便利店，小桃打工处，门铃叮咚，自动门循环播报"},
+    {"name": "研究所测试室", "type": "机构设施", "first_appear_chapter": 5,
+     "description": "惨白冷光灯管，操作台与钝化读数仪器，水磨石地面"},
+    {"name": "公交站台", "type": "场景", "first_appear_chapter": 5,
+     "description": "林渊等车与暮色独处处，生锈铁栏杆，旁有早餐铺"}
+  ],
+  "relationships": [
+    {"from": "林渊", "to": "小桃", "relation": "被善意对待", "chapter": 5},
+    {"from": "江寒衣", "to": "林渊", "relation": "审视/关注（单向）", "chapter": 5},
+    {"from": "顾轻舟", "to": "林渊", "relation": "私下庇护（伪造数据）", "chapter": 5}
+  ],
+  "foreshadows": [
+    {"content": "虎口黑线自第4章起持续蔓延（伤疤边缘→手腕），伴骨髓深处瘙痒，暗示锈的侵蚀在加速", "type": "事件", "planted_chapter": 4, "related_characters": ["林渊", "锈"]},
+    {"content": "林渊主动选择找锈交易「一段记忆，换一次机会」，暗示愿以记忆为代价换力量", "type": "事件", "planted_chapter": 4, "related_characters": ["林渊", "锈"]},
+    {"content": "顾轻舟私自下调林渊钝化数据四个百分点并称「你欠我一次」，透露「我小时候，也有人帮过我妈」——她造假有私人动机", "type": "事件", "planted_chapter": 5, "related_characters": ["顾轻舟", "林渊"]},
+    {"content": "江寒衣首次出场即知林渊底细，称他「钝化最快的」，暗示高层早已把他纳入某种计划", "type": "人物", "planted_chapter": 5, "related_characters": ["江寒衣", "林渊"]},
+    {"content": "糖纸上的「锈」字消失（糖纸无字），暗示锈的痕迹在林渊意识中淡出或转移", "type": "物品", "planted_chapter": 5, "related_characters": ["林渊", "锈"]},
+    {"content": "锈不需镜子即可在林渊颅腔内发声，评价江寒衣「她的笑比你的面具还假」——能力边界扩张", "type": "人物", "planted_chapter": 5, "related_characters": ["锈", "江寒衣"]},
+    {"content": "林渊想起「巷子里那个穿西装的男人」说过的一句冷话，内容未揭露", "type": "事件", "planted_chapter": 5, "related_characters": ["林渊"]}
+  ],
+  "dulling_progress": {
+    "4": "味觉彻底瓦解（甜→两秒塑料涩味→苦腥）；掐虎口无感觉；特制稳定剂（含神骨萃取物）自己注射，钝化加速；黑线自伤疤边缘外爬",
+    "5": "钝化指标上升七个百分点（超清理阈值），被顾轻舟改为下调四个；黑线爬至手腕；奶糖甜味两秒内瓦解；糖纸无字"
+  },
+  "existing_updates": [
+    {"id": "CHAR_001", "name": "林渊", "last_appear_chapter": 5},
+    {"id": "CHAR_002", "name": "顾轻舟", "last_appear_chapter": 5},
+    {"id": "CHAR_003", "name": "秦烈", "last_appear_chapter": 5},
+    {"id": "CHAR_005", "name": "沈孤鸿", "last_appear_chapter": 2, "note": "第4章正文有一句「沈孤鸿临终前那句『别信任何人』」与第2章定稿矛盾（他当时活着离开），已标记为待用户确认的正文硬伤，故 last_appear 不更新到4"},
+    {"id": "CHAR_010", "name": "沈婉", "last_appear_chapter": 3},
+    {"id": "LOC_001", "name": "青冢研究所", "last_appear_chapter": 5},
+    {"id": "ART_001", "name": "稳定剂", "last_appear_chapter": 5},
+    {"id": "ART_002", "name": "大白兔奶糖", "last_appear_chapter": 5},
+    {"id": "REL_001", "to": "顾轻舟", "relation": "私下庇护（伪造数据）", "updated_chapter": 5}
+  ],
+  "issues_found": [
+    "world_unlocked.md 原有「第4章·日常的缝隙」条目与定稿《温热的谎言》内容完全不符，属被废弃的另一版正文；第5章条目「34%改30%」也与定稿「上升7点、下调4点」不符。已按定稿正文重写。",
+    "第4章正文第7行「沈孤鸿临终前那句『别信任何人』」与第2章定稿矛盾（沈孤鸿当时活着离开学校，第3章未出场，无人死亡）。正文级硬伤——2026-11-07 经用户裁决改为「临走前」，已修复。"
+  ]
+}

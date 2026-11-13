@@ -1,19 +1,19 @@
-# 《九曲锈河》小说项目 — 全局硬约束规则 v4.0
+# 《九曲锈河》小说项目 — 全局硬约束规则 v4.1
 
 > 都市超能力题材。对标龙族风格。
-> 叙事规则由 `01_当前主线_Hermes/worldbuilding_output/终版_卷一设定.md` 管理。
+> 叙事规则由 `Agent_novel_system/内容/书库/九曲锈河/01_大纲与规划/世界观设定.md` 管理（第一套 `01_当前主线_Hermes/worldbuilding_output/终版_卷一设定.md` 已迁入，原件留档于 `Agent_novel_system/协作/参考资料/历史留档/`）。
 > 修改此文件需人工审核。
 > v4.0：都市超能力，七阶体系，主角外挂为"镜中人·锈"。
+> v4.1（2026-11-13）：双系统合并，路径与工具表更新到第二套（Agent_novel_system）；**硬约束本体一条未改**。
 
 ---
 
-## 一、项目结构约束
+## 一、项目结构约束（第二套）
 
-- `01_当前主线_Hermes/codex_config/` — Agent 配置文件
-- `01_当前主线_Hermes/worldbuilding_output/` — 世界观设定输出（终版设定文档）
-- `01_当前主线_Hermes/tool_scripts/` — 工具脚本
-- `01_当前主线_Hermes/task_queue/` — 任务队列管理
-- `书库/{book_name}/` — 每本书独立目录，存放正文、大纲等
+- `Agent_novel_system/内容/书库/{book_name}/` — 每本书自包含（元数据/大纲/正文/记忆库/规则/追踪库）
+- `Agent_novel_system/tool_scripts/` — 工具脚本（`book_context.py` 为路径唯一入口）
+- `Agent_novel_system/协作/会话装填/` — 四岗位（调研/作家/质检/打磨）prompt + skill 装填包
+- `01_当前主线_Hermes/`（第一套 API 管线）已废弃清理，仅存历史留档，禁止再引用其路径
 
 ---
 
@@ -90,7 +90,7 @@
 - 每段不超过150字，适配手机阅读
 - 禁止短句堆叠（连续3句<20字需合并）
 - 禁止AI模板句式（"突然"、"然后"、"但是"、"因此"、"她感到"、"他意识到"）
-- 保持古风武侠质感，避免现代白话
+- 文风对标《龙族》：现代都市/校园质感，主视角贴近，禁上帝视角（原 v4.0 误留"古风武侠质感"一句，v4.1 纠正）
 
 ### 3.3 禁用模板句黑名单（代码级拦截）
 以下句式绝对禁止出现在正文中：
@@ -103,14 +103,15 @@
 
 ---
 
-## 四、工具脚本调用规范
+## 四、工具脚本调用规范（第二套）
 
-| 脚本 | 用途 | 调用时机 |
+| 脚本（均在 `Agent_novel_system/tool_scripts/`，用 `.venv\Scripts\python.exe` 跑） | 用途 | 调用时机 |
 |------|------|---------|
-| `python tool_scripts/world_check.py --file` | 代码级合规检查 | 正文初稿完成后 |
-| `python tool_scripts/tracking_system.py` | 人物/法宝/伏笔/关系链追踪 | 章节完成后 |
-| `python tool_scripts/chapter_auditor.py` | 章节审计 | 正文通过 world_check 后 |
-| `python tool_scripts/fix_punctuation.py` | 标点符号修正 | 归档前 |
+| `python world_check.py --file <章节>` | 代码级合规检查（性别/黑名单/阶位/格式） | 正文初稿完成后 |
+| `python tracking_system.py` | 人物/法宝/伏笔/关系链追踪 | 章节完成后 |
+| `python style_audit_single.py` | 文风打分 | 归档前 |
+| `python book_context.py status --refresh` | 进度/未回收伏笔状态（机器现算） | 每次收工前 |
+| 打磨/语义修复 | 走 dsh 打磨/质检会话（不新建零散脚本） | 机械检查通过后 |
 
 ---
 
@@ -118,7 +119,8 @@
 
 - 禁止修改主角性别设定
 - 禁止引入世界观黑名单词汇
-- 禁止在未通过 world_check.py 检查的情况下进入归档
-- 禁止使用物理学解释修仙设定（这是修仙世界，不需要物理学解释）
+- 禁止在未通过 `world_check.py` 检查的情况下进入归档
+- 禁止用物理公式/科学原理解释超能力设定（能力设定按设定自洽，不需要科学背书）
 - 禁止使用AI高频套话模板句（见3.3黑名单）
-- 新增人物、法宝、关系链、伏笔必须通过 tracking_system.py 追踪
+- 新增人物、法宝、关系链、伏笔必须通过 `tracking_system.py` 追踪
+- 禁止引用第一套已删除的路径（`01_当前主线_Hermes/` 下的脚本/配置均已清理）

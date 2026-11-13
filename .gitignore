@@ -1,36 +1,66 @@
 # ============================================================
-# .gitignore — AI 批量小说生产系统（九曲锈河）
+# .gitignore — Agent Novel 仓库根（2026-11-13 双系统合并后重写）
+# 第一套 WorkBuddy+Trae API 管线已清理；第二套在 Agent_novel_system/
 # ============================================================
-# 核心原则：绝不提交任何密钥/密码；运行时产物不入库
 
 # ---- 密钥与账号（绝对禁止提交）----
 账号密码汇总.txt
 代码/密钥*.txt
 codex_api_config.yaml
-01_当前主线_Hermes/model_switch.yaml
+codex_api_config.yaml.bak
+model_switch.yaml
+.env
+.env.*
 
-# ---- 运行时遥测/日志产物 ----
-01_当前主线_Hermes/runtime_stats/
+# ---- 书籍数据（含正文，不入代码库）----
+Agent_novel_system/内容/书库/
+Agent_novel_system/内容/books/
 
-# ---- 向量数据库（体积大且可由 facts.db 重建）----
-01_当前主线_Hermes/memory_db/chroma_store/
-
-# ---- Python 缓存 ----
+# ---- Python 虚拟环境 / 缓存（体积大，可重建）----
+.venv/
+.venv-broken-bak-*/
+venv/
+env/
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
-.venv/
-venv/
-env/
 
-# ---- 编辑器 / 系统文件 ----
+# ---- Node 依赖 ----
+node_modules/
+
+# ---- 插件/运行时产物 ----
+Agent_novel_system/Agent_Novel/*.bak
+Agent_novel_system/Agent_Novel/*.bak-*
+Agent_novel_system/Agent_Novel/.logs/
+*.log
+Agent_novel_system/tracking_db/
+Agent_novel_system/runtime_stats/
+Agent_novel_system/task_queue/
+
+# ---- 向量库（体积大，可由 facts.db 重建）----
+**/chroma_store/
+
+# ---- 活动书登记表（本机状态，不跨机器同步）----
+active_book.json
+Agent_novel_system/active_book.json
+
+# ---- 编辑器 / 系统 / 临时文件 ----
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 nul
+.screenshots/
+*.tmp
+*.part
+*.bak
+_cm.txt
+_*.py
+!__init__.py
 
-# ---- 任务队列临时产物 ----
-01_当前主线_Hermes/task_queue/wait/*.tmp
-01_当前主线_Hermes/task_queue/report/*.tmp
+# ---- 临时工作目录（迁移/修复脚本与中间版本，本地留档不入库）----
+**/.botharness/
+
+# ---- 阅读器生成物（含正文，build_reader.py 可重建）----
+阅读器/reader.html

@@ -1,60 +1,71 @@
-# Agent Novel System · AI 批量小说生产系统
+# Agent Novel · AI 批量小说生产系统
 
-一套基于多 Agent 协作的自动化小说创作管线：世界观构建 → 细纲 → 正文 → 润色 → 审计 → 追踪 → 记忆，全流程闭环，支持批量生产多本书（每本独立书库）。
+> 当前架构：**第二套 DSH Harness**（`Agent_novel_system/`）。第一套 WorkBuddy+Trae API 管线已废弃清理，其教训见 [项目踩坑复盘.md](项目踩坑复盘.md)。
 
-当前作品：**《九曲锈河》**（都市超能力题材，对标《龙族》文风）。
+一套多 Agent 会话协作的小说创作管线：世界观 → 细纲 → 正文 → 质检 → 打磨 → 追踪 → 记忆，全流程在 DSH Harness 会话内由岗位 agent 完成，Python 后端只做持久化/校验/台账，**不调模型写正文**。支持多本书，每本自包含书库。
 
-## 特性
-
-- **多 Agent 协作**：Creator / Critic / Router / Writer / Auditor / Polisher 六角色分工，创作高温度、质检低温度。
-- **6 级 API 降级链**：任一供应商故障自动切换，保障持续产出。
-- **一致性追踪**：人物 / 法宝 / 关系链 / 伏笔 / 地点 5 类追踪表实时更新。
-- **记忆系统**：SQLite 结构化事实 + Chroma 向量语义检索（BGE 中文嵌入）。
-- **三层质检**：代码规则 → LLM 审计 → 追踪完整性检查。
-- **一体化修复工具**：时序/伏笔、文风/感官、人设/场景，一个入参搞定。
+当前书库：
+- 《九曲锈河》— 都市超能力，对标《龙族》，5 章定稿（第 6 章待用户审核后决定）
+- 《别说谎，我在听》— 现代都市异能/系统流，2 章（发布包）
 
 ## 快速开始
 
 ```bash
-# 1. 安装依赖
-pip install -r requirements.txt
+cd Agent_novel_system
 
-# 2. 配置密钥（仓库不含真实密钥）
-copy codex_api_config.yaml.example codex_api_config.yaml          # 填入你的 API Key
-copy 01_当前主线_Hermes\model_switch.yaml.example 01_当前主线_Hermes\model_switch.yaml
+# 1. 环境（本机已有 .venv，Python 3.13.8；换机则 python -m venv .venv 后装依赖）
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 3. 文风验收（纯本地，无需 API）
-python 01_当前主线_Hermes/tool_scripts/style_audit_single.py --chapters 1,2,3,4,5 --report
+# 2. 配置密钥（dsh 会话自带密钥，通常无需动）
+#    codex_api_config.yaml 已 gitignore；模板见 codex_api_config.yaml.example
 
-# 4. 生产新章节
-python 01_当前主线_Hermes/tool_scripts/hermes_pipeline.py --chapter 6
+# 3. 机器验收（纯本地，无 API）
+.venv\Scripts\python.exe tool_scripts\book_context.py list
+.venv\Scripts\python.exe tool_scripts\book_context.py status --refresh
+
+# 4. 代码级质检（对单章）
+.venv\Scripts\python.exe tool_scripts\world_check.py --file "内容\书库\九曲锈河\02_正文\第01章.md"
 ```
 
-> 换电脑 / 首次搭建请务必先读 **[项目交接文档.md](项目交接文档.md)**（含 BGE 模型路径、依赖、已知问题等关键注意事项）。
-> 架构设计见 **[系统架构文档.md](系统架构文档.md)**；全局硬约束见 **[.trae/rules.md](.trae/rules.md)**。
-> 项目完整迭代史与踩坑教训见 **[项目踩坑复盘.md](项目踩坑复盘.md)**（含被推翻的旧书《混沌灵根觉醒》，建议动手前先读）。
+写章节走 **dsh 会话四岗位**（调研/作家/质检/打磨），岗位包在 `Agent_novel_system/协作/会话装填/`；派收流水在 `Agent_novel_system/协作/交接/派收登记.md`。不通过脚本"一键产章"。
 
 ## 目录速览
 
 ```
-├── 系统架构文档.md / 项目交接文档.md / README.md
-├── requirements.txt / .gitignore
-├── codex_api_config.yaml.example        # API 降级链配置模板
-├── .trae/rules.md                        # 全局硬约束 v4.0
-└── 01_当前主线_Hermes/
-    ├── codex_config/                     # Agent 系统提示词
-    ├── tool_scripts/                     # 工具脚本
-    ├── worldbuilding_output/             # 世界观设定（终版_卷一设定.md 为权威）
-    ├── memory_db/ tracking_db/          # 记忆库 + 追踪表
-    ├── 03_报告与日志/                    # 验收报表
-    └── 书库/九曲锈河/                      # 大纲 + 正文（定稿归档 / 历史备份）
+Agent novel/
+├── Agent_novel_system/          # ★ 第二套主战场（详见其 README）
+│   ├── 内容/书库/<书名>/        # 每本书自包含：元数据/大纲/正文/记忆库/规则/追踪库
+│   ├── 协作/会话装填/           # 四岗位 prompt + skill 包
+│   ├── 协作/交接/               # 派收登记 / 速查卡 / 项目交接
+│   ├── tool_scripts/            # Python 后端（book_context 为路径唯一入口）
+│   └── Agent_Novel/             # DSH 插件「小说工坊」
+├── 系统架构文档.md              # 架构总览 v2.0
+├── 项目踩坑复盘.md              # 迭代史与教训（第七节追加维护）
+├── README.md                   # 本文
+├── .trae/rules.md              # 全局硬约束 v4.1
+├── 文件夹架构盘点.md / 03_调研/ # 盘点与调研报告
+└── 阅读器/                     # 独立阅读器（待接入验证）
 ```
+
+## 文档索引
+
+| 文档 | 用途 |
+|------|------|
+| [系统架构文档.md](系统架构文档.md) | 第二套架构 v2.0（目录/Agent/工具链/流程/质检/决策） |
+| [项目踩坑复盘.md](项目踩坑复盘.md) | 两本书 + 两套系统全部踩坑史，**动手前先读**；第七节追加维护 |
+| [.trae/rules.md](.trae/rules.md) | 全局硬约束（七阶/职位-阶位/黑名单/文风/工具规范） |
+| [文件夹架构盘点.md](文件夹架构盘点.md) | 双系统并存期边界登记（历史盘点） |
+| `Agent_novel_system/协作/交接/00-项目交接.md` | 第二套内部交接 |
+| `Agent_novel_system/协作/交接/派收登记.md` | 派收流水（到点点名、已验收才结单） |
 
 ## 安全说明
 
-仓库**不包含任何 API 密钥或账号密码**。`codex_api_config.yaml`、`model_switch.yaml`、`账号密码汇总.txt` 均已加入 `.gitignore`，请本地自行配置。
+- 真实密钥只在 `Agent_novel_system/codex_api_config.yaml`（已 gitignore）。dsh 会话自带密钥，第一套+根目录的 `codex_api_config.yaml`、`账号密码汇总.txt` 已按用户决定删除。
+- 书库数据（`内容/书库/`）不入代码库；`active_book.json` 为本机状态不跨机同步。
+- 装插件红线：profile 里**绝不跑 `pnpm install`**（毁 junction + 触发 sharp 冲突）。
 
 ## 进度
 
-- 第 1-5 章：✅ 定稿（文风验收 5/5 通过，最低 8.4 分）
-- 第 6 章起：⬜ 待生产
+- 《九曲锈河》：第 1-5 章定稿（已迁入第二套，等质检通过+用户审核再定第 6 章）
+- 《别说谎，我在听》：第 1-2 章 + 发布包（第 2 章语义层 P0:0 P1:0）
+- 阅读器接入、facts.db 重建、style_bind 范式绑定：待办（质检 M-15 在核）

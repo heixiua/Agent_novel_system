@@ -1,0 +1,22 @@
+# Python 依赖（AI 批量小说生产系统 · 九曲锈河）
+# 安装：在项目根建 venv 后 pip install -r requirements.txt
+# 本机环境：.venv（D 盘），Python 3.12，2026-11-07 实测通过
+
+# --- 大模型 API 调用 ---
+openai>=1.0.0
+PyYAML>=6.0
+requests>=2.31
+
+# --- 记忆系统（向量检索）---
+# chromadb 1.5.x：注意其已移除 ONNXEmbeddingFunction，
+# memory_api.py 自带 LocalBGEOnnxEf（onnxruntime + tokenizers 直接推理）
+chromadb>=1.5,<2
+onnxruntime>=1.17
+tokenizers>=0.15
+numpy>=1.26
+
+# 说明：不再依赖 sentence-transformers（嵌入走本机 ONNX 量化版
+# D:/AI agent cache/dsh/models/bge-base-zh-v1.5，768 维）
+
+# --- 可选：本地兜底模型（通过 Ollama）---
+# ollama 为独立服务，不通过 pip 安装，详见交接文档

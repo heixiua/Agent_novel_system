@@ -1,0 +1,14 @@
+# 依赖（插件本身不打包第三方库）
+node_modules/
+_jobstate/
+*.log
+
+# Windows / 编辑器
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# 本地临时
+*.tmp
+_check-*.mjs
