@@ -3,9 +3,10 @@
 import sys, io, os, time
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 # 2026-11 扁平化：01_当前主线_Hermes 已取消，01_代码/tool_scripts 直接挂在 repo 下
-H = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(H, '01_代码/tool_scripts'))
-sys.path.insert(0, os.path.join(H, '01_代码/tool_scripts'))
+# 方案C 后本脚本位于 01_代码/tool_scripts/maintenance/，repo 根需上溯 3 层
+from pathlib import Path
+H = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(H / "01_代码" / "tool_scripts"))
 
 import shutil
 chroma_dir = os.path.join(H, 'memory_db', 'chroma_store')
