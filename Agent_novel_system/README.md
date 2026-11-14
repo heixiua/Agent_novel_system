@@ -6,11 +6,11 @@
 
 ## 特性
 
-- **四岗位会话**：调研 / 作家 / 质检 / 打磨，岗位包在 `协作/会话装填/`（一会话一 skill，范式从 `style_bind.json` 取）。
-- **每书自包含**：`内容/书库/<书名>/` 含元数据/大纲/正文/记忆库/规则/追踪库，删书=删目录，互不污染。
+- **四岗位会话**：调研 / 作家 / 质检 / 打磨，岗位包在 `03_协作/会话装填/`（一会话一 skill，范式从 `style_bind.json` 取）。
+- **每书自包含**：`02_数据/书库/<书名>/` 含元数据/大纲/正文/记忆库/规则/追踪库，删书=删目录，互不污染。
 - **一致性追踪**：人物/物品/关系/伏笔/地点入 `05_追踪库/<书名>.db`，`.agent/status.md` 机器现算进度与未回收伏笔。
 - **三层质检**：代码规则（world_check + guard 家族）→ 语义审计（质检会话）→ 追踪完整性（book_context status）。
-- **断档可恢复**：`协作/交接/派收登记.md` 派收流水（已验收才结单）+ `.agent/status.md` 机器进度。
+- **断档可恢复**：`03_协作/交接/派收登记.md` 派收流水（已验收才结单）+ `.agent/status.md` 机器进度。
 - **不调模型**：脚本只做资产持久化与校验；第一套 6 级 API 降级链已随换代废弃。
 
 ## 快速开始
@@ -20,17 +20,17 @@
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 
 # 1. 机器验收（纯本地）
-.venv\Scripts\python.exe tool_scripts\book_context.py list
-.venv\Scripts\python.exe tool_scripts\book_context.py status --refresh
+.venv\Scripts\python.exe 01_代码/tool_scripts\book_context.py list
+.venv\Scripts\python.exe 01_代码/tool_scripts\book_context.py status --refresh
 
 # 2. 代码级质检
-.venv\Scripts\python.exe tool_scripts\world_check.py --file "内容\书库\九曲锈河\02_正文\第01章.md"
+.venv\Scripts\python.exe 01_代码/tool_scripts\world_check.py --file "02_数据\书库\九曲锈河\02_正文\第01章.md"
 
 # 3. 写章节：走 dsh 会话四岗位（调研→作家→质检→打磨），不是脚本一键产章
 ```
 
 > 换机/首次搭建：先读根目录 **[系统架构文档.md](../系统架构文档.md)**（v2.0）与 **[项目踩坑复盘.md](../项目踩坑复盘.md)**（第七节记第二套的坑）；全局硬约束见 **[.trae/rules.md](../.trae/rules.md)**；根目录 **[README.md](../README.md)** 为总入口。
-> 第二套内部交接见 **[协作/交接/00-项目交接.md](协作/交接/00-项目交接.md)**，派收流水见 **[协作/交接/派收登记.md](协作/交接/派收登记.md)**。
+> 第二套内部交接见 **[03_协作/交接/00-项目交接.md](03_协作/交接/00-项目交接.md)**，派收流水见 **[03_协作/交接/派收登记.md](03_协作/交接/派收登记.md)**。
 
 ## 目录速览
 
@@ -40,10 +40,12 @@ Agent_novel_system/
 ├── active_book.json              # 当前活动书（本机状态）
 ├── requirements.txt / .gitignore
 ├── codex_api_config.yaml.example # 配置模板（真实 .yaml 已 gitignore）
-├── Agent_Novel/                  # DSH 插件「小说工坊」（资产持久化/可视化/novel_* 工具）
-├── tool_scripts/                 # Python 后端（book_context.py 为路径唯一入口）
-│   └── maintenance/              # 迁移/修复工具
-├── 内容/
+├── 01_代码/                      # 代码层
+│   ├── Agent_Novel/              # DSH 插件「小说工坊」（资产持久化/可视化/novel_* 工具）
+│   ├── tool_scripts/             # Python 后端（book_context.py 为路径唯一入口）
+│   │   └── maintenance/          # 迁移/修复工具
+│   └── codex_config/             # 兜底 prompt（正常走会话不用）
+├── 02_数据/                      # 数据层
 │   ├── 书库/<书名>/              # ★ 每本书自包含
 │   │   ├── 00_元数据/book.json / 04_规则/rules.json / style_bind.json
 │   │   ├── 01_大纲与规划/（世界观设定.md / 总纲 / 卷纲 / 卷弧 / 细纲）
@@ -52,11 +54,12 @@ Agent_novel_system/
 │   │   ├── 05_追踪库/<书名>.db / .agent/status.md
 │   │   └── characters.json / foreshadow.json / items.json / chapter_continuity.json
 │   └── knowledge/                # 写作方法论
-├── 协作/
+├── 03_协作/                      # 协作层
 │   ├── 会话装填/                 # 四岗位 prompt + skill 包
 │   ├── 交接/                     # 项目交接 / 速查卡 / 派收登记 / 附录
 │   └── 参考资料/                 # novel-agent-kit + 历史留档
-└── codex_config/                 # 兜底 prompt（正常走会话不用）
+├── 03_调研/                      # 质检报告（团队产出）
+└── 06_archive/                   # 历史归档（不入库）
 ```
 
 ## 安全说明

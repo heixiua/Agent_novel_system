@@ -1,19 +1,21 @@
 # ============================================================
-# .gitignore — 小说工坊（2026-11-11 目录精简后）
+# .gitignore — 小说工坊（2026-11-14 方案C 重排后）
 # ============================================================
 # 当前结构：
-#   Agent_Novel/   插件本体（前后端代码）
-#   tool_scripts/  Python 脚本
-#   codex_config/  兜底 prompt
-#   内容/
+#   01_代码/Agent_Novel/   插件本体（前后端代码）
+#   01_代码/tool_scripts/  Python 脚本
+#   01_代码/codex_config/  兜底 prompt
+#   02_数据/
 #     ├─ 书库/         所有书的数据（不入库）
 #     ├─ style_skill/  成品风格范式
 #     ├─ knowledge/    写作方法论
 #     └─ books/        新规范预留
-#   协作/
-#     ├─ 会话装填/     三会话的 prompt + skill
-#     ├─ 作家/ 调研/ 共享/
-#     └─ 参考资料/     novel-agent-kit + 归档
+#   03_协作/
+#     ├─ 会话装填/     四岗位的 prompt + skill
+#     ├─ 交接/         派收登记 / 速查卡 / 项目交接
+#     └─ 参考资料/     novel-agent-kit + 历史留档
+#   03_调研/           质检报告（团队产出）
+#   06_archive/        归档（历史临时产物，不入库）
 
 # ---- 密钥与账号（绝对禁止提交）----
 账号密码汇总.txt
@@ -25,8 +27,8 @@ model_switch.yaml
 .env.*
 
 # ---- 书籍数据（含正文，不入代码库）----
-内容/书库/
-内容/books/
+02_数据/书库/
+02_数据/books/
 
 # ---- Python 虚拟环境（体积大，可重建）----
 .venv/
@@ -41,9 +43,9 @@ __pycache__/
 node_modules/
 
 # ---- 插件运行时产物 ----
-Agent_Novel/*.bak
-Agent_Novel/*.bak-*
-Agent_Novel/.logs/
+01_代码/Agent_Novel/*.bak
+01_代码/Agent_Novel/*.bak-*
+01_代码/Agent_Novel/.logs/
 *.log
 
 # ---- 运行时产物 ----
@@ -64,6 +66,9 @@ active_book.json
 .DS_Store
 Thumbs.db
 nul
+
+# ---- 归档（历史临时产物，含正文快照，不入库）----
+06_archive/
 
 # ---- 临时产物 ----
 *.tmp

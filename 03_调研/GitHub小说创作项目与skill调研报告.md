@@ -20,7 +20,7 @@
 
 ## 1. 现状诊断（先明确我们卡在哪）
 
-读过 `README.md`、`.trae/rules.md`（v4.0）、`codex_config/` 下 8 个 Agent 提示词、`.trae/skills/` 下 3 个 SKILL.md 后，判断如下：
+读过 `README.md`、`.trae/rules.md`（v4.0）、`01_代码/codex_config/` 下 8 个 Agent 提示词、`.trae/skills/` 下 3 个 SKILL.md 后，判断如下：
 
 | 现状 | 问题 | 对应调研项 |
 |---|---|---|

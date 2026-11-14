@@ -10,9 +10,9 @@
 
 ## 一、项目结构约束（第二套）
 
-- `Agent_novel_system/内容/书库/{book_name}/` — 每本书自包含（元数据/大纲/正文/记忆库/规则/追踪库）
-- `Agent_novel_system/tool_scripts/` — 工具脚本（`book_context.py` 为路径唯一入口）
-- `Agent_novel_system/协作/会话装填/` — 四岗位（调研/作家/质检/打磨）prompt + skill 装填包
+- `Agent_novel_system/02_数据/书库/{book_name}/` — 每本书自包含（元数据/大纲/正文/记忆库/规则/追踪库）
+- `Agent_novel_system/01_代码/tool_scripts/` — 工具脚本（`book_context.py` 为路径唯一入口）
+- `Agent_novel_system/03_协作/会话装填/` — 四岗位（调研/作家/质检/打磨）prompt + skill 装填包
 - `01_当前主线_Hermes/`（第一套 API 管线）已废弃清理，仅存历史留档，禁止再引用其路径
 
 ---
@@ -105,7 +105,7 @@
 
 ## 四、工具脚本调用规范（第二套）
 
-| 脚本（均在 `Agent_novel_system/tool_scripts/`，用 `.venv\Scripts\python.exe` 跑） | 用途 | 调用时机 |
+| 脚本（均在 `Agent_novel_system/01_代码/tool_scripts/`，用 `.venv\Scripts\python.exe` 跑） | 用途 | 调用时机 |
 |------|------|---------|
 | `python world_check.py --file <章节>` | 代码级合规检查（性别/黑名单/阶位/格式） | 正文初稿完成后 |
 | `python tracking_system.py` | 人物/法宝/伏笔/关系链追踪 | 章节完成后 |

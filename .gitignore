@@ -13,8 +13,8 @@ model_switch.yaml
 .env.*
 
 # ---- 书籍数据（含正文，不入代码库）----
-Agent_novel_system/内容/书库/
-Agent_novel_system/内容/books/
+Agent_novel_system/02_数据/书库/
+Agent_novel_system/02_数据/books/
 
 # ---- Python 虚拟环境 / 缓存（体积大，可重建）----
 .venv/
@@ -30,9 +30,9 @@ __pycache__/
 node_modules/
 
 # ---- 插件/运行时产物 ----
-Agent_novel_system/Agent_Novel/*.bak
-Agent_novel_system/Agent_Novel/*.bak-*
-Agent_novel_system/Agent_Novel/.logs/
+Agent_novel_system/01_代码/Agent_Novel/*.bak
+Agent_novel_system/01_代码/Agent_Novel/*.bak-*
+Agent_novel_system/01_代码/Agent_Novel/.logs/
 *.log
 Agent_novel_system/tracking_db/
 Agent_novel_system/runtime_stats/

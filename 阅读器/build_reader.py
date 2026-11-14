@@ -2,7 +2,7 @@
 """
 小说阅读浏览器 · 生成器
 =======================
-扫描 Agent_novel_system/内容/书库/<书名>/ 里的正文与大纲，
+扫描 Agent_novel_system/02_数据/书库/<书名>/ 里的正文与大纲，
 生成一个自包含的 reader.html（单文件，双击即读，无需服务器/依赖）。
 
 用法：
@@ -23,7 +23,7 @@ from pathlib import Path
 # 项目根：本脚本位于  <项目根>/阅读器/build_reader.py
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SYS_ROOT = PROJECT_ROOT / "Agent_novel_system"
-BOOK_LIB = SYS_ROOT / "内容" / "书库"
+BOOK_LIB = SYS_ROOT / "02_数据" / "书库"
 OUT_DIR = Path(__file__).resolve().parent
 
 
