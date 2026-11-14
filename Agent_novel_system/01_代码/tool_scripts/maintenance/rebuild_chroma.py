@@ -5,7 +5,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 # 2026-11 扁平化：01_当前主线_Hermes 已取消，01_代码/tool_scripts 直接挂在 repo 下
 # 方案C 后本脚本位于 01_代码/tool_scripts/maintenance/，repo 根需上溯 3 层
 from pathlib import Path
-H = Path(__file__).resolve().parents[2]
+H = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(H / "01_代码" / "tool_scripts"))
 
 import shutil
