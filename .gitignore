@@ -79,3 +79,4 @@ _e2e_tmp/*.png
 # 外部审查产物（截图/日志，可重跑）
 _review_*/
 _poc_exe/verify44/
+_ui_*_check/

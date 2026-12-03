@@ -4,22 +4,24 @@
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.config import settings
 from lib.db import get_session
-from lib.models import Book, User
+from lib.models import Book, Chapter, User
+from lib.path_safety import safe_join
 from server.auth import get_current_user
-from server.services import backup_service
+from server.services import backup_service, import_service
 
 router = APIRouter()
 
@@ -99,6 +101,84 @@ async def create_book(
     await session.commit()
     await session.refresh(book)
     return {"ok": True, "book": _book_dict(book)}
+
+
+@router.post("/import")
+async def import_book(
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    genre: str = Form(""),
+    mode: str = Form("auto"),
+    target_chars: int = Form(2500),
+    dry_run: bool = Form(False),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """导入旧稿：上传整本 txt/md → 拆章 → 建书。
+
+    老作者迁移是能不能卖出去的关键一步，所以：
+    - 先 dry_run 预览（拆出几章、每章标题/字数），用户确认再真正落盘
+    - 拆章规则是确定性代码（import_service），不靠模型猜
+    - 写入后逐章读回校验（T3），md5/字数与索引一致
+    """
+    raw = await file.read()
+    if len(raw) > 32 * 1024 * 1024:
+        raise HTTPException(413, "文件超过 32MB，请先拆分")
+
+    parsed = import_service.parse(raw, mode=mode, target_chars=max(500, min(20000, target_chars)))
+    if not parsed.ok:
+        raise HTTPException(400, parsed.error or "解析失败")
+
+    preview = [
+        {"number": c.number, "title": c.title, "chars": len(c.text),
+         "head": c.text[:60].replace("\n", " ")}
+        for c in parsed.chapters[:30]
+    ]
+    if dry_run:
+        return {
+            "ok": True, "dry_run": True, "mode": parsed.mode, "note": parsed.note,
+            "count": len(parsed.chapters),
+            "total_chars": sum(len(c.text) for c in parsed.chapters),
+            "chapters": preview,
+        }
+
+    book_name = (name or Path(file.filename or "导入的书").stem).strip()[:200] or "导入的书"
+    slug = _slug(book_name)
+    if (await session.execute(select(Book).where(Book.owner_id == user.id, Book.slug == slug))).scalar_one_or_none():
+        slug = f"{slug}_{datetime.now().strftime('%H%M%S')}"
+
+    root = settings.data_path / user.id / slug
+    root.mkdir(parents=True, exist_ok=True)
+    for sub in ("chapters", "outlines", "canon", "materials"):
+        (root / sub).mkdir(exist_ok=True)
+
+    book = Book(owner_id=user.id, slug=slug, name=book_name, genre=genre, content_root=str(root))
+    session.add(book)
+    await session.flush()
+
+    written = 0
+    for c in parsed.chapters:
+        rel = f"chapters/第{c.number:02d}章.md"
+        path = safe_join(root, rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = c.text if not c.title or c.text.startswith(c.title) else f"{c.title}\n\n{c.text}"
+        path.write_text(body, encoding="utf-8", newline="\n")
+        if path.read_text(encoding="utf-8") != body:  # T3 读回
+            raise HTTPException(500, f"第 {c.number} 章写入后读回不一致")
+        session.add(Chapter(
+            book_id=book.id, number=c.number, title=c.title, rel_path=rel,
+            md5=hashlib.md5(body.encode("utf-8")).hexdigest(),
+            word_count=len(re.sub(r"\s+", "", body)),
+        ))
+        written += 1
+
+    await session.commit()
+    await session.refresh(book)
+    return {
+        "ok": True, "dry_run": False, "mode": parsed.mode, "note": parsed.note,
+        "book": _book_dict(book), "chapters": written,
+        "total_chars": sum(len(c.text) for c in parsed.chapters),
+    }
 
 
 @router.get("/trash")

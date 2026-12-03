@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import type { Book, User } from "@/api/types";
+import { ImportPanel } from "@/features/books/ImportPanel";
 
 type TrashItem = { slug: string; name: string; genre: string; deleted_at: string | null; bytes: number };
 
@@ -17,6 +18,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   // 审查 P2（#6）：删除 + 回收站
   const [confirmDel, setConfirmDel] = useState("");
   const [trashOpen, setTrashOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [busy, setBusy] = useState("");
 
@@ -121,15 +123,33 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
         </div>
       </header>
 
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">我的小说</h2>
-        <button
-          onClick={() => setCreating((v) => !v)}
-          className="rounded-md bg-ink px-4 py-2 text-sm text-white hover:opacity-90"
-        >
-          {creating ? "取消" : "新建小说"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setImportOpen(true)}
+            className="rounded-md border border-line px-4 py-2 text-sm text-ink-2 hover:bg-line/50"
+          >
+            导入旧稿
+          </button>
+          <button
+            onClick={() => setCreating((v) => !v)}
+            className="rounded-md bg-ink px-4 py-2 text-sm text-white hover:opacity-90"
+          >
+            {creating ? "取消" : "新建小说"}
+          </button>
+        </div>
       </div>
+
+      {importOpen && (
+        <ImportPanel
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            setImportOpen(false);
+            void load();
+          }}
+        />
+      )}
 
       {creating && (
         <form onSubmit={create} className="mb-8 rounded-lg bg-left p-5" noValidate>
@@ -176,7 +196,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             <li key={b.id} className="group relative">
               <Link
                 to={`/books/${b.id}`}
-                className="block rounded-lg bg-left px-5 py-4 transition-colors hover:bg-active"
+                className="block rounded-lg bg-white px-5 py-4 transition-colors hover:bg-active"
               >
                 <p className="pr-10 font-serif text-lg font-semibold">{b.name}</p>
                 <p className="mt-1 text-sm text-ink-3">
@@ -222,7 +242,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
           ) : (
             <ul className="flex flex-col gap-2">
               {trash.map((t) => (
-                <li key={t.slug} className="flex items-center gap-3 rounded-md bg-left px-4 py-3">
+                <li key={t.slug} className="flex items-center gap-3 rounded-md bg-white px-4 py-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{t.name}</p>
                     <p className="text-2xs text-ink-3">

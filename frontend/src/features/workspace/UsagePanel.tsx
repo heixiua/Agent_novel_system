@@ -89,7 +89,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
   const pct = quota && quota.limit_tokens ? Math.min(100, (quota.used_tokens / quota.limit_tokens) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/10" onClick={onClose}>
       <div
         className="flex max-h-[82dvh] w-[min(680px,calc(100vw-24px))] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
         onClick={(e) => e.stopPropagation()}

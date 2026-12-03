@@ -40,6 +40,34 @@ type RequestOptions = {
   onUnauthorized?: () => void;
 };
 
+/** 上传（multipart）：不能走 request()，它固定 JSON.stringify。 */
+async function upload<T>(path: string, form: FormData, method = "POST"): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(`/api${path}`, { method, headers, body: form });
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+  if (!res.ok) {
+    const detail = (data as { detail?: unknown })?.detail;
+    const msg =
+      typeof detail === "string"
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((d) => (d as { msg?: string })?.msg ?? JSON.stringify(d)).join("；")
+          : (data as { message?: string })?.message || `请求失败（${res.status}）`;
+    throw new ApiError(res.status, msg, { method, path: `/api${path}` });
+  }
+  return data as T;
+}
+
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, onUnauthorized } = opts;
   const headers: Record<string, string> = {};
@@ -138,6 +166,17 @@ export const api = {
       `/books/trash/${encodeURIComponent(slug)}/restore`,
       { method: "POST" },
     ),
+  importBook: (form: FormData) =>
+    upload<{
+      ok: boolean;
+      dry_run: boolean;
+      mode: "heading" | "length";
+      note: string;
+      count?: number;
+      total_chars?: number;
+      chapters?: { number: number; title: string; chars: number; head: string }[];
+      book?: import("./types").Book;
+    }>("/books/import", form),
 
   // 章节
   listChapters: (bookId: string) =>

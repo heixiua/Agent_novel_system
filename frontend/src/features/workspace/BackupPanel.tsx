@@ -73,7 +73,7 @@ export function BackupPanel({ bookId, bookName, onClose, onRestored, onExport }:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/10" onClick={onClose}>
       <div
         className="flex max-h-[82dvh] w-[min(620px,calc(100vw-24px))] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
         onClick={(e) => e.stopPropagation()}

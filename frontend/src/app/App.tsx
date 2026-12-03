@@ -103,7 +103,13 @@ export default function App() {
       <ChangePasswordGate
         initialPasswordFile={pwdFile}
         initialPasswordFileExists={pwdFileExists}
-        onDone={() => setMustChange(false)}
+        onDone={() => {
+          setMustChange(false);
+          // 改密后旧 token 已吊销、user 上的 must_change_password 也过期了。
+          // 不刷新的话列表页会留着一条“首次使用请先修改初始密码”的红字，
+          // 用户以为没改成功。这里直接重载一次，状态最干净。
+          window.location.reload();
+        }}
         onLogout={() => {
           // 改密门里点「退出登录」：清 token 回登录页，不再走状态重查
           setToken(null);

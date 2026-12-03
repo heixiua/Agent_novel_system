@@ -1683,7 +1683,7 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {/* 工具面板（审查 P1 #3：原来点「工具」没有任何反应） */}
       {toolsOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/20" onClick={() => setToolsOpen(false)}>
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/10" onClick={() => setToolsOpen(false)}>
           <div
             className="w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
             onClick={(e) => e.stopPropagation()}
