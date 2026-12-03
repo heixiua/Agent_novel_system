@@ -1,4 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="rgb(46,84,68)"/>
-  <text x="16" y="23" font-size="19" font-family="serif" text-anchor="middle" fill="rgb(245,242,235)">墨</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="230" fill="#2F4A3C"/>
+  <polygon points="196,388 496,470 496,758 196,700" fill="#F5F2EB"/>
+  <polygon points="528,470 828,388 828,700 528,758" fill="#F5F2EB"/>
+  <g stroke="#2F4A3C" stroke-width="18" stroke-linecap="round">
+    <line x1="262" y1="548" x2="412" y2="560"/>
+    <line x1="616" y1="560" x2="766" y2="548"/>
+    <line x1="262" y1="644" x2="412" y2="656"/>
+    <line x1="616" y1="656" x2="766" y2="644"/>
+  </g>
+  <rect x="492" y="742" width="40" height="114" rx="10" fill="#B5442E"/>
 </svg>

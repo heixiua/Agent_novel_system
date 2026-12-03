@@ -21,7 +21,7 @@ from lib.db import close_db, get_session_factory, init_db
 from server.auth import ensure_default_user
 from server.error_handlers import register_error_handlers
 from server.routers import archive, assets, auth, books, chapters, chat, health, outlines, production, system, tasks
-from server.routers import user_settings, ai_channels
+from server.routers import user_settings, ai_channels, usage
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -232,6 +232,7 @@ app.include_router(production.router, prefix="/api/books", tags=["production"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(chat.router, prefix="/api/books", tags=["chat"])
 app.include_router(user_settings.router, prefix="/api/settings", tags=["settings"])
+app.include_router(usage.router, prefix="/api/usage", tags=["usage"])
 # AI 通道（webai2api 网关：DeepSeek/Kimi/千问/智谱，同进程挂载）
 # 注：豆包 DOM 通道（Playwright 驱动）已按豆包审查 C-P1 删除——实测风控拦截+登录态丢失，不可用
 # 我方自己的 AI 通道接口（包装 vendored 后端能力，UI 由我方前端实现）

@@ -156,9 +156,11 @@ async def ensure_default_user(session: AsyncSession) -> None:
     - 优先读环境变量 MOAN_ADMIN_PASSWORD
     - 否则生成 16 位随机密码，写入 data/首次登录密码.txt 并打日志
     - 账号本身仍是 admin，但密码只有本机能看到
+
+    2026-12-03 修正：原来 `env == prod` 直接 return，导致**容器部署后没有任何账号、
+    又关了注册 → 装好也进不去**（部署死锁）。现在 prod 同样建号，只是必须显式给密码
+    或从落盘文件取；这比"没号可登"安全得多。
     """
-    if settings.env == "prod":
-        return
     existing = (await session.execute(select(User).limit(1))).scalar_one_or_none()
     if existing is not None:
         return

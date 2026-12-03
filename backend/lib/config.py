@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # 开放等于任何人都能在局域网里建号。需要时设 MOAN_ALLOW_REGISTER=1。
     allow_register: bool = False
 
+    # 用量配额（商业化地基）。默认关闭：只记用量，不拦人。
+    # 打开后每账号每自然月可用 free_monthly_tokens 个 token（0=不限）。
+    quota_enabled: bool = False
+    free_monthly_tokens: int = 0
+
     # 内容真源（沿用现有的文件即真源目录）
     novel_engine_dir: str = ""
     novel_config_dir: str = ""  # engine/config 覆盖（打包外壳时指向 _MEIPASS/engine/config）

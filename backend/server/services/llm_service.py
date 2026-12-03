@@ -162,6 +162,37 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
         return {"ok": False, "error": f"网页 AI 网关异常：{type(e).__name__}: {e}", "text": ""}
 
 
+def _est_tokens(text: str) -> int:
+    """粗估 token：中文 1 字 ≈ 1 token，其余按 4 字符 1 token。
+
+    为什么要估：部分网页网关通道不回 usage（实测 deepseek-v4.1-flash 经 workbuddy
+    通道返回 prompt_tokens=0/completion_tokens=0）。账本全 0 等于没记账，
+    计费前必须保证"至少有量"，宁可估、不可空。
+    """
+    if not text:
+        return 0
+    zh = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+    other = len(text) - zh
+    return zh + (other + 3) // 4
+
+
+def _record_usage(role: str, r: dict, messages: list[dict] | None = None) -> None:
+    """记一次调用到用量账本（商业化地基：先有账，才谈计费）。"""
+    try:
+        from server.services import usage_service
+
+        payload = dict(r)
+        if not payload.get("prompt_tokens") and messages:
+            payload["prompt_tokens"] = sum(_est_tokens(m.get("content") or "") for m in messages) + 8
+            payload["estimated"] = True
+        if not payload.get("completion_tokens"):
+            payload["completion_tokens"] = _est_tokens(payload.get("text") or "")
+            payload["estimated"] = True
+        usage_service.record(_USER_ID_CTX.get() or "", role, payload)
+    except Exception:
+        pass
+
+
 def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int = 300,
           model: str = "", allow_web: bool = True,
           temperature: float | None = None,
@@ -173,6 +204,20 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
     temperature 非 None 时覆盖该 role 的默认温度（用户可在设置里自调）。
     cancel_check：每个档位/Key 尝试前查一次，用户取消后不再继续烧下一档。
     """
+    # 配额闸门（默认关闭）。开着且超额时直接拒绝，不烧上游额度。
+    try:
+        from lib.config import settings as _cfg
+
+        if _cfg.quota_enabled:
+            from server.services import usage_service
+
+            st = usage_service.quota_state(_USER_ID_CTX.get() or "")
+            if st.get("exceeded"):
+                return {"ok": False, "text": "",
+                        "error": f"本月额度已用完（{st['used_tokens']:,}/{st['limit_tokens']:,} tokens）"}
+    except Exception:
+        pass
+
     try:
         from api_client import chat  # type: ignore
     except Exception as e:
@@ -189,8 +234,9 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
     if tiers and tiers[0].get("special") == "web_gateway":
         eff_t = temperature if temperature is not None else _resolve_role_temp(role)
         # 网页平台不支持自定义温度，但结果里如实带上用户设置值，便于前端说明
-        return _chat_web_gateway(tiers[0], role, messages, max_tokens, timeout,
-                                 user_temp=eff_t)
+        r = _chat_web_gateway(tiers[0], role, messages, max_tokens, timeout, user_temp=eff_t)
+        _record_usage(role, r, messages)
+        return r
 
     # 温度覆盖：显式参数 > 用户 context 设置 > 默认；**显式传参，不改全局**（豆包审查 C-P1）
     eff_temp = temperature if temperature is not None else _resolve_role_temp(role)
@@ -198,6 +244,7 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
     r = chat(role, messages, max_tokens=max_tokens, timeout=timeout, tiers=tiers,
              temperature=eff_temp, cancel_check=cancel_check)
     # 注：豆包 DOM 兜底通道已删除（豆包审查 C-P1，实测不可用）
+    _record_usage(role, r, messages)
     return r
 
 

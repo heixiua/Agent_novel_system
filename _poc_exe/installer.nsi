@@ -3,13 +3,16 @@
 !define APP_TITLE "MoAn Novel Studio"
 !define APP_VERSION "0.1.0"
 !define APP_EXE "MoAn.exe"
-; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist38 installer.nsi
+!define APP_ICON "moan.ico"
+; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist45 installer.nsi
 !ifndef DIST_DIR
-  !define DIST_DIR "dist43"
+  !define DIST_DIR "dist45"
 !endif
 
 Name "${APP_TITLE}"
 OutFile "MoAn-Setup-${APP_VERSION}.exe"
+Icon "${APP_ICON}"
+UninstallIcon "${APP_ICON}"
 InstallDir "$LOCALAPPDATA\Programs\MoAn"
 InstallDirRegKey HKCU "Software\MoAn" "InstallDir"
 RequestExecutionLevel user

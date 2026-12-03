@@ -33,8 +33,9 @@ services:
       - ./library:/app/library
       # 引擎（角色/闸门/判据），只读挂载
       - ./engine:/app/engine:ro
-      # LLM 密钥（从宿主机 .env 读，不打进镜像）
-      - ${HOME}/.dsh/.env:/keys/.env:ro
+      # 注：LLM 密钥统一从根目录 .env 读（env_file 已注入容器）。
+      # 早前的 ${HOME}/.dsh/.env 挂载在 Windows 上会把不存在的路径建成目录，
+      # 导致容器里 /keys/.env 变成文件夹、读密钥失败，故移除。
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8770/api/health',timeout=4).status==200 else 1)"]
       interval: 30s
