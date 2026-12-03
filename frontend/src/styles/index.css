@@ -30,11 +30,8 @@
   --topbar-h: 56px;
   --bottombar-h: 32px;
   --left-w: 320px;
-  /* 正文容器最大宽。
-     之前写死 760px：13" 笔记本上刚好，27" 2K 屏上左右各空 900px，像贴了张小纸条。
-     改成随视口弹性：小屏不低于 760（保排版），大屏长到 1160 封顶（约 68–70 字/行，
-     再宽眼睛要来回扫）。真正的"自适应"是跟着窗口变，不是换了个固定值。 */
-  --reading-max: clamp(760px, 66vw, 1160px);
+  /* 正文容器：铺满中间栏（不再有像素上限，见 .reading-area） */
+  --reading-max: 100%;
 
   color-scheme: light;
 }
@@ -60,27 +57,25 @@ body {
 }
 
 /* 正文用衬线（马良实测：Lora, serif；中文回落宋体）
-   字号随视口微调：13" 约 16px，27" 到 17px，不写死 */
+   字号跟视口一起长：13" 16px，27" 2K 到 21px。早先封在 17.5px，
+   大屏上就是一小片字漂在中间——"留白"的观感一半来自字号没跟上。 */
 .prose-read {
   font-family: "Lora", "Noto Serif SC", "Songti SC", "SimSun", "Source Han Serif SC", serif;
-  font-size: clamp(16px, 0.15vw + 14px, 17.5px);
+  font-size: clamp(16px, 0.42vw + 10px, 21px);
   line-height: 1.9; /* 中文正文行高：1.9 比 1.8 更松快 */
   color: rgb(var(--ink));
   /* 首行缩进 32px（马良实测 text-indent:32px）—— 中文小说的标准排版 */
   text-indent: 2em;
 }
 
-/* 正文容器：宽屏居中限宽，窄屏自适应；左右 padding 跟随视口 */
+/* 正文容器：铺满中间栏，只留呼吸用的侧边距。
+   不再设像素上限——27" 上 1160px 封顶会让左右各空 540px，看着像贴了张纸条。
+   宽度靠 padding 收，字号靠上面的 clamp 放大，两者一起保证"铺满但不挤"。
+   注意别给这里再加 margin-inline:auto：它让 flex 子项放弃 stretch 变成 fit-content，
+   章头（章号+章名+按钮）会被挤成一团居中，跟正文左边缘对不上。 */
 .reading-area {
-  max-width: min(var(--reading-max), 100%);
-  margin-inline: auto;
-  padding: 10px clamp(16px, 2.4vw, 36px) 10px clamp(18px, 3vw, 44px);
-}
-
-@media (max-width: 900px) {
-  :root {
-    --reading-max: 100%;
-  }
+  max-width: 100%;
+  padding: 10px clamp(24px, 2.6vw, 64px) 10px clamp(28px, 3vw, 72px);
 }
 
 /* 段落之间：马良实测 margin 12px 0 0 + padding 4px 0 */

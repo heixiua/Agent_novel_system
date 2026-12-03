@@ -1208,7 +1208,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 <span className="text-xl font-normal text-ink-3">
                   {activeCh != null ? String(activeCh).padStart(2, "0") : "--"}
                 </span>
-                <h1 className="min-w-[8em] flex-1 whitespace-nowrap font-serif text-xl font-semibold text-ink">
+                <h1 className="min-w-0 truncate whitespace-nowrap font-serif text-xl font-semibold text-ink">
                   {curCh?.title || (activeCh != null ? `第${activeCh}章` : "未选择章节")}
                 </h1>
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 pb-1">
@@ -1301,7 +1301,11 @@ export function WorkspacePage({ user }: { user: User }) {
                     if (activeCh != null) stashLocalDraft(activeCh, v);
                   }}
                   spellCheck={false}
-                  placeholder="在左侧选择章节开始写作…"
+                  placeholder={
+                    activeCh == null
+                      ? "在左侧选择章节开始写作…"
+                      : "这章还是空的，从第一句开始写。"
+                  }
                   className="prose-read reading-area block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent pb-24 outline-none placeholder:text-ink-3"
                 />
               </div>

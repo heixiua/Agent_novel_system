@@ -4,9 +4,9 @@
 !define APP_VERSION "0.1.0"
 !define APP_EXE "MoAn.exe"
 !define APP_ICON "moan.ico"
-; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist50 installer.nsi
+; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist51 installer.nsi
 !ifndef DIST_DIR
-  !define DIST_DIR "dist50"
+  !define DIST_DIR "dist51"
 !endif
 
 Name "${APP_TITLE}"
