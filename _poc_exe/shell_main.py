@@ -32,7 +32,7 @@ os.environ.setdefault("PORT", "8790")
 
 def mount_frontend(app) -> None:
     """把 frontend/dist 挂到根路径，SPA 未知路由回退 index.html。"""
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, JSONResponse
     from fastapi.staticfiles import StaticFiles
 
     if not DIST.is_dir():
@@ -46,7 +46,10 @@ def mount_frontend(app) -> None:
 
     @app.get("/{spa_path:path}", include_in_schema=False)
     def _spa(spa_path: str):
-        # /api/* 已被各 router 注册，FastAPI 先匹配具体路由；这里只兜底前端路由
+        # /api/* 已被各 router 注册，FastAPI 先匹配具体路由；这里只兜底前端路由。
+        # 没命中的 /api/* 回 JSON 404，不要回首页 HTML（审查 P3）。
+        if spa_path == "api" or spa_path.startswith("api/"):
+            return JSONResponse({"detail": "接口不存在"}, status_code=404)
         candidate = DIST / spa_path
         if spa_path and candidate.is_file():
             return FileResponse(str(candidate))

@@ -42,7 +42,7 @@ HOST = os.environ.get("MOAN_HOST", "127.0.0.1").strip() or "127.0.0.1"
 
 
 def mount_frontend(app) -> None:
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, JSONResponse
     from fastapi.staticfiles import StaticFiles
 
     if not (FRONTEND_DIST / "index.html").is_file():
@@ -56,6 +56,10 @@ def mount_frontend(app) -> None:
 
     @app.get("/{spa_path:path}", include_in_schema=False)
     def _spa(spa_path: str):
+        # 没命中的 /api/* 不能回 SPA 首页：客户端会把 HTML 当 JSON 解析，
+        # 日志里也看不出是"路由写错了"还是"服务挂了"（审查 P3）。
+        if spa_path == "api" or spa_path.startswith("api/"):
+            return JSONResponse({"detail": "接口不存在"}, status_code=404)
         candidate = FRONTEND_DIST / spa_path
         if spa_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST):
             return FileResponse(str(candidate))

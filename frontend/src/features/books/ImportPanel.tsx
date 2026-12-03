@@ -16,6 +16,13 @@ type Preview = {
   chapters: { number: number; title: string; chars: number; head: string }[];
 };
 
+/** 小文件别显示成 0KB（审查 P3）。 */
+function fmtSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 export function ImportPanel({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
@@ -105,7 +112,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
               选择文件
             </button>
             <span className="truncate text-2xs text-ink-3">
-              {file ? `${file.name} · ${Math.round(file.size / 1024)}KB` : "还没有选文件"}
+              {file ? `${file.name} · ${fmtSize(file.size)}` : "还没有选文件"}
             </span>
             <input
               ref={inputRef}

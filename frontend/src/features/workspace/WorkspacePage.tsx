@@ -372,8 +372,8 @@ export function WorkspacePage({ user }: { user: User }) {
         if (ch.chapters.length) {
           const first = ch.chapters[0].number;
           setActiveCh(first);
-          const rc = await api.readChapter(bookId, first);
-          if (alive) setText(rc.text);
+          // 与手动点章节走同一条路，本地草稿才会被提示恢复（审查 P2）
+          await hydrateChapter(first);
         }
       } catch (e) {
         if (alive) setErr(e instanceof Error ? e.message : "加载失败");
@@ -412,6 +412,30 @@ export function WorkspacePage({ user }: { user: User }) {
     };
   }, [bookId, chapters]);
 
+  /**
+   * 把某章正文读进编辑区，并处理"本地还有没保存的草稿"这件事。
+   *
+   * 审查 P2：首屏加载原来直接 readChapter + setText，绕过了这里的草稿比对，
+   * 结果刷新后直接显示磁盘正文、草稿静默留在 localStorage 里，用户以为丢了。
+   * 现在首次进入和手动点章节走同一条路。
+   */
+  async function hydrateChapter(n: number) {
+    const r = await api.readChapter(bookId, n);
+    // 只在本地内容与磁盘不同时提示，不自动覆盖磁盘，避免把别人的修改顶掉。
+    const local = readLocalDraft(n);
+    if (local && local.t !== r.text) {
+      const when = local.at ? new Date(local.at).toLocaleString() : "上次编辑";
+      if (confirm(`发现未保存的本地草稿（${when}），要恢复吗？\n选「取消」则丢弃该草稿、使用磁盘内容。`)) {
+        setText(local.t);
+        setDirty(true);
+        return;
+      }
+      clearLocalDraft(n);
+    }
+    setText(r.text);
+    setDirty(false);
+  }
+
   async function openChapter(n: number) {
     if (dirty && !confirm("当前章有未保存修改，确定切换？")) return;
     setActiveCh(n);
@@ -420,24 +444,7 @@ export function WorkspacePage({ user }: { user: User }) {
     setAsset(null);
     setMode("write");
     try {
-      const r = await api.readChapter(bookId, n);
-      // 审查 P2（#8）：刷新/崩溃后，本地暂存优先。只在本地内容比磁盘新时提示，
-      // 不自动覆盖磁盘，避免把旧内容顶掉别人的修改。
-      const local = readLocalDraft(n);
-      if (local && local.t !== r.text) {
-        const when = local.at ? new Date(local.at).toLocaleString() : "上次编辑";
-        if (confirm(`发现未保存的本地草稿（${when}），要恢复吗？\n选「取消」则丢弃该草稿、使用磁盘内容。`)) {
-          setText(local.t);
-          setDirty(true);
-        } else {
-          clearLocalDraft(n);
-          setText(r.text);
-          setDirty(false);
-        }
-      } else {
-        setText(r.text);
-        setDirty(false);
-      }
+      await hydrateChapter(n);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "读取失败");
     }

@@ -65,6 +65,12 @@ def test_import_dry_run_then_real(client, auth):
     assert "他推开门" in first["text"]
     assert first["text_matches_index"] is True
 
+    # 字数口径：预览与入库必须是同一个数（审查 P3，曾经预览 53 / 入库 68）
+    assert body["total_chars"] == res["total_chars"], (body["total_chars"], res["total_chars"])
+    assert sum(c["word_count"] for c in chs) == body["total_chars"], (
+        [c["word_count"] for c in chs], body["total_chars"]
+    )
+
     client.delete(f"/api/books/{bid}", headers=auth)
 
 

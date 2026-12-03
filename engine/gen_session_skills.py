@@ -29,7 +29,7 @@ for role, (label, when, rule) in ROLE_DESC.items():
         "---", "",
         f"# 小说{label}（API 级骨架，非会话岗 SKILL）", "",
         "> ⚠ 本文件由 `01_引擎/gen_session_skills.py` 生成，用途是**API 级**拼上下文（api_client）。",
-        "> **会话岗位实际读的是** `…\\.user_skills\\novel-<role>-protocol\\SKILL.md`（带探针行的那份）；",
+        "> **会话岗位实际读的是** `…\\.skill_archive_20261203\\novel-<role>-protocol\\SKILL.md`（带探针行的那份）；",
         "> 两份口径不一致时**以装的那份为准**（`card_gate.check_skill` 派卡前已核那份带探针行）。",
         "> 谁要是把本文件当“岗位约束”去改，改了等于没改——改真源，别改这里。",
         f"> 用途：用户在电脑前用会话改稿时调用。API 级对应 roles/prompts/{PROMPT_FILES.get(role,'')}。",

@@ -50,8 +50,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent
-# 岗位会话级 SKILL（豆包 .user_skills，开工第一眼看到的东西）。第四查扫这些。
-DOUBAO_SKILLS = Path(os.environ.get("LOCALAPPDATA", "")) / "Doubao/User Data/Default/.doubao/agent_mode/workspace/.user_skills"
+# 岗位会话级 SKILL 的冻结副本（2026-12-03 从 .user_skills 移出，避免再注入会话）。
+# 第四查仍按原探针行校验这些文件；它们是引擎的协议真源，不再作为豆包技能加载。
+DOUBAO_SKILLS = Path(os.environ.get("LOCALAPPDATA", "")) / "Doubao/User Data/Default/.doubao/agent_mode/workspace/.skill_archive_20261203"
 ROLE_SKILL = {
     "writer": DOUBAO_SKILLS / "novel-writer-constraint/SKILL.md",
     "qc": DOUBAO_SKILLS / "novel-qc-protocol/SKILL.md",

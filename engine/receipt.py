@@ -35,7 +35,7 @@ BOOKS = ENGINE / "02_书库"
 sys.path.insert(0, str(HERE))
 from reject import card_md5  # noqa: E402
 
-# 各岗探针行（与 .user_skills 里的 SKILL 一字不差；写错=没装填）
+# 各岗探针行（与 .skill_archive_20261203 里的冻结 SKILL 一字不差；写错=没装填）
 PROBES = {
     "writer":  "读约束包｜接收动作不算做功",
     "qc":      "读包｜必改必须指到行",

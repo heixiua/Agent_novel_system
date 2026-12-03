@@ -29,6 +29,27 @@ MAX_CHARS = 8_000_000   # 单文件上限（约 400 万汉字）
 MAX_CHAPTERS = 3000
 
 
+# ── 字数口径（唯一出口）───────────────────────────────────────────────
+# 审查 P3：同一份稿子预览说 53 字、入库说 68 字。原因是预览用 len(text)，
+# 入库时又把章标题拼进了正文再按"去空白字数"统计，两套算法。
+# 现在正文拼装与计数都走这两个函数，预览所示即入库所得。
+
+def chapter_body(ch: "ParsedChapter") -> str:
+    """章节落盘的正文字节。
+
+    标题不写进正文：标题已存在 Chapter.title 和文件名里，写作台也会单独渲染，
+    再往正文第一行塞一遍，打开就是「第一章 雨夜」出现两次。
+    这里保留成函数是为了让"最终正文"只有一个出口，预览字数与入库字数同源。
+    """
+    return ch.text
+
+
+def count_chars(s: str) -> int:
+    """字数 = 去掉所有空白后的字符数（中文习惯，不含空格换行）。"""
+    return len(re.sub(r"\s+", "", s))
+
+
+
 @dataclass
 class ParsedChapter:
     number: int
@@ -142,7 +163,7 @@ def parse(raw: bytes, mode: str = "auto", target_chars: int = 2500) -> ParseResu
     if not chapters:
         return ParseResult(False, mode, error="没有可导入的正文")
 
-    total = sum(len(c.text) for c in chapters)
+    total = sum(count_chars(chapter_body(c)) for c in chapters)
     how = "按章节标题" if used == "heading" else f"按每章约 {target_chars} 字"
     return ParseResult(
         True, used, chapters,

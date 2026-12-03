@@ -129,8 +129,11 @@ async def import_book(
     if not parsed.ok:
         raise HTTPException(400, parsed.error or "解析失败")
 
+    # 字数口径必须和入库一致：都按"最终正文（含补上的标题）去掉空白"统计，
+    # 否则预览说 53 字、库里说 68 字（审查 P3）。
     preview = [
-        {"number": c.number, "title": c.title, "chars": len(c.text),
+        {"number": c.number, "title": c.title,
+         "chars": import_service.count_chars(import_service.chapter_body(c)),
          "head": c.text[:60].replace("\n", " ")}
         for c in parsed.chapters[:30]
     ]
@@ -138,7 +141,10 @@ async def import_book(
         return {
             "ok": True, "dry_run": True, "mode": parsed.mode, "note": parsed.note,
             "count": len(parsed.chapters),
-            "total_chars": sum(len(c.text) for c in parsed.chapters),
+            "total_chars": sum(
+                import_service.count_chars(import_service.chapter_body(c))
+                for c in parsed.chapters
+            ),
             "chapters": preview,
         }
 
@@ -161,14 +167,14 @@ async def import_book(
         rel = f"chapters/第{c.number:02d}章.md"
         path = safe_join(root, rel)
         path.parent.mkdir(parents=True, exist_ok=True)
-        body = c.text if not c.title or c.text.startswith(c.title) else f"{c.title}\n\n{c.text}"
+        body = import_service.chapter_body(c)
         path.write_text(body, encoding="utf-8", newline="\n")
         if path.read_text(encoding="utf-8") != body:  # T3 读回
             raise HTTPException(500, f"第 {c.number} 章写入后读回不一致")
         session.add(Chapter(
             book_id=book.id, number=c.number, title=c.title, rel_path=rel,
             md5=hashlib.md5(body.encode("utf-8")).hexdigest(),
-            word_count=len(re.sub(r"\s+", "", body)),
+            word_count=import_service.count_chars(body),
         ))
         written += 1
 
@@ -177,7 +183,10 @@ async def import_book(
     return {
         "ok": True, "dry_run": False, "mode": parsed.mode, "note": parsed.note,
         "book": _book_dict(book), "chapters": written,
-        "total_chars": sum(len(c.text) for c in parsed.chapters),
+        "total_chars": sum(
+            import_service.count_chars(import_service.chapter_body(c))
+            for c in parsed.chapters
+        ),
     }
 
 
