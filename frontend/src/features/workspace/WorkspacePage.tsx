@@ -1284,8 +1284,11 @@ export function WorkspacePage({ user }: { user: User }) {
                 </div>
               )}
 
-              {/* 正文（限宽 700px 居中，16px / 行高 1.9，衬线） */}
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              {/* 正文（限宽随视口弹性，16px / 行高 1.9，衬线）
+                  高度用 flex 撑满：原来给 textarea 挂 min-h-full（min-height:100%），
+                  父级是 flex 计算出的高度而不是显式 height，百分比解析不出来，
+                  结果编辑框只有内容那三四行高，27" 屏上下面一大片空白。 */}
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <textarea
                   ref={editorRef}
                   value={text}
@@ -1299,7 +1302,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   }}
                   spellCheck={false}
                   placeholder="在左侧选择章节开始写作…"
-                  className="prose-read reading-area block min-h-full w-full resize-none bg-transparent pb-24 outline-none placeholder:text-ink-3"
+                  className="prose-read reading-area block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent pb-24 outline-none placeholder:text-ink-3"
                 />
               </div>
 

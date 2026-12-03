@@ -103,6 +103,7 @@
 | git 全局代理指向已失效的 `127.0.0.1:7899` | 已清除。GitHub 走 `gh-proxy.com` |
 | PowerShell 写 UTF8 带 BOM | 服务端 `json.loads` 会拒。已改 `utf-8-sig` 容错 |
 | `clamp()` 用在 `#hlLayer` 左右 padding | 百分比按不同包含块解析，高亮会错位。必须固定 px |
+| 换了 exe 图标，桌面还显示旧图标 | 不是没打进 exe，是 Windows 图标缓存（`%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db`，约 15 个）。处理：结束 explorer → 删 iconcache_*.db → 重启 explorer。先 `ExtractAssociatedIcon` 验 exe 内图标，再动缓存，别反过来 |
 
 ### 小说系统
 | 坑 | 教训 |
