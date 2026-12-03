@@ -214,6 +214,9 @@ async def post_message(
     book = await _own_book(book_id, user, session)
     cs = await _get_session(book_id, sid, session)
     root = Path(book.content_root)
+    from server.services import quota_service
+
+    await quota_service.assert_quota(session, user)  # 额度：超额直接 402
 
     # 1) 存用户消息
     user_msg = ChatMessage(session_id=sid, role="user", content=body.content)

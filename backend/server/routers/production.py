@@ -553,6 +553,11 @@ async def generate_chapter_async(
     task_worker.start_worker()  # 懒启动（幂等）：保证有消费端
     book = await _own_book(book_id, user, session)
 
+    # 额度闸门：在入队前拦，避免任务列表里多一条"额度不足"的红记录
+    from server.services import quota_service
+
+    await quota_service.assert_quota(session, user)
+
     # 审查 P3（#17）：空指令 + 装配内容不足时，原来会先建一条任务再在 worker 里失败，
     # 任务列表里平白多一条红记录。这里在入队前拦掉，直接给可操作提示。
     if not (body.instruction or "").strip():
@@ -605,6 +610,11 @@ async def generate_chapter_route(
     全过程登记进 tasks（step 级 checkpoint），失败也留下轨迹。
     """
     from server.services import llm_service as _ls
+
+    # 额度闸门：超额直接 402，不装配、不进任务队列、不烧上游
+    from server.services import quota_service
+
+    await quota_service.assert_quota(session, user)
 
     _ls.set_user_context(user.id)  # 让 _chat 读到该用户为各 role 配的温度
     from lib.models import Task, TaskEvent
@@ -820,6 +830,9 @@ async def continue_at_cursor_route(
     from server.services import llm_service
 
     await _own_book(book_id, user, session)  # 鉴权：确认是本人的书
+    from server.services import quota_service
+
+    await quota_service.assert_quota(session, user)  # 额度：超额不烧上游
 
     # 校验 before/after 与 cursor 自洽（防前端乱传导致上下文错位）
     before = body.before
@@ -887,6 +900,9 @@ async def ai_text_task(
     await _own_book(book_id, user, session)
     if not body.text.strip():
         raise HTTPException(status_code=400, detail="正文为空")
+    from server.services import quota_service
+
+    await quota_service.assert_quota(session, user)
 
     tpl = _TEXT_TASKS.get(body.kind)
     if tpl is None:

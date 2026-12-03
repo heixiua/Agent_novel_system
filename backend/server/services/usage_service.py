@@ -132,13 +132,27 @@ def month_tokens(user_id: str) -> int:
     return n
 
 
-def quota_state(user_id: str) -> dict:
-    """当前额度状态。未启用配额时 limit=0 表示不限。"""
+def month_tokens_by_user() -> dict[str, int]:
+    """一次扫盘算出所有账号本月用量（管理员看板用，别按人去读文件）。"""
+    start = datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    cutoff = start.isoformat(timespec="seconds")
+    out: dict[str, int] = {}
+    for row in _iter_rows(31):
+        if (row.get("at") or "") < cutoff:
+            continue
+        uid = row.get("user_id") or ""
+        out[uid] = out.get(uid, 0) + int(row.get("prompt_tokens") or 0) + int(row.get("completion_tokens") or 0)
+    return out
+
+
+def quota_state(user_id: str, limit: int | None = None) -> dict:
+    """当前额度状态。limit=None 时退回全局配置；limit=0 表示不限。"""
     used = month_tokens(user_id)
-    limit = int(settings.free_monthly_tokens or 0) if settings.quota_enabled else 0
+    if limit is None:
+        limit = int(settings.free_monthly_tokens or 0) if settings.quota_enabled else 0
     return {
         "ok": True,
-        "enabled": bool(settings.quota_enabled),
+        "enabled": bool(limit),
         "used_tokens": used,
         "limit_tokens": limit,
         "remaining": max(0, limit - used) if limit else 0,

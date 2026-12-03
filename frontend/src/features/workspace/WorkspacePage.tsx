@@ -43,6 +43,7 @@ import { ContinuePanel } from "@/features/production/ContinuePanel";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { SettingsPanel } from "@/features/workspace/SettingsPanel";
 import { BackupPanel } from "@/features/workspace/BackupPanel";
+import { UsagePanel } from "@/features/workspace/UsagePanel";
 import { StructureView } from "@/features/workspace/StructureView";
 import { TaskListView } from "@/features/workspace/TaskListView";
 
@@ -127,6 +128,8 @@ export function WorkspacePage({ user }: { user: User }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 备份/恢复弹窗（审查 P2 #11：替代 window.prompt）
   const [backupOpen, setBackupOpen] = useState(false);
+  // 用量统计（服务端账本；管理员可在此改额度）
+  const [usageOpen, setUsageOpen] = useState(false);
   // 顶栏「工具」下拉
   const [toolsOpen, setToolsOpen] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
@@ -1676,6 +1679,8 @@ export function WorkspacePage({ user }: { user: User }) {
         />
       )}
 
+      {usageOpen && <UsagePanel onClose={() => setUsageOpen(false)} />}
+
       {/* 工具面板（审查 P1 #3：原来点「工具」没有任何反应） */}
       {toolsOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/20" onClick={() => setToolsOpen(false)}>
@@ -1693,6 +1698,7 @@ export function WorkspacePage({ user }: { user: User }) {
               {(
                 [
                   ["备份 / 恢复（整书）", () => setBackupOpen(true)],
+                  ["用量统计", () => setUsageOpen(true)],
                   ["导出整书 Markdown", () => void exportWholeBook("md")],
                   ["导出整书纯文本", () => void exportWholeBook("txt")],
                   ["重新对账（文件↔索引）", () => void reindexBook()],

@@ -339,6 +339,38 @@ export const api = {
       `/books/${bookId}/reindex`,
       { method: "POST" },
     ),
+  // 用量（服务端账本；客户端不计数）
+  usageSummary: (days = 30) =>
+    request<{
+      ok: boolean;
+      days: number;
+      scope: string;
+      total: { calls: number; ok: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; degraded: number };
+      by_model: Record<string, { calls: number; prompt_tokens: number; completion_tokens: number }>;
+      by_day: Record<string, { calls: number; prompt_tokens: number; completion_tokens: number }>;
+      by_role: Record<string, { calls: number; prompt_tokens: number; completion_tokens: number }>;
+    }>(`/usage/summary?days=${days}`),
+  usageQuota: () =>
+    request<{
+      ok: boolean;
+      enabled: boolean;
+      scope: "user" | "global" | "none";
+      used_tokens: number;
+      limit_tokens: number;
+      remaining: number;
+      exceeded: boolean;
+    }>("/usage/quota"),
+  usageUsers: () =>
+    request<{
+      ok: boolean;
+      days: number;
+      users: { id: string; username: string; display_name: string; is_admin: boolean; used_tokens: number; quota_tokens: number }[];
+    }>("/usage/users"),
+  setUserQuota: (uid: string, tokens: number) =>
+    request<{ ok: boolean; user_id: string; quota_tokens: number }>(`/usage/users/${uid}/quota`, {
+      method: "POST",
+      body: { tokens },
+    }),
   // AI 通道（我方自己的接口，包装 vendored 后端能力；UI 我方实现）
   // 注：原 webAiGateway(/web-ai/gateway) 已随豆包 DOM 通道删除，后端无此路由
   aiChannels: () =>
