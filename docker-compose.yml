@@ -1,0 +1,67 @@
+# ============================================================
+# 墨案 · 小说创作工作台 · 生产编排
+# 用法：
+#   cp .env.example .env   # 然后改 JWT_SECRET 等
+#   docker compose up -d --build
+# 访问：http://localhost:8080
+# ============================================================
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: novel-studio-backend:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # 容器内固定值（覆盖 .env 里可能给本机用的值）
+      ENV: prod
+      DEBUG: "false"
+      HOST: 0.0.0.0
+      PORT: "8770"
+      DATA_DIR: /data
+      # SQLite 落在 /data（挂卷持久化）；要换 Postgres 就改这行
+      DB_URL: ${DB_URL:-sqlite+aiosqlite:////data/app.db}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      NOVEL_ENGINE_DIR: /app/engine
+    volumes:
+      # 内容真源（书库）+ 运行时数据，必须持久化
+      - novel_data:/data
+      # 书库（文件即真源，挂进来只读也行；写草稿需要可写）
+      - ./library:/app/library
+      # 引擎（角色/闸门/判据），只读挂载
+      - ./engine:/app/engine:ro
+      # LLM 密钥（从宿主机 .env 读，不打进镜像）
+      - ${HOME}/.dsh/.env:/keys/.env:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8770/api/health',timeout=4).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - novel_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: novel-studio-frontend:latest
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - novel_net
+
+volumes:
+  novel_data:
+    driver: local
+
+networks:
+  novel_net:
+    driver: bridge

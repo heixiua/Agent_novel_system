@@ -1,0 +1,57 @@
+{
+ "book": "我在南梁写死法",
+ "chapter": 1,
+ "md5": "BCBF9779",
+ "md5_full": "BCBF97794C07",
+ "confirmed": true,
+ "reviewer": "出资人",
+ "at": "2026-11-26 00:19:02",
+ "note": "质检复检第1轮通过（必改0）；2条P1经质检判误报并复跑取证，签豁免；P2=28中7条为void配置债、正文非失控",
+ "gate_evidence": "我在南梁写死法_第01章_20261126_001220.json",
+ "gate_ran": 25,
+ "gate_p1": 2,
+ "waived_p1": [
+  {
+   "tool": "物逻辑配平.py",
+   "count": 1
+  },
+  {
+   "tool": "chapter_hygiene_check.py",
+   "count": 1
+  }
+ ],
+ "p2_over": 8,
+ "accept_p2_over": true,
+ "qc_report": "质检报告_第1章.md",
+ "continuity": {
+  "main_place": "公堂",
+  "places": [
+   "公堂",
+   "门口",
+   "堂上",
+   "书铺",
+   "后间",
+   "堂上",
+   "铺子",
+   "堂上",
+   "铺子",
+   "堂上",
+   "铺子",
+   "堂上",
+   "铺子",
+   "书铺",
+   "后间",
+   "书铺",
+   "廊下"
+  ],
+  "start": "",
+  "date": "",
+  "place": ""
+ },
+ "unverified": [],
+ "body_file": "第01章.md",
+ "void": true,
+ "void_reason": "人审推翻：人审细读判不过关：对话成问答墙、解释代替动作、母题词滥用",
+ "void_by": "出资人",
+ "void_at": "2026-11-26 00:59:26"
+}

@@ -1,0 +1,68 @@
+[project]
+name = "novel-studio"
+version = "0.1.0"
+description = "小说创作工作台 · 后端"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "aiosqlite>=0.20.0",
+    "alembic>=1.14.0",
+    "pyjwt>=2.10.0",
+    "pwdlib[argon2]>=0.2.1",
+    "python-multipart>=0.0.17",
+    "httpx>=0.28.0",
+    "python-dotenv>=1.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "pre-commit>=4.0.0",
+    "import-linter>=2.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lib", "server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+asyncio_mode = "auto"
+markers = [
+    "unit: 快速、隔离、不触达真实 I/O 或外部服务的测试",
+    "integration: 跨模块真实协作测试；禁止 mock 被测 module 的公共入口（否则是在测 mock 本身）",
+    "e2e: 端到端、依赖真实外部资源；CI 默认跳过",
+    "uses_db: 触达真实数据库的测试（repo/DAO/ORM/迁移）",
+]
+
+[tool.coverage.run]
+source = ["lib", "server"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+# 架构分层强制（学到 Shotwise）：依赖只能单向，lib 不得反向依赖 server
+[tool.importlinter]
+root_packages = ["lib"]
+
+[[tool.importlinter.contracts]]
+name = "lib 不得依赖 server（依赖单向）"
+type = "forbidden"
+source_modules = ["lib"]
+forbidden_modules = ["server"]

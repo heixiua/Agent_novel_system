@@ -1,0 +1,32 @@
+{"ev": "dispatch", "ts": "2026-11-25 23:30:54", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "DB-01", "card_md5": "2B35693F9212", "file": "第01章/任务卡.md"}
+{"ev": "reject", "ts": "2026-11-25 23:30:01", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "source": "gate", "card_md5": "2B35693F9212", "body_md5": "2D84FABD99A5", "items": 10, "file": "reject_我在南梁写死法_第01章_2D84FABD_20261125_233001.json", "by": "总控豆包"}
+{"ev": "accept", "ts": "2026-11-25 23:47:52", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "DB-01", "card_md5": "2B35693F9212", "body_md5": "BCBF97794C07", "p1": 2, "exit": 2, "verdict": "不可放行"}
+{"ev": "accept", "ts": "2026-11-26 00:10:30", "book": "我在南梁写死法", "chapter": 1, "role": "qc", "card": "DB-01", "card_md5": "2B35693F9212", "body_md5": "BCBF97794C07", "p1": 2, "exit": 2, "verdict": "不可放行"}
+{"ev": "reject", "ts": "2026-11-26 00:59:38", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "source": "human", "card_md5": "2B35693F9212", "body_md5": "BCBF97794C07", "items": 10, "file": "reject_我在南梁写死法_第01章_BCBF9779_20261126_005938.json", "by": "出资人"}
+{"ev": "dispatch", "ts": "2026-11-26 00:59:38", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "DB-01", "card_md5": "2B35693F9212", "file": "第01章/任务卡.md"}
+{"ev": "reject", "ts": "2026-11-26 01:07:47", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "source": "human", "card_md5": "2B35693F9212", "body_md5": "BCBF97794C07", "items": 6, "file": "reject_我在南梁写死法_第01章_BCBF9779_20261126_010747.json", "by": "出资人"}
+{"ev": "dispatch", "ts": "2026-11-26 01:08:02", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-REWRITE", "card_md5": "2B35693F9212", "file": "第01章/任务卡.md"}
+{"ev": "reject", "ts": "2026-11-26 01:32:09", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "source": "control", "card_md5": "2B35693F9212", "body_md5": "54A0E4A08CC1", "items": 6, "file": "reject_我在南梁写死法_第01章_54A0E4A0_20261126_013209.json", "by": "总控"}
+{"ev": "dispatch", "ts": "2026-11-26 01:37:27", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R2", "card_md5": "65FDDA068DDE", "file": "第01章/任务卡.md"}
+{"ev": "dispatch", "ts": "2026-11-26 01:40:19", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R2", "card_md5": "B16DFB849022", "file": "第01章/任务卡.md"}
+{"ev": "dispatch", "ts": "2026-11-26 01:43:22", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R2", "card_md5": "EC1AE165B247", "file": "第01章/任务卡.md"}
+{"ev": "accept", "ts": "2026-11-26 02:14:49", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R2", "card_md5": "EC1AE165B247", "body_md5": "BADF566F79B5", "p1": 0, "exit": 0, "verdict": "可放行"}
+{"ev": "dispatch", "ts": "2026-11-26 02:15:42", "book": "我在南梁写死法", "chapter": 1, "role": "qc", "card": "DB-01-R2", "card_md5": "C6AEE4F2C91F", "file": "第01章/任务卡.md"}
+{"ev": "reject", "ts": "2026-11-26 12:08:01", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "source": "qc", "card_md5": "C6AEE4F2C91F", "body_md5": "BADF566F79B5", "items": 6, "file": "reject_我在南梁写死法_第01章_BADF566F_20261126_120801.json", "by": "总控"}
+{"ev": "dispatch", "ts": "2026-11-26 12:08:23", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "DB-01-R2", "card_md5": "C7795D6A87FF", "file": "第01章/任务卡.md"}
+{"ev": "reject", "ts": "2026-11-26 12:15:16", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "source": "qc", "card_md5": "C7795D6A87FF", "body_md5": "F02220A9BB6B", "items": 7, "file": "reject_我在南梁写死法_第01章_F02220A9_20261126_121516.json", "by": "总控"}
+{"ev": "dispatch", "ts": "2026-11-26 12:15:31", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "DB-01-R2", "card_md5": "813E2303B615", "file": "第01章/任务卡.md"}
+{"ev": "accept", "ts": "2026-11-26 12:55:21", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "", "card_md5": "53C31DFC2892", "body_md5": "E351DC3685AA", "p1": 0, "exit": 0, "verdict": "可放行"}
+{"ev": "accept", "ts": "2026-11-26 12:56:25", "book": "我在南梁写死法", "chapter": 1, "role": "reviser", "card": "", "card_md5": "53C31DFC2892", "body_md5": "E351DC3685AA", "p1": 0, "exit": 0, "verdict": "可放行"}
+{"ev": "dispatch", "ts": "2026-11-26 15:21:09", "book": "我在南梁写死法", "chapter": 2, "role": "writer", "card": "DB-02", "card_md5": "698D77635E60", "file": "第02章/任务卡.md"}
+{"ev": "dispatch", "ts": "2026-11-26 15:26:49", "book": "我在南梁写死法", "role": "research", "card": "DB-RES-01-R2", "card_md5": "C4575E89C353", "file": "outlines/01_大纲与规划/任务卡_DB-RES-01-R2.md", "by": "research_audit.py --dispatch"}
+{"ev": "dispatch", "ts": "2026-11-26 15:40:50", "book": "我在南梁写死法", "chapter": 2, "role": "writer", "card": "DB-02", "card_md5": "5C03E432A973", "file": "第02章/任务卡.md"}
+{"ev": "dispatch", "ts": "2026-11-26 15:43:25", "book": "我在南梁写死法", "chapter": 2, "role": "writer", "card": "DB-02", "card_md5": "698D77635E60", "file": "第02章/任务卡.md"}
+{"ev": "research_audit", "ts": "2026-11-26 15:58:02", "book": "我在南梁写死法", "card": "DB-RES-01-R2", "card_md5": "C4575E89C353", "body": "调研_卷2-6底稿.md", "p1": 0, "p2": 1, "verdict": "可收单", "by": "research_audit.py"}
+{"ev": "accept", "ts": "2026-11-26 16:41:00", "book": "我在南梁写死法", "chapter": 2, "role": "writer", "card": "DB-02", "card_md5": "58930F723893", "body_md5": "F3B4C792F34F", "p1": 0, "exit": 0, "verdict": "可放行"}
+{"ev": "dispatch", "ts": "2026-11-26 17:20:29", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R", "card_md5": "22F22A9BA0EB", "file": "第01章/任务卡.md"}
+{"ev": "dispatch", "ts": "2026-11-26 17:50:52", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R", "card_md5": "034296A896BB", "file": "第01章/任务卡.md"}
+{"ev": "dispatch", "ts": "2026-11-26 18:30:02", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "card": "DB-01-R", "card_md5": "034296A896BB", "file": "第01章/任务卡.md"}
+{"ev": "reject", "ts": "2026-11-26 21:58:09", "book": "我在南梁写死法", "chapter": 2, "role": "reviser", "source": "human", "card_md5": "58930F723893", "body_md5": "F3B4C792F34F", "items": 2, "file": "reject_我在南梁写死法_第02章_F3B4C792_20261126_215809.json", "by": "出资人"}
+{"ev": "reject", "ts": "2026-11-26 21:58:32", "book": "我在南梁写死法", "chapter": 1, "role": "writer", "source": "human", "card_md5": "034296A896BB", "body_md5": "E351DC3685AA", "items": 3, "file": "reject_我在南梁写死法_第01章_E351DC36_20261126_215832.json", "by": "出资人"}
+{"ev": "accept", "ts": "2026-11-26 22:17:50", "book": "我在南梁写死法", "chapter": 4, "role": "writer", "card": "", "card_md5": "A8AE916A038E", "body_md5": "879BFC667E2D", "p1": 0, "exit": 0, "verdict": "可放行"}

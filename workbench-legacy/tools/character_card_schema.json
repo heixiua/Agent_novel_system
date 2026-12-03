@@ -1,0 +1,33 @@
+{
+  "_doc": "角色设定卡扩展 schema（照马良写作 21 属性实测整理，2026-11-27）",
+  "_why": "马良的设定卡是「AI 按固定属性表填满结构字段」，不是让作者写散文。它的属性表本身就是人物方法论。我们的 characters.json 已有 voice/tier/span/syntax_ban/trigger/debut/static(core_desire)，缺下列字段。为不破坏现有闸门，新增字段统一挂在 characters[].card 下。",
+  "_source": "maliangwriter.com AI智能补全实测输出（沈砚）",
+  "fields": [
+    {"key": "age", "label": "年龄", "type": "text", "example": "约二十三四"},
+    {"key": "era", "label": "时代背景", "type": "text", "example": "东晋，建康", "note": "我们已有口径表管年号，此字段用于人物心理的时代坐标"},
+    {"key": "identity", "label": "身份", "type": "text", "example": "建康城南墨香斋书铺抄手"},
+    {"key": "origin", "label": "出身", "type": "longtext", "example": "穿越者，户籍为书铺老东家花三十文补办的寒门旁支文书"},
+    {"key": "ability", "label": "核心能力/金手指", "type": "longtext", "example": "记得所有已知之人的死法（死期、地点、姿态、伤口、尸身何时被发现）"},
+    {"key": "ability_limit", "label": "能力限制", "type": "longtext", "example": "只限听过名字或见过记载者；不可选择、不可关闭；说破即生变数", "note": "★ 这栏最重要：没有代价的金手指会毁掉张力"},
+    {"key": "appearance", "label": "外貌", "type": "text", "example": "身形偏瘦，肩背微含，面色偏白，眼下有久坐青痕"},
+    {"key": "mark", "label": "标志特征", "type": "text", "example": "右手食指、中指第二指节厚茧，茧上有笔杆压出的凹槽", "note": "一个细节代替整张脸（我们神作六条规则第6条）"},
+    {"key": "clothes", "label": "衣着", "type": "text", "example": "青布直裰，洗至发白，袖口磨出绒"},
+    {"key": "personality", "label": "性格", "type": "text", "example": "寡言、遇事先算代价、不轻易欠人情、账目分明"},
+    {"key": "speech_style", "label": "说话方式", "type": "text", "example": "短句，少形容词，开口前有一瞬停顿（在算）", "note": "与现有 voice 字段互补：voice 管称呼与句式禁令，此栏管节奏感"},
+    {"key": "catchphrase", "label": "口头禅", "type": "text", "example": "先说价。", "note": "★ 我们缺：口头禅是角色最省力的辨认标记"},
+    {"key": "skills", "label": "擅长", "type": "text", "example": "摹写诸体、辨字迹、比对卷宗记载、心算账目，日抄两万言"},
+    {"key": "weakness", "label": "弱项", "type": "text", "example": "体弱气短、不通武艺、畏水、畏寒、不饮酒（恐失言）", "note": "★ 我们缺：弱项决定他遇险时怎么反应"},
+    {"key": "belongings", "label": "随身物品", "type": "text", "example": "半截炭笔、自制小册《价目录》、一方洗得干净的旧砚", "note": "★ 我们缺：随身物品是伏笔的天然载体"},
+    {"key": "bottom_line", "label": "底线", "type": "text", "example": "不代人赴死、不做无价之买卖、不被人称恩公", "note": "★ 我们缺：底线决定他在压力下怎么选（比 core_desire 更具体）"},
+    {"key": "taboo", "label": "忌讳", "type": "text", "example": "被人唤作恩人；被问起乡里父母", "note": "★ 我们缺：忌讳是最快的冲突引信"},
+    {"key": "goal", "label": "目标", "type": "text", "example": "活到不必再算代价的那一天"},
+    {"key": "narrative_role", "label": "叙事功能", "type": "text", "example": "行走的死亡预言机与代价衡量器", "note": "★ 我们缺：这角色在故事里承担什么功能"},
+    {"key": "danger", "label": "危险点", "type": "text", "example": "能力一旦外泄，立刻成为各方争夺或灭口的目标", "note": "★ 我们缺：他的存在本身会招来什么"},
+    {"key": "detail", "label": "设定详述", "type": "longtext", "example": "（三段式背景故事，见实测输出）"}
+  ],
+  "_notes": [
+    "标 ★ 的 7 个字段是我们当前 characters.json 完全没有的，也是这次侦察最大的收获。",
+    "马良的补全 prompt 结构：当前已有信息标为「既定资料，不要改动，只补充空缺、丰富描述」，再给用户需求。",
+    "它的 AI 还会自动打标签（#穿越者 #寡言 #记忆异能…），标签可用于检索与注入筛选。"
+  ]
+}

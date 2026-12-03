@@ -1,0 +1,128 @@
+"""配置层：所有配置唯一出口（对应 AGENTS.md E2 一个事实只放一处）。
+
+优先级：环境变量 > .env > 默认值。
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# 项目根（backend 的上一级 = 工作区根）
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(BACKEND_ROOT / ".env", PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # 运行环境
+    env: str = "dev"  # dev | prod
+    debug: bool = True
+
+    # 服务
+    host: str = "127.0.0.1"
+    port: int = 8770
+    cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+
+    # 存储
+    data_dir: str = ""  # 空则用 PROJECT_ROOT/storage
+    db_url: str = ""  # 空则用 sqlite+aiosqlite:///<data_dir>/app.db
+
+    # 鉴权
+    jwt_secret: str = ""  # 生产必须设置，dev 自动生成
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24 * 7
+
+    # 内容真源（沿用现有的文件即真源目录）
+    novel_engine_dir: str = ""
+    novel_config_dir: str = ""  # engine/config 覆盖（打包外壳时指向 _MEIPASS/engine/config）
+
+    @property
+    def data_path(self) -> Path:
+        p = Path(self.data_dir) if self.data_dir else (PROJECT_ROOT / "storage")
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @property
+    def database_url(self) -> str:
+        if self.db_url:
+            return self.db_url
+        return f"sqlite+aiosqlite:///{(self.data_path / 'app.db').as_posix()}"
+
+    @property
+    def engine_path(self) -> Path:
+        """引擎（角色/闸门/工具）。2026-11-30 目录重排：novel_engine_local → engine/"""
+        if self.novel_engine_dir:
+            return Path(self.novel_engine_dir)
+        return PROJECT_ROOT / "engine"
+
+    @property
+    def library_path(self) -> Path:
+        """书库（内容真源）。2026-11-30 目录重排：novel_engine_local/02_书库 → library/"""
+        return PROJECT_ROOT / "library"
+
+    @property
+    def corpus_path(self) -> Path:
+        """研究语料与资料（原 engine/07_资料，124MB，2026-11-30 移出代码目录）。"""
+        return PROJECT_ROOT / "corpus"
+
+    @property
+    def config_path(self) -> Path:
+        """配置真源（books.json 等）。2026-11-30 目录重排：03_配置 → engine/config/"""
+        if self.novel_config_dir:
+            return Path(self.novel_config_dir)
+        return PROJECT_ROOT / "engine" / "config"
+
+    @property
+    def cors_list(self) -> list[str]:
+        return [x.strip() for x in self.cors_origins.split(",") if x.strip()]
+
+    @property
+    def secret(self) -> str:
+        """JWT 密钥。
+
+        优先级：环境变量 JWT_SECRET > 用户目录随机生成的持久密钥 > prod 直接报错。
+        单机版首次启动自动生成 32 字节随机密钥并落盘（data_dir/jwt_secret），
+        不再用固定字符串——豆包审查 F-P1：固定 secret 等于任何人都能伪造 token。
+        """
+        if self.jwt_secret:
+            return self.jwt_secret
+        if self.env == "prod":
+            raise RuntimeError("生产环境必须设置 JWT_SECRET 环境变量")
+        # dev/单机：随机生成并持久化（第一次启动写，之后读回）
+        p = self.data_path / "jwt_secret"
+        try:
+            if p.is_file():
+                v = p.read_text(encoding="utf-8").strip()
+                if len(v) >= 32:
+                    return v
+            import secrets as _secrets
+
+            v = _secrets.token_urlsafe(48)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(v, encoding="utf-8", newline="\n")
+            try:
+                os.chmod(p, 0o600)  # Windows 上为 no-op，POSIX 有效
+            except Exception:
+                pass
+            return v
+        except Exception:
+            # 极端情况（磁盘只读）：退回进程内随机（重启后 token 失效，但不可预测）
+            import secrets as _secrets
+
+            return _secrets.token_urlsafe(48)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

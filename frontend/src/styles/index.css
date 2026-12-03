@@ -1,0 +1,172 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   设计 token · 按马良真实截图取色（2026-11-30 重做）
+   见 docs/research/_ui_refs/马良视觉对标规格.md
+   ============================================================ */
+:root {
+  /* 底色：马良实测页面底 rgb(250,247,241) 米白，不是纯白 */
+  --bg: 250 249 245;
+  --bg-left: 252 251 247;
+  --bg-input: 245 244 239;
+
+  /* 激活绿（马良实测 rgb(220,232,224)） */
+  --active: 220 232 224;
+  --active-row: 232 242 236;
+
+  /* 文字（马良实测主字色 rgb(51,52,56)） */
+  --ink: 51 52 56;
+  --ink-2: 92 93 97;
+  --ink-3: 108 109 114;
+
+  /* 发丝线与强调 */
+  --line: 229 226 219;
+  --accent: 52 84 71;         /* 马良实测强调绿 rgb(52,84,71) */
+  --danger: 164 67 80;        /* 马良实测危险色 rgb(164,67,80) */
+
+  /* 布局：马良四段式 */
+  --topbar-h: 56px;
+  --bottombar-h: 32px;
+  --left-w: 320px;
+  /* 正文容器最大宽：中文单行 35–42 字最舒服。
+     24"/27" 屏上不再拉满整屏（原来 1500px 一行 90 多字，眼睛要来回扫） */
+  --reading-max: 760px;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 正文用衬线（马良实测：Lora, serif；中文回落宋体）
+   字号随视口微调：13" 约 16px，27" 到 17px，不写死 */
+.prose-read {
+  font-family: "Lora", "Noto Serif SC", "Songti SC", "SimSun", "Source Han Serif SC", serif;
+  font-size: clamp(16px, 0.15vw + 14px, 17.5px);
+  line-height: 1.9; /* 中文正文行高：1.9 比 1.8 更松快 */
+  color: rgb(var(--ink));
+  /* 首行缩进 32px（马良实测 text-indent:32px）—— 中文小说的标准排版 */
+  text-indent: 2em;
+}
+
+/* 正文容器：宽屏居中限宽，窄屏自适应；左右 padding 跟随视口 */
+.reading-area {
+  max-width: min(var(--reading-max), 100%);
+  margin-inline: auto;
+  padding: 10px clamp(16px, 2.4vw, 36px) 10px clamp(18px, 3vw, 44px);
+}
+
+@media (max-width: 900px) {
+  :root {
+    --reading-max: 100%;
+  }
+}
+
+/* 段落之间：马良实测 margin 12px 0 0 + padding 4px 0 */
+.prose-read p,
+.prose-read .para {
+  margin: 12px 0 0;
+  padding: 4px 0;
+}
+
+/* 左栏列表行：激活态是浅绿底 + 左侧 3px 墨绿竖条（马良实测） */
+.row-active {
+  background: rgb(var(--active-row));
+  position: relative;
+}
+.row-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: rgb(var(--accent));
+}
+
+/* 图标按钮：32×32，激活绿底 */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: rgb(var(--ink-2));
+  transition: background 0.12s, color 0.12s;
+}
+.icon-btn:hover {
+  background: rgb(var(--line) / 0.5);
+  color: rgb(var(--ink));
+}
+.icon-btn[data-on="true"] {
+  background: rgb(var(--active));
+  color: rgb(var(--accent));
+}
+
+/* 24×24 小工具图标（无文字） */
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: rgb(var(--ink-3));
+  transition: background 0.12s, color 0.12s;
+}
+.tool-btn:hover {
+  background: rgb(var(--line) / 0.6);
+  color: rgb(var(--ink));
+}
+
+/* 绿色实底圆钮（左栏 +） */
+.plus-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: rgb(var(--accent));
+  color: #fff;
+  transition: opacity 0.12s;
+}
+.plus-btn:hover {
+  opacity: 0.9;
+}
+
+/* 滚动条：细，不抢戏 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--line));
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--ink-3) / 0.5);
+  background-clip: content-box;
+}

@@ -1,0 +1,71 @@
+{
+ "book": "我在南梁写死法",
+ "chapter": 1,
+ "md5": "2D84FABD99A5",
+ "verdict": "reject",
+ "items": [
+  {
+   "line": "L37-53",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续9轮对答，7轮≤12字，短答成墙；合并短答、插动作、去回声"
+  },
+  {
+   "line": "L67-75",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续5轮，4轮≤12字"
+  },
+  {
+   "line": "L105-111",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续4轮，4轮≤12字"
+  },
+  {
+   "line": "L135-141",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续4轮，2轮≤12字"
+  },
+  {
+   "line": "L145-155",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续6轮，6轮≤12字"
+  },
+  {
+   "line": "L199-203",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续3轮，2轮≤12字"
+  },
+  {
+   "line": "L239-245",
+   "code": "DIALOGUE_WALL",
+   "desc": "连续4轮，2轮≤12字"
+  },
+  {
+   "line": "L37-245",
+   "code": "VOICE_MERGE",
+   "desc": "沈砚/吴掌柜声纹重合100%（句长中位7/6）：吴掌柜走长句、固定自称小的"
+  },
+  {
+   "line": "L237",
+   "code": "PROP_PEN",
+   "desc": "笔重复搁下：搁前须在手上；删一次或补拿起"
+  },
+  {
+   "line": "全章",
+   "code": "READ_LEN",
+   "desc": "段长中位16.5汉字＜20下限：合并相邻碎段，不动对白"
+  }
+ ],
+ "to": "reviser",
+ "source": "gate",
+ "qc_report": "",
+ "reviewer": "总控豆包",
+ "at": "2026-11-25 23:30:01",
+ "note": "局部硬伤 10 项，走返修微创；结构性无，不回作家。字数不降、情节不动、钩子不碰",
+ "gate_evidence": "我在南梁写死法_第01章_20261125_230707.json",
+ "gate_p1": 12,
+ "body_file": "第01章.md",
+ "void": true,
+ "void_reason": "与 005938 重复（同一稿同一批 10 项），已由人审判定单取代",
+ "void_by": "总控",
+ "void_at": "2026-11-26 01:50:49"
+}

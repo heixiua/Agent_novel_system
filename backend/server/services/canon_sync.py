@@ -1,0 +1,261 @@
+"""从 canon/*.json 同步资产到数据库索引（不是新建内容，是索引真源）。
+
+T6 原则：canon 是内容真源，DB 只做索引。本模块**只读 canon、写索引**，
+绝不反向写 canon（避免双写冲突）。
+
+支持的 canon 文件 → 资产类型映射：
+  characters.json   → character
+  locations.json    → place
+  items.json        → item
+  foreshadow.json   → suspense
+  seeds.json        → season（悬置线索，暂归 suspense 子类）
+  rules.json        → concept（写作规则）
+  book_spec.json    → setting（书级设定）
+
+已知坑（2026-11-30 实测）：
+- characters.json 的 syntax_ban / static / debut 等字段值是 **JSON 字符串**（双重编码）
+- locations/items 的 appeared_in / acquired / state 同样是字符串
+- 所以所有字段都要过一遍 maybe_json 解包
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lib.models import Asset, Book
+
+
+def maybe_json(v: Any) -> Any:
+    """canon 里很多字段是 JSON 字符串（双重编码），这里统一解包。"""
+    if not isinstance(v, str):
+        return v
+    s = v.strip()
+    if not s or s in ("None", "null", "True", "False"):
+        return None if s in ("None", "null") else s == "True"
+    if s[0] in "[{(" or s.startswith('"'):
+        try:
+            return json.loads(s)
+        except (json.JSONDecodeError, ValueError):
+            # 单引号形式（Python repr）：用 ast 兜底
+            try:
+                import ast
+
+                return ast.literal_eval(s)
+            except (ValueError, SyntaxError):
+                return v
+    return v
+
+
+def flat(v: Any, sep: str = "；") -> str:
+    """把任意结构压成可读文本（用于 summary）。"""
+    v = maybe_json(v)
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return v.strip()
+    if isinstance(v, bool):
+        return "是" if v else "否"
+    if isinstance(v, (int, float)):
+        return str(v)
+    if isinstance(v, (list, tuple)):
+        return sep.join(x for x in (flat(i, sep) for i in v) if x)
+    if isinstance(v, dict):
+        return sep.join(f"{k}={flat(val, sep)}" for k, val in v.items() if flat(val, sep))
+    return str(v)
+
+
+def _load(path: Path) -> Any:
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+def _items_of(data: Any, key: str = "items") -> list[dict]:
+    """兼容两种形态：顶层就是 list，或 {key: [...]}"""
+    if isinstance(data, list):
+        return [x for x in data if isinstance(x, dict)]
+    if isinstance(data, dict):
+        arr = data.get(key)
+        if isinstance(arr, list):
+            return [x for x in arr if isinstance(x, dict)]
+        # characters.json 用 "characters"
+        for k in ("characters", "seeds", "items"):
+            arr = data.get(k)
+            if isinstance(arr, list):
+                return [x for x in arr if isinstance(x, dict)]
+    return []
+
+
+def _asset_row(book_id: str, kind: str, name: str, rel: str, summary: str, extra: dict | None = None) -> dict:
+    return {
+        "book_id": book_id,
+        "kind": kind,
+        "name": name,
+        "rel_path": rel,
+        "summary": summary[:900],
+        "hidden_from_ai": bool((extra or {}).get("hidden_from_ai", False)),
+        "reveal_volume": int((extra or {}).get("reveal_volume", 0) or 0),
+    }
+
+
+def collect_from_canon(content_root: Path) -> list[dict]:
+    """扫描 canon 目录，产出待入库的资产行（纯函数，不碰 DB）。"""
+    canon = content_root / "canon"
+    rows: list[dict] = []
+    if not canon.is_dir():
+        return rows
+
+    # ① 角色
+    data = _load(canon / "characters.json")
+    for c in _items_of(data):
+        nm = str(c.get("id") or c.get("name") or "").strip()
+        if not nm:
+            continue
+        bits = []
+        if c.get("tier"):
+            bits.append(f"{c['tier']} 级")
+        if c.get("span"):
+            bits.append(f"出场 span {c['span']}")
+        voice = flat(c.get("voice"))
+        if voice:
+            bits.append(f"声纹：{voice}")
+        trig = flat(c.get("trigger"))
+        if trig:
+            bits.append(f"触发：{trig}")
+        st = maybe_json(c.get("static"))
+        if isinstance(st, dict):
+            desire = flat(st.get("core_desire"))
+            if desire:
+                bits.append(f"核心欲望：{desire}")
+        rows.append(_asset_row("", "character", nm, "canon/characters.json", "｜".join(bits)))
+
+    # ② 地点
+    data = _load(canon / "locations.json")
+    for it in _items_of(data):
+        nm = str(it.get("name") or "").strip()
+        if not nm:
+            continue
+        bits = [flat(it.get("type")), flat(it.get("description"))]
+        appeared = maybe_json(it.get("appeared_in"))
+        if appeared:
+            bits.append("出现于：" + flat(appeared, "、"))
+        rows.append(_asset_row("", "place", nm, "canon/locations.json", "｜".join(x for x in bits if x)))
+
+    # ③ 物品
+    data = _load(canon / "items.json")
+    for it in _items_of(data):
+        nm = str(it.get("name") or "").strip()
+        if not nm:
+            continue
+        bits = [flat(it.get("kind")), ("持有：" + flat(it.get("owner"))) if it.get("owner") else ""]
+        aliases = maybe_json(it.get("aliases"))
+        if aliases:
+            bits.append("别名：" + flat(aliases, "、"))
+        state = maybe_json(it.get("state"))
+        if state:
+            bits.append("状态：" + flat(state))
+        rows.append(_asset_row("", "item", nm, "canon/items.json", "｜".join(x for x in bits if x)))
+
+    # ④ 悬念/伏笔
+    data = _load(canon / "foreshadow.json")
+    for it in _items_of(data):
+        nm = str(it.get("id") or it.get("name") or "").strip()
+        if not nm:
+            continue
+        content = flat(it.get("content") or it.get("summary") or it.get("desc"))
+        kind = flat(it.get("type") or it.get("kind"))
+        bits = [("类型：" + kind) if kind else "", content]
+        planted = it.get("planted_chapter")
+        recover = it.get("planned_recover_chapter") or it.get("recover_chapter")
+        if planted:
+            bits.append(f"埋于第{flat(planted)}章")
+        if recover:
+            bits.append(f"回收第{flat(recover)}章")
+        rows.append(_asset_row("", "suspense", nm, "canon/foreshadow.json", "｜".join(x for x in bits if x)))
+
+    # ⑤ seeds（悬置线索）
+    data = _load(canon / "seeds.json")
+    for it in _items_of(data):
+        nm = str(it.get("id") or "").strip()
+        if not nm:
+            continue
+        topic = flat(it.get("topic"))
+        poss = maybe_json(it.get("possibilities"))
+        bits = [topic]
+        if poss:
+            bits.append("可能：" + flat(poss, "、"))
+        note = flat(it.get("note"))
+        if note:
+            bits.append(note)
+        rows.append(_asset_row("", "suspense", nm, "canon/seeds.json", "｜".join(x for x in bits if x)))
+
+    # ⑥ 成册的 md 真源（人物声音硬约束 / 口径表 等）→ setting
+    for md_name, kind, label in [
+        ("人物声音硬约束_v3.md", "concept", "人物声音硬约束"),
+        ("口径表.md", "concept", "口径表"),
+        ("clock.md", "concept", "时间锚"),
+    ]:
+        p = canon / md_name
+        if p.is_file():
+            txt = p.read_text(encoding="utf-8", errors="replace")
+            rows.append(_asset_row("", kind, label, f"canon/{md_name}", txt[:600].replace("\n", " ")))
+
+    return rows
+
+
+async def sync_assets(session: AsyncSession, book: Book) -> dict:
+    """把 canon 索引进 DB（幂等：按 book_id+kind+name 更新或插入）。"""
+    content_root = Path(book.content_root)
+    rows = collect_from_canon(content_root)
+    for r in rows:
+        r["book_id"] = book.id
+
+    existing = (
+        await session.execute(select(Asset).where(Asset.book_id == book.id))
+    ).scalars().all()
+    index = {(a.kind, a.name): a for a in existing}
+
+    created = updated = unchanged = 0
+    for r in rows:
+        key = (r["kind"], r["name"])
+        cur = index.get(key)
+        if cur is None:
+            session.add(Asset(**r))
+            created += 1
+        else:
+            changed = (
+                cur.summary != r["summary"]
+                or cur.rel_path != r["rel_path"]
+                or cur.hidden_from_ai != r["hidden_from_ai"]
+                or cur.reveal_volume != r["reveal_volume"]
+            )
+            if changed:
+                cur.summary = r["summary"]
+                cur.rel_path = r["rel_path"]
+                cur.hidden_from_ai = r["hidden_from_ai"]
+                cur.reveal_volume = r["reveal_volume"]
+                updated += 1
+            else:
+                unchanged += 1
+
+    await session.commit()
+
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["kind"]] = counts.get(r["kind"], 0) + 1
+
+    return {
+        "ok": True,
+        "scanned": len(rows),
+        "created": created,
+        "updated": updated,
+        "unchanged": unchanged,
+        "counts": counts,
+    }

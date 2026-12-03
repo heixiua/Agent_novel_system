@@ -1,0 +1,77 @@
+# 依赖与构建产物
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+
+# 环境与密钥（绝不入库）
+.env
+.env.local
+*.key
+*.pem
+
+# 运行时数据
+storage/
+*.db
+*.db-shm
+*.db-wal
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log
+logs/
+
+# 临时与备份
+_tmp_*
+*.bak
+*.e2e_bak
+
+# 参考项目（不进仓库）
+novel-research/
+
+# 归档（保留在磁盘但不入库，体积大）
+_archive/
+
+# 研究语料（124MB，不进仓库；需要时单独同步）
+corpus/
+
+# skills 上游（大，按需同步）
+_skills/upstream/
+
+# ---------------------------------------------------------------
+# 2026-12-03：入库前收紧（只把「系统本身」推到 GitHub）
+# ---------------------------------------------------------------
+
+# 用户小说书稿：正文/章纲/设定/素材全部不进仓库
+library/
+
+# 研究资料：第三方站点产物、反编译 bundle、截图（体积大且有版权）
+docs/research/
+
+# 打包产物与本地测试快照（_poc_exe 里只保留 spec / installer.nsi / 说明）
+_poc_exe/dist*/
+_poc_exe/build*/
+_poc_exe/*.exe
+_poc_exe/*.png
+_poc_exe/layout_test/
+_poc_exe/ui_test/
+_poc_exe/guard_test/
+
+# 本地数据库/备份/缓存
+*.sqlite
+*.sqlite3
+*.zip
+*.tsbuildinfo
+_backups/
+
+# 截图与调用日志（AI 过程产物，不进仓库）
+_assets/screenshots/
+06_日志/
+_e2e_tmp/*.png

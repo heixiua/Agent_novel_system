@@ -1,0 +1,190 @@
+"""鉴权：JWT + argon2 密码哈希。
+
+设计：登录换 token，token 带 user_id；依赖注入 get_current_user 拿到当前用户。
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+import jwt
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordBearer
+from pwdlib import PasswordHash
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lib.config import settings
+from lib.db import get_session
+from lib.models import User
+
+password_hash = PasswordHash.recommended()
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+# 「已完成首次改密」标记的 setting key（换密码成功后置 1）
+PWD_CHANGED_KEY = "password_changed"
+
+
+def hash_password(raw: str) -> str:
+    return password_hash.hash(raw)
+
+
+def verify_password(raw: str, hashed: str) -> bool:
+    try:
+        return password_hash.verify(raw, hashed)
+    except Exception:
+        return False
+
+
+def create_access_token(user_id: str) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": user_id,
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
+    }
+    return jwt.encode(payload, settings.secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_token(token: str) -> str | None:
+    try:
+        payload = jwt.decode(token, settings.secret, algorithms=[settings.jwt_algorithm])
+        sub = payload.get("sub")
+        return str(sub) if sub else None
+    except jwt.PyJWTError:
+        return None
+
+
+async def get_current_user(
+    token: str | None = Depends(oauth2_scheme),
+    session: AsyncSession = Depends(get_session),
+) -> User:
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录")
+    user_id = decode_token(token)
+    if not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="登录状态已失效")
+    user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
+    return user
+
+
+async def get_user_or_require_password_change(
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> User:
+    """强制改密闸门（豆包审查 ⑥：后端强制，不靠前端自觉）。
+
+    仍在用默认/初始密码时，除「改密」与「查状态」相关接口外，一律 403。
+    这样即使 UI 上的「稍后」按钮被绕过，也调不动业务接口。
+
+    注：实际拦截由 app 层中间件 password_gate_middleware 统一执行；
+    此依赖保留供特殊路由显式使用。
+    """
+    from lib.models import Setting
+
+    path = request.url.path
+    ALLOW = ("/api/auth/", "/api/health", "/api/version")
+    if any(path.startswith(p) for p in ALLOW):
+        return user
+
+    row = (await session.execute(
+        select(Setting).where(Setting.user_id == user.id, Setting.key == PWD_CHANGED_KEY)
+    )).scalar_one_or_none()
+    if row is not None and row.value == "1":
+        return user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="首次使用请先修改初始密码（POST /api/auth/change-password）",
+    )
+
+
+async def ensure_default_user(session: AsyncSession) -> None:
+    """首次启动创建管理员账号。
+
+    安全（豆包审查 ⑥）：不再硬编码 admin/admin。
+    - 优先读环境变量 MOAN_ADMIN_PASSWORD
+    - 否则生成 16 位随机密码，写入 data/首次登录密码.txt 并打日志
+    - 账号本身仍是 admin，但密码只有本机能看到
+    """
+    if settings.env == "prod":
+        return
+    existing = (await session.execute(select(User).limit(1))).scalar_one_or_none()
+    if existing is not None:
+        return
+
+    import os
+    import secrets
+
+    pwd = os.environ.get("MOAN_ADMIN_PASSWORD", "").strip()
+    generated = False
+    if not pwd:
+        # 生成可读但随机的密码（避免混淆字符 0/O/1/l）
+        alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        pwd = "".join(secrets.choice(alphabet) for _ in range(16))
+        generated = True
+
+    user = User(
+        username="admin",
+        password_hash=hash_password(pwd),
+        display_name="本地管理员",
+        is_admin=True,
+    )
+    session.add(user)
+    await session.flush()
+    # 明确标记「尚未改密」→ 服务端中间件会拦住业务接口
+    from lib.models import Setting
+
+    session.add(Setting(user_id=user.id, key=PWD_CHANGED_KEY, value="0"))
+    await session.commit()
+
+    if generated:
+        # 落盘一份，让用户能在本机找到（不打印到可能有别人看的终端）
+        try:
+            p = settings.data_path / "首次登录密码.txt"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(
+                f"用户名：admin\n密码：{pwd}\n\n"
+                f"首次登录后请立刻修改密码。（本文件由首次启动生成，改密后可删除）\n",
+                encoding="utf-8", newline="\n",
+            )
+            os.chmod(p, 0o600) if os.name != "nt" else None
+            logging.getLogger("novel.auth").warning(
+                "已创建管理员账号 admin，初始密码见 %s（请首次登录后立即修改）", p)
+        except Exception:
+            logging.getLogger("novel.auth").warning(
+                "已创建管理员账号 admin，初始密码：%s（请登录后立即修改）", pwd)
+
+
+async def ensure_legacy_password_flagged(session: AsyncSession) -> int:
+    """老库迁移：已有账号若仍能用默认 'admin' 登录，补写 password_changed=0，
+    让服务端闸门强制其改密（豆包审查 ⑥：老库不能留默认密码后门）。
+
+    返回被标记的账号数。
+    """
+    from lib.models import Setting
+
+    flagged = 0
+    users = (await session.execute(select(User))).scalars().all()
+    for u in users:
+        try:
+            if not verify_password("admin", u.password_hash):
+                continue
+        except Exception:
+            continue
+        row = (await session.execute(
+            select(Setting).where(Setting.user_id == u.id, Setting.key == PWD_CHANGED_KEY)
+        )).scalar_one_or_none()
+        if row is None:
+            session.add(Setting(user_id=u.id, key=PWD_CHANGED_KEY, value="0"))
+        elif row.value == "1":
+            row.value = "0"   # 密码仍是默认 → 重新要求改
+        else:
+            continue
+        flagged += 1
+    if flagged:
+        await session.commit()
+        logging.getLogger("novel.auth").warning(
+            "%d 个账号仍在使用默认密码 admin，已要求强制改密", flagged)
+    return flagged

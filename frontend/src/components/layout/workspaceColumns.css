@@ -1,0 +1,94 @@
+/* 三栏可拖拽布局（照 AI-Novel-Writing-Assistant 的 resizableWorkspace 实现思路）
+   核心：CSS 变量驱动轨道宽度；分隔条绝对定位不占布局；拖完存 localStorage；ARIA 可键盘调。 */
+
+.workspace-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--workspace-tracks);
+  height: 100%;
+  min-width: 0;
+  --available-sides: calc(100% - var(--workspace-center-min) - var(--left-gap) - var(--right-gap));
+  --left-track: clamp(var(--left-min), var(--left-preferred, var(--left-default)), var(--available-sides) - var(--right-min));
+  --right-track: clamp(var(--right-min), var(--right-preferred, var(--right-default)), var(--available-sides) - var(--left-track));
+}
+
+.workspace-columns > :not([data-column-divider]) {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 分隔条：绝对定位覆盖在列缝上，不占轨道 */
+.workspace-columns > [data-column-divider] {
+  position: absolute;
+  inset-block: 0;
+  width: 14px;
+  z-index: 20;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.workspace-columns > [data-column-divider="left"] {
+  left: calc(var(--left-track) - 7px);
+}
+.workspace-columns > [data-column-divider="right"] {
+  right: calc(var(--right-track) - 7px);
+}
+
+/* 1px 细线 */
+.workspace-columns > [data-column-divider]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  inset-block: 0;
+  width: 1px;
+  background: rgb(var(--line));
+}
+/* 28px 抓取把手 */
+.workspace-columns > [data-column-divider]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: min(calc(50% - 14px), 42vh);
+  height: 28px;
+  width: 3px;
+  border-radius: 3px;
+  background: rgb(var(--ink-3) / 0.45);
+  transition: background 0.15s;
+}
+.workspace-columns > [data-column-divider]:is(:hover, :focus-visible, :active)::before,
+.workspace-columns > [data-column-divider]:is(:hover, :focus-visible, :active)::after {
+  background: rgb(var(--accent));
+}
+.workspace-columns > [data-column-divider]:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: -3px;
+}
+
+/* 触屏加宽抓取区 */
+@media (pointer: coarse) {
+  .workspace-columns > [data-column-divider] {
+    width: 24px;
+  }
+  .workspace-columns > [data-column-divider="left"] {
+    left: calc(var(--left-track) - 12px);
+  }
+  .workspace-columns > [data-column-divider="right"] {
+    right: calc(var(--right-track) - 12px);
+  }
+}
+
+/* 窄屏降级为单列堆叠（内容不卸载） */
+@media (max-width: 900px) {
+  .workspace-columns {
+    grid-template-columns: 1fr !important;
+    grid-auto-rows: minmax(0, auto);
+  }
+  .workspace-columns > [data-column-divider] {
+    display: none;
+  }
+}

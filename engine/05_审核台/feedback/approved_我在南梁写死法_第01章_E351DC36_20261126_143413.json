@@ -1,0 +1,38 @@
+{
+ "book": "我在南梁写死法",
+ "chapter": 1,
+ "md5": "E351DC36",
+ "md5_full": "E351DC3685AA",
+ "confirmed": true,
+ "reviewer": "林瑞洋",
+ "at": "2026-11-26 14:34:13",
+ "note": "7项已清，必改0；3条新发现（L87两句、L91唯一一次机会、顾阿绫多一句）按P2记账接受，本轮不动稿",
+ "gate_evidence": "我在南梁写死法_第01章_20261126_125625.json",
+ "gate_ran": 28,
+ "gate_p1": 0,
+ "waived_p1": [],
+ "p2_over": 0,
+ "accept_p2_over": false,
+ "qc_report": "质检报告_第1章.md",
+ "continuity": {
+  "main_place": "公堂",
+  "places": [
+   "公堂",
+   "门口",
+   "铺子",
+   "堂上",
+   "铺子",
+   "书铺",
+   "廊下"
+  ],
+  "start": "",
+  "date": "",
+  "place": ""
+ },
+ "unverified": [],
+ "body_file": "第01章.md",
+ "void": true,
+ "void_reason": "人审推翻：第1章并场+7处对话断点，按DB-01-R重写（B19 已批拆封）",
+ "void_by": "出资人",
+ "void_at": "2026-11-26 17:35:32"
+}

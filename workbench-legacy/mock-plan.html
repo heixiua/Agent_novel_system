@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UI 重建方案 mock · 信息架构收敛</title>
+<style>
+  :root{
+    --font-sans:"Segoe UI Variable Display","Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;
+    --font-read:"Noto Serif CJK SC","Source Han Serif SC","Songti SC",serif;
+    --ground:#fbfbfa; --panel:#fefefc; --page:#fefefc; --paper:#fbfbfa;
+    --ink:#282828; --ink-2:#6e6e6e; --ink-3:#737373;
+    --line:#eceae6; --line-soft:#f4f2ee; --line-strong:#e0ddd7;
+    --accent:#2d6a4f; --accent-soft:#e6f0ea; --on-accent:#fcfcfb;
+    --danger:#a8493f; --danger-soft:#faf0ee;
+    --btn:#222831;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font-sans);background:var(--paper);color:var(--ink);font-size:14px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  /* 方案标注条（仅 mock 有，产品里没有） */
+  .mock-note{height:30px;flex:0 0 30px;background:#2b2b2b;color:#f2d98b;font-size:11px;display:flex;align-items:center;gap:16px;padding:0 16px;letter-spacing:.02em}
+  .mock-note b{color:#fff}
+  .mock-note .sp{flex:1}
+  /* 顶栏：U1 去重——只留 crumb，不重复世界名 */
+  #appbar{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:10px;padding:0 20px;background:var(--ground)}
+  #appbar .logo{font-size:18px;font-weight:600;letter-spacing:.12em;color:var(--accent)}
+  #appbar .mb{width:32px;height:32px;border:none;background:transparent;border-radius:6px;color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  #appbar .mb.on{background:var(--accent-soft);color:var(--accent)}
+  #appbar .modebar{display:flex;gap:2px;margin:0 auto}
+  #appbar .crumb{font-size:12px;color:var(--ink-2);max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #appbar .crumb b{color:var(--ink);font-weight:500}
+  #appbar .wc{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+  #appbar .ico{width:32px;height:32px;border:1px solid var(--line);background:transparent;color:var(--ink-2);border-radius:8px;cursor:pointer;font-size:13px}
+  #appbar .save{background:var(--btn);color:#fff;border:none;border-radius:6px;padding:8px 14px;font-size:12px;cursor:pointer}
+  #app{display:grid;grid-template-columns:320px minmax(0,1fr) 0;flex:1;min-height:0}
+  .pane{display:flex;flex-direction:column;min-width:0;min-height:0}
+  #left{background:var(--ground)}
+  /* U2：左栏 4 主 tab，单行 */
+  .tabs{display:flex;gap:2px;padding:12px 12px 0}
+  .tab{flex:1;text-align:center;padding:9px 0;font-size:13px;color:var(--ink-3);cursor:pointer;border-radius:6px}
+  .tab.on{color:var(--accent);background:var(--accent-soft);font-weight:600}
+  /* 二级 chips */
+  .subchips{display:flex;gap:6px;padding:12px 14px 6px;flex-wrap:wrap}
+  .chip{font-size:11px;padding:5px 11px;border:1px solid var(--line-strong);border-radius:14px;color:var(--ink-2);cursor:pointer;background:var(--panel)}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .searchbox{padding:6px 14px 10px}
+  .searchbox input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:12px;background:var(--paper);color:var(--ink)}
+  .toolrow{display:flex;gap:4px;padding:0 14px 8px}
+  .tb{width:26px;height:26px;border:1px solid var(--line);background:var(--panel);border-radius:5px;color:var(--ink-2);cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center}
+  /* U3：诊断弱化——小圆点，不再每章挂红 P1 徽章 */
+  .vol-hd{padding:10px 14px 4px;font-size:12px;color:var(--ink-2)}
+  .vol-hd .meta{float:right;color:var(--ink-3);font-size:11px}
+  .item{display:flex;align-items:center;gap:8px;padding:10px 14px;margin:2px 8px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--ink-2)}
+  .item.on{background:var(--accent-soft);color:var(--ink);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+  .item .name{flex:1}
+  .item .dot{width:6px;height:6px;border-radius:50%;background:var(--danger);flex:0 0 6px}
+  .item .dot.ok{background:var(--accent)}
+  .item .wc{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+  #mid{background:var(--page);overflow:auto}
+  #midInner{max-width:700px;margin:0 auto;padding:56px 0 120px}
+  /* U4：tipbar 归位到正文头右侧的 ? ——不再单独占一行 */
+  .ch-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:22px}
+  .ch-head .l{display:flex;align-items:baseline;gap:14px}
+  .ch-head .no{font-size:22px;color:var(--ink-3)}
+  .ch-head .ttl{font-size:24px;font-weight:600}
+  .ch-head .r{display:flex;gap:6px;align-items:center}
+  .ch-head .q{width:20px;height:20px;border-radius:50%;border:1px solid var(--line-strong);color:var(--ink-3);font-size:11px;line-height:18px;text-align:center;cursor:help;position:relative}
+  .ch-head .q .pop{display:none;position:absolute;right:0;top:26px;width:320px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.7;color:var(--ink-2);z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.1)}
+  .ch-head .q:hover .pop{display:block}
+  .ch-head .act{border:none;background:transparent;color:var(--ink-2);font-size:12px;cursor:pointer;padding:4px 8px;border-radius:4px}
+  .ch-head .act:hover{background:var(--line-soft)}
+  /* U5：正文纸感——保留 700px/16px/1.9，不加多余装饰 */
+  .body{font-family:var(--font-read);font-size:16px;line-height:1.9;color:#282828;letter-spacing:.01em}
+  .body p{margin:0 0 24px}
+  .cmp{position:fixed;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line-strong);border-radius:8px;padding:10px 14px;font-size:11px;line-height:1.7;color:var(--ink-2);max-width:300px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+  .cmp b{color:var(--accent)}
+</style>
+</head>
+<body>
+  <div class="mock-note"><b>方案 mock · 信息架构收敛</b> 非产品代码，仅供看图拍板 <span class="sp"></span> 对照现状：左栏 8 tab 两行 → 4 tab 单行</div>
+
+  <div id="appbar">
+    <div class="logo">墨案</div>
+    <div class="modebar">
+      <button class="mb on" title="写作">✎</button>
+      <button class="mb" title="目录">☰</button>
+      <button class="mb" title="章纲">▤</button>
+      <button class="mb" title="工具">⊞</button>
+      <button class="mb" title="搜索">⌕</button>
+    </div>
+    <!-- U1：世界名只出现一次，crumb 里带作品名 -->
+    <div class="crumb">我在南梁写死法 / <b>第 1 章</b></div>
+    <div class="wc">3,063字</div>
+    <button class="ico">◐</button>
+    <button class="ico">≡</button>
+    <button class="save">保存</button>
+  </div>
+
+  <div id="app">
+    <div class="pane" id="left">
+      <!-- U2：4 个主 tab，单行 -->
+      <div class="tabs">
+        <div class="tab on">目录</div>
+        <div class="tab">资产</div>
+        <div class="tab">审查</div>
+        <div class="tab">运行</div>
+      </div>
+      <!-- 二级 chips：原 8 tab 收纳进来，入口不丢 -->
+      <div class="subchips">
+        <span class="chip on">章节</span><span class="chip">卷</span><span class="chip">搜索</span>
+      </div>
+      <div class="searchbox"><input placeholder="搜索章节…"></div>
+      <div class="toolrow"><button class="tb">⇅</button><button class="tb">＋</button><button class="tb">ⓘ</button><button class="tb">⌦</button></div>
+      <div class="vol-hd">▾ 第 1 卷 <span class="meta">4 章</span></div>
+      <!-- U3：诊断收成小圆点，hover 才知 P1 详情 -->
+      <div class="item on"><span class="name">第 1 章</span><span class="wc">3063字</span><span class="dot" title="诊断 P1×14 · 不可放行"></span></div>
+      <div class="item"><span class="name">第 2 章</span><span class="wc">2263字</span><span class="dot" title="诊断 P1×4"></span></div>
+      <div class="item"><span class="name">第 3 章</span><span class="wc">3054字</span><span class="dot" title="诊断 P1×1"></span></div>
+      <div class="item"><span class="name">第 4 章</span><span class="wc">3065字</span><span class="dot" title="诊断 P1×1"></span></div>
+    </div>
+
+    <div class="pane" id="mid">
+      <div id="midInner">
+        <div class="ch-head">
+          <div class="l"><span class="no">01</span><span class="ttl">第 1 章</span></div>
+          <div class="r">
+            <!-- U4：提示收进 ? hover，不再占一行 -->
+            <span class="q">?<span class="pop">选中正文可重写；右栏点问题只高亮对应原文；闸门绿不等于好文章。</span></span>
+            <button class="act">文风检查</button><button class="act">AI审稿</button><button class="act">时间线</button>
+          </div>
+        </div>
+        <!-- U5：正文纸感，700px/16px/1.9 不变 -->
+        <div class="body">
+          <p>堂上的光是斜的。</p>
+          <p>他是今早被带来的。天没亮就出了铺子，走过两条街，鞋底还是湿的。路上有人念过他的罪：市籍诈冒，杖一百，徒二年。念得快，像念一张贴在墙上的旧告示，念完了还打了个哈欠。</p>
+          <p>三月上午，建康县狱的公堂不大。檐角还在滴水，一滴，一滴，落在阶石上。沈砚跪在案前三尺，膝下的青砖磨得发亮，膝盖已经麻了，麻到没有知觉。他进来的时候檐影才到案脚，现在已经爬到案面上了。他手指上有墨，洗过，指缝里还剩一线黑。堂里有股味道，霉纸、汗、皂隶脚上的皮靴。</p>
+          <p>名录摊在案上，翻到第七页。纸角有一道弯痕，是指甲掐出来的。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cmp">
+    <b>本稿改动</b><br>
+    U1 顶栏去重（世界名只留一次）<br>
+    U2 左栏 8 tab → 4 tab 单行 + 二级 chips<br>
+    U3 章节红 P1 徽章 → 小圆点（hover 显详情）<br>
+    U4 tipbar → 正文头 ? hover<br>
+    U5 正文 700px/16px/1.9 保留（纸感微调）<br>
+    <span style="color:var(--ink-3)">功能入口一个没丢，只是收纳</span>
+  </div>
+</body>
+</html>

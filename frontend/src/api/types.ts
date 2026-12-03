@@ -1,0 +1,265 @@
+/** 与 backend FastAPI 对齐的类型定义 */
+
+export type User = {
+  id: string;
+  username: string;
+  display_name: string;
+  is_admin: boolean;
+};
+
+export type Book = {
+  id: string;
+  slug: string;
+  name: string;
+  genre: string;
+  phase: string;
+  flow: string;
+  content_root: string;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type Chapter = {
+  id: string;
+  number: number;
+  title: string;
+  rel_path: string;
+  md5: string;
+  word_count: number;
+  status: string;
+  updated_at: string | null;
+};
+
+export type Asset = {
+  id: string;
+  kind: string;
+  name: string;
+  rel_path: string;
+  summary: string;
+  hidden_from_ai: boolean;
+  reveal_volume: number;
+  updated_at: string | null;
+};
+
+export type Task = {
+  id: string;
+  kind: string;
+  book_id: string;
+  status: "pending" | "running" | "succeeded" | "failed" | "cancelled";
+  step: string;
+  progress: number;
+  payload: Record<string, unknown>;
+  result: string;
+  error: string;
+  checkpoint: Record<string, unknown>;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type LoginResult = {
+  ok: boolean;
+  access_token: string;
+  token_type: string;
+  user: User;
+};
+
+/** 大纲条目 */
+export type OutlineItem = {
+  rel_path: string;
+  name: string;
+  kind: "master" | "volume" | "arc" | "detail" | "card" | "worldview" | "task" | "other";
+  bytes: number;
+  modified: string;
+};
+
+export type OutlineCounts = Record<string, number>;
+
+/** 章纲卡解析结果（后端 parse_card 产出） */
+export type CardSection = {
+  title: string;
+  body: string;
+  is_beats: boolean;
+};
+
+export type CardBeat = {
+  title: string;
+  budget: number | null;
+  body: string;
+};
+
+export type CardParsed = {
+  big_title: string;
+  sections: CardSection[];
+  beats: CardBeat[];
+};
+
+export type OutlineRead = {
+  ok: boolean;
+  rel_path: string;
+  kind: OutlineItem["kind"];
+  text: string;
+  md5: string;
+  card?: CardParsed;
+};
+
+/** 章纲卡结构化视图（字段级编辑用） */
+export type CardSectionView = {
+  key: string;
+  title: string;
+  body: string;
+  subsections: string[];
+  chars: number;
+};
+
+export type CardStructured = {
+  ok: boolean;
+  rel_path: string;
+  big_title: string;
+  intro: string;
+  sections: CardSectionView[];
+  md5: string;
+  chars: number;
+};
+
+/** 上下文装配件 */
+export type ContextPart = {
+  label: string;
+  source: string;
+  bytes: number;
+  missing: boolean;
+  preview: string;
+  text: string;
+};
+
+export type ContextAssembly = {
+  ok: boolean;
+  chapter: number;
+  parts: ContextPart[];
+  total_bytes: number;
+  budget: number;
+  within_budget: boolean;
+  missing: string[];
+  over_budget_parts: string[];
+};
+
+export type DraftItem = {
+  rel_path: string;
+  name: string;
+  bytes: number;
+  created: string;
+};
+
+/** 章纲卡片板（权威规格第六节） */
+export type OutlineBoardCard = {
+  no: number;
+  title: string;
+  summary: string;
+  tags: { label: string; value: string }[];
+  foreshadow_count: number;
+};
+
+export type OutlineBoardVolume = {
+  volume_no: number;
+  name: string;
+  summary: string;
+  meta: { chapters: number; target_words: number | null; target_chapters: number | null; cards: number };
+  expand_content: string;
+  cards: OutlineBoardCard[];
+};
+
+export type OutlineBoard = {
+  ok: boolean;
+  global_card: { title: string; summary: string; empty: boolean };
+  volumes: OutlineBoardVolume[];
+  loaded_count: number;
+  total: string;
+};
+
+/** 章节 AI 检测完成度 */
+export type ChapterGateStatus = {
+  ok: boolean;
+  chapter: number;
+  p0: number;
+  p1: number;
+  p2: number;
+  verdict: string;
+  checked_at: string | null;
+  percent: number;
+};
+
+/** 统一 AI 会话（借鉴马良 session：多次 run + 撤销 + 材料挂载） */
+export type ChatSession = {
+  id: string;
+  title: string;
+  model: string;
+  persona: string;
+  materials: Record<string, unknown>;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type ChatProposal = {
+  op: string;
+  target: string;
+  content: string;
+  reason: string;
+};
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant" | "tool";
+  content: string;
+  run_id: string;
+  proposed: ChatProposal[];
+  created_at: string | null;
+};
+
+export type ChatRevert = {
+  id: string;
+  message_id: string;
+  target_path: string;
+  backup_path: string;
+  created_at: string | null;
+};
+
+/** 定向续写意图（借鉴 AI-Novel 6 种 + 马良创作交接语义） */
+export type ContinueIntent =
+  | "continue"
+  | "transition"
+  | "dialogue"
+  | "description"
+  | "inner_thought"
+  | "conflict";
+
+/** 续写候选（人确认才插入） */
+export type ContinueCandidate = {
+  id: string;
+  label: string;
+  content: string;
+  rationale: string;
+  risk: string;
+};
+
+export type ContinueResult = {
+  ok: boolean;
+  intent: string;
+  candidates: ContinueCandidate[];
+  model?: string;
+  degraded?: boolean;
+  note?: string;
+  chapter?: number;
+  cursor?: number;
+  error?: string;
+  raw?: string;
+};
+
+/** 资产关系边（马良设定卡的「关系」tab） */
+export type AssetRelation = {
+  id: string;
+  direction: "in" | "out";
+  label: string;
+  note: string;
+  symmetric: boolean;
+  other_id: string;
+  other_name: string;
+};

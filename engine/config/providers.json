@@ -1,0 +1,93 @@
+{
+ "_说明": "全局 provider 配置。只存环境变量名，不存密钥明文。降级链最后调整，这里先登记现状。",
+ "provider_labels": {
+  "agnes": "Agnes（主档）",
+  "volc_ark": "火山方舟（豆包 API）",
+  "amd": "AMD（末档）",
+  "siliconflow": "硅基流动",
+  "workbuddy": "WorkBuddy（订阅积分）",
+  "web_gateway": "网页版 AI（需登录）"
+ },
+ "model_labels": {
+  "deepseek-chat": "DeepSeek 网页版",
+  "deepseek-reasoner": "DeepSeek 网页版·推理",
+  "kimi-k3": "Kimi 网页版 K3",
+  "kimi-k2.8": "Kimi 网页版 K2.8",
+  "kimi-k2.6": "Kimi 网页版 K2.6",
+  "qwen3.7-plus": "通义千问网页版 3.7",
+  "qwen3.8-max": "通义千问网页版 3.8 Max",
+  "qwen3.8-omni-flash": "通义千问网页版 3.8 Omni",
+  "GLM-5.3": "智谱清言网页版 5.3",
+  "GLM-5.3-Flash": "智谱清言网页版 5.3 Flash",
+  "deepseek-v4.1-flash": "DeepSeek V4.1 Flash（积分）",
+  "glm-5.3-flash": "GLM 5.3 Flash（积分）",
+  "deepseek-v4-pro": "DeepSeek V4 Pro（积分）",
+  "glm-5.3": "GLM 5.3（积分）",
+  "kimi-k3-1": "Kimi K3（积分）"
+ },
+ "providers": {
+  "agnes": {
+   "base_url": "https://apihub.agnes-ai.com/v1",
+   "model": "agnes-3.0-flash",
+   "key_envs": ["AGNES_API_KEY", "AGNES_BACKUP_API_KEY", "AGNES_API_KEY2", "AGNES_API_KEY3", "AGNES_API_KEY4"],
+   "context": 524288,
+   "max_output": 65536,
+   "note": "主档。5账户轮转，各自响应池。天使用户价$0。max_output 65536（约6.5万），上下文512K。"
+  },
+  "volc_ark": {
+   "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+   "key_envs": ["VOLCENGINE_ARK_API_KEY", "VOLCENGINE_ARK_API_KEY2"],
+   "models": ["doubao-seed-1-6-flash-250715"],
+   "note": "降级档。2账户，每账户每模型50万token免费额度，用完切账户或模型。部分模型无免费额度。"
+  },
+  "amd": {
+   "base_url_env": "AMD_API_URL",
+   "key_envs": ["AMD_API_KEY"],
+   "models": ["Qwen3-27B", "Gemma-4-31B-IT", "DeepSeek-V4-Flash-0731"],
+   "note": "末档。偶发乱码，输出质量守卫必查；命中乱码自动重试/降级。"
+  },
+  "siliconflow": {
+   "base_url": "https://api.siliconflow.cn/v1",
+   "key_envs": ["SILICONFLOW_API_KEY"],
+   "models": ["Qwen/Qwen3-8B"]
+  },
+  "workbuddy": {
+   "provider": "subscription-workbuddy",
+   "model": "deepseek-v4.1-flash",
+   "models": ["deepseek-v4.1-flash", "glm-5.3-flash", "deepseek-v4-pro", "glm-5.3", "kimi-k3-1"],
+   "status": "已接（独立进程可用）",
+   "base": "https://copilot.tencent.com/v2/chat/completions",
+   "note": "2026-12-01 实证推翻旧结论：凭证是 DSH_HOME/workbuddy-vault/cn/*.json 里的明文 JWT，独立 Python 进程直连网关（stream=true）即可用，实测 deepseek-v4.1-flash 返回正常、0.64s、5 账号（4 可用 1 限流）轮转。实现见 engine/subscription_client.py。**注意：hy4free/hy3 免费档是 DSH 内置账号的，扫码账号网关不提供（11102）**。积分为订阅制，按平台规则扣减。"
+  },
+  "web_gateway": {
+   "base_url": "http://127.0.0.1:8770/webai/v1",
+   "key_envs": ["WEBAI2API_KEY"],
+   "models": ["deepseek-chat", "deepseek-reasoner", "kimi-k3", "kimi-k2.8", "kimi-k2.6", "qwen3.7-plus", "qwen3.8-max", "qwen3.8-omni-flash", "GLM-5.3", "GLM-5.3-Flash", "ct-deepseek-v4.1-flash", "ct-glm-5.3-flash", "ct-claude-haiku-5.5", "ct-gpt-6-luna", "ct-mimo-v2.6-flash", "ct-hy3"],
+   "status": "默认休眠",
+   "surface": {
+    "kimi-web": {"models": ["kimi-k3", "kimi-k2.8", "kimi-k2.6"], "context": 262144, "output": 32768, "need_login": true},
+    "deepseek-web": {"models": ["deepseek-chat", "deepseek-reasoner"], "context": 1000000, "output": 384000, "need_login": true},
+    "qwen-web": {"models": ["qwen3.7-plus", "qwen3.8-max", "qwen3.8-omni-flash"], "context": 262144, "output": 65536, "need_login": true},
+    "chatglm-web": {"models": ["GLM-5.3", "GLM-5.3-Flash"], "context": 1000000, "output": 128000, "need_login": true},
+    "cantrust-web": {"models": ["ct-deepseek-v4.1-flash", "ct-glm-5.3-flash", "ct-claude-haiku-5.5", "ct-gpt-6-luna", "ct-mimo-v2.6-flash", "ct-hy3"], "context": 1000000, "output": 128000, "need_login": false, "note": "API 网关，只需填 ctai_ 开头的 Key，不走网页登录"}
+   },
+   "howto": [
+    "1. 启动后端前设 NOVEL_WEB_GATEWAY=1（本项启用网页网关）",
+    "2. 打开 http://127.0.0.1:8770/webai/admin（默认密码 admin）",
+    "3. 添加账号 → 浏览器登录 → 在弹出的内嵌 WebView2 里扫码/密码登录（验证码可手动过）",
+    "4. 在面板生成 API Key，设环境变量 WEBAI2API_KEY=sk-...",
+    "5. 本 provider 才会真正可用；之前调用会返回 503（无可用账号）"
+   ],
+   "note": "网页AI通道（vendored webai2api v0.1.53，MIT，作者 duruoxian）。5 平台 16 模型。实测：/webai/v1/models 返回 200 与完整模型清单；0 账号时 /v1/chat/completions 返回 503（明确报错，非崩溃）。**不支持豆包**（豆包走 engine/web_ai_client.py 的 DOM 通道）。"
+  }
+ },
+ "role_temperature": {"writer": 0.8, "qc": 0.2, "researcher": 0.3, "control": 0.2},
+ "fallback_chain": ["agnes", "amd"],
+ "operating_mode": {
+  "primary": "会话级（DSH 会话，人在电脑前时用，走 WorkBuddy 积分/模型）",
+  "fallback": "API 级（novel_engine，人不在电脑前时无人值守跑；Agnes 主档不够降 AMD）",
+  "handoff": "Agnes 额度不够 → 由会话级接手；两套共用同一书库文件为真源"
+ },
+ "amd_note": "AMD base=https://developer.amd.com.cn/radeon/api/v1；三模型 Qwen3-27B/Gemma-4-31B-IT/DeepSeek-V4-Flash-0731；偶发乱码，输出守卫命中自动重试。",
+ "note": "降级链 Agnes→AMD（用户2026-11-22定）。workbuddy不进链（独立进程不可用）。"
+}

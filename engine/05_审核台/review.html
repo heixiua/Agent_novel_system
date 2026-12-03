@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="小说流水线人审封版台：逐章阅读、写反馈、确认封版。">
+<title>人审封版台 · novel_engine</title>
+<style>
+/* Hallmark: editorial / paper-and-ink; a reading desk, no eyebrows, no gradients. */
+/* Critique: working tool not a landing page; hero rule waived for app screen (scope=app). */
+:root{
+  --bg:#f6f1e7;--bg2:#efe7d8;--card:#fffdf8;--ink:#2b2620;--ink2:#5c5346;
+  --muted:#655c4e;--line:#e2d9c8;--accent:#8a5a3b;--accent-solid:#422513;--on-accent:#fffaf0;
+  --ok:#4e8a5c;--warn:#b8862e;--bad:#a8504a;--mark:rgba(200,138,46,.22);
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  --sans:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+[data-theme="dark"]{
+  --bg:#181512;--bg2:#201c17;--card:#242019;--ink:#e6ddcd;--ink2:#bdb2a0;
+  --muted:#a89d8b;--line:#3a3329;--accent:#c9a07e;--accent-solid:#8a5a3b;--on-accent:#1a1410;
+}
+[data-theme="dark"] .panel,[data-theme="dark"] .mcard{color:var(--ink)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow-x:clip}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+h1,h2,h3{text-wrap:balance}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+body{background:var(--bg);color:var(--ink);font:14px/1.75 var(--sans)}
+.app{display:grid;grid-template-rows:52px 1fr;height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--line)}
+header .brand{font:600 15px var(--serif)}header .brand b{color:var(--accent)}
+header .sel{background:var(--bg);color:var(--ink);border:1px solid var(--muted);border-radius:6px;padding:5px 8px;font:13px var(--sans)}
+header .sp{flex:1}
+header button{background:var(--bg);border:1px solid var(--line);color:var(--ink2);border-radius:6px;padding:5px 11px;cursor:pointer;font:12px var(--sans)}
+header button:hover{border-color:var(--accent);color:var(--accent)}
+.cols{display:grid;grid-template-columns:264px minmax(0,1fr) 320px;min-height:0}
+@media(max-width:1200px){.cols{grid-template-columns:224px minmax(0,1fr) 288px}}
+@media(max-width:60rem){
+  header{flex-wrap:wrap;height:auto;padding:8px 12px;gap:8px}
+  header .sp{display:none}
+  .cols{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;overflow-y:auto}
+  .col{height:auto;overflow:visible}
+  .left,.right{border:0;border-bottom:1px solid var(--line)}
+  .mid{padding:20px 16px 60px}
+}
+.col{min-width:0;overflow-y:auto;height:100%}
+.left{background:var(--card);border-right:1px solid var(--line);padding:12px}
+.mid{padding:24px 32px 80px;background:var(--bg)}
+.right{background:var(--card);border-left:1px solid var(--line);padding:12px}
+.tree{list-style:none;margin:0;padding:0}
+.tree li{font:13px/1.9 var(--sans)}
+.tree a{display:flex;gap:6px;align-items:center;color:var(--ink2);text-decoration:none;padding:4px 7px;border-radius:5px;cursor:pointer}
+.tree a:hover{background:var(--bg2);color:var(--accent)}
+.tree a.on{background:var(--bg2);color:var(--accent);font-weight:600}
+.tree a .st{margin-left:auto;font:10px var(--sans);color:var(--muted)}
+.gh{font:600 11px var(--sans);letter-spacing:.08em;color:var(--muted);margin:12px 0 6px;padding-left:6px}
+.doc{max-width:800px;margin:0 auto}
+.doc h1{font:600 24px var(--serif);margin:0 0 4px}
+.doc .sub{font:12px var(--sans);color:var(--muted);margin-bottom:20px}
+.doc .body{font:16px/2 var(--serif);text-align:left;white-space:pre-wrap;color:var(--ink)}
+.doc .body mark{background:var(--mark);border-bottom:1px solid var(--warn);padding:0 2px;border-radius:2px}
+.empty{color:var(--muted);text-align:center;padding:80px 0}
+.panel{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px;background:var(--bg)}
+.panel h3{margin:0 0 8px;font:600 12px var(--sans)}
+.btn{display:block;width:100%;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:6px;color:var(--ink2);padding:8px 10px;margin-bottom:8px;cursor:pointer;font:12px var(--sans)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.pri{background:var(--accent-solid);color:var(--on-accent);border-color:var(--accent-solid);font-weight:600}
+textarea{width:100%;min-height:120px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;font:13px/1.7 var(--sans);resize:vertical}
+pre.ev{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:8px;font:11px/1.6 Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;color:var(--ink2)}
+.tag{display:inline-block;font:10px var(--sans);padding:0 6px;border-radius:10px;background:var(--bg2);color:var(--muted)}
+.tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:7px;font:12px var(--sans);z-index:60;opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand">人审封版台 · <b>novel_engine</b></div>
+  <select id="bookSel" class="sel"></select>
+  <div class="sp"></div>
+  <button id="theme">夜间</button>
+</header>
+<div class="cols">
+  <aside class="col left" id="left"></aside>
+  <main class="col mid" id="mid"><div class="empty">从左侧选一章阅读</div></main>
+  <aside class="col right" id="right"></aside>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+let CUR_BOOK="",CUR_CH=0,CUR_MD5="";
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}
+async function api(p,opt){try{const r=await fetch(p,opt);return await r.json()}catch(e){return{ok:false,error:e.message}}}
+async function post(p,obj){return api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)})}
+
+async function init(){
+  const j=await api('/api/books');
+  const sel=$('#bookSel');
+  sel.innerHTML=(j.books||[]).map(b=>`<option>${esc(b)}</option>`).join('');
+  CUR_BOOK=j.books?.[0]||'';
+  sel.onchange=()=>{CUR_BOOK=sel.value;loadChapters()};
+  await loadChapters();
+}
+
+async function loadChapters(){
+  const j=await api('/api/chapters?book='+encodeURIComponent(CUR_BOOK));
+  let h='<div class="gh">章节 · 状态</div><ul class="tree">';
+  for(const c of j.chapters||[]){
+    h+=`<li><a data-ch="${c.n}" class="${c.n===CUR_CH?'on':''}">第${c.n}章 ${c.final?'<span class="tag ok">定稿</span>':''} <span class="st">${esc(c.status)}</span></a></li>`;
+  }
+  h+='</ul>';
+  $('#left').innerHTML=h;
+  $('#left').querySelectorAll('[data-ch]').forEach(a=>a.onclick=()=>openChapter(+a.dataset.ch));
+}
+
+async function openChapter(n){
+  CUR_CH=n;
+  const j=await api(`/api/chapter?book=${encodeURIComponent(CUR_BOOK)}&n=${n}`);
+  if(!j.ok){$('#mid').innerHTML='<div class="empty">'+esc(j.error)+'</div>';return}
+  CUR_MD5=j.md5;
+  $('#mid').innerHTML=`<div class="doc"><h1>第${n}章</h1>
+    <div class="sub">md5 ${esc(j.md5)} · ${j.text.length} 字符 · 人审封版台只读，不改正文</div>
+    <div class="body">${esc(j.text)}</div></div>`;
+  // 右栏
+  const ev=(j.evidence||[]).map(e=>`<details><summary>${esc(e.name)}</summary><pre class="ev">${esc(e.text)}</pre></details>`).join('')||'<div class="gh">暂无 gate/质检证据</div>';
+  const fb=(j.feedbacks||[]).map(f=>`<pre class="ev">${esc(f.text)}</pre>`).join('')||'<div class="gh">暂无反馈</div>';
+  const ap=(j.approvals||[]).length>0?'<span class="tag ok">已确认封版</span>':'<span class="tag warn">未确认</span>';
+  $('#right').innerHTML=`
+   <div class="panel"><h3>人审操作</h3>
+     <button class="btn pri" id="approve">确认这一章可以封版</button>
+     <div class="gh" style="margin-top:8px">状态 ${ap}</div>
+   </div>
+   <div class="panel"><h3>给作家的反馈</h3>
+     <textarea id="fbText" placeholder="哪里不满意、要怎么改。写得越具体，作家改得越准。"></textarea>
+     <button class="btn" id="sendFb">提交反馈（作家会按此改稿）</button>
+   </div>
+   <div class="panel"><h3>gate / 质检证据</h3>${ev}</div>
+   <div class="panel"><h3>已有反馈</h3>${fb}</div>`;
+  $('#approve').onclick=async()=>{
+    const r=await post('/api/approve',{book:CUR_BOOK,n:n,md5:CUR_MD5});
+    toast(r.ok?'已确认，可封版':('失败：'+r.error));
+    if(r.ok)openChapter(n);
+  };
+  $('#sendFb').onclick=async()=>{
+    const text=$('#fbText').value.trim();
+    if(!text){toast('先写反馈');return}
+    const r=await post('/api/feedback',{book:CUR_BOOK,n:n,text});
+    toast(r.ok?'反馈已落盘，作家将按此改':('失败：'+r.error));
+    if(r.ok)openChapter(n);
+  };
+  $('#mid').scrollTop=0;
+}
+
+$('#theme').onclick=()=>{const b=document.body,c=b.dataset.theme||'light';b.dataset.theme=c==='light'?'dark':'light';$('#theme').textContent=b.dataset.theme==='dark'?'日间':'夜间'};
+init();
+</script>
+</body>
+</html>

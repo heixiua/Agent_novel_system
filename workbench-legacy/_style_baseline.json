@@ -1,0 +1,115 @@
+{
+ "冒姓琅琊": {
+  "han": 869561,
+  "short_words": 17,
+  "dangling": 2460,
+  "short_per_10k": 0.2,
+  "dangling_per_10k": 28.29,
+  "paras": 27969,
+  "sents": 3956
+ },
+ "剑来": {
+  "han": 10945260,
+  "short_words": 5,
+  "dangling": 19991,
+  "short_per_10k": 0.0,
+  "dangling_per_10k": 18.26,
+  "paras": 259553,
+  "sents": 792
+ },
+ "绍宋": {
+  "han": 2248358,
+  "short_words": 11,
+  "dangling": 3049,
+  "short_per_10k": 0.05,
+  "dangling_per_10k": 13.56,
+  "paras": 42642,
+  "sents": 10353
+ },
+ "那年那蝉那把剑": {
+  "han": 2744038,
+  "short_words": 3,
+  "dangling": 4053,
+  "short_per_10k": 0.01,
+  "dangling_per_10k": 14.77,
+  "paras": 59156,
+  "sents": 4200
+ },
+ "雪中悍刀行": {
+  "han": 4037305,
+  "short_words": 37,
+  "dangling": 5786,
+  "short_per_10k": 0.09,
+  "dangling_per_10k": 14.33,
+  "paras": 62397,
+  "sents": 6682
+ },
+ "_summary": {
+  "short_per_10k": {
+   "min": 0.0,
+   "max": 0.2,
+   "median": 0.05
+  },
+  "dangling_per_10k": {
+   "min": 13.56,
+   "max": 28.29,
+   "median": 14.77
+  }
+ },
+ "_mine": {
+  "第01章": {
+   "han": 3063,
+   "short_words": 0,
+   "dangling": 14,
+   "short_per_10k": 0.0,
+   "dangling_per_10k": 45.71,
+   "paras": 146,
+   "sents": 178
+  },
+  "第02章": {
+   "han": 2263,
+   "short_words": 0,
+   "dangling": 1,
+   "short_per_10k": 0.0,
+   "dangling_per_10k": 4.42,
+   "paras": 72,
+   "sents": 86
+  },
+  "第03章": {
+   "han": 3054,
+   "short_words": 0,
+   "dangling": 4,
+   "short_per_10k": 0.0,
+   "dangling_per_10k": 13.1,
+   "paras": 115,
+   "sents": 129
+  },
+  "第03章_新稿": {
+   "han": 3098,
+   "short_words": 0,
+   "dangling": 2,
+   "short_per_10k": 0.0,
+   "dangling_per_10k": 6.46,
+   "paras": 119,
+   "sents": 134
+  },
+  "第04章": {
+   "han": 3065,
+   "short_words": 0,
+   "dangling": 1,
+   "short_per_10k": 0.0,
+   "dangling_per_10k": 3.26,
+   "paras": 104,
+   "sents": 108
+  },
+  "第04章_新稿": {
+   "han": 3093,
+   "short_words": 0,
+   "dangling": 1,
+   "short_per_10k": 0.0,
+   "dangling_per_10k": 3.23,
+   "paras": 103,
+   "sents": 91
+  }
+ }
+}

@@ -1,0 +1,458 @@
+"""统一 AI 会话路由（读全书 + 写逐条确认 + 可撤销）。
+
+挂载在 /api/books 下：
+- GET/POST  /{book_id}/chat/sessions          会话列表 / 新建
+- GET       /{book_id}/chat/sessions/{sid}    会话详情（含消息）
+- PATCH     /{book_id}/chat/sessions/{sid}    更新挂载材料/标题
+- POST      /{book_id}/chat/sessions/{sid}/messages   发消息（AI 回复，可能带 proposed）
+- POST      /{book_id}/chat/messages/{mid}/confirm    确认一条 proposed 写操作（落盘+备份）
+- POST      /{book_id}/chat/reverts/{rid}/undo        撤销一次写操作（备份还原+留痕）
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lib.db import get_session
+from lib.models import Book, ChatMessage, ChatRevert, ChatSession, User
+from lib.path_safety import safe_join
+from server.auth import get_current_user
+from server.services import chat_service, llm_service
+
+router = APIRouter()
+
+
+class SessionIn(BaseModel):
+    title: str = Field(default="新会话", max_length=200)
+    model: str = Field(default="", max_length=64)
+    persona: str = Field(default="默认智能体", max_length=64)
+    materials: dict = Field(default_factory=dict)
+
+
+class MessageIn(BaseModel):
+    content: str = Field(..., max_length=20000)
+
+
+class SessionPatch(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    materials: dict | None = None
+
+
+async def _own_book(book_id: str, user: User, session: AsyncSession) -> Book:
+    book = (await session.execute(select(Book).where(Book.id == book_id))).scalar_one_or_none()
+    if book is None or book.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="小说不存在")
+    return book
+
+
+async def _get_session(book_id: str, sid: str, session: AsyncSession) -> ChatSession:
+    cs = (
+        await session.execute(
+            select(ChatSession).where(ChatSession.id == sid, ChatSession.book_id == book_id)
+        )
+    ).scalar_one_or_none()
+    if cs is None:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return cs
+
+
+def _msg_out(m: ChatMessage) -> dict:
+    return {
+        "id": m.id,
+        "role": m.role,
+        "content": m.content,
+        "run_id": m.run_id,
+        "proposed": json.loads(m.proposed) if m.proposed and m.proposed != "{}" else [],
+        "created_at": m.created_at.isoformat() if m.created_at else None,
+    }
+
+
+@router.get("/{book_id}/chat/sessions")
+async def list_sessions(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    rows = (
+        await session.execute(
+            select(ChatSession).where(ChatSession.book_id == book_id).order_by(ChatSession.updated_at.desc())
+        )
+    ).scalars().all()
+    return {
+        "ok": True,
+        "sessions": [
+            {
+                "id": s.id,
+                "title": s.title,
+                "model": s.model,
+                "persona": s.persona,
+                "materials": json.loads(s.materials) if s.materials else {},
+                "created_at": s.created_at.isoformat() if s.created_at else None,
+                "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+            }
+            for s in rows
+        ],
+    }
+
+
+@router.delete("/{book_id}/chat/sessions/{sid}")
+async def delete_session(
+    book_id: str,
+    sid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """删除一个会话（级联删消息/revert）。"""
+    await _own_book(book_id, user, session)
+    cs = await _get_session(book_id, sid, session)
+    # 级联删除关联的消息与 revert
+    for model in (ChatMessage, ChatRevert):
+        rows = (await session.execute(
+            select(model).where(model.session_id == sid)
+        )).scalars().all()
+        for row in rows:
+            await session.delete(row)
+    await session.delete(cs)
+    await session.commit()
+    return {"ok": True, "session_id": sid}
+
+
+@router.post("/{book_id}/chat/sessions")
+async def create_session(
+    book_id: str,
+    body: SessionIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    cs = ChatSession(
+        book_id=book_id,
+        title=body.title,
+        model=body.model,
+        persona=body.persona,
+        materials=json.dumps(body.materials, ensure_ascii=False),
+    )
+    session.add(cs)
+    await session.flush()
+    return {"ok": True, "session_id": cs.id, "title": cs.title}
+
+
+@router.get("/{book_id}/chat/sessions/{sid}")
+async def get_session_detail(
+    book_id: str,
+    sid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    cs = await _get_session(book_id, sid, session)
+    msgs = (
+        await session.execute(
+            select(ChatMessage).where(ChatMessage.session_id == sid).order_by(ChatMessage.created_at)
+        )
+    ).scalars().all()
+    reverts = (
+        await session.execute(
+            select(ChatRevert).where(ChatRevert.session_id == sid).order_by(ChatRevert.created_at.desc())
+        )
+    ).scalars().all()
+    return {
+        "ok": True,
+        "session": {
+            "id": cs.id,
+            "title": cs.title,
+            "model": cs.model,
+            "persona": cs.persona,
+            "materials": json.loads(cs.materials) if cs.materials else {},
+        },
+        "messages": [_msg_out(m) for m in msgs],
+        "reverts": [
+            {
+                "id": r.id, "message_id": r.message_id, "target_path": r.target_path,
+                "backup_path": r.backup_path, "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in reverts
+        ],
+    }
+
+
+@router.patch("/{book_id}/chat/sessions/{sid}")
+async def patch_session(
+    book_id: str,
+    sid: str,
+    body: SessionPatch,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    cs = await _get_session(book_id, sid, session)
+    if body.title is not None:
+        cs.title = body.title
+    if body.materials is not None:
+        cs.materials = json.dumps(body.materials, ensure_ascii=False)
+    return {"ok": True, "title": cs.title, "materials": json.loads(cs.materials)}
+
+
+@router.post("/{book_id}/chat/sessions/{sid}/messages")
+async def post_message(
+    book_id: str,
+    sid: str,
+    body: MessageIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """发消息：装配材料 → 调 LLM → 存 user/assistant 消息（proposed 不自动落盘）。"""
+    from server.routers.production import assemble_context, DEFAULT_BUDGET
+
+    book = await _own_book(book_id, user, session)
+    cs = await _get_session(book_id, sid, session)
+    root = Path(book.content_root)
+
+    # 1) 存用户消息
+    user_msg = ChatMessage(session_id=sid, role="user", content=body.content)
+    session.add(user_msg)
+    await session.flush()
+
+    # 2) 装配材料（复用现有 6 件，不重造）；chapter 来自挂载
+    materials = json.loads(cs.materials) if cs.materials else {}
+    ch = materials.get("chapter")
+    ctx: dict = {"parts": []}
+    if ch:
+        try:
+            ctx = await assemble_context(book_id, int(ch), DEFAULT_BUDGET, user, session)
+        except Exception:
+            ctx = {"parts": []}
+
+    mats_text, available_paths = chat_service.materials_to_text(materials, ctx)
+
+    # 3) 取历史（最近 8 条）做简短 hint
+    history = (
+        await session.execute(
+            select(ChatMessage).where(ChatMessage.session_id == sid).order_by(ChatMessage.created_at.desc()).limit(8)
+        )
+    ).scalars().all()
+    hint = "\n".join(f"{m.role}: {m.content[:160]}" for m in reversed(history))
+
+    # 4) 调 LLM（按用户为 assistant 配置的模型；没配走默认降级链）
+    # 必须先设用户上下文：_tier_for_model 靠它查该用户的自定义模型/key。
+    # 少了这一行，uid="" 会回退到"所有用户的 custom 模型"，多账号会串 key。
+    llm_service.set_user_context(user.id)
+    system = chat_service.build_system_prompt(book.name, mats_text, hint)
+    user_model = await llm_service.resolve_model_for_role(user.id, "assistant")
+    user_temp = await llm_service.resolve_temperature_for_role(user.id, "assistant")
+    r = llm_service._chat("assistant", [
+        {"role": "system", "content": system},
+        {"role": "user", "content": body.content},
+    ], max_tokens=6000, model=user_model, temperature=user_temp)
+    if not r.get("ok"):
+        raise HTTPException(status_code=502, detail=r.get("error") or "AI 回复失败")
+
+    raw = (r.get("text") or "").strip()
+    clean, proposals = chat_service.parse_proposals(raw)
+    clean, tool_call = chat_service.parse_tool_call(clean)
+
+    # 5) 机器校验提议：非法的不给确认机会（T1）
+    valid: list[dict[str, str]] = []
+    rejected: list[str] = []
+    for p in proposals:
+        ok, why = chat_service.validate_proposal(p, available_paths)
+        (valid if ok else rejected).append(p if ok else f"{p.get('op')} {p.get('target')}: {why}")
+
+    assistant_msg = ChatMessage(
+        session_id=sid,
+        role="assistant",
+        content=clean or "（AI 未返回正文，只有写操作提议）",
+        proposed=json.dumps(valid, ensure_ascii=False) if valid else "{}",
+        run_id=r.get("task_id", "") or "",
+    )
+    session.add(assistant_msg)
+    await session.flush()
+
+    # 6) 工具调用：复用现有生成链路，结果作为 tool 消息存会话（不自动落盘，T1）
+    tool_result: dict = {}
+    if tool_call:
+        try:
+            tool_result = await _run_chat_tool(
+                tool_call, book, book_id, ch, materials, ctx, root, user, session, sid
+            )
+        except Exception as e:
+            tool_result = {"ok": False, "error": str(e)[:300]}
+
+    return {
+        "ok": True,
+        "user_message": _msg_out(user_msg),
+        "message": _msg_out(assistant_msg),
+        "rejected_proposals": rejected,
+        "model": r.get("model"),
+        "tool_result": tool_result,
+        "note": "写操作为待确认提议，未落盘；工具结果供参考，采纳需人确认",
+    }
+
+
+async def _run_chat_tool(
+    call: dict, book: Book, book_id: str, ch, materials: dict, ctx: dict,
+    root: Path, user: User, session: AsyncSession, sid: str,
+) -> dict:
+    """执行会话工具调用，把结果作为 tool 消息落会话。复用现有服务，不重造。"""
+    from server.routers.production import DEFAULT_BUDGET
+
+    name = call.get("name", "")
+    tool_msg: ChatMessage
+    writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
+    if name == "continue_chapter":
+        # 光标级定向续写：取挂载草稿，光标=全长（章末续写），或 materials.cursor
+        draft = str(materials.get("draft_text") or "")
+        point = int(materials.get("cursor") or len(draft))
+        result = llm_service.continue_at_cursor(
+            ctx, intent=str(call.get("intent") or "continue"),
+            before=draft[:point], after=draft[point:],
+            count=3, instruction=str(call.get("instruction") or ""),
+            model=writer_model,
+        )
+        content = "【定向续写候选】\n" + "\n\n".join(
+            f"[{c['label']}] {c['content']}" for c in result.get("candidates", [])
+        ) if result.get("ok") else f"续写失败：{result.get('error')}"
+        tool_msg = ChatMessage(session_id=sid, role="tool", content=content[:20000], run_id=name)
+
+    elif name == "generate_chapter":
+        if not ch:
+            tool_msg = ChatMessage(session_id=sid, role="tool", content="未挂载章节，无法整章生成", run_id=name)
+        else:
+            gen = llm_service.generate_chapter(ctx, str(call.get("instruction") or ""), model=writer_model)
+            if gen.get("ok"):
+                content = "【整章草稿（未落盘，采纳需确认）】\n" + gen["text"]
+                # 生成一个待确认的写入提议（人确认才落盘）
+                target = f"chapters/第{int(ch):02d}章.md"
+                tool_msg = ChatMessage(
+                    session_id=sid, role="tool", content=content[:20000], run_id=name,
+                    proposed=json.dumps([{
+                        "op": "write_chapter", "target": target,
+                        "content": gen["text"], "reason": "整章生成草稿，人确认后覆盖",
+                    }], ensure_ascii=False),
+                )
+            else:
+                tool_msg = ChatMessage(session_id=sid, role="tool", content=f"生成失败：{gen.get('error')}", run_id=name)
+
+    elif name == "check_chapter":
+        from server.services import gate_service
+        draft = str(materials.get("draft_text") or "")
+        task_card = next((p["text"] for p in ctx.get("parts", []) if p["label"].startswith("章纲卡")), "")
+        gates = gate_service.run_all(text=draft, task=task_card, book_dir=root,
+                                     book_slug=book.slug, baseline="")
+        content = "【机检结果】\n" + json.dumps(gates.get("results", {}), ensure_ascii=False)[:8000]
+        tool_msg = ChatMessage(session_id=sid, role="tool", content=content[:20000], run_id=name)
+
+    else:
+        tool_msg = ChatMessage(session_id=sid, role="tool", content=f"未知工具：{name}", run_id=name)
+
+    session.add(tool_msg)
+    await session.flush()
+    return {"ok": True, "tool": name, "message": _msg_out(tool_msg)}
+
+
+@router.post("/{book_id}/chat/messages/{mid}/confirm")
+async def confirm_proposal(
+    book_id: str,
+    mid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """人确认一条 proposed 写操作：写前备份 → 落盘读回 → 记 revert。"""
+    from lib.path_safety import safe_join
+
+    book = await _own_book(book_id, user, session)
+    msg = (
+        await session.execute(select(ChatMessage).where(ChatMessage.id == mid, ChatMessage.role == "assistant"))
+    ).scalar_one_or_none()
+    if msg is None or not msg.proposed or msg.proposed == "{}":
+        raise HTTPException(status_code=404, detail="该消息没有待确认的写操作")
+    proposals = json.loads(msg.proposed)
+    if not proposals:
+        raise HTTPException(status_code=404, detail="没有待确认的写操作")
+
+    p = proposals[0]  # 一次确认一条（逐条确认）
+    ok, why = chat_service.validate_proposal(p, set())  # 确认阶段不再查 available（已在生成时校验）
+    if not ok:
+        raise HTTPException(status_code=400, detail=why)
+
+    root = Path(book.content_root)
+    target = safe_join(root, p["target"])
+    content = p["content"]
+
+    # 写前备份（T3 + E3）
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    backup_rel = f"_backups/chat/{ts}_{target.name}"
+    backup = safe_join(root, backup_rel)
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_file():
+        backup.write_bytes(target.read_bytes())
+    else:
+        backup.write_text("", encoding="utf-8")
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8", newline="\n")
+    if target.read_text(encoding="utf-8") != content:
+        raise HTTPException(status_code=500, detail="写入后读回不一致")
+
+    rev = ChatRevert(
+        session_id=msg.session_id,
+        message_id=mid,
+        target_path=p["target"],
+        backup_path=backup_rel,
+    )
+    session.add(rev)
+    await session.flush()
+
+    # 从 proposed 里移除已确认的这条
+    remaining = proposals[1:]
+    msg.proposed = json.dumps(remaining, ensure_ascii=False) if remaining else "{}"
+    return {
+        "ok": True,
+        "written_to": p["target"],
+        "backup": backup_rel,
+        "revert_id": rev.id,
+        "remaining_proposals": len(remaining),
+    }
+
+
+@router.post("/{book_id}/chat/reverts/{rid}/undo")
+async def undo_revert(
+    book_id: str,
+    rid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """撤销：从备份还原目标文件，删除 revert 记录（留痕在 task_event 语义里）。"""
+    from lib.path_safety import safe_join
+
+    book = await _own_book(book_id, user, session)
+    rev = (
+        await session.execute(select(ChatRevert).where(ChatRevert.id == rid))
+    ).scalar_one_or_none()
+    if rev is None:
+        raise HTTPException(status_code=404, detail="撤销记录不存在")
+    cs = await session.execute(select(ChatSession).where(ChatSession.id == rev.session_id, ChatSession.book_id == book_id))
+    if cs.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="会话不存在")
+
+    root = Path(book.content_root)
+    restore = safe_join(root, rev.target_path)
+    backup = safe_join(root, rev.backup_path)
+    if not backup.is_file():
+        raise HTTPException(status_code=404, detail="备份文件不存在，无法撤销")
+    content = backup.read_text(encoding="utf-8")
+    restore.parent.mkdir(parents=True, exist_ok=True)
+    restore.write_text(content, encoding="utf-8", newline="\n")
+    if restore.read_text(encoding="utf-8") != content:
+        raise HTTPException(status_code=500, detail="还原后读回不一致")
+
+    await session.delete(rev)
+    await session.flush()
+    return {"ok": True, "restored": rev.target_path}

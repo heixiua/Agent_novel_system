@@ -1,0 +1,119 @@
+{
+ "_meta": {
+  "version": 1,
+  "updated": "2026-11-26",
+  "owner": "总控",
+  "purpose": "取稿入口棘轮（audit_locator.py）豁免的唯一真源。audit_locator 只读本件，不许再把豁免写回代码。",
+  "schema": "每条必填 id/file/reason/signed_by/date；缺一即「豁免无理由」，audit_locator 与 selfcheck 一律 exit 2。",
+  "how_to_add": "①只在 03_配置/locator_exempt.json 追加一条（不许改 py 里的 dict）；②reason 写清「它为什么可以自拼 chapters 路径而不用 chapter_locator」；③signed_by 写签批人（出资人或总控），date 写 ISO 日期；④改完跑 python 01_引擎/audit_locator.py 与 python 01_引擎/selfcheck.py --book 我在南梁写死法，异常必须为 0。",
+  "origin": "2026-11-26 C53：由总控1 从 audit_locator.py 原内联 ALLOW 字典迁出，逐条原样保留理由，未新增、未删减（15 条）。",
+  "ids": "EX-LOC-01 … EX-LOC-15，编号不复用；删条目＝连号留空，不重排。"
+ },
+ "exemptions": [
+  {
+   "id": "EX-LOC-01",
+   "file": "gate.py",
+   "reason": "取稿表真源本身（chapter_candidates 就在这里），不能反过来依赖 locator",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-02",
+   "file": "chapter_locator.py",
+   "reason": "入口自身",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-03",
+   "file": "book_context.py",
+   "reason": "目录定义模块：chapters_dir() 的职责就是给出目录，不是取稿",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-04",
+   "file": "book_audit.py",
+   "reason": "只读配置与章号算区间，不读正文",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-05",
+   "file": "派收.py",
+   "reason": "人账机器视图：只读写派收登记，不做取稿判定",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-06",
+   "file": "chapter_continuity.py",
+   "reason": "整本扫描用 rglob('第*章*.md')，章目录已被覆盖",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-07",
+   "file": "叠字检查.py",
+   "reason": "全库多布局 glob：根部 + 归档 + 第*章/第*章.md 三段都显式列出",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-08",
+   "file": "scheduler.py",
+   "reason": "状态机：chapter_md5_of 走自己的取稿表，与 gate 顺序核对过（待统一）",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-09",
+   "file": "init_book.py",
+   "reason": "新书脚手架，写的是初始模板数字，不参与取稿",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-10",
+   "file": "backfill.py",
+   "reason": "只定位任务卡 chapters/第NN章/任务卡.md（卡位置是规定，不是取稿）",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-11",
+   "file": "backfill_seal_registry.py",
+   "reason": "只扫 定稿归档/ 建封版台账，不读工作稿",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-12",
+   "file": "card_gate.py",
+   "reason": "card_path 定位任务卡；另一处是「新卡只许根部」的规则串，不是取稿",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-13",
+   "file": "receipt.py",
+   "reason": "回执与任务卡同目录，位置固定；正文行数走 _body_lines 已用 gate 取稿表",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-14",
+   "file": "reject.py",
+   "reason": "只算任务卡指纹（卡定位）",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  },
+  {
+   "id": "EX-LOC-15",
+   "file": "unseal.py",
+   "reason": "撤封落点由它决定（把稿移回 chapters/第NN章.md），不能反查 locator",
+   "signed_by": "总控1（迁移，非新批）",
+   "date": "2026-11-26"
+  }
+ ]
+}

@@ -1,0 +1,4223 @@
+[
+ {
+  "path": "00_会话级开工对账表_20261125.xlsx",
+  "bytes": 14501,
+  "md5": "A4C9C19C15D6",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_会话级流程全盘_20261125.md",
+  "bytes": 12664,
+  "md5": "3A39D6E93A2B",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_对接豆包说明.md",
+  "bytes": 17491,
+  "md5": "AD45FE130C8A",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_文件产出责任表_20261125.md",
+  "bytes": 6065,
+  "md5": "69C5BC4A40AC",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_文件放置说明.md",
+  "bytes": 10838,
+  "md5": "7670D2EADF50",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_系统优化目标与计划_20261126.md",
+  "bytes": 7899,
+  "md5": "A6FDA82A5A32",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_纵向流程全盘_立项到续写_20261125.md",
+  "bytes": 33286,
+  "md5": "E7799FD4B46A",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_给豆包新会话_开工prompt_20261125.md",
+  "bytes": 7530,
+  "md5": "C53062DA00A3",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "00_豆包项目偏好指令_可粘贴.md",
+  "bytes": 8489,
+  "md5": "8F03B3CB633B",
+  "flow": "项目文档",
+  "chapter": ""
+ },
+ {
+  "path": "active_book.json",
+  "bytes": 227,
+  "md5": "FEC24FE80B8A",
+  "flow": "配置",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/accept.py",
+  "bytes": 10407,
+  "md5": "A0D936EE6C99",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/api_client.py",
+  "bytes": 10667,
+  "md5": "2DAD8D9CD104",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/approve.py",
+  "bytes": 16366,
+  "md5": "99247C819E6A",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/asset_inventory.py",
+  "bytes": 8540,
+  "md5": "F458CE80EDEE",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/audit_assets.py",
+  "bytes": 5361,
+  "md5": "4E4C7F3823BA",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/auto_refine.py",
+  "bytes": 11144,
+  "md5": "BEEF79C05453",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/backfill.py",
+  "bytes": 12982,
+  "md5": "F604001097E1",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/backfill_seal_registry.py",
+  "bytes": 4096,
+  "md5": "5D4B81FFEF69",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/backfill_state_ch1.py",
+  "bytes": 5841,
+  "md5": "BC725C4020BB",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/bulk_read.py",
+  "bytes": 8241,
+  "md5": "8B6C20E2518D",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/card_gate.py",
+  "bytes": 34836,
+  "md5": "9E0FBB434E09",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/chapter_locator.py",
+  "bytes": 2541,
+  "md5": "B90EEA148144",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/character_state.py",
+  "bytes": 7634,
+  "md5": "29AE10F40BBD",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/checker_determinism.py",
+  "bytes": 3984,
+  "md5": "B9344A12B8FC",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/duty.py",
+  "bytes": 5363,
+  "md5": "EDD4841E0722",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/engine_io.py",
+  "bytes": 10468,
+  "md5": "75A0562ECF0A",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/epub_extract.py",
+  "bytes": 2224,
+  "md5": "D62428BFB71E",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/evidence_layout.py",
+  "bytes": 3503,
+  "md5": "F705C28DB92F",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/foreshadow_confirm.py",
+  "bytes": 4474,
+  "md5": "3C5433B63B11",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gen_chapter_cast.py",
+  "bytes": 7491,
+  "md5": "74860BFEA0A1",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gen_ledger_digest.py",
+  "bytes": 3368,
+  "md5": "3940ECBCFA76",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gen_session_skills.py",
+  "bytes": 3778,
+  "md5": "B57DA77175FF",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/init_book.py",
+  "bytes": 10923,
+  "md5": "8038F249E4D5",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/init_book_db.py",
+  "bytes": 5833,
+  "md5": "278D5CECD87A",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/inject_audit.py",
+  "bytes": 9577,
+  "md5": "9D7DC0A284F8",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/ledger.py",
+  "bytes": 3149,
+  "md5": "8AC201B38F94",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/migrate_state_20261126.py",
+  "bytes": 4435,
+  "md5": "B0412BFB14FA",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/next_step.py",
+  "bytes": 15995,
+  "md5": "C7EC572C7620",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/prune_evidence.py",
+  "bytes": 3507,
+  "md5": "E04BA6675D18",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/qc_round.py",
+  "bytes": 9747,
+  "md5": "43CAEE2B1088",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/receipt.py",
+  "bytes": 17537,
+  "md5": "DAED5B1FC2D0",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/reject.py",
+  "bytes": 9752,
+  "md5": "2177E04A750E",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/research_audit.py",
+  "bytes": 19674,
+  "md5": "EAAF2908F316",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/scheduler.py",
+  "bytes": 65196,
+  "md5": "FA0459F4303C",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/selfcheck.py",
+  "bytes": 11418,
+  "md5": "8BB87E6073F6",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/style_samples.py",
+  "bytes": 2865,
+  "md5": "2ECC7CD52A5A",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/sync_entities.py",
+  "bytes": 5361,
+  "md5": "C41B7760C67E",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/talk_progress.py",
+  "bytes": 4349,
+  "md5": "3D0963F90BF6",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/tree_audit.py",
+  "bytes": 11609,
+  "md5": "CD0B44D80B23",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/unseal.py",
+  "bytes": 6155,
+  "md5": "22FF2169FA20",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/verify_inject.py",
+  "bytes": 10190,
+  "md5": "A220635626DE",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/void_registry.py",
+  "bytes": 5044,
+  "md5": "A88D05A66F80",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "03_配置/books.json",
+  "bytes": 4534,
+  "md5": "8653BAFB53EA",
+  "flow": "配置",
+  "chapter": ""
+ },
+ {
+  "path": "03_配置/ctx_override.json",
+  "bytes": 629,
+  "md5": "F0C63A515C8E",
+  "flow": "配置",
+  "chapter": ""
+ },
+ {
+  "path": "03_配置/providers.json",
+  "bytes": 2322,
+  "md5": "77738E474743",
+  "flow": "配置",
+  "chapter": ""
+ },
+ {
+  "path": "03_配置/roles_duty.json",
+  "bytes": 1323,
+  "md5": "05C2774DBB32",
+  "flow": "配置",
+  "chapter": ""
+ },
+ {
+  "path": "03_配置/资产基线.json",
+  "bytes": 121,
+  "md5": "5C5F6322BD48",
+  "flow": "配置",
+  "chapter": ""
+ },
+ {
+  "path": "04_状态/pipeline.json",
+  "bytes": 2485,
+  "md5": "8F492A92AE78",
+  "flow": "状态台账",
+  "chapter": ""
+ },
+ {
+  "path": "04_状态/pipeline.json.lock",
+  "bytes": 0,
+  "md5": "D41D8CD98F00",
+  "flow": "状态台账",
+  "chapter": ""
+ },
+ {
+  "path": "04_状态/建设状态.md",
+  "bytes": 5226,
+  "md5": "53D69DE758AF",
+  "flow": "状态台账",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/dispatch_log.jsonl",
+  "bytes": 6561,
+  "md5": "4099CDB03D77",
+  "flow": "审核台账",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/qc_rounds.json",
+  "bytes": 739,
+  "md5": "646F8733A524",
+  "flow": "审核台账",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/review.html",
+  "bytes": 9385,
+  "md5": "81C689AB2658",
+  "flow": "审核台账",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/review_server.py",
+  "bytes": 7995,
+  "md5": "EFE89FB28872",
+  "flow": "审核台账",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/已知误报清单.md",
+  "bytes": 1963,
+  "md5": "3155DE051860",
+  "flow": "审核台账",
+  "chapter": ""
+ },
+ {
+  "path": "06_日志/asset_inventory_20261125.md",
+  "bytes": 1440,
+  "md5": "AAE722FDF3DC",
+  "flow": "运行日志",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/冒姓琅琊.epub",
+  "bytes": 2136967,
+  "md5": "AF3BD4428336",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/冒姓琅琊[最新版].txt",
+  "bytes": 5074411,
+  "md5": "A0557F756D5F",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/剑来.epub",
+  "bytes": 19511511,
+  "md5": "3A5D417E983D",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/引擎台账_20261124.md",
+  "bytes": 52033,
+  "md5": "464C5302FC2F",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/绍宋.epub",
+  "bytes": 13092222,
+  "md5": "12B32A306246",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/那年那蝉那把剑.epub",
+  "bytes": 5930855,
+  "md5": "3FE4D2E9C8B2",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/雪中悍刀行.epub",
+  "bytes": 11677548,
+  "md5": "E8A00CF72E85",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "98_归档/封版md5台账.json",
+  "bytes": 669,
+  "md5": "EF136AFCC08B",
+  "flow": "废料归档",
+  "chapter": ""
+ },
+ {
+  "path": "98_归档/backup/00_纵向流程全盘_立项到续写_20261125.md.bak_20261126_1510",
+  "bytes": 105825,
+  "md5": "22CF33E29D98",
+  "flow": "备份件(待删)",
+  "chapter": ""
+ },
+ {
+  "path": "98_归档/backup/02_书库_我在南梁写死法_canon_characters.json.bak_20261126_C32",
+  "bytes": 11937,
+  "md5": "975C6612DCB3",
+  "flow": "备份件(待删)",
+  "chapter": ""
+ },
+ {
+  "path": "98_归档/backup/02_书库_我在南梁写死法_canon_foreshadow.json.bak_20261125_232422",
+  "bytes": 10998,
+  "md5": "B94EE45EDDD3",
+  "flow": "备份件(待删)",
+  "chapter": ""
+ },
+ {
+  "path": "98_归档/backup/02_书库_我在南梁写死法_canon_foreshadow.json.bak_20261126_164526",
+  "bytes": 11672,
+  "md5": "CA28555AA498",
+  "flow": "备份件(待删)",
+  "chapter": ""
+ },
+ {
+  "path": "98_归档/backup/02_书库_除名碑_canon_chapter_continuity.json.bak_20261125b",
+  "bytes": 1502,
+  "md5": "71C70FA8317B",
+  "flow": "备份件(待删)",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/dialogue_wall人判豁免_除名碑第1章.md",
+  "bytes": 1601,
+  "md5": "0D9A86E9A8CB",
+  "flow": "共享资料",
+  "chapter": "第1章"
+ },
+ {
+  "path": "07_资料/研究资料/_speaker_index.json",
+  "bytes": 89920,
+  "md5": "AF59CFB7A7B6",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/批量产小说系统设计调研.md",
+  "bytes": 5546,
+  "md5": "9845574B7E1E",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/旧系统删除验证报告.md",
+  "bytes": 4473,
+  "md5": "C39541452406",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/characters_schema统一规范.md",
+  "bytes": 3366,
+  "md5": "D8E59CE8769C",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/chendong-narrative-style.md",
+  "bytes": 12564,
+  "md5": "FDD1DCE3F52D",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/chumingbei-narrative-style.md",
+  "bytes": 29276,
+  "md5": "B2566E212272",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/irony-mirror-dynasty.md",
+  "bytes": 19492,
+  "md5": "C0D28994459A",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/人物刻画范式.md",
+  "bytes": 8241,
+  "md5": "4582903A4222",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/伏笔三模型规范.md",
+  "bytes": 7448,
+  "md5": "B14EF2B914C5",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/神作手法对照与系统问题清单.md",
+  "bytes": 18960,
+  "md5": "7237CC26E47D",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/风格范式/配角分级与出场预算.md",
+  "bytes": 5258,
+  "md5": "3FC7F810A9E2",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/蒸馏语料/冒姓琅琊.txt",
+  "bytes": 3177516,
+  "md5": "91445639EA0B",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/蒸馏语料/剑来.txt",
+  "bytes": 38118800,
+  "md5": "A67A319BD456",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/蒸馏语料/绍宋.txt",
+  "bytes": 7774400,
+  "md5": "63692E144E31",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/蒸馏语料/那年那蝉那把剑.txt",
+  "bytes": 9494867,
+  "md5": "B23DCAD83EA7",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/蒸馏语料/雪中悍刀行.txt",
+  "bytes": 13693265,
+  "md5": "5002CA93E7BF",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/00-总索引.md",
+  "bytes": 12929,
+  "md5": "4ABE29CA6508",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/00-总索引.md",
+  "bytes": 16693,
+  "md5": "CD8A5C608C8F",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/skill/适配.json",
+  "bytes": 1257,
+  "md5": "F1BB2B83DB57",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/作家/00-启动.md",
+  "bytes": 12648,
+  "md5": "487AEDAB4D5C",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/共享/plot-craft.md",
+  "bytes": 9732,
+  "md5": "9FECD94D0E03",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/共享/scene-craft.md",
+  "bytes": 8312,
+  "md5": "6DEA350B5595",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/共享/当前架构.md",
+  "bytes": 15167,
+  "md5": "0D8BE5638659",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/共享/记忆纪律.md",
+  "bytes": 4939,
+  "md5": "C6A0C634AF70",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/打磨/00-启动.md",
+  "bytes": 14197,
+  "md5": "EDF5F9DE13AA",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/打磨/02-发布准备.md",
+  "bytes": 5341,
+  "md5": "DBAF7BF4B03D",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/读者/00-上岗.md",
+  "bytes": 6626,
+  "md5": "58D39C7A17AE",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/读者/01-盲读prompt.md",
+  "bytes": 5994,
+  "md5": "46A3EA56DAFC",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/读者/02-盲测记录.md",
+  "bytes": 2813,
+  "md5": "48812B6D8E83",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/调研/00-启动.md",
+  "bytes": 14842,
+  "md5": "08522526FED7",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书2_会话装填/质检/00-启动.md",
+  "bytes": 14474,
+  "md5": "A0C50357EA38",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/LICENSE-writing-dna-skill.txt",
+  "bytes": 4563,
+  "md5": "C263925D3D78",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/README-第三方skill.md",
+  "bytes": 2649,
+  "md5": "0581D8DA709C",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/作家/00-上岗_精简.md",
+  "bytes": 12736,
+  "md5": "4C216AA27C56",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/作家/00-启动.md",
+  "bytes": 6423,
+  "md5": "CE69293C4F66",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/作家/01-人设.md",
+  "bytes": 5575,
+  "md5": "1C323515B9EF",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/作家/02-工作流.md",
+  "bytes": 15528,
+  "md5": "B852334AC13D",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/作家/派单_第07章.md",
+  "bytes": 3852,
+  "md5": "B0F48D3AA21C",
+  "flow": "共享资料",
+  "chapter": "第7章"
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/共享/character-craft.md",
+  "bytes": 7351,
+  "md5": "DB022F8196AA",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/共享/plot-craft.md",
+  "bytes": 9735,
+  "md5": "829E74CBDDCE",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/共享/scene-craft.md",
+  "bytes": 8294,
+  "md5": "688AE8F2973E",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/共享/事故_跨章骨架复写.md",
+  "bytes": 5187,
+  "md5": "6C5D77E01962",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/共享/当前架构.md",
+  "bytes": 14647,
+  "md5": "02D8AC34D692",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/共享/记忆纪律.md",
+  "bytes": 4948,
+  "md5": "76E7178CB3F2",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/打磨/00-上岗_精简.md",
+  "bytes": 5771,
+  "md5": "C437C8419859",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/打磨/00-启动.md",
+  "bytes": 10940,
+  "md5": "9D62A3C931F5",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/打磨/01-润色规则.md",
+  "bytes": 8292,
+  "md5": "23AA20DB0DD9",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/打磨/02-发布准备.md",
+  "bytes": 5166,
+  "md5": "3C88A62AA849",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/读者/00-上岗.md",
+  "bytes": 4416,
+  "md5": "D837B0445576",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/读者/01-盲读prompt.md",
+  "bytes": 3705,
+  "md5": "79E0C493D2B8",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/调研/00-上岗_精简.md",
+  "bytes": 4091,
+  "md5": "F6A8C9229EAC",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/调研/00-启动.md",
+  "bytes": 11605,
+  "md5": "725F855DD970",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/调研/02-工作流.md",
+  "bytes": 13502,
+  "md5": "40B3EB5A8B3C",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/质检/00-上岗_精简.md",
+  "bytes": 7092,
+  "md5": "5277269449DD",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/质检/00-启动.md",
+  "bytes": 9547,
+  "md5": "C82CD166E593",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/作家/character-consistency.md",
+  "bytes": 3965,
+  "md5": "F61EC3BB796A",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/作家/consistency-warden.md",
+  "bytes": 4183,
+  "md5": "9A331DF7EA77",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/作家/foreshadow-governor.md",
+  "bytes": 4976,
+  "md5": "D26E830EF2EF",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/作家/outline-splitter.md",
+  "bytes": 4730,
+  "md5": "66377349ED57",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/作家/pacing-governor.md",
+  "bytes": 4090,
+  "md5": "2748FCBB4BEA",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/archetype-beat.md",
+  "bytes": 3980,
+  "md5": "FB5AFBE1C17A",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/lexical-voice.md",
+  "bytes": 4151,
+  "md5": "1D4E7D689A6B",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/narrative-engine.md",
+  "bytes": 5348,
+  "md5": "6BA0DF3C6871",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/质检/drift-detector.md",
+  "bytes": 3314,
+  "md5": "CD384875F484",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/质检/foreshadow-auditor.md",
+  "bytes": 3801,
+  "md5": "06277F5F40E5",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/质检/plot-hole-auditor.md",
+  "bytes": 3002,
+  "md5": "6CBE7E801FDC",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/质检/less-ai-tone/SKILL.md",
+  "bytes": 28453,
+  "md5": "8BD3EA7D1D98",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/SKILL.md",
+  "bytes": 14598,
+  "md5": "F40734C9E1B7",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/README.md",
+  "bytes": 433,
+  "md5": "60AA7E2C4D33",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/Writing-DNA.md",
+  "bytes": 276,
+  "md5": "BAFE3605D736",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/写作视角与认知框架.md",
+  "bytes": 148,
+  "md5": "179F0EC9A998",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/文章结构模板.md",
+  "bytes": 121,
+  "md5": "354E67ED3608",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/视觉风格指南.md",
+  "bytes": 151,
+  "md5": "A721FDB84D30",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/语言DNA.md",
+  "bytes": 139,
+  "md5": "14230ED5BB75",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "07_资料/研究资料/会话级资产备份/书1_会话装填/skill/调研/writing-dna/templates/_meta/example.schema.json",
+  "bytes": 516,
+  "md5": "CA52695F58A3",
+  "flow": "共享资料",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/feedback/approved_我在南梁写死法_第01章_BCBF9779_20261126_001902.json",
+  "bytes": 1280,
+  "md5": "4BE08E851727",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/approved_我在南梁写死法_第01章_E351DC36_20261126_143413.json",
+  "bytes": 990,
+  "md5": "C54A09900D1A",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/feedback_除名碑_第01章_20261123_0136.md",
+  "bytes": 1033,
+  "md5": "5A6B79B5DF0A",
+  "flow": "未归属",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_2D84FABD_20261125_230914.json",
+  "bytes": 1827,
+  "md5": "5546254586F1",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_2D84FABD_20261125_233001.json",
+  "bytes": 1885,
+  "md5": "F04A1CB9DA50",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_54A0E4A0_20261126_013209.json",
+  "bytes": 2056,
+  "md5": "E53E09BABA49",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_BADF566F_20261126_120801.json",
+  "bytes": 2878,
+  "md5": "68E425126494",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_BCBF9779_20261126_005938.json",
+  "bytes": 2444,
+  "md5": "63C6B628FEC5",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_BCBF9779_20261126_010747.json",
+  "bytes": 2004,
+  "md5": "6269238EDC66",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/feedback/reject_我在南梁写死法_第01章_F02220A9_20261126_121516.json",
+  "bytes": 3106,
+  "md5": "9D350823B2A5",
+  "flow": "人审批文",
+  "chapter": "第1章"
+ },
+ {
+  "path": "05_审核台/资产盘点/current.json",
+  "bytes": 113206,
+  "md5": "22E6A5B214F7",
+  "flow": "盘点产物",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/资产盘点/资产盘点_20261126_162650.json",
+  "bytes": 103416,
+  "md5": "E8928DD6E7B2",
+  "flow": "盘点产物",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/资产盘点/资产盘点_20261126_163507.json",
+  "bytes": 103727,
+  "md5": "984AE78D64A5",
+  "flow": "盘点产物",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/资产盘点/资产盘点_20261126_171045.json",
+  "bytes": 104751,
+  "md5": "A49A51718609",
+  "flow": "盘点产物",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/资产盘点/资产盘点_20261126_180940.json",
+  "bytes": 108657,
+  "md5": "9790F223C007",
+  "flow": "盘点产物",
+  "chapter": ""
+ },
+ {
+  "path": "05_审核台/资产盘点/资产盘点_20261126_181203.json",
+  "bytes": 108830,
+  "md5": "A6DCD54EE234",
+  "flow": "盘点产物",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/ledger.md",
+  "bytes": 196740,
+  "md5": "E9E43EC7C4C2",
+  "flow": "封版账本",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/ledger_摘要.md",
+  "bytes": 1755,
+  "md5": "33EE830D3101",
+  "flow": "封版账本",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/封版台账.json",
+  "bytes": 579,
+  "md5": "A166E22FA8DE",
+  "flow": "封版账本",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/ledger.md",
+  "bytes": 230409,
+  "md5": "1763A9FBDF1E",
+  "flow": "封版账本",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/ledger_摘要.md",
+  "bytes": 6804,
+  "md5": "9E559D710DFE",
+  "flow": "封版账本",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/封版台账.json",
+  "bytes": 929,
+  "md5": "8DF08D50ADC9",
+  "flow": "封版账本",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/bible/style_samples.md",
+  "bytes": 4212,
+  "md5": "BF0040B30289",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/bible/任务卡模板.md",
+  "bytes": 2393,
+  "md5": "9FBDB26060B0",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/bible/写作知识.md",
+  "bytes": 3515,
+  "md5": "28F19255D9C7",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/bible/风格范式.md",
+  "bytes": 12899,
+  "md5": "B8D5A7A0271C",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/chapter_cast.md",
+  "bytes": 819,
+  "md5": "B6F5BA8B7E34",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/chapter_cast_第01章.md",
+  "bytes": 819,
+  "md5": "B6F5BA8B7E34",
+  "flow": "设定真源",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/canon/chapter_cast_第02章.md",
+  "bytes": 447,
+  "md5": "B33C7054F101",
+  "flow": "设定真源",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/canon/chapter_cast_第03章.md",
+  "bytes": 564,
+  "md5": "5BB9F3A7847B",
+  "flow": "设定真源",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/canon/chapter_continuity.json",
+  "bytes": 1928,
+  "md5": "3DA6C6B7A577",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/characters.json",
+  "bytes": 19047,
+  "md5": "3675898C9DD2",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/foreshadow.json",
+  "bytes": 5770,
+  "md5": "9A0C59F61462",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/items.json",
+  "bytes": 300,
+  "md5": "FA30C99A50D1",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/locations.json",
+  "bytes": 173,
+  "md5": "9EBBAE1193E9",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/props_state.json",
+  "bytes": 970,
+  "md5": "A73CE950D389",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/seeds.json",
+  "bytes": 211,
+  "md5": "7A15BAC1931B",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/style_bind.json",
+  "bytes": 1698,
+  "md5": "11CBB6BA783A",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/waivers.json",
+  "bytes": 1014,
+  "md5": "8FD292C16B07",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/_void_registry.json",
+  "bytes": 386,
+  "md5": "93B8EE5534D1",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/人物声音硬约束.md",
+  "bytes": 2985,
+  "md5": "78CF0BDDA543",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/共识.json",
+  "bytes": 6938,
+  "md5": "8B029EBDAD87",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/口径表.md",
+  "bytes": 5096,
+  "md5": "5A8C3AC014BB",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/canon/行为指纹.json",
+  "bytes": 2341,
+  "md5": "F8641664CC02",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/chapters/第01章.md",
+  "bytes": 9489,
+  "md5": "004BD83E2B56",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/chapters/第04章.md",
+  "bytes": 10014,
+  "md5": "54AE41ABDB92",
+  "flow": "章节生产",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/dna/剑来-DNA.md",
+  "bytes": 21828,
+  "md5": "C69534D68301",
+  "flow": "风格DNA",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/dna/那年那蝉那把剑-DNA.md",
+  "bytes": 24602,
+  "md5": "F5F52C4440C8",
+  "flow": "风格DNA",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/dna/雪中悍刀行-DNA.md",
+  "bytes": 21575,
+  "md5": "41EFE1BE7C9C",
+  "flow": "风格DNA",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/_baseline.json",
+  "bytes": 44,
+  "md5": "85C46EAE906B",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/_guard_snapshot.json",
+  "bytes": 2752,
+  "md5": "37DCA221B242",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第01章_改前原稿_20261123.md",
+  "bytes": 9344,
+  "md5": "155316442BFA",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第01章_质检_20261123.md",
+  "bytes": 7229,
+  "md5": "010F3D656DFC",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1_2_3_4章_20261118_1744.txt",
+  "bytes": 82,
+  "md5": "38726E80C1C2",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1_2章_20261118_1735.txt",
+  "bytes": 61,
+  "md5": "E982CE20E5A4",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1_2章_20261118_1736.txt",
+  "bytes": 61,
+  "md5": "F894EDE9A555",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1_4章_20261118_1745.txt",
+  "bytes": 79,
+  "md5": "BF6BF4768650",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261118_1812.txt",
+  "bytes": 76,
+  "md5": "F69DC5D54D28",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261118_1814.txt",
+  "bytes": 76,
+  "md5": "0CF3E71E635F",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261118_1822.txt",
+  "bytes": 76,
+  "md5": "A6881D7876C1",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261118_1827.txt",
+  "bytes": 76,
+  "md5": "0E9B84591162",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261118_1843.txt",
+  "bytes": 76,
+  "md5": "476DB23BA755",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261118_1846.txt",
+  "bytes": 76,
+  "md5": "3642AF22CD92",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0313.txt",
+  "bytes": 76,
+  "md5": "EAD3DAB85743",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0322.txt",
+  "bytes": 76,
+  "md5": "5D74E2B904BE",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0328.txt",
+  "bytes": 76,
+  "md5": "C7C7EBFF26B1",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0331.txt",
+  "bytes": 76,
+  "md5": "07FF0D0637F5",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0334.txt",
+  "bytes": 75,
+  "md5": "E9245455C17F",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0337.txt",
+  "bytes": 75,
+  "md5": "6E5BD33178E0",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0339.txt",
+  "bytes": 75,
+  "md5": "25C88112FED9",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0342.txt",
+  "bytes": 76,
+  "md5": "C7683E264A8A",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0402.txt",
+  "bytes": 76,
+  "md5": "31C08D73C9F8",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0403.txt",
+  "bytes": 75,
+  "md5": "326BE9B88162",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0404.txt",
+  "bytes": 76,
+  "md5": "3D9A8422EA0B",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_0405.txt",
+  "bytes": 76,
+  "md5": "3522ABB11B6F",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_1204.txt",
+  "bytes": 76,
+  "md5": "DCFA34B26981",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_1206.json",
+  "bytes": 3811,
+  "md5": "9AAC6D0BA041",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_1206.txt",
+  "bytes": 76,
+  "md5": "E7D2E87FE3BD",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_1236.json",
+  "bytes": 3811,
+  "md5": "095CE672AFFF",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第1章_20261122_1236.txt",
+  "bytes": 76,
+  "md5": "868E0DEA2508",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_1859.txt",
+  "bytes": 76,
+  "md5": "05739B946317",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_1900.txt",
+  "bytes": 76,
+  "md5": "6524CC3673AE",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_1905.txt",
+  "bytes": 76,
+  "md5": "FAC8580AC507",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_2134.json",
+  "bytes": 3925,
+  "md5": "2A60493351F7",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_2134.txt",
+  "bytes": 76,
+  "md5": "A8D3CAE06A7F",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_2347.json",
+  "bytes": 3925,
+  "md5": "09320915223A",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第2章_20261118_2347.txt",
+  "bytes": 76,
+  "md5": "466957B801F2",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261121_2312.txt",
+  "bytes": 77,
+  "md5": "4C3DD496C614",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261121_2313.txt",
+  "bytes": 76,
+  "md5": "969F3EF31343",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261121_2314.txt",
+  "bytes": 77,
+  "md5": "D3F29BC3297C",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261121_2319.json",
+  "bytes": 4174,
+  "md5": "A192354CCAA5",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261121_2319.txt",
+  "bytes": 77,
+  "md5": "18F525C479EA",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261122_0048.json",
+  "bytes": 4174,
+  "md5": "6272B7D78469",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/第3章_20261122_0048.txt",
+  "bytes": 77,
+  "md5": "94DD471FCACD",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑.db",
+  "bytes": 32768,
+  "md5": "DC74063B97DA",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第01章_20261126_155908.json",
+  "bytes": 10531,
+  "md5": "A9D557DBBF8A",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第01章_20261126_160006.json",
+  "bytes": 10531,
+  "md5": "45B6D5299FA6",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第02章_20261124_155634.json",
+  "bytes": 8078,
+  "md5": "6A05801F06DB",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第02章_20261126_015059.json",
+  "bytes": 465,
+  "md5": "A45B2394E59C",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第03章_20261124_155704.json",
+  "bytes": 8115,
+  "md5": "15202C655E9C",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第03章_20261126_015059.json",
+  "bytes": 465,
+  "md5": "03BAE52A13DE",
+  "flow": "闸门证据",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第04章_20261124_155643.json",
+  "bytes": 8004,
+  "md5": "8E5A28C64DE8",
+  "flow": "闸门证据",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/除名碑_第04章_20261126_015104.json",
+  "bytes": 9201,
+  "md5": "8F51D10A6225",
+  "flow": "闸门证据",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_005547.json",
+  "bytes": 6673,
+  "md5": "689C90D48AB6",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_005917.json",
+  "bytes": 6540,
+  "md5": "661CDD2E5B0F",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_015021.json",
+  "bytes": 6572,
+  "md5": "87AA68E08E1A",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_021132.json",
+  "bytes": 6572,
+  "md5": "D4BC1CF1A1AC",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_021610.json",
+  "bytes": 6564,
+  "md5": "041DFD61BA3A",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_021930.json",
+  "bytes": 6564,
+  "md5": "E505A06A7456",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_022136.json",
+  "bytes": 6500,
+  "md5": "38546C5111D0",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_022825.json",
+  "bytes": 6500,
+  "md5": "8005014CC56C",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_120417.json",
+  "bytes": 6500,
+  "md5": "EEC85F5C7370",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_120442.json",
+  "bytes": 6508,
+  "md5": "4B717C3FF502",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_120445.json",
+  "bytes": 6500,
+  "md5": "EA284F760476",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_120723.json",
+  "bytes": 6500,
+  "md5": "66E0E0DED06C",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_120740.json",
+  "bytes": 6500,
+  "md5": "C84A09766CC6",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_122446.json",
+  "bytes": 6500,
+  "md5": "5DF305819AB6",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_124411.json",
+  "bytes": 6500,
+  "md5": "E76AC8DF1176",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_131420.json",
+  "bytes": 6500,
+  "md5": "1F88A90C2CD3",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_131858.json",
+  "bytes": 6500,
+  "md5": "BAED9D2E6EC8",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_140941.json",
+  "bytes": 6508,
+  "md5": "CF63D9EB8AFF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_141010.json",
+  "bytes": 6508,
+  "md5": "A82BA6ECCD6F",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_143133.json",
+  "bytes": 6508,
+  "md5": "F5309171C3F5",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261124_155629.json",
+  "bytes": 8038,
+  "md5": "0A106A1A0AE2",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_210837.json",
+  "bytes": 8031,
+  "md5": "9D73376AA483",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_212749.json",
+  "bytes": 8395,
+  "md5": "A69FBC87912C",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_212852.json",
+  "bytes": 8255,
+  "md5": "261DBBFAD50F",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_214257.json",
+  "bytes": 8329,
+  "md5": "6FFA72A28EA5",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_214933.json",
+  "bytes": 8329,
+  "md5": "51C84952D0F7",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_214940.json",
+  "bytes": 8329,
+  "md5": "31C3BC4D3BC3",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_214952.json",
+  "bytes": 8329,
+  "md5": "B97889CAD7E6",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_215037.json",
+  "bytes": 8329,
+  "md5": "BB7D002132C5",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_215522.json",
+  "bytes": 8329,
+  "md5": "4647E2C2FB1E",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_220318.json",
+  "bytes": 8329,
+  "md5": "488278C5223C",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_221304.json",
+  "bytes": 8329,
+  "md5": "F352B66D8912",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_221308.json",
+  "bytes": 8329,
+  "md5": "F51D73867F10",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_221517.json",
+  "bytes": 8329,
+  "md5": "72CC6DFFA4FF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_222012.json",
+  "bytes": 8329,
+  "md5": "C26714392738",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_222132.json",
+  "bytes": 8329,
+  "md5": "49DAED6526C3",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261125_224835.json",
+  "bytes": 8969,
+  "md5": "7FBA0A913C6F",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261126_150439.json",
+  "bytes": 10408,
+  "md5": "2F7B48944123",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261126_150515.json",
+  "bytes": 10407,
+  "md5": "CCA80BA20B0B",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261126_150559.json",
+  "bytes": 10408,
+  "md5": "BC873D3758E0",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261126_151517.json",
+  "bytes": 10468,
+  "md5": "594561FFE7AE",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261126_154645.json",
+  "bytes": 10531,
+  "md5": "880A43C34CAB",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第01章_20261126_155000.json",
+  "bytes": 10531,
+  "md5": "C0202288E715",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_005920.json",
+  "bytes": 6433,
+  "md5": "0924760F26AC",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_015025.json",
+  "bytes": 6465,
+  "md5": "7984A187A8AE",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_015043.json",
+  "bytes": 6465,
+  "md5": "125A98747C13",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_021933.json",
+  "bytes": 6465,
+  "md5": "BF09B05105A3",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_022139.json",
+  "bytes": 6465,
+  "md5": "E2A28C780D14",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_120727.json",
+  "bytes": 6465,
+  "md5": "0F8C87D1BF54",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_120744.json",
+  "bytes": 6465,
+  "md5": "6F6915D82A16",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_122449.json",
+  "bytes": 6465,
+  "md5": "02426B4780E1",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_123729.json",
+  "bytes": 6465,
+  "md5": "BF0B339349AF",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_124250.json",
+  "bytes": 6465,
+  "md5": "01C8C35DCA34",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_124415.json",
+  "bytes": 6465,
+  "md5": "A175C5024203",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_124614.json",
+  "bytes": 6465,
+  "md5": "2EEDD3EB9E8E",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_131901.json",
+  "bytes": 6465,
+  "md5": "2C0F5968CD89",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_140945.json",
+  "bytes": 6613,
+  "md5": "AEA2FFCCC654",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第02章_20261124_143137.json",
+  "bytes": 6613,
+  "md5": "9B10535F4EFF",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_005923.json",
+  "bytes": 6615,
+  "md5": "A435F91FAA16",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_015029.json",
+  "bytes": 6647,
+  "md5": "A55B8840BC4C",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_015047.json",
+  "bytes": 6647,
+  "md5": "7EDB41E6FB70",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_021936.json",
+  "bytes": 6647,
+  "md5": "42A5854F6D51",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_022142.json",
+  "bytes": 6583,
+  "md5": "B79C230A9372",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_120454.json",
+  "bytes": 6650,
+  "md5": "B7FE1BE7D395",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_120730.json",
+  "bytes": 6650,
+  "md5": "5F1CF27B2030",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_120747.json",
+  "bytes": 6650,
+  "md5": "D496A0EB62BB",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_122452.json",
+  "bytes": 6650,
+  "md5": "805320980DCF",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_123732.json",
+  "bytes": 6650,
+  "md5": "ECAC74B38D43",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_124236.json",
+  "bytes": 6650,
+  "md5": "5481E6ABF0B2",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_124418.json",
+  "bytes": 6650,
+  "md5": "217984310074",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_131905.json",
+  "bytes": 6650,
+  "md5": "21A621E05851",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_140950.json",
+  "bytes": 6650,
+  "md5": "B503F06876D6",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_143142.json",
+  "bytes": 6650,
+  "md5": "07602E75D57A",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第03章_20261124_155639.json",
+  "bytes": 8115,
+  "md5": "96F80FC36DA0",
+  "flow": "证据归档",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_011611.json",
+  "bytes": 6539,
+  "md5": "AF095C487134",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_011634.json",
+  "bytes": 6539,
+  "md5": "4C4EF0FCA430",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_014204.json",
+  "bytes": 6539,
+  "md5": "D05A1CCEF5C4",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_014616.json",
+  "bytes": 6539,
+  "md5": "AADD8893C3BC",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_015033.json",
+  "bytes": 6539,
+  "md5": "9C2546301A92",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_021614.json",
+  "bytes": 6539,
+  "md5": "51D1B073A139",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_021731.json",
+  "bytes": 6539,
+  "md5": "77FFC373A2EB",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_021939.json",
+  "bytes": 6539,
+  "md5": "9610A497806A",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_022145.json",
+  "bytes": 6539,
+  "md5": "A176A63DC64F",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_022828.json",
+  "bytes": 6539,
+  "md5": "11FBFCD117F3",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_120420.json",
+  "bytes": 6539,
+  "md5": "F853A1E0FAE7",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_120520.json",
+  "bytes": 6539,
+  "md5": "13DCC97F41ED",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_120734.json",
+  "bytes": 6539,
+  "md5": "153BCB2CB93D",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_120751.json",
+  "bytes": 6539,
+  "md5": "9FAA078A95EB",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_121300.json",
+  "bytes": 6539,
+  "md5": "D5E8BD78745E",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_122239.json",
+  "bytes": 6539,
+  "md5": "3FDD86D47626",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_122455.json",
+  "bytes": 6539,
+  "md5": "3D76B65220E1",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_124422.json",
+  "bytes": 6539,
+  "md5": "DE1554A41045",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_131908.json",
+  "bytes": 6539,
+  "md5": "356E9EA360D1",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_140954.json",
+  "bytes": 6539,
+  "md5": "735B163A1D54",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence_archive/除名碑_第04章_20261124_143146.json",
+  "bytes": 6539,
+  "md5": "A46BB4403515",
+  "flow": "证据归档",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/materials/narrative_momentum.json",
+  "bytes": 437,
+  "md5": "8389F416344A",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/materials/style_fingerprint.json",
+  "bytes": 145,
+  "md5": "5759F5A33E56",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/materials/伏笔三模型规范.md",
+  "bytes": 2820,
+  "md5": "3BBC6557E31E",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/materials/正面样本.md",
+  "bytes": 4966,
+  "md5": "50DC0FD4FD0D",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/00_元数据/book.json",
+  "bytes": 803,
+  "md5": "13735DA952F4",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/世界观设定.md",
+  "bytes": 31246,
+  "md5": "A3A2F9DB8916",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/卷弧_第1卷.md",
+  "bytes": 14046,
+  "md5": "236611FE02AD",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/卷纲_第1卷.md",
+  "bytes": 9482,
+  "md5": "FE409871F1F0",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/总纲.md",
+  "bytes": 10359,
+  "md5": "D31E6BD97F16",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/总纲_定稿.md",
+  "bytes": 8232,
+  "md5": "2874722062B6",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/时间锚预表_第1卷.md",
+  "bytes": 9266,
+  "md5": "A69019BF8CDA",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/细纲_第01章.md",
+  "bytes": 7281,
+  "md5": "23E68BA438E2",
+  "flow": "大纲规划",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/细纲_第02章.md",
+  "bytes": 5327,
+  "md5": "F2DC4B11DE36",
+  "flow": "大纲规划",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/细纲_第03章.md",
+  "bytes": 7198,
+  "md5": "29A08A94BD80",
+  "flow": "大纲规划",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/细纲_第04章.md",
+  "bytes": 5162,
+  "md5": "837C75851973",
+  "flow": "大纲规划",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/outlines/01_大纲与规划/细纲_第05章.md",
+  "bytes": 4929,
+  "md5": "A605526FA93A",
+  "flow": "大纲规划",
+  "chapter": "第5章"
+ },
+ {
+  "path": "02_书库/除名碑/evidence/audit/void_20261125_212835.json",
+  "bytes": 83,
+  "md5": "8F4A255086A5",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/除名碑/chapters/_旧稿_返修前/第01章_004BD83E.md",
+  "bytes": 9489,
+  "md5": "004BD83E2B56",
+  "flow": "旧稿隔离",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/除名碑/chapters/_旧稿_返修前/第02章_A4667A18.md",
+  "bytes": 10046,
+  "md5": "A4667A18CDDE",
+  "flow": "旧稿隔离",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/除名碑/chapters/_旧稿_返修前/第03章_E7B33476.md",
+  "bytes": 10093,
+  "md5": "E7B334767523",
+  "flow": "旧稿隔离",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/除名碑/chapters/_旧稿_返修前/第04章_54AE41AB.md",
+  "bytes": 10014,
+  "md5": "54AE41ABDB92",
+  "flow": "旧稿隔离",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/除名碑/chapters/第01章/任务卡.md",
+  "bytes": 2408,
+  "md5": "15CC7341505C",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/bible/style_samples.md",
+  "bytes": 781,
+  "md5": "CF2042D1668E",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/bible/任务卡模板.md",
+  "bytes": 3583,
+  "md5": "0C862D37FA7D",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/bible/写作知识.md",
+  "bytes": 4622,
+  "md5": "C02BD77165C7",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/bible/风格范式.md",
+  "bytes": 20102,
+  "md5": "D48CE7D14F4D",
+  "flow": "写作知识",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast.md",
+  "bytes": 905,
+  "md5": "A9426EDA7465",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast_第01章.md",
+  "bytes": 823,
+  "md5": "C3777F873931",
+  "flow": "设定真源",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast_第02章.md",
+  "bytes": 905,
+  "md5": "A9426EDA7465",
+  "flow": "设定真源",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast_第03章.md",
+  "bytes": 966,
+  "md5": "93E3C15F011C",
+  "flow": "设定真源",
+  "chapter": "第3章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast_第04章.md",
+  "bytes": 947,
+  "md5": "ABFAF9A55522",
+  "flow": "设定真源",
+  "chapter": "第4章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast_第05章.md",
+  "bytes": 1224,
+  "md5": "442D1EB58E62",
+  "flow": "设定真源",
+  "chapter": "第5章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_cast_第06章.md",
+  "bytes": 1045,
+  "md5": "043D56AF1DAE",
+  "flow": "设定真源",
+  "chapter": "第6章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/chapter_continuity.json",
+  "bytes": 5523,
+  "md5": "D29CE2C6F644",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/characters.json",
+  "bytes": 9868,
+  "md5": "4AF1CA30132B",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/character_state.json",
+  "bytes": 11507,
+  "md5": "D31ACA2DF696",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/clock.md",
+  "bytes": 3390,
+  "md5": "5DED2B96CACD",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/foreshadow.json",
+  "bytes": 11886,
+  "md5": "E78BD652B2BA",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/items.json",
+  "bytes": 6719,
+  "md5": "620B33FA31C5",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/locations.json",
+  "bytes": 6384,
+  "md5": "9DC10200D65B",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/rules.json",
+  "bytes": 992,
+  "md5": "180659EA6ABC",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/seeds.json",
+  "bytes": 847,
+  "md5": "FF1695FB3C7E",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/style_bind.json",
+  "bytes": 703,
+  "md5": "A40F35E994AB",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/_void_registry.json",
+  "bytes": 3028,
+  "md5": "A05B1F9D083D",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/人物声音硬约束_v3.md",
+  "bytes": 3274,
+  "md5": "C01F0D532542",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/共识.json",
+  "bytes": 15328,
+  "md5": "93173353B4EB",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/口径表.md",
+  "bytes": 4650,
+  "md5": "75B8B6FC9DDD",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/canon/行为指纹.json",
+  "bytes": 3364,
+  "md5": "1F8BB774BCC3",
+  "flow": "设定真源",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第01章.md",
+  "bytes": 9118,
+  "md5": "E351DC3685AA",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第02章.md",
+  "bytes": 8339,
+  "md5": "F3B4C792F34F",
+  "flow": "章节生产",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/dna/冒姓琅琊-DNA.md",
+  "bytes": 47632,
+  "md5": "C0BDFE877751",
+  "flow": "风格DNA",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/dna/绍宋-DNA.md",
+  "bytes": 44155,
+  "md5": "34818DC015EB",
+  "flow": "风格DNA",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/sync_backup_item_20261125_231917.json",
+  "bytes": 5271,
+  "md5": "13A7CCC0D6F7",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/sync_backup_location_20261125_231917.json",
+  "bytes": 5304,
+  "md5": "59E0CF42179A",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/我在南梁写死法.db",
+  "bytes": 24576,
+  "md5": "716857F459C0",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/我在南梁写死法_第01章_20261126_183918.json",
+  "bytes": 10852,
+  "md5": "EE87EC984F59",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/我在南梁写死法_第01章_20261126_184119.json",
+  "bytes": 11089,
+  "md5": "EC5FDACDC119",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/我在南梁写死法_第02章_20261126_175414.json",
+  "bytes": 10686,
+  "md5": "FFE6D72A78CC",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/我在南梁写死法_第02章_20261126_184152.json",
+  "bytes": 10935,
+  "md5": "0C8BF9705673",
+  "flow": "闸门证据",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/质检报告_第1章.md",
+  "bytes": 15833,
+  "md5": "C14912B492B4",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/质检报告_第1章_r1.md",
+  "bytes": 8055,
+  "md5": "98446CED44A5",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/质检报告_第1章_r2.md",
+  "bytes": 16206,
+  "md5": "18BF97F424CD",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/质检报告_第1章_r3.md",
+  "bytes": 15833,
+  "md5": "C14912B492B4",
+  "flow": "闸门证据",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_210716.json",
+  "bytes": 7229,
+  "md5": "89B4FB4C8278",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_210834.json",
+  "bytes": 477,
+  "md5": "CEA4871D39BD",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_212858.json",
+  "bytes": 477,
+  "md5": "B740CE88C707",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_214952.json",
+  "bytes": 477,
+  "md5": "FB243D540095",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_215452.json",
+  "bytes": 477,
+  "md5": "E79756E32EE8",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_215917.json",
+  "bytes": 8946,
+  "md5": "EE3BDB07376D",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_221430.json",
+  "bytes": 477,
+  "md5": "8FF75F0E8B44",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_224831.json",
+  "bytes": 477,
+  "md5": "3B70080B7B74",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_230707.json",
+  "bytes": 10189,
+  "md5": "C83DB57BAE38",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261125_234752.json",
+  "bytes": 10003,
+  "md5": "35CE393CF462",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_001030.json",
+  "bytes": 10003,
+  "md5": "B2A68C04C145",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_001033.json",
+  "bytes": 9903,
+  "md5": "6381235DC849",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_001217.json",
+  "bytes": 9903,
+  "md5": "01E92E2B0ED4",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_001220.json",
+  "bytes": 9441,
+  "md5": "39877AE7156C",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_012357.json",
+  "bytes": 9283,
+  "md5": "CFB2131C0200",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_012503.json",
+  "bytes": 9139,
+  "md5": "61C312CACEE1",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_012806.json",
+  "bytes": 9119,
+  "md5": "9DD5070B91BD",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_012823.json",
+  "bytes": 9046,
+  "md5": "B5C989CFC1B1",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_013059.json",
+  "bytes": 9046,
+  "md5": "38094FB9A1C4",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_013714.json",
+  "bytes": 9087,
+  "md5": "36EAF5456B2E",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_014816.json",
+  "bytes": 9359,
+  "md5": "59ED183374CD",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_014949.json",
+  "bytes": 9267,
+  "md5": "173764BCFE65",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_015334.json",
+  "bytes": 9148,
+  "md5": "440ACF94D05E",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_015419.json",
+  "bytes": 9147,
+  "md5": "37FD03E895EA",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_021449.json",
+  "bytes": 9147,
+  "md5": "C2D630F19BAF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_115857.json",
+  "bytes": 9161,
+  "md5": "58A2053E7356",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_115911.json",
+  "bytes": 9685,
+  "md5": "6087FD98EAE2",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_120043.json",
+  "bytes": 9685,
+  "md5": "77525954F9F9",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_121726.json",
+  "bytes": 9685,
+  "md5": "89BB69BCD6F6",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_122617.json",
+  "bytes": 10068,
+  "md5": "7F2FB1110E2E",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_122916.json",
+  "bytes": 10068,
+  "md5": "AA389B19A9FB",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_124304.json",
+  "bytes": 10068,
+  "md5": "EB23702ABD84",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_125401.json",
+  "bytes": 10466,
+  "md5": "BF6BE9BF0B6C",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_125521.json",
+  "bytes": 10466,
+  "md5": "1C6C028E50DF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_125625.json",
+  "bytes": 10466,
+  "md5": "7213DB2C020B",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_150647.json",
+  "bytes": 10649,
+  "md5": "7477C89797AF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_150758.json",
+  "bytes": 10649,
+  "md5": "4DC381E64693",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_151056.json",
+  "bytes": 10500,
+  "md5": "B4F056546419",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_151138.json",
+  "bytes": 10567,
+  "md5": "3753050D454F",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_151326.json",
+  "bytes": 10500,
+  "md5": "88D1A75E56F0",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_151553.json",
+  "bytes": 10500,
+  "md5": "7399C76B3762",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_152827.json",
+  "bytes": 10697,
+  "md5": "E099FDDC2CDA",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_152858.json",
+  "bytes": 10631,
+  "md5": "79446F13F36A",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_152933.json",
+  "bytes": 10564,
+  "md5": "79BFA15CA058",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_153125.json",
+  "bytes": 10564,
+  "md5": "9BB7BCCCE736",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_153229.json",
+  "bytes": 10564,
+  "md5": "BD4FC6C99BCF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_153304.json",
+  "bytes": 10564,
+  "md5": "8AC4F9C008D8",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_154726.json",
+  "bytes": 10564,
+  "md5": "4C2FFD09B44B",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_155204.json",
+  "bytes": 10564,
+  "md5": "C538ACFE454D",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_160043.json",
+  "bytes": 10564,
+  "md5": "84B0041D8916",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_172651.json",
+  "bytes": 10564,
+  "md5": "5675C632C9BF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_173706.json",
+  "bytes": 11328,
+  "md5": "48ED6AEABFD0",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_173802.json",
+  "bytes": 11328,
+  "md5": "7D3FAEEF06AC",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_174339.json",
+  "bytes": 11740,
+  "md5": "829F442D6FC1",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_174759.json",
+  "bytes": 11243,
+  "md5": "ED47B0424446",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_175011.json",
+  "bytes": 10840,
+  "md5": "60DEA43CF7BB",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_175318.json",
+  "bytes": 10840,
+  "md5": "804AE09CFB21",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_175550.json",
+  "bytes": 11243,
+  "md5": "9F153A1B3190",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_175806.json",
+  "bytes": 11193,
+  "md5": "3E2CECB878BF",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_175851.json",
+  "bytes": 10663,
+  "md5": "87F14A6D9BED",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_175957.json",
+  "bytes": 10663,
+  "md5": "2E1809818443",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_180245.json",
+  "bytes": 11301,
+  "md5": "953A137D4619",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_180338.json",
+  "bytes": 10840,
+  "md5": "F6E9849D9564",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第01章_20261126_183307.json",
+  "bytes": 10840,
+  "md5": "14E8F96AD91F",
+  "flow": "证据归档",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_152704.json",
+  "bytes": 10816,
+  "md5": "99272317DA96",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_152713.json",
+  "bytes": 10568,
+  "md5": "7C5E56A083B4",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_152837.json",
+  "bytes": 10387,
+  "md5": "1A805BF33714",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_152846.json",
+  "bytes": 10387,
+  "md5": "DEF305BBD1F7",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_152922.json",
+  "bytes": 10378,
+  "md5": "8F7CFFD3BC2B",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_152931.json",
+  "bytes": 10378,
+  "md5": "D329ED2A371E",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_153005.json",
+  "bytes": 10621,
+  "md5": "FE4D39442972",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_153013.json",
+  "bytes": 10621,
+  "md5": "51E5FDC8A70C",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_153029.json",
+  "bytes": 10376,
+  "md5": "157F2929CF20",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_154915.json",
+  "bytes": 10396,
+  "md5": "E80C902C80F7",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_155256.json",
+  "bytes": 10396,
+  "md5": "E4D7E48409D9",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_155610.json",
+  "bytes": 10396,
+  "md5": "A1EDE22CDCA8",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_163828.json",
+  "bytes": 10376,
+  "md5": "601EC2CB671C",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_164106.json",
+  "bytes": 10396,
+  "md5": "384E9A1DCB8D",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_164353.json",
+  "bytes": 10396,
+  "md5": "9D850F57B915",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_171115.json",
+  "bytes": 10396,
+  "md5": "76C3980F949D",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence_archive/我在南梁写死法_第02章_20261126_172727.json",
+  "bytes": 10396,
+  "md5": "25DFA6D753F3",
+  "flow": "证据归档",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/narrative_momentum.json",
+  "bytes": 4890,
+  "md5": "F95E200647A8",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/style_fingerprint.json",
+  "bytes": 1789,
+  "md5": "99147400AD49",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/伏笔三模型规范.md",
+  "bytes": 2820,
+  "md5": "3BBC6557E31E",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/正面样本.md",
+  "bytes": 2686,
+  "md5": "BE7F2B6A3B15",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/00_元数据/book.json",
+  "bytes": 1224,
+  "md5": "4CEEDE6427B0",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/世界观设定.md",
+  "bytes": 32170,
+  "md5": "5B799B80EAC1",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/任务卡_DB-RES-01-R2.md",
+  "bytes": 5960,
+  "md5": "C4575E89C353",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/任务卡_DB-RES-01.md",
+  "bytes": 3203,
+  "md5": "8B5B94E16095",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/卷弧_第1卷.md",
+  "bytes": 16777,
+  "md5": "3CAB2B2A2594",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/卷纲_第1卷.md",
+  "bytes": 7012,
+  "md5": "650CBF7131F0",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/回执_researcher_DB-RES-01-R2.md",
+  "bytes": 6179,
+  "md5": "334774F1DCCB",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/回执_researcher_DB-RES-01.md",
+  "bytes": 4108,
+  "md5": "F956743989C8",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/总纲_定稿.md",
+  "bytes": 11572,
+  "md5": "03BC5741DC82",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/立项表.md",
+  "bytes": 10701,
+  "md5": "1BEF4464DB48",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/细纲_第01章.md",
+  "bytes": 18091,
+  "md5": "7E4C591121C7",
+  "flow": "大纲规划",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/细纲_第02章.md",
+  "bytes": 17893,
+  "md5": "D9E020106271",
+  "flow": "大纲规划",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/细纲模板_作家用.md",
+  "bytes": 5353,
+  "md5": "571C6979F53F",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/outlines/01_大纲与规划/调研_卷2-6底稿.md",
+  "bytes": 44557,
+  "md5": "DFA1F5FA0BE4",
+  "flow": "大纲规划",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/_index.json",
+  "bytes": 1917,
+  "md5": "2D13B32EAA6F",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/世說新語_德行.txt",
+  "bytes": 34636,
+  "md5": "C08A6573990D",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/世說新語_言語.txt",
+  "bytes": 76432,
+  "md5": "BF29D4C7BA4A",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/全梁文_卷二.txt",
+  "bytes": 24621,
+  "md5": "3AA36E39D67E",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/南史_卷51.txt",
+  "bytes": 35563,
+  "md5": "5B7E21E5361D",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/南史_卷72.txt",
+  "bytes": 40462,
+  "md5": "2714E7B98BC9",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/南史_卷80.txt",
+  "bytes": 48859,
+  "md5": "4DBFEC26AA37",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/梁書_卷38.txt",
+  "bytes": 22641,
+  "md5": "CD2981631513",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/梁書_卷49.txt",
+  "bytes": 20909,
+  "md5": "9C2627DB8392",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/原文/梁書_卷56.txt",
+  "bytes": 48067,
+  "md5": "0E4B963F8579",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/考据卡/01_侯景之乱与死法.md",
+  "bytes": 3273,
+  "md5": "A6504B8F8F2C",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/考据卡/02_著作佐郎与撰史学士.md",
+  "bytes": 3922,
+  "md5": "2FCB04FB499F",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/考据卡/03_诏令与官文书格式.md",
+  "bytes": 2297,
+  "md5": "BA16B4296F66",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/materials/考据卡/04_士人言语节奏.md",
+  "bytes": 3913,
+  "md5": "ED5360A310E8",
+  "flow": "素材",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261125_212415.json",
+  "bytes": 206,
+  "md5": "F127D3917E5A",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261125_212709.json",
+  "bytes": 463,
+  "md5": "CE15C15AFCD2",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261125_212718.json",
+  "bytes": 504,
+  "md5": "F9124BFFEB43",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261125_215015.json",
+  "bytes": 475,
+  "md5": "8AF439B5221C",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261125_215034.json",
+  "bytes": 504,
+  "md5": "F9124BFFEB43",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261125_215425.json",
+  "bytes": 437,
+  "md5": "F36C7CA8E9D9",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/evidence/audit/void_20261126_010658.json",
+  "bytes": 399,
+  "md5": "8A37FA966EE4",
+  "flow": "闸门证据",
+  "chapter": ""
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第01章/任务卡.md",
+  "bytes": 6881,
+  "md5": "034296A896BB",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第01章/回执_qc.md",
+  "bytes": 1824,
+  "md5": "67D843F4E9F2",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第01章/回执_reviser.md",
+  "bytes": 3917,
+  "md5": "14736AAB81D2",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第01章/回执_writer.md",
+  "bytes": 5716,
+  "md5": "726A458DB8AF",
+  "flow": "章节生产",
+  "chapter": "第1章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第02章/任务卡.md",
+  "bytes": 6560,
+  "md5": "58930F723893",
+  "flow": "章节生产",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第02章/回执_writer.md",
+  "bytes": 5604,
+  "md5": "FD29EC6E369F",
+  "flow": "章节生产",
+  "chapter": "第2章"
+ },
+ {
+  "path": "02_书库/我在南梁写死法/chapters/第02章/第02章.md",
+  "bytes": 8339,
+  "md5": "F3B4C792F34F",
+  "flow": "章节生产",
+  "chapter": "第2章"
+ },
+ {
+  "path": "01_引擎/gates/gate.py",
+  "bytes": 36488,
+  "md5": "693FBE30A6A5",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/paragraph_diff.py",
+  "bytes": 3256,
+  "md5": "953D1C02F485",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/positive_check.py",
+  "bytes": 13577,
+  "md5": "E667CE7925D9",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/seal.py",
+  "bytes": 13629,
+  "md5": "B1AA1206BE8F",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/style_guard.py",
+  "bytes": 6707,
+  "md5": "2BD4ED523666",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/__init__.py",
+  "bytes": 26518,
+  "md5": "E0959FA15598",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/会话级作家岗SKILL.md",
+  "bytes": 3028,
+  "md5": "4FFC856842CC",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/会话级质检岗SKILL.md",
+  "bytes": 2268,
+  "md5": "A7DE1FF513BE",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/会话级返修岗SKILL.md",
+  "bytes": 2779,
+  "md5": "0CD4EE4F002C",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/templates/立项表模板.md",
+  "bytes": 3238,
+  "md5": "C2AA418FBEF4",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/agent.md",
+  "bytes": 1625,
+  "md5": "5FECC6D25B39",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/auditor.md",
+  "bytes": 2246,
+  "md5": "A8FCA7613BBC",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/control.md",
+  "bytes": 1871,
+  "md5": "10A7E3B6031D",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/qc.md",
+  "bytes": 1479,
+  "md5": "B8285EB21194",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/researcher.md",
+  "bytes": 1431,
+  "md5": "3D9396809AA4",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/reviser.md",
+  "bytes": 2880,
+  "md5": "7C29D24FDB9D",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/roles/prompts/writer.md",
+  "bytes": 10304,
+  "md5": "038551E1DF1A",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/ai_tone_check.py",
+  "bytes": 14669,
+  "md5": "B9AD612B0B6C",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/ai_tone_metrics.py",
+  "bytes": 6384,
+  "md5": "A24ED7F05DB7",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/beat_check.py",
+  "bytes": 8465,
+  "md5": "0CB3A6205CEE",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/book_audit.py",
+  "bytes": 16291,
+  "md5": "FBDFE6C00D9B",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/book_context.py",
+  "bytes": 22785,
+  "md5": "7912973737C1",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/book_settings.py",
+  "bytes": 5519,
+  "md5": "316BE502CE1E",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/cast_check.py",
+  "bytes": 5894,
+  "md5": "EC2C103FB375",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/chapter_continuity.py",
+  "bytes": 16922,
+  "md5": "A3B8A18764C2",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/chapter_dup_check.py",
+  "bytes": 11154,
+  "md5": "422A5655EED5",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/chapter_hygiene_check.py",
+  "bytes": 7828,
+  "md5": "7A74AF64C113",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/character_voice_check.py",
+  "bytes": 32730,
+  "md5": "97A9527399DB",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/consistency_gate.py",
+  "bytes": 28708,
+  "md5": "9A146244F927",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/deadline_check.py",
+  "bytes": 4056,
+  "md5": "98FE1B6D1BBC",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/dialogue_wall_check.py",
+  "bytes": 7443,
+  "md5": "CCFA611D4354",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/edit_ops.py",
+  "bytes": 18008,
+  "md5": "C20D36D2AE64",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/edit_snapshots.py",
+  "bytes": 5850,
+  "md5": "05C8C93E82D9",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/expand_dup_check.py",
+  "bytes": 10216,
+  "md5": "D2C3038BB930",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/fingerprint_check.py",
+  "bytes": 6765,
+  "md5": "9A12942E2A91",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/foreshadow_check.py",
+  "bytes": 8424,
+  "md5": "F3B306AC0019",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/init_new_book.py",
+  "bytes": 6659,
+  "md5": "AE8912F2E0C9",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/ledger_check.py",
+  "bytes": 9009,
+  "md5": "EF45033F05D4",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/opening_check.py",
+  "bytes": 8812,
+  "md5": "D804662044B4",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/outline_audit.py",
+  "bytes": 5055,
+  "md5": "239225737B00",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/prose_quota_check.py",
+  "bytes": 7376,
+  "md5": "DD848A931202",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/readability_check.py",
+  "bytes": 11330,
+  "md5": "CF3E88608A3C",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/relink.py",
+  "bytes": 1678,
+  "md5": "398A51BB5481",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/relink2.py",
+  "bytes": 2085,
+  "md5": "4082D52B663C",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/return_fix_check.py",
+  "bytes": 11279,
+  "md5": "A8F0FEE221DD",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/safe_io.py",
+  "bytes": 6031,
+  "md5": "A61400E568EF",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/schema_check.py",
+  "bytes": 3310,
+  "md5": "6D66E7DC086B",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/space_check.py",
+  "bytes": 7731,
+  "md5": "AFAE2127E4B1",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/state_check.py",
+  "bytes": 4469,
+  "md5": "0F036E2DF31E",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/structure_check.py",
+  "bytes": 11878,
+  "md5": "6282A5E154B2",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/style_rules.py",
+  "bytes": 14317,
+  "md5": "DD911DB867AB",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/sync_foreshadow.py",
+  "bytes": 5577,
+  "md5": "D0265A7AE42C",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/syntax_check.py",
+  "bytes": 4259,
+  "md5": "60C0B2F6E124",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/time_anchor_check.py",
+  "bytes": 10165,
+  "md5": "B8F835D68924",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/void_check.py",
+  "bytes": 8693,
+  "md5": "6786DD324FF6",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/world_check.py",
+  "bytes": 64543,
+  "md5": "04934F246B60",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/_chapter_guard.py",
+  "bytes": 1325,
+  "md5": "9269D17F93F6",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/叠字检查.py",
+  "bytes": 7681,
+  "md5": "C1A8A69299DC",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/派收.py",
+  "bytes": 22245,
+  "md5": "D62123CFA4E2",
+  "flow": "引擎代码",
+  "chapter": ""
+ },
+ {
+  "path": "01_引擎/gates/checks/物逻辑配平.py",
+  "bytes": 23666,
+  "md5": "4A691C617DCA",
+  "flow": "引擎代码",
+  "chapter": ""
+ }
+]

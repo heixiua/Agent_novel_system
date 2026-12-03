@@ -1,0 +1,1173 @@
+[web_browser] Owned, visible Chromium sessions. No private APIs, credential export or CDP listener.
+[web_browser.BrowserFailure] BrowserFailure
+[web_browser.BrowserFailure] code
+[web_browser.BrowserFailure] message
+[web_browser.BrowserFailure] completed_reply
+[web_browser.BrowserFailure] reason_code
+[web_browser] BrowserFailure
+[web_browser.Site] Site
+[web_browser.Site] url
+[web_browser.Site] hosts
+[web_browser.Site] editor
+[web_browser.Site] answers
+[web_browser.Site] login
+[web_browser.Site] send
+[web_browser.Site] stop
+[web_browser.Site] done
+[web_browser.Site] cookie_names
+[web_browser.Site] token_keys
+[web_browser.Site] [data-testid="send_message"], [data-testid="user-message"]
+[web_browser.Site] user_messages
+[web_browser.Site] [data-testid="message_text_content"], .flow-markdown-body, .md-box-root, .markdown
+[web_browser.Site] answer_content
+[web_browser.Site] generation_supported
+[web_browser] Site
+[web_browser] https://www.doubao.com/chat/
+[web_browser] www.doubao.com
+[web_browser] doubao.com
+[web_browser] textarea[data-testid="chat_input_input"], [data-testid="chat_input"] textarea, [data-testid="chat_input"] [contenteditable="true"], .chat-input [contenteditable="true"], .chat-editor [contenteditable="true"], textarea[placeholder*="豆包"], textarea[placeholder*="发消息"], [contenteditable="true"][data-placeholder*="发消息"], [contenteditable="true"][aria-label*="发消息"], [contenteditable="true"][role="textbox"]
+[web_browser] [data-testid="receive_message"], [class*="bg-g-receive-msg-bubble"], [class*="inner-item-"]:not(:has([class*="bg-g-send-msg-bubble"])) .flow-markdown-body
+[web_browser] [data-testid="to_login_button"], [data-testid="login_phone_number_input"]
+[web_browser] [data-testid="chat_input_send_button"], button[aria-label="发送"]
+[web_browser] [data-testid="chat_input_stop_button"], [data-testid="chat_input_local_break_button"], button[aria-label="停止生成"]
+[web_browser] [data-testid="message_action_copy"], button[aria-label="复制"], [title="复制"]
+[web_browser] [data-testid="send_message"], [class*="bg-g-send-msg-bubble"]
+[web_browser] https://www.kimi.com/
+[web_browser] [contenteditable="true"].chat-input-editor, [contenteditable="true"][data-lexical-editor="true"], textarea[placeholder*="Kimi"]
+[web_browser] .segment-assistant, .chat-content-item-assistant:not(:has(.segment-assistant)), [data-testid="assistant-message"]
+[web_browser] input[type="tel"], button[aria-label="登录"], [data-testid="login-button"]
+[web_browser] button[aria-label="发送"], button[aria-label="Send"], .send-button, .send-button-container:not(.disabled):has(svg[name="Send"])
+[web_browser] button[aria-label="停止生成"], button[aria-label="Stop"], .stop-button, .send-button-container:has(svg[name="Stop"])
+[web_browser] button[aria-label="复制"], button[aria-label="Copy"], [data-testid="copy-button"], .copy-button, .segment-assistant-actions svg[name="Copy"]
+[web_browser] .segment-user, .chat-content-item-user, [data-testid="user-message"]
+[web_browser] .markdown:not(.toolcall-flow .markdown):not(.toolcall-content-text .markdown), [data-testid="message_text_content"]
+[web_browser] deepseek
+[web_browser] https://chat.deepseek.com/
+[web_browser] chat.deepseek.com
+[web_browser] textarea, [contenteditable="true"][role="textbox"]
+[web_browser] .ds-sign-in-form, input[type="password"], input[placeholder*="手机号"], [role="button"]:text-is("登录")
+[web_browser] ds_session_id
+[web_browser] qwen
+[web_browser] https://www.qianwen.com/
+[web_browser] www.qianwen.com
+[web_browser] qianwen.com
+[web_browser] [contenteditable="true"][role="textbox"][data-slate-editor="true"]
+[web_browser] button:text-is("登录"), input[type="tel"], input[type="password"], [data-testid="login-button"]
+[web_browser] login_aliyunid_ticket
+[web_browser] tongyi_sso_ticket
+[web_browser] yuanbao
+[web_browser] https://yuanbao.tencent.com/
+[web_browser] yuanbao.tencent.com
+[web_browser] .ql-editor[contenteditable="true"], textarea
+[web_browser] .agent-dialogue__tool__login, .hyc-login, input[type="tel"]
+[web_browser] hy_token
+[web_browser] hy_user
+[web_browser] chatgpt
+[web_browser] https://chatgpt.com/
+[web_browser] chatgpt.com
+[web_browser] #prompt-textarea[contenteditable="true"], textarea#prompt-textarea
+[web_browser] [data-testid="login-button"], button:text-is("Log in"), button:text-is("登录")
+[web_browser] __Secure-next-auth.session-token
+[web_browser] __Secure-authjs.session-token
+[web_browser] claude
+[web_browser] https://claude.ai/new
+[web_browser] claude.ai
+[web_browser] [contenteditable="true"][role="textbox"], .ProseMirror[contenteditable="true"]
+[web_browser] input[type="email"], input[type="password"], [data-testid="login-button"]
+[web_browser] sessionKey
+[web_browser] :not(*)
+[web_browser] textarea[placeholder*="DeepSeek"]
+[web_browser] .ds-message:has(.ds-assistant-message-main-content)
+[web_browser] .ds-assistant-message-main-content
+[web_browser] .ds-button--circle:not(.ds-button--disabled):has(svg path[d^="M8.3125 0.980206"])
+[web_browser] ._77cefa5 .ds-button--circle:not(:has(svg path[d^="M8.3125 0.980206"]))
+[web_browser] [role="button"]:has(svg path[d^="M6.14929 4.02032"])
+[web_browser] [data-virtual-list-item-key]:not(:has(.ds-assistant-message-main-content)):has(.ds-message)
+[web_browser] .answer-common-card:has(.qk-markdown)
+[web_browser] .qk-markdown
+[web_browser] button[aria-label="发送消息"]:not([disabled])
+[web_browser] button[aria-label="停止生成"], button[aria-label="停止回答"]
+[web_browser] .qk-markdown-complete
+[web_browser] .question-content, .question-common-card:not(:has(.question-content))
+[web_browser] .agent-chat__speech-text--box-left:has(.hyc-content-md)
+[web_browser] .hyc-content-md .hyc-common-markdown
+[web_browser] #yuanbao-send-btn[aria-label="发送"]
+[web_browser] #yuanbao-send-btn[aria-label="停止"], #yuanbao-send-btn[aria-label="停止生成"]
+[web_browser] .hyc-content-md-done
+[web_browser] .agent-chat__bubble--human .hyc-content-text, .agent-chat__speech-text--box-right:not(.agent-chat__bubble--human *):not(:has(.agent-chat__bubble--human .hyc-content-text))
+[web_browser] nove_browser
+[web_browser] BrowserBridge | None
+[web_browser] current_browser
+[web_browser] #captcha_container, #captcha_verify_container, .captcha-verify-container, .captcha_verify_container, [id*="captcha-verify"], [class*="captcha_verify_container"], [data-testid="captcha-dialog"], iframe[src*="captcha"], iframe[src*="verifycenter"], #challenge-running, #challenge-stage, iframe[src*="challenges.cloudflare.com"]
+[web_browser] provider
+[web_browser] return
+[web_browser.site_for] WEB_PROVIDER_PENDING
+[web_browser.site_for] 不支持此网页模型。
+[web_browser] url
+[web_browser] site
+[web_browser.trusted_page] https
+[web_browser.session_credential_present] value
+[web_browser.session_credential_present] expires
+[web_browser.session_credential_present] name
+[web_browser] messages
+[web_browser] schema
+[web_browser.build_prompt] 沿用本对话已给出的资料和要求，完成这一轮任务。
+[web_browser.build_prompt] 帮我完成下面这段写作。具体想法和参考资料都在下面。
+[web_browser.build_prompt] 接着前面的资料，这次请帮我处理下面这部分。
+[web_browser.build_prompt] 我在写一本小说，想请你帮我处理下面这部分。具体要求和资料放在下面。
+[web_browser.build_prompt] 写作要求
+[web_browser.build_prompt] 我的需求与参考资料
+[web_browser.build_prompt] 之前的内容
+[web_browser.build_prompt] role
+[web_browser.build_prompt] 参考资料
+[web_browser.build_prompt] content
+[web_browser.build_prompt] 仍按前面的保存格式返回完整结果，不是只返回变化字段。
+[web_browser.build_prompt] 【保存格式】
+为了把内容放回写作软件里，请按下面的 JSON 格式返回。把正文放在对应字段中，格式外不用附加解释或推荐问题。
+请将完整 JSON 放在一个 ```json 代码块中，字符串里的换行写成 \n，字符串内的双引号按 JSON 规则转义。只返回聊天结果，不创建文档卡片。
+[web_browser.build_prompt] WEB_CONTEXT_TOO_LONG
+[web_browser.build_prompt] 此次上下文过长，请减少参考内容后重试。
+[web_browser] text
+[web_browser] structured
+[web_browser.clean_result] NOVE_ATTACHMENT_UNREADABLE
+[web_browser.clean_result] WEB_FILE_NEEDS_CHECK
+[web_browser.clean_result] 千问未能读取这次任务附件，已保留原对话。
+[web_browser.clean_result] qwen_request_attachment_unreadable
+[web_browser.clean_result] ```(?:json)?\s*\n?([\s\S]*?)\n?```
+[web_browser.clean_result] Invalid control character at
+[web_browser.clean_result] MODEL_OUTPUT_INVALID
+[web_browser.clean_result] 网页回答未按要求返回 JSON，请重新生成。
+[web_browser.clean_result] WEB_OUTPUT_EMPTY
+[web_browser.clean_result] 网页模型没有返回正文。
+[web_browser.BrowserBridge] BrowserBridge
+[web_browser.BrowserBridge] data_dir
+[web_browser.BrowserBridge.__init__] LOCALAPPDATA
+[web_browser.BrowserBridge.__init__] NoveWebAI
+[web_browser.BrowserBridge.__init__] browser-profiles
+[web_browser.BrowserBridge.__init__] reply
+[web_browser.BrowserBridge.__init__] updated_at
+[web_browser.BrowserBridge.__init__] provider
+[web_browser.BrowserBridge.__init__] keyboard
+[web_browser.BrowserBridge] input_method
+[web_browser.BrowserBridge] reuse_window
+[web_browser.BrowserBridge.configure_test] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge.configure_test] 请等待当前测试结束。
+[web_browser.BrowserBridge] provider
+[web_browser.BrowserBridge._start_unlocked] browsers
+[web_browser.BrowserBridge._start_unlocked] NOVE_BROWSER_DIR
+[web_browser.BrowserBridge._start_unlocked] PLAYWRIGHT_BROWSERS_PATH
+[web_browser.BrowserBridge._start_unlocked] frozen
+[web_browser.BrowserBridge._start_unlocked] WEB_BROWSER_MISSING
+[web_browser.BrowserBridge._start_unlocked] 安装包中的专用浏览器缺失，请重新安装 Nove。
+[web_browser.BrowserBridge._start_unlocked] 专用浏览器组件不可用，请检查 Nove 安装。
+[web_browser.BrowserBridge] activate
+[web_browser.BrowserBridge] return
+[web_browser.BrowserBridge.connect] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge.connect] 此网页模型正在生成，请等待任务结束。
+[web_browser.BrowserBridge.connect] domcontentloaded
+[web_browser.BrowserBridge.connect] WEB_BROWSER_OPEN_FAILED
+[web_browser.BrowserBridge.connect] 无法打开专用浏览器，请检查浏览器组件或网络后重试。
+[web_browser.BrowserBridge._wait_connection_status] connectionStatus
+[web_browser.BrowserBridge._wait_connection_status] awaiting_login
+[web_browser.BrowserBridge._manual_login_status] awaiting_login
+[web_browser.BrowserBridge._manual_login_status] 请在普通登录窗口中自行登录。完成后关闭该浏览器窗口，再点击检查连接。登录状态保存在 Nove 独立目录；此时 Nove 不控制登录页面。
+[web_browser.BrowserBridge.manual_login] chatgpt
+[web_browser.BrowserBridge.manual_login] WEB_LOGIN_MODE_INVALID
+[web_browser.BrowserBridge.manual_login] 此登录入口仅用于 ChatGPT。
+[web_browser.BrowserBridge.manual_login] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge.manual_login] 请等待当前任务结束再登录。
+[web_browser.BrowserBridge.manual_login] WEB_BROWSER_MISSING
+[web_browser.BrowserBridge.manual_login] 专用浏览器组件缺失。
+[web_browser.BrowserBridge.manual_login] WEB_DRAFT_PRESENT
+[web_browser.BrowserBridge.manual_login] 网页有草稿，请先保存后再打开普通登录窗口。
+[web_browser.BrowserBridge.manual_login] --user-data-dir=
+[web_browser.BrowserBridge.manual_login] --no-first-run
+[web_browser.BrowserBridge.manual_login] --no-default-browser-check
+[web_browser.BrowserBridge.manual_login] --disable-background-mode
+[web_browser.BrowserBridge.manual_login] WEB_BROWSER_OPEN_FAILED
+[web_browser.BrowserBridge.manual_login] 无法打开普通登录窗口。
+[web_browser.BrowserBridge.status] not_connected
+[web_browser.BrowserBridge.status] 普通登录窗口已关闭，请点击检查连接接管账号。
+[web_browser.BrowserBridge.status] 点击连接账号，在专用浏览器中登录。
+[web_browser.BrowserBridge.status] chatgpt
+[web_browser.BrowserBridge.status.<genexpr>] accounts.google.com
+[web_browser.BrowserBridge.status.<genexpr>] /v3/signin/rejected
+[web_browser.BrowserBridge.status] awaiting_login
+[web_browser.BrowserBridge.status] Google 拒绝当前浏览器登录。请使用普通浏览器登录入口，手动登录并关闭窗口后检查连接。
+[web_browser.BrowserBridge.status] WEB_ACCOUNT_RESTRICTED
+[web_browser.BrowserBridge.status] awaiting_verification
+[web_browser.BrowserBridge.status] 官网需要人机验证，已显示对应窗口。请手动完成验证后检查连接；账号登录状态保留，本次不会重发任务。
+[web_browser.BrowserBridge.status] 已自动改用
+[web_browser.BrowserBridge.status] ，当前任务不会再请求此模型。
+[web_browser.BrowserBridge.status] WEB_QUOTA_LIMITED
+[web_browser.BrowserBridge.status] quota_limited
+[web_browser.BrowserBridge.status] WEB_CAPACITY_LIMITED
+[web_browser.BrowserBridge.status] capacity_limited
+[web_browser.BrowserBridge.status] rate_limited
+[web_browser.BrowserBridge.status] 请在官网完成登录，再回到 Nove 检查连接。
+[web_browser.BrowserBridge.status] connected
+[web_browser.BrowserBridge.status] 账号已登录，可提交写作任务。
+[web_browser.BrowserBridge.status] 账号已登录；此平台的生成传输仍待适配与实测，暂不发送写作任务。
+[web_browser.BrowserBridge.status] 请在专用浏览器中完成登录；若已经登录但仍未识别，请反馈页面情况。
+[web_browser.BrowserBridge.status] unavailable
+[web_browser.BrowserBridge.status] 暂时无法检查网页状态，请重新打开连接窗口。
+[web_browser.BrowserBridge._show_page] Browser.getWindowForTarget
+[web_browser.BrowserBridge._show_page] Browser.setWindowBounds
+[web_browser.BrowserBridge._show_page] windowId
+[web_browser.BrowserBridge._show_page] windowState
+[web_browser.BrowserBridge._show_page] normal
+[web_browser.BrowserBridge.show] WEB_BROWSER_CLOSED
+[web_browser.BrowserBridge.show] 连接窗口已关闭，请重新连接账号。
+[web_browser.BrowserBridge.show] WEB_PAGE_CHANGED
+[web_browser.BrowserBridge.show] 网页地址已变化，请检查专用浏览器。
+[web_browser.BrowserBridge] site
+[web_browser.BrowserBridge._wait_verification] WEB_PAGE_CHANGED
+[web_browser.BrowserBridge._wait_verification] 网页地址已变化，已停止等待验证。
+[web_browser.BrowserBridge._wait_verification] WEB_VERIFICATION_TIMEOUT
+[web_browser.BrowserBridge._wait_verification] 等待验证码超过十五分钟，本次任务已停止，请完成验证后重新生成。
+[web_browser.BrowserBridge] status
+[web_browser.BrowserBridge] message
+[web_browser.BrowserBridge] selector
+[web_browser.BrowserBridge._visible] el => { for (let node = el; node; node = node.parentElement) { if (Number(getComputedStyle(node).opacity) === 0) return false; } return true; }
+[web_browser.BrowserBridge._verification_visible] () => typeof window._cf_chl_opt === 'object'
+[web_browser.BrowserBridge._verification_visible] .main-content
+[web_browser.BrowserBridge._editor_text] el => {
+            if (el.value !== undefined) return el.value;
+            if (el.matches('[data-slate-editor="true"]')) {
+                const clone = el.cloneNode(true);
+                clone.querySelectorAll('[data-slate-placeholder], [data-slate-zero-width]')
+                    .forEach(node => node.remove());
+                return [...clone.children].map(node => node.textContent).join('\n');
+            }
+            return el.innerText ?? '';
+        }
+[web_browser.BrowserBridge._wait_editor] WEB_EDITOR_UNAVAILABLE
+[web_browser.BrowserBridge._wait_editor] 官网输入框尚未就绪，请检查账号窗口。
+[web_browser.BrowserBridge.diagnostics] Development-only structural evidence, never input values or message text.
+[web_browser.BrowserBridge.diagnostics] pageAvailable
+[web_browser.BrowserBridge.diagnostics] Browser.getWindowForTarget
+[web_browser.BrowserBridge.diagnostics] windowId
+[web_browser.BrowserBridge.diagnostics] els => els.slice(-4).map(el => ({tag: el.tagName, testId: el.getAttribute('data-testid'), classes: el.className, children: [...el.querySelectorAll('[data-testid], .flow-markdown-body, pre, code')].slice(0,15).map(node => ({tag: node.tagName, testId: node.getAttribute('data-testid'), classes: node.className}))}))
+[web_browser.BrowserBridge.diagnostics] button, [role="button"], [data-testid], svg[name]
+[web_browser.BrowserBridge.diagnostics] els => els.filter(el => !el.closest('aside, nav, [data-testid=flow_chat_sidebar]')).slice(-60).map(el => ({tag: el.tagName, role: el.getAttribute('role'), testId: el.getAttribute('data-testid'), ariaLabel: el.getAttribute('aria-label'), svgName: el.getAttribute('name'), classes: el.getAttribute('class')}))
+[web_browser.BrowserBridge.diagnostics] textarea, [contenteditable="true"]
+[web_browser.BrowserBridge.diagnostics] elements => elements.slice(0, 8).map(el => ({tag: el.tagName, role: el.getAttribute('role'), placeholder: el.getAttribute('placeholder'), dataPlaceholder: el.getAttribute('data-placeholder'), testId: el.getAttribute('data-testid'), classes: el.className}))
+[web_browser.BrowserBridge.diagnostics] doubao
+[web_browser.BrowserBridge.diagnostics] (el, label) => ({label, tag: el.tagName, classes: el.className, parentTag: el.parentElement?.tagName, parentClasses: el.parentElement?.className, selected: el.getAttribute('aria-selected'), testId: el.getAttribute('data-testid')})
+[web_browser.BrowserBridge.diagnostics] modeControls
+[web_browser.BrowserBridge.diagnostics] kimi
+[web_browser.BrowserBridge.diagnostics] .toolcall-flow__summary
+[web_browser.BrowserBridge.diagnostics] els => els.filter(el => el.getClientRects().length).map(el => el.innerText.slice(0,180))
+[web_browser.BrowserBridge.diagnostics] toolSummaries
+[web_browser.BrowserBridge.diagnostics] .toolcall-flow button, [role=dialog] button
+[web_browser.BrowserBridge.diagnostics] els => els.filter(el => el.getClientRects().length).slice(0,20).map(el => ({label:el.innerText.slice(0,60),disabled:el.disabled}))
+[web_browser.BrowserBridge.diagnostics] toolButtons
+[web_browser.BrowserBridge.backup_visible_drafts] User-requested local backup of existing owned tabs; never navigate or clear.
+[web_browser.BrowserBridge.backup_visible_drafts] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge.backup_visible_drafts] 请等待当前任务结束再备份草稿。
+[web_browser.BrowserBridge.backup_visible_drafts] web-draft-backups
+[web_browser.BrowserBridge.backup_visible_drafts] .json
+[web_browser.BrowserBridge.backup_visible_drafts] utf-8
+[web_browser.BrowserBridge.backup_visible_drafts] text
+[web_browser.BrowserBridge.backup_visible_drafts] textHash
+[web_browser.BrowserBridge.backup_visible_drafts] WEB_TASK_CACHE_UNAVAILABLE
+[web_browser.BrowserBridge.backup_visible_drafts] 草稿备份核对失败，原页面保留。
+[web_browser.BrowserBridge.backup_visible_drafts] 只备份，原页面与草稿保留。
+[web_browser.BrowserBridge.preview_task] WEB_SESSION_NOT_FOUND
+[web_browser.BrowserBridge.preview_task] 任务页面尚未打开。
+[web_browser.BrowserBridge.preview_task] web-task-previews
+[web_browser.BrowserBridge.preview_task] .png
+[web_browser.BrowserBridge.preview_task] path
+[web_browser.BrowserBridge] backup_id
+[web_browser.BrowserBridge.clear_backed_up_draft] Explicitly authorized diagnostic action; clear only the unchanged saved draft.
+[web_browser.BrowserBridge.clear_backed_up_draft] [a-f0-9]{32}
+[web_browser.BrowserBridge.clear_backed_up_draft] WEB_DRAFT_BACKUP_INVALID
+[web_browser.BrowserBridge.clear_backed_up_draft] 草稿备份标识无效。
+[web_browser.BrowserBridge.clear_backed_up_draft] web-draft-backups
+[web_browser.BrowserBridge.clear_backed_up_draft] .json
+[web_browser.BrowserBridge.clear_backed_up_draft] utf-8
+[web_browser.BrowserBridge.clear_backed_up_draft] provider
+[web_browser.BrowserBridge.clear_backed_up_draft] text
+[web_browser.BrowserBridge.clear_backed_up_draft] textHash
+[web_browser.BrowserBridge.clear_backed_up_draft] url
+[web_browser.BrowserBridge.clear_backed_up_draft] invalid backup
+[web_browser.BrowserBridge.clear_backed_up_draft] 草稿备份核对失败，原页面保留。
+[web_browser.BrowserBridge.clear_backed_up_draft] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge.clear_backed_up_draft] 模型正在生成，暂不清理草稿。
+[web_browser.BrowserBridge.clear_backed_up_draft] WEB_VERIFICATION_REQUIRED
+[web_browser.BrowserBridge.clear_backed_up_draft] 请先完成官网验证，草稿保留。
+[web_browser.BrowserBridge.clear_backed_up_draft] WEB_DRAFT_CHANGED
+[web_browser.BrowserBridge.clear_backed_up_draft] 网页草稿与批准的备份不同，未清理。
+[web_browser.BrowserBridge.clear_backed_up_draft] WEB_DRAFT_NOT_FOUND
+[web_browser.BrowserBridge.clear_backed_up_draft] 未找到这份备份对应的可见草稿。
+[web_browser.BrowserBridge.clear_backed_up_draft] 网页草稿已改动，未继续清理。
+[web_browser.BrowserBridge.clear_backed_up_draft] WEB_DRAFT_CLEAR_UNCONFIRMED
+[web_browser.BrowserBridge.clear_backed_up_draft] 草稿清理未确认，请检查官网页面。
+[web_browser.BrowserBridge.clear_backed_up_draft] 已清空核对一致的草稿，备份保留本地。
+[web_browser.BrowserBridge._prepare_dialogue] 工作
+[web_browser.BrowserBridge._prepare_dialogue] xpath=..
+[web_browser.BrowserBridge._prepare_dialogue] 对话
+[web_browser.BrowserBridge._prepare_dialogue] width
+[web_browser.BrowserBridge._prepare_dialogue] height
+[web_browser.BrowserBridge._prepare_dialogue] el => (el.closest('[role=tab], [role=radio], button') ?? el).getAttribute('aria-selected')
+[web_browser.BrowserBridge._prepare_dialogue] false
+[web_browser.BrowserBridge._prepare_dialogue] WEB_CHAT_MODE_UNAVAILABLE
+[web_browser.BrowserBridge._prepare_dialogue] 无法切换到豆包对话模式，请检查官网。
+[web_browser.BrowserBridge._authenticated] doubao
+[web_browser.BrowserBridge._authenticated] () => window._ROUTER_DATA?.loaderData?.chat_layout?.userSetting?.data?.is_login
+[web_browser.BrowserBridge._authenticated] keys => keys.some(key => Boolean(localStorage.getItem(key)))
+[web_browser.BrowserBridge.disconnect] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge.disconnect] 请先取消或完成生成，再关闭连接。
+[web_browser.BrowserBridge.disconnect] not_connected
+[web_browser.BrowserBridge.disconnect] 连接窗口已关闭，登录状态保留在本机。
+[web_browser.BrowserBridge._new_task_page] Activate the worker tab within the already owned browser window.
+[web_browser.BrowserBridge] messages
+[web_browser.BrowserBridge] schema
+[web_browser.BrowserBridge.generate] Switch once on an explicit capacity/quota refusal; never replay ambiguous sends.
+[web_browser.BrowserBridge.generate] WEB_GENERATION_PENDING
+[web_browser.BrowserBridge.generate] 此平台已支持账号连接，生成传输仍待适配与实测。请先选择豆包或 Kimi 写作。
+[web_browser.BrowserBridge.generate] connectionStatus
+[web_browser.BrowserBridge.generate] connected
+[web_browser.BrowserBridge.generate] WEB_LENGTH_CORRECTION_LIMIT
+[web_browser.BrowserBridge.generate] 此模型的补字请求已达上限，已停止追加请求。
+[web_browser.BrowserBridge.generate] WEB_LOGIN_REQUIRED
+[web_browser.BrowserBridge.generate] 请连接一个可用的网页模型。
+[web_browser.BrowserBridge._generate_once] 本对话附件是本次任务明确指定的完整正文，只分析要求的章节。
+[web_browser.BrowserBridge._generate_once] 本对话的附件是作者明确选择的参考资料。请按本次任务要求读取；参考作品的人物和事件不自动成为当前小说的既定事实。
+[web_browser.BrowserBridge._generate_once] 这本小说是
+[web_browser.BrowserBridge._generate_once] 本轮只执行下方的任务和保存格式；不要继续生成前文其他功能的结果。
+[web_browser.BrowserBridge._generate_once] 请以本次上传的正文 TXT 附件为资料，按本次指定范围分析。
+[web_browser.BrowserBridge._generate_once] context
+[web_browser.BrowserBridge._generate_once] qwen
+[web_browser.BrowserBridge._generate_once] 上面的保存格式是字段定义（JSON Schema），不是需要照抄的回答。请按字段生成这次任务的实际内容，只返回数据对象；不要把 type、properties、required 等格式定义当作结果返回。
+[web_browser.BrowserBridge._generate_once] WEB_REPLY_RECOVERY_UNAVAILABLE
+[web_browser.BrowserBridge._generate_once] 未找到与原任务一致的网页记录。可返回原对话查看，或另行发起新任务。
+[web_browser.BrowserBridge._generate_once] id
+[web_browser.BrowserBridge._generate_once] state
+[web_browser.BrowserBridge._generate_once] doubao
+[web_browser.BrowserBridge._generate_once] WEB_TASK_CACHE_UNAVAILABLE
+[web_browser.BrowserBridge._generate_once] 本地任务缓存无法保存，本次没有操作网页，请重试。
+[web_browser.BrowserBridge._generate_once] WEB_GENERATION_TIMEOUT
+[web_browser.BrowserBridge._generate_once] WEB_TASK_UNCONFIRMED
+[web_browser.BrowserBridge._generate_once] 还未能取回旧任务的回答。此次新任务尚未发送。
+[web_browser.BrowserBridge._generate_once] previous_reply_wait_timeout
+[web_browser.BrowserBridge._generate_once] WEB_OLD_TASK_RECOVERED
+[web_browser.BrowserBridge._generate_once] 已取回旧任务的回答并保存到本机。请再次执行当前操作。
+[web_browser.BrowserBridge._generate_once] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge._generate_once] 此网页模型正在处理其他任务，请稍后重试。
+[web_browser.BrowserBridge._generate_once] connectionStatus
+[web_browser.BrowserBridge._generate_once] connected
+[web_browser.BrowserBridge._generate_once] WEB_LOGIN_REQUIRED
+[web_browser.BrowserBridge._generate_once] 请先连接网页账号并完成登录。
+[web_browser.BrowserBridge._generate_once] account_page_not_connected
+[web_browser.BrowserBridge._generate_once] valid
+[web_browser.BrowserBridge._generate_once] issues
+[web_browser.BrowserBridge._generate_once] properties
+[web_browser.BrowserBridge._generate_once] scope_review
+[web_browser.BrowserBridge._generate_once] utf-16-le
+[web_browser.BrowserBridge._generate_once] utf-8
+[web_browser.BrowserBridge._generate_once] previous_conversation_has_draft
+[web_browser.BrowserBridge._generate_once] draft
+[web_browser.BrowserBridge._generate_once] WEB_DRAFT_PRESENT
+[web_browser.BrowserBridge._generate_once] 账号窗口中已有草稿，请先保存或清空草稿。
+[web_browser.BrowserBridge._generate_once] domcontentloaded
+[web_browser.BrowserBridge._generate_once.request_failed] network_error
+[web_browser.BrowserBridge._generate_once.request_failed] network
+[web_browser.BrowserBridge._generate_once.request_failed] net::
+[web_browser.BrowserBridge._generate_once.response_received] POST
+[web_browser.BrowserBridge._generate_once.response_received] [a-zA-Z0-9_-]{24,}|\d{6,}
+[web_browser.BrowserBridge._generate_once.response_received] <id>
+[web_browser.BrowserBridge._generate_once.response_received] http
+[web_browser.BrowserBridge._generate_once.response_received] json
+[web_browser.BrowserBridge._generate_once.response_received] content-type
+[web_browser.BrowserBridge._generate_once.response_received] code
+[web_browser.BrowserBridge._generate_once.response_received] error_code
+[web_browser.BrowserBridge._generate_once.response_received] status_code
+[web_browser.BrowserBridge._generate_once.response_received] site
+[web_browser.BrowserBridge._generate_once] requestfailed
+[web_browser.BrowserBridge._generate_once] response
+[web_browser.BrowserBridge._generate_once] WEB_CONVERSATION_FULL
+[web_browser.BrowserBridge._generate_once] visible
+[web_browser.BrowserBridge._generate_once] networkidle
+[web_browser.BrowserBridge._generate_once] 任务页尚未确认网页登录，请检查模型连接。
+[web_browser.BrowserBridge._generate_once] task_page_auth_unconfirmed
+[web_browser.BrowserBridge._generate_once] deepseek
+[web_browser.BrowserBridge._generate_once] els => els.map(el =>
+                    el.closest('[data-virtual-list-item-key]')
+                        ?.getAttribute('data-virtual-list-item-key'))
+[web_browser.BrowserBridge._generate_once] WEB_REPLY_STRUCTURE_CHANGED
+[web_browser.BrowserBridge._generate_once] DeepSeek 会话标识未识别，已停止发送。
+[web_browser.BrowserBridge._generate_once] url
+[web_browser.BrowserBridge._generate_once] answer_count
+[web_browser.BrowserBridge._generate_once] conversation_path_changed
+[web_browser.BrowserBridge._generate_once] conversation_history_incomplete
+[web_browser.BrowserBridge._generate_once] 原对话仍有待确认的提问，请先处理旧任务。
+[web_browser.BrowserBridge._generate_once] WEB_SESSION_CHANGED
+[web_browser.BrowserBridge._generate_once] 原会话暂时无法续用，本次尚未发送。再次执行会打开新对话。
+[web_browser.BrowserBridge._generate_once] WEB_NEW_CHAT_REQUIRED
+[web_browser.BrowserBridge._generate_once] 官网未打开空白对话，请在专用浏览器中切换到新对话后重试。
+[web_browser.BrowserBridge._generate_once] 任务已缓存本地。网页已有草稿，请先保存或清理后继续。
+[web_browser.BrowserBridge._generate_once] 请完整阅读本轮 TXT 附件
+[web_browser.BrowserBridge._generate_once] 。它包含本次写作任务、作者要求、参考资料以及输出格式。按附件中的要求完成当前任务，直接在聊天中返回结果。若无法读取该附件，只回复 NOVE_ATTACHMENT_UNREADABLE。
+[web_browser.BrowserBridge._generate_once] 上传期间草稿已变化，未发送任务。
+[web_browser.BrowserBridge._generate_once] turns
+[web_browser.BrowserBridge._generate_once] WEB_CONTEXT_TOO_LONG
+[web_browser.BrowserBridge._generate_once] 本次内容超出千问输入框的 10,000 字符上限，尚未填写或发送。请减少参考内容或切换模型。
+[web_browser.BrowserBridge._generate_once] qwen_composer_character_limit
+[web_browser.BrowserBridge._generate_once] keyboard
+[web_browser.BrowserBridge._generate_once] \s
+[web_browser.BrowserBridge._generate_once] WEB_INPUT_INCOMPLETE
+[web_browser.BrowserBridge._generate_once] 网页输入未保留完整任务，已停止发送。
+[web_browser.BrowserBridge._generate_once] WEB_PAGE_CHANGED
+[web_browser.BrowserBridge._generate_once] 网页地址已变化，已停止发送。
+[web_browser.BrowserBridge._generate_once] conversation_mode
+[web_browser.BrowserBridge._generate_once] chat
+[web_browser.BrowserBridge._generate_once] WEB_SEND_CONTROL_UNAVAILABLE
+[web_browser.BrowserBridge._generate_once] 未识别到官网发送按钮，已停止发送。
+[web_browser.BrowserBridge._generate_once] completed
+[web_browser.BrowserBridge._generate_once] SELECT state FROM sessions WHERE id=?
+[web_browser.BrowserBridge._generate_once] context_full
+[web_browser.BrowserBridge._generate_once] rejected
+[web_browser.BrowserBridge._generate_once] UPDATE sessions SET state='context_full' WHERE id=?
+[web_browser.BrowserBridge._generate_once] NOVE_BRIDGE_DIAGNOSTICS
+[web_browser.BrowserBridge._generate_once] [data-testid="message_box_failed_icon"]
+[web_browser.BrowserBridge._generate_once] els => els.map(el => ({opacity: getComputedStyle(el).opacity, parentOpacity: getComputedStyle(el.parentElement).opacity, parentClasses: el.parentElement.className}))
+[web_browser.BrowserBridge._generate_once] button, [role="button"]
+[web_browser.BrowserBridge._generate_once] els => els.slice(-25).map(el => ({testId: el.getAttribute('data-testid'), aria: el.getAttribute('aria-label'), disabled: el.disabled}))
+[web_browser.BrowserBridge._generate_once] WEB_PAGE_UNAVAILABLE
+[web_browser.BrowserBridge._generate_once] 网页操作未完成，请检查专用浏览器后重试；Nove 不会自动重复发送。
+[web_browser.BrowserBridge._read_existing_submission] INVALID_STRUCTURED_OUTPUT
+[web_browser.BrowserBridge._read_existing_submission] 旧任务回答没有本地副本。
+[web_browser.BrowserBridge._recover_submission] Read the exact retained turn, with no upload, input, send or stop click.
+[web_browser.BrowserBridge._recover_submission] provider
+[web_browser.BrowserBridge._recover_submission] url
+[web_browser.BrowserBridge._recover_submission] WEB_TASK_UNCONFIRMED
+[web_browser.BrowserBridge._recover_submission] 旧任务缺少原提问核对信息，请检查原网页；没有重新发送。
+[web_browser.BrowserBridge._recover_submission] submission_evidence_missing
+[web_browser.BrowserBridge._recover_submission] WEB_BROWSER_BUSY
+[web_browser.BrowserBridge._recover_submission] 此模型正在处理其他任务，请稍后继续获取结果。
+[web_browser.BrowserBridge._recover_submission] WEB_TASK_CLEARED
+[web_browser.BrowserBridge._recover_submission] 旧任务已清理。请重新发起任务以开启新对话。
+[web_browser.BrowserBridge._recover_submission] connectionStatus
+[web_browser.BrowserBridge._recover_submission] connected
+[web_browser.BrowserBridge._recover_submission] WEB_LOGIN_REQUIRED
+[web_browser.BrowserBridge._recover_submission] 请先连接原模型，再继续读取原回答。
+[web_browser.BrowserBridge._recover_submission] account_page_not_connected
+[web_browser.BrowserBridge._recover_submission] session_id
+[web_browser.BrowserBridge._recover_submission] 发现多个同地址的原对话，无法确认旧任务。
+[web_browser.BrowserBridge._recover_submission] submission_page_ambiguous
+[web_browser.BrowserBridge._recover_submission] 旧任务未留下可重新打开的对话地址。
+[web_browser.BrowserBridge._recover_submission] submission_conversation_missing
+[web_browser.BrowserBridge._recover_submission] domcontentloaded
+[web_browser.BrowserBridge._recover_submission] 原对话暂未确认网页登录，请检查模型连接。
+[web_browser.BrowserBridge._recover_submission] recovery_page_auth_unconfirmed
+[web_browser.BrowserBridge._recover_submission] WEB_DRAFT_PRESENT
+[web_browser.BrowserBridge._recover_submission] 原网页有未发送草稿，已保留；请处理后继续获取结果。
+[web_browser.BrowserBridge._recover_submission] visible
+[web_browser.BrowserBridge._recover_submission] baseline
+[web_browser.BrowserBridge._recover_submission] answer_keys
+[web_browser.BrowserBridge._recover_submission] SELECT * FROM sessions WHERE id=? AND provider=?
+[web_browser.BrowserBridge._recover_submission] DELETE FROM prompt_memory WHERE session_id=?
+[web_browser.BrowserBridge._recover_submission] state
+[web_browser.BrowserBridge._recover_submission] archived
+[web_browser.BrowserBridge._recover_submission] id
+[web_browser.BrowserBridge._recover_submission] completed
+[web_browser.BrowserBridge._recover_submission] 原回答暂未能核对，请保留原对话后继续获取；没有重新发送。
+[web_browser.BrowserBridge._recover_submission] submission_read_interrupted
+[web_browser.BrowserBridge._recovery_turn_matches] url
+[web_browser.BrowserBridge._recovery_turn_matches] doubao
+[web_browser.BrowserBridge._recovery_turn_matches] (nodes, selector) => {
+                    if (!nodes.length) return null;
+                    let root = nodes[nodes.length - 1];
+                    while (root.parentElement?.closest(selector))
+                        root = root.parentElement.closest(selector);
+                    const bubble = root.matches('[class*="bg-g-send-msg-bubble"]')
+                        ? root : root.querySelector('[class*="bg-g-send-msg-bubble"]');
+                    if (root.querySelectorAll('[class*="bg-g-send-msg-bubble"]').length > 1)
+                        return null;
+                    const body = bubble?.querySelector('[data-testid="message_text_content"]');
+                    const messages = [root, ...(bubble ? [bubble] : []), ...(body ? [body] : [])];
+                    const texts = messages.flatMap(el => {
+                        const clone = el.cloneNode(true);
+                        for (const button of clone.querySelectorAll('button, [role="button"]')) {
+                            if (['展开全部', '收起'].includes(button.textContent.trim()))
+                                button.remove();
+                        }
+                        return [el.innerText, clone.textContent];
+                    });
+                    const before = nodes.indexOf(root);
+                    const turnsBefore = nodes.slice(0, before).filter(node =>
+                        !node.parentElement?.closest(selector)).length;
+                    return {before, turnsBefore, texts};
+                }
+[web_browser.BrowserBridge._recovery_turn_matches] users
+[web_browser.BrowserBridge._recovery_turn_matches] before
+[web_browser.BrowserBridge._recovery_turn_matches] turnsBefore
+[web_browser.BrowserBridge._recovery_turn_matches.<genexpr>] input
+[web_browser.BrowserBridge._recovery_turn_matches] texts
+[web_browser.BrowserBridge._recovery_turn_matches] input
+[web_browser.BrowserBridge._raise_recovery_mismatch] WEB_TASK_UNCONFIRMED
+[web_browser.BrowserBridge._raise_recovery_mismatch] 原对话与保存的提问不一致，已停止读取；没有重新发送。
+[web_browser.BrowserBridge._raise_recovery_mismatch] submission_turn_mismatch
+[web_browser.BrowserBridge] structured
+[web_browser.BrowserBridge._reply_text] (el, selector) => el.matches(selector)
+[web_browser.BrowserBridge._reply_text] WEB_REPLY_STRUCTURE_CHANGED
+[web_browser.BrowserBridge._reply_text] 未识别到 AI 正文区域，请检查网页适配。
+[web_browser.BrowserBridge._reply_text] pre code
+[web_browser.BrowserBridge._reply_text] deepseek
+[web_browser.BrowserBridge._reply_text] .md-code-block pre
+[web_browser.BrowserBridge._reply_text] qwen
+[web_browser.BrowserBridge._reply_text] el => {
+                        const clone = el.cloneNode(true);
+                        clone.querySelectorAll('.linenumber.react-syntax-highlighter-line-number')
+                            .forEach(node => node.remove());
+                        return clone.textContent.trim();
+                    }
+[web_browser.BrowserBridge._reply_text] el => {
+                const clone = el.cloneNode(true);
+                clone.querySelectorAll('[data-qianwen-card="doc_common_card"]')
+                    .forEach(node => node.remove());
+                clone.querySelectorAll('.qk-md-paragraph:has(> button.text-link)')
+                    .forEach(node => {
+                        if (node.previousElementSibling?.matches('.qk-md-hr'))
+                            node.previousElementSibling.remove();
+                        node.remove();
+                    });
+                clone.querySelectorAll('br').forEach(node => node.replaceWith('\n'));
+                clone.querySelectorAll('.qk-md-paragraph').forEach(node => node.append('\n'));
+                return clone.textContent.trim();
+            }
+[web_browser.BrowserBridge] baseline
+[web_browser.BrowserBridge] baseline_keys
+[web_browser.BrowserBridge] cache_id
+[web_browser.BrowserBridge] recovery
+[web_browser.BrowserBridge] timeout_seconds
+[web_browser.BrowserBridge._wait_answer] reply_not_detected
+[web_browser.BrowserBridge._wait_answer] WEB_PAGE_CHANGED
+[web_browser.BrowserBridge._wait_answer] 网页地址已变化，已停止读取。
+[web_browser.BrowserBridge._wait_answer] WEB_LOGIN_REQUIRED
+[web_browser.BrowserBridge._wait_answer] 网页登录失效，请重新连接账号。
+[web_browser.BrowserBridge._wait_answer] [data-testid="message_box_failed_icon"]
+[web_browser.BrowserBridge._wait_answer] WEB_SEND_REJECTED
+[web_browser.BrowserBridge._wait_answer] 官网未能发送这次任务，请先确认在专用浏览器中手动对话正常，再重试。
+[web_browser.BrowserBridge._wait_answer] el =>
+                    el.closest('[data-virtual-list-item-key]')
+                        ?.getAttribute('data-virtual-list-item-key')
+[web_browser.BrowserBridge._wait_answer] WEB_REPLY_STRUCTURE_CHANGED
+[web_browser.BrowserBridge._wait_answer] DeepSeek 回答标识已变化，请检查网页适配。
+[web_browser.BrowserBridge._wait_answer] (el, selector) => { const user = [...document.querySelectorAll(selector)].at(-1); return Boolean(user && (user.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)); }
+[web_browser.BrowserBridge._wait_answer] xpath=..
+[web_browser.BrowserBridge._wait_answer] reply_still_generating
+[web_browser.BrowserBridge._wait_answer] reply_completion_not_detected
+[web_browser.BrowserBridge._wait_answer] reply_content_not_stable
+[web_browser.BrowserBridge._wait_answer] WEB_GENERATION_TIMEOUT
+[web_browser.BrowserBridge._wait_answer] 等待网页回答超时，暂未能确认并读取完整回答。
+[web_browser] BrowserBridge
+[providers] http://127.0.0.1:11434
+[providers] <NOVEL_STUDIO_REWRITE>
+[providers] </NOVEL_STUDIO_REWRITE>
+[providers] object
+[providers] rewritten_text
+[providers] string
+[providers] 只包含改写后的中文小说正文
+[providers.ProviderFailure] ProviderFailure
+[providers.ProviderFailure] error_code
+[providers.ProviderFailure] message
+[providers.ProviderFailure] retryable
+[providers.ProviderFailure] reason_code
+[providers.ProviderFailure] raw_output
+[providers.ProviderFailure] return
+[providers] ProviderFailure
+[providers.LocalModelInstallFailure] LocalModelInstallFailure
+[providers.LocalModelInstallFailure] error_code
+[providers.LocalModelInstallFailure] message
+[providers.LocalModelInstallFailure] retryable
+[providers.LocalModelInstallFailure] return
+[providers] LocalModelInstallFailure
+[providers] transport
+[providers] return
+[providers.discover_local_models] Legacy best-effort discovery endpoint; callers needing diagnosis use the POST API.
+[providers] base_url
+[providers] auto_start
+[providers] executable_finder
+[providers] process_starter
+[providers] sleep
+[providers.discover_local_models_detailed] Discover Ollama models and retain actionable failure details for the desktop UI.
+[providers.discover_local_models_detailed] unreachable
+[providers.discover_local_models_detailed] OLLAMA_BASE_URL_INVALID
+[providers.discover_local_models_detailed] invalid_response
+[providers.discover_local_models_detailed] OLLAMA_INVALID_RESPONSE
+[providers.discover_local_models_detailed] OLLAMA_UNREACHABLE
+[providers.discover_local_models_detailed] not_installed
+[providers.discover_local_models_detailed] OLLAMA_NOT_INSTALLED
+[providers.discover_local_models_detailed] start_failed
+[providers.discover_local_models_detailed] OLLAMA_START_FAILED
+[providers.discover_local_models_detailed] OLLAMA_START_TIMEOUT
+[providers] seconds
+[providers._read_ollama_models] /api/tags
+[providers._read_ollama_models] invalid_response
+[providers._read_ollama_models] unreachable
+[providers._read_ollama_models] models
+[providers._read_ollama_models] name
+[providers._read_ollama_models] model
+[providers._read_ollama_models] ollama:
+[providers._read_ollama_models] ollama
+[providers] models
+[providers] auto_started
+[providers._local_discovery_result] ready
+[providers._local_discovery_result] no_models
+[providers._ollama_base_url_from_environment] OLLAMA_HOST
+[providers._ollama_base_url_from_environment] ://
+[providers._ollama_base_url_from_environment] http://
+[providers] value
+[providers._validated_ollama_base_url] http
+[providers._validated_ollama_base_url] ::1
+[providers._validated_ollama_base_url] [::1]
+[providers._validated_ollama_base_url] http://
+[providers.find_ollama_executable] PATH
+[providers.find_ollama_executable] ollama.exe
+[providers.find_ollama_executable] LOCALAPPDATA
+[providers.find_ollama_executable] Programs
+[providers.find_ollama_executable] Ollama
+[providers] executable
+[providers.start_ollama_server] CREATE_NO_WINDOW
+[providers.start_ollama_server] OLLAMA_HOST
+[providers.start_ollama_server] serve
+[providers] request
+[providers.install_local_model] Start the loopback Ollama runtime if needed, then pull exactly one model tag.
+[providers.install_local_model] MODEL_UNAVAILABLE
+[providers.install_local_model] ollama:
+[providers.install_local_model] ollama
+[providers.install_local_model] already_present
+[providers.install_local_model] /api/pull
+[providers.install_local_model] MODEL_DOWNLOAD_FAILED
+[providers.install_local_model] 模型下载超时，请检查网络后重试。
+[providers.install_local_model] Ollama 下载模型时返回 HTTP
+[providers.install_local_model] 模型下载连接中断，请检查网络后重试。
+[providers.install_local_model] Ollama 返回了无法识别的下载结果。
+[providers.install_local_model] status
+[providers.install_local_model] success
+[providers.install_local_model] error
+[providers.install_local_model] space
+[providers.install_local_model] disk
+[providers.install_local_model] DISK_SPACE_LOW
+[providers.install_local_model] 磁盘空间不足，无法完成模型下载。
+[providers.install_local_model] Ollama 未确认模型下载成功。
+[providers.install_local_model] 下载已结束，但未能在 Ollama 中确认该模型。
+[providers.install_local_model] installed
+[providers] status
+[providers._install_discovery_message] 未安装 Ollama，无法下载本地模型。
+[providers._install_discovery_message] Ollama 未能启动，无法下载本地模型。
+[providers._install_discovery_message] 无法连接本机 Ollama，无法下载本地模型。
+[providers._install_discovery_message] Ollama 返回的数据无法识别。
+[providers._install_discovery_message] 本地模型运行环境不可用。
+[providers] api_key
+[providers.discover_remote_models] MODEL_AUTH_FAILED
+[providers.discover_remote_models] 需要有效的 API Key。
+[providers.discover_remote_models] /models
+[providers.discover_remote_models] data
+[providers.discover_remote_models] id
+[providers.discover_remote_models] MODEL_TIMEOUT
+[providers.discover_remote_models] 模型服务连接超时。
+[providers.discover_remote_models] 模型服务返回 HTTP
+[providers.discover_remote_models] MODEL_UNAVAILABLE
+[providers.discover_remote_models] 无法连接或解析模型服务。
+[providers.discover_remote_models] 连接成功，但服务商没有返回可用的文本对话模型。
+[providers] started
+[providers] error_code
+[providers] message
+[providers] provider_id
+[providers._provider_headers] Authorization
+[providers._provider_headers] Bearer
+[providers._provider_headers] anthropic
+[providers._provider_headers] 2023-06-01
+[providers] names
+[providers] profile
+[providers.test_provider] ollama
+[providers.test_provider] /api/tags
+[providers.test_provider] models
+[providers.test_provider] name
+[providers.test_provider] /models
+[providers.test_provider] data
+[providers.test_provider] id
+[providers.test_provider] MODEL_TIMEOUT
+[providers.test_provider] 模型服务连接超时。
+[providers.test_provider] 模型服务返回 HTTP
+[providers.test_provider] MODEL_UNAVAILABLE
+[providers.test_provider] 无法连接或解析模型服务。
+[providers.test_provider] 连接成功，但没有找到所选模型。
+[providers] status_code
+[providers._status_error_code] MODEL_BALANCE_INSUFFICIENT
+[providers._status_error_code] MODEL_AUTH_FAILED
+[providers._status_error_code] MODEL_RATE_LIMITED
+[providers._status_error_code] MODEL_UNAVAILABLE
+[providers._status_error_code] MODEL_REQUEST_INVALID
+[providers.stream_revision] 【权威创作上下文】
+[providers.stream_revision] ((?:至少|不少于|不低于|扩写至|扩写到|增加到|增加至|达到|加到|加至))\s*(\d{2,5})\s*字
+[providers.stream_revision] (\d{2,5})\s*字\s*(以上|起)
+[providers.stream_revision] 只修改当前片段，保留前后衔接，不输出相邻片段。
+[providers.stream_revision] ollama
+[providers.stream_revision] rewritten_text
+[providers.stream_revision] MODEL_OUTPUT_INVALID
+[providers.stream_revision] 模型没有返回可用的纯正文提案。
+[providers.stream_scene] Stream a scene candidate without persisting or logging its prompt.
+[providers.stream_scene] system
+[providers.stream_scene] user
+[providers.stream_scene] scene_plan
+[providers.stream_scene] properties
+[providers.stream_scene] sentences
+[providers.stream_scene] quality
+[providers.stream_scene] MODEL_OUTPUT_INVALID
+[providers.stream_scene] 正文分段格式不完整。
+[providers.stream_scene] prose
+[providers.stream_scene] characters
+[providers.stream_scene] expansion_plan
+[providers.stream_scene] object
+[providers.stream_scene] beats
+[providers.stream_scene] array
+[providers.stream_scene] type
+[providers.stream_scene] string
+[providers.stream_scene] paragraph_review
+[providers.stream_scene] boolean
+[providers.stream_scene] issues
+[providers.stream_scene] valid
+[providers.stream_scene] scope_review
+[providers.stream_scene] chapter_plan
+[providers.stream_scene] scenes
+[providers.stream_scene] title
+[providers.stream_scene] summary
+[providers.stream_scene] book_facts
+[providers.stream_scene] world_groups
+[providers.stream_scene] master_plan
+[providers.stream_scene] ollama
+[providers.stream_scene] content
+[providers.stream_scene] 传输格式：返回一个 JSON 对象，唯一字段 scene_text 存放上述要求的纯小说正文。scene_text 内不得包含分析、写作计划、提示词复述或字数说明。
+[providers.stream_scene] scene_text
+[providers.stream_scene] empty scene
+[providers.stream_scene] 模型未返回纯场景正文，请重新生成。
+[providers.stream_scene] scene_json_invalid
+[providers.stream_analysis] Stream a structured analysis result without logging its source material.
+[providers.stream_analysis] affected_nodes
+[providers.stream_analysis] issues
+[providers.stream_analysis] invalid issues
+[providers.stream_analysis] INVALID_STRUCTURED_OUTPUT
+[providers.stream_analysis] 影响分析分步结果无效。
+[providers.stream_analysis] content
+[providers.stream_analysis] 输出必须严格符合此 JSON Schema：
+[providers] messages
+[providers] json_mode
+[providers] json_schema
+[providers] max_output_tokens
+[providers] disable_thinking
+[providers] creative
+[providers] use_default_thinking
+[providers] split_structured_fields
+[providers._stream_text] nove-web:
+[providers._stream_text] WEB_BROWSER_UNAVAILABLE
+[providers._stream_text] 网页浏览器连接不可用。
+[providers._stream_text] MODEL_OUTPUT_INVALID
+[providers._stream_text] timeline_events
+[providers._stream_text] properties
+[providers._stream_text] auto
+[providers._stream_text] writing_mode
+[providers._stream_text] fast
+[providers._stream_text] ollama
+[providers._stream_text] INVALID_STRUCTURED_OUTPUT
+[providers._stream_text] 模型没有返回可用文本。
+[providers._stream_text] MODEL_TIMEOUT
+[providers._stream_text] 模型生成超时。
+[providers._stream_text] 模型服务返回 HTTP
+[providers._stream_text] MODEL_UNAVAILABLE
+[providers._stream_text] 模型连接中断或返回了无效数据。
+[providers] client
+[providers] schema
+[providers] split_fields
+[providers._complete_ollama_structured] Use Ollama's native schema mode; structured outputs are short and non-streaming.
+[providers._complete_ollama_structured] properties
+[providers._complete_ollama_structured] valid
+[providers._complete_ollama_structured] user
+[providers._complete_ollama_structured] 任务分步处理。本次只填写字段
+[providers._complete_ollama_structured] ，只返回这个字段的JSON对象。保持原资料的事实、标识与引用；没有证据就返回空列表，不补造。其他字段将由下一步处理。已完成部分仅供保持一致：
+[providers._complete_ollama_structured] INVALID_STRUCTURED_OUTPUT
+[providers._complete_ollama_structured] 分步结果缺少指定字段。
+[providers._complete_ollama_structured] num_predict
+[providers._complete_ollama_structured] sentences
+[providers._complete_ollama_structured] /api/chat
+[providers._complete_ollama_structured] think
+[providers._complete_ollama_structured] message
+[providers._complete_ollama_structured] content
+[providers._complete_ollama_structured] done_reason
+[providers._complete_ollama_structured] length
+[providers._complete_ollama_structured] MODEL_OUTPUT_TRUNCATED
+[providers._complete_ollama_structured] 模型达到输出长度上限，未生成完整语句。
+[providers._complete_ollama_structured] output_length_limit
+[providers._stream_openai_compatible] type
+[providers._stream_openai_compatible] enabled
+[providers._stream_openai_compatible] disabled
+[providers._stream_openai_compatible] thinking
+[providers._stream_openai_compatible] reasoning_effort
+[providers._stream_openai_compatible] temperature
+[providers._stream_openai_compatible] openai
+[providers._stream_openai_compatible] max_completion_tokens
+[providers._stream_openai_compatible] max_tokens
+[providers._stream_openai_compatible] POST
+[providers._stream_openai_compatible] /chat/completions
+[providers._stream_openai_compatible] response_format
+[providers._stream_openai_compatible] json_object
+[providers._stream_openai_compatible] data:
+[providers._stream_openai_compatible] [DONE]
+[providers._stream_openai_compatible] choices
+[providers._stream_openai_compatible] delta
+[providers._stream_openai_compatible] content
+[providers._stream_openai_compatible] finish_reason
+[providers._stream_openai_compatible] length
+[providers._stream_openai_compatible] MODEL_OUTPUT_TRUNCATED
+[providers._stream_openai_compatible] 模型达到输出长度上限，未生成完整语句。
+[providers._stream_ollama] num_ctx
+[providers._stream_ollama] num_predict
+[providers._stream_ollama] POST
+[providers._stream_ollama] /api/chat
+[providers._stream_ollama] think
+[providers._stream_ollama] gpt-oss
+[providers._stream_ollama] format
+[providers._stream_ollama] json
+[providers._stream_ollama] message
+[providers._stream_ollama] content
+[providers._stream_ollama] done
+[providers._stream_ollama] done_reason
+[providers._stream_ollama] length
+[providers._stream_ollama] MODEL_OUTPUT_TRUNCATED
+[providers._stream_ollama] 模型达到输出长度上限，未生成完整语句。
+[providers] structured
+[providers._revision_messages] 修改强度：
+[providers._revision_messages] 保留原情节：
+[providers._revision_messages] 保留人物语气：
+[providers._revision_messages] 保留事实：
+[providers._revision_messages] 长度尽量接近：
+[providers._revision_messages] 不得增加人物：
+[providers._revision_messages] 选区替换稿至少
+[providers._revision_messages] 字（不计空白），只在选区内展开。
+[providers._revision_messages] 不得揭露：
+[providers._revision_messages] 【作品库风格画像（只参考抽象写法，不是当前作品事实）】
+[providers._revision_messages] 【参考小说方法样本（最低优先级）】
+只分析节奏、句式、视角控制和场景组织；样本中的人物、称谓、地点、组织、关系、事件、世界规则、具体意象组合和原句全部禁用。
+[providers._revision_messages] 只返回结构定义要求的 rewritten_text 字段，字段值只能包含改写后的正文；不得复述提示词、修改要求、约束、原文或上下文，不得输出标题、说明或‘原文是’等引导语。
+[providers._revision_messages] 最终答案必须以
+[providers._revision_messages] 开始、以
+[providers._revision_messages] 结束，两个标记之间只能放改写后的正文；不得复述提示词、修改要求、约束、原文或上下文，不得输出标题、说明或‘原文是’等引导语。
+[providers._revision_messages] system
+[providers._revision_messages] 你是中文小说编辑。只输出可替换所选原文的修改稿，不解释过程，选区是唯一允许改写的范围。紧邻前后文只用于衔接，已经存在于选区外，不得输出、复述或重演其中的内容，不能返回整场或整章。不添加 Markdown 代码块。原文、相邻正文和用户修改要求是本次任务的事实源，优先于作品库与参考小说。必须保留原文中的人物身份、称谓、地点、时间、事件因果、视角和世界规则；除非用户明确要求，否则不得新增或替换这些事实。参考材料不是当前作品事实，发生冲突时必须丢弃参考信息，绝不能把参考小说的专名、人物关系、地点、事件或原句写入修改稿。必须输出完整内容，不得在句子中途结束；原文在句末结束时，修改稿也必须完整收句。
+[providers._revision_messages] user
+[providers._revision_messages] 修改要求：
+[providers._revision_messages] 【待修改原文（最高事实依据）】
+[providers._revision_messages] 【紧邻前文】
+[providers._revision_messages] 【紧邻后文】
+[providers._revision_messages] 【必须遵守的修改约束】
+[web_task_cache] Local submission snapshots, separate from manuscripts and credentials.
+[web_task_cache] text
+[web_task_cache] return
+[web_task_cache] url
+[web_task_cache.page_key] ://
+[web_task_cache.AlreadySubmitted] AlreadySubmitted
+[web_task_cache.AlreadySubmitted] key
+[web_task_cache.AlreadySubmitted] state
+[web_task_cache] AlreadySubmitted
+[web_task_cache.SendBlocked] SendBlocked
+[web_task_cache] SendBlocked
+[web_task_cache.TaskCache] TaskCache
+[web_task_cache.TaskCache] data_dir
+[web_task_cache.TaskCache.__init__] web-task-cache.db
+[web_task_cache.TaskCache.__init__] CREATE TABLE IF NOT EXISTS tasks(
+                id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, provider TEXT NOT NULL,
+                project_id TEXT, scope_id TEXT, feature TEXT, prompt TEXT NOT NULL,
+                prompt_hash TEXT NOT NULL, url TEXT, input_hash TEXT,
+                state TEXT NOT NULL, updated_at REAL NOT NULL)
+[web_task_cache.TaskCache.__init__] PRAGMA table_info(tasks)
+[web_task_cache.TaskCache.__init__] request_id
+[web_task_cache.TaskCache.__init__] ALTER TABLE tasks ADD COLUMN request_id TEXT
+[web_task_cache.TaskCache.__init__] reply
+[web_task_cache.TaskCache.__init__] ALTER TABLE tasks ADD COLUMN reply TEXT NOT NULL DEFAULT ''
+[web_task_cache.TaskCache.__init__] read_context
+[web_task_cache.TaskCache.__init__] ALTER TABLE tasks ADD COLUMN read_context TEXT NOT NULL DEFAULT '{}'
+[web_task_cache.TaskCache.__init__] sent_at
+[web_task_cache.TaskCache.__init__] ALTER TABLE tasks ADD COLUMN sent_at REAL NOT NULL DEFAULT 0
+[web_task_cache.TaskCache.__init__] UPDATE tasks SET sent_at=updated_at WHERE state IN ('submitted','unknown','received','completed')
+[web_task_cache.TaskCache.__init__] SELECT 1 FROM sqlite_master WHERE name='send_attempts'
+[web_task_cache.TaskCache.__init__] CREATE TABLE send_attempts(id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, provider TEXT NOT NULL, sent_at REAL NOT NULL)
+[web_task_cache.TaskCache.__init__] INSERT INTO send_attempts(task_id,provider,sent_at) SELECT id,provider,sent_at FROM tasks WHERE sent_at>0
+[web_task_cache.TaskCache.__init__] CREATE INDEX IF NOT EXISTS send_attempts_provider_time ON send_attempts(provider,sent_at)
+[web_task_cache.TaskCache.__init__] CREATE INDEX IF NOT EXISTS tasks_provider_state ON tasks(provider,state)
+[web_task_cache.TaskCache.__init__] CREATE INDEX IF NOT EXISTS tasks_scope_prompt ON tasks(provider,project_id,scope_id,feature,prompt_hash,state)
+[web_task_cache.TaskCache.__init__] CREATE TABLE IF NOT EXISTS timeline_send_days(provider TEXT NOT NULL, day TEXT NOT NULL, sent_at REAL NOT NULL, PRIMARY KEY(provider,day))
+[web_task_cache.TaskCache.__init__] INSERT OR IGNORE INTO timeline_send_days(provider,day,sent_at) SELECT a.provider,strftime('%Y-%m-%d',a.sent_at,'unixepoch','+8 hours'),MAX(a.sent_at) FROM send_attempts a JOIN tasks t ON t.id=a.task_id WHERE t.feature IN ('timeline_file','state_extract_file') AND a.sent_at>0 GROUP BY a.provider,strftime('%Y-%m-%d',a.sent_at,'unixepoch','+8 hours')
+[web_task_cache.TaskCache.prepare] BEGIN IMMEDIATE
+[web_task_cache.TaskCache.prepare] SELECT id,state FROM tasks WHERE provider=? AND project_id=? AND feature=? AND request_id=? AND state IN ('submitted','unknown','received','completed') ORDER BY updated_at DESC LIMIT 1
+[web_task_cache.TaskCache.prepare] id
+[web_task_cache.TaskCache.prepare] state
+[web_task_cache.TaskCache.prepare] SELECT state FROM tasks WHERE id=?
+[web_task_cache.TaskCache.prepare] SELECT id,state FROM tasks WHERE provider=? AND project_id=? AND scope_id=? AND feature=? AND prompt_hash=? AND (state IN ('submitted','unknown','received') OR (state='completed' AND updated_at>?)) ORDER BY updated_at DESC LIMIT 1
+[web_task_cache.TaskCache.prepare] INSERT INTO tasks(id,workflow_id,provider,project_id,scope_id,feature,prompt,prompt_hash,url,input_hash,state,updated_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state='prepared',updated_at=excluded.updated_at
+[web_task_cache.TaskCache.prepare] prepared
+[web_task_cache.TaskCache._send_wait] SELECT feature FROM tasks WHERE id=?
+[web_task_cache.TaskCache._send_wait] feature
+[web_task_cache.TaskCache._send_wait] timeline_file
+[web_task_cache.TaskCache._send_wait] WEB_TASK_UNCONFIRMED
+[web_task_cache.TaskCache._send_wait] 此模型有发送结果未确认的任务，请先核对原回答；没有发送新任务。
+[web_task_cache.TaskCache._send_wait] SELECT sent_at FROM send_attempts WHERE provider=? AND sent_at>? ORDER BY sent_at
+[web_task_cache.TaskCache._send_wait] WEB_SEND_BUDGET_EXCEEDED
+[web_task_cache.TaskCache._send_wait] 此模型十分钟内已发送10次，已暂停后续请求。请稍后手动继续。
+[web_task_cache.TaskCache._check_timeline_day] SELECT MAX(sent_at) FROM timeline_send_days WHERE provider=?
+[web_task_cache.TaskCache._check_timeline_day] WEB_TIMELINE_CLOCK_INVALID
+[web_task_cache.TaskCache._check_timeline_day] 请核对电脑时间后再继续。
+[web_task_cache.TaskCache._check_timeline_day] SELECT 1 FROM timeline_send_days WHERE provider=? AND day=?
+[web_task_cache.TaskCache._check_timeline_day] WEB_TIMELINE_DAILY_LIMIT
+[web_task_cache.TaskCache._check_timeline_day] 此模型今天已发起过时间线生成，每天仅限一次（北京时间零点重置）。可继续读取原任务，或明天再生成。
+[web_task_cache.TaskCache.timeline_send_status] SELECT 1 FROM tasks WHERE provider=? AND project_id=? AND request_id=? AND feature='timeline_file' AND state IN ('submitted','unknown','received','completed')
+[web_task_cache.TaskCache.timeline_send_status] 继续读取原时间线任务，不会重新发送。
+[web_task_cache.TaskCache.timeline_send_status] 今天可发起一次时间线生成。
+[web_task_cache.TaskCache.existing_reply_task] SELECT id,state FROM tasks WHERE provider=? AND project_id=? AND scope_id=? AND feature=? AND state IN ('submitted','unknown','received','completed') AND prompt_hash IN (
+[web_task_cache.TaskCache.existing_reply_task] ) ORDER BY sent_at DESC,updated_at DESC LIMIT 1
+[web_task_cache.TaskCache._blocking_submission] SELECT old.id,old.state,old.project_id,old.scope_id,old.feature,old.url,CASE WHEN json_valid(old.read_context) THEN json_extract(old.read_context, '$.session_id') END AS session_id,current.project_id AS new_project,current.scope_id AS new_scope,current.feature AS new_feature,CASE WHEN json_valid(current.read_context) THEN json_extract(current.read_context, '$.session_id') END AS new_session FROM tasks old LEFT JOIN tasks current ON current.id=? WHERE old.provider=? AND old.id!=? AND old.state IN ('submitted','unknown') ORDER BY old.sent_at,old.updated_at
+[web_task_cache.TaskCache._blocking_submission] project_id
+[web_task_cache.TaskCache._blocking_submission] scope_id
+[web_task_cache.TaskCache._blocking_submission] feature
+[web_task_cache.TaskCache._blocking_submission] new_project
+[web_task_cache.TaskCache._blocking_submission] new_scope
+[web_task_cache.TaskCache._blocking_submission] new_feature
+[web_task_cache.TaskCache._blocking_submission] state
+[web_task_cache.TaskCache._blocking_submission] unknown
+[web_task_cache.TaskCache._blocking_submission] session_id
+[web_task_cache.TaskCache._blocking_submission] url
+[web_task_cache.TaskCache._blocking_submission] new_session
+[web_task_cache.TaskCache._blocking_submission] id
+[web_task_cache.TaskCache.can_isolate_pending_session] session_id
+[web_task_cache.TaskCache.can_isolate_pending_session.<genexpr>] state
+[web_task_cache.TaskCache.can_isolate_pending_session.<genexpr>] unknown
+[web_task_cache.TaskCache.can_isolate_pending_session.<genexpr>] url
+[web_task_cache.TaskCache.can_isolate_pending_session.<genexpr>] project_id
+[web_task_cache.TaskCache.can_isolate_pending_session.<genexpr>] scope_id
+[web_task_cache.TaskCache.can_isolate_pending_session.<genexpr>] feature
+[web_task_cache.TaskCache.move_pending_session] UPDATE tasks SET read_context=json_set(read_context, '$.session_id', ?) WHERE provider=? AND state='unknown' AND json_valid(read_context) AND json_extract(read_context, '$.session_id')=?
+[web_task_cache.TaskCache.has_pending_session] SELECT 1 FROM tasks WHERE provider=? AND state IN ('submitted','unknown') AND json_extract(read_context, '$.session_id')=? LIMIT 1
+[web_task_cache.TaskCache.pending_session_refs] SELECT project_id,scope_id,feature,state,url,CASE WHEN json_valid(read_context) THEN json_extract(read_context, '$.session_id') END AS session_id FROM tasks WHERE provider=? AND state IN ('submitted','unknown')
+[web_task_cache.TaskCache.discard_pending] DELETE FROM tasks WHERE provider=? AND state IN ('submitted','unknown')
+[web_task_cache.TaskCache.reserve_send] BEGIN IMMEDIATE
+[web_task_cache.TaskCache.reserve_send] SELECT * FROM tasks WHERE id=?
+[web_task_cache.TaskCache.reserve_send] provider
+[web_task_cache.TaskCache.reserve_send] state
+[web_task_cache.TaskCache.reserve_send] ready
+[web_task_cache.TaskCache.reserve_send] WEB_TASK_UNCONFIRMED
+[web_task_cache.TaskCache.reserve_send] 任务发送状态已变化，已停止发送。
+[web_task_cache.TaskCache.reserve_send] SELECT 1 FROM tasks WHERE provider=? AND id!=? AND project_id IS ? AND scope_id IS ? AND feature IS ? AND prompt_hash=? AND (state='received' OR (state='completed' AND updated_at>?)) LIMIT 1
+[web_task_cache.TaskCache.reserve_send] project_id
+[web_task_cache.TaskCache.reserve_send] scope_id
+[web_task_cache.TaskCache.reserve_send] feature
+[web_task_cache.TaskCache.reserve_send] prompt_hash
+[web_task_cache.TaskCache.reserve_send] WEB_DUPLICATE_SUBMISSION
+[web_task_cache.TaskCache.reserve_send] 相同任务已有原回答，请查看已有结果；没有重复发送。
+[web_task_cache.TaskCache.reserve_send] WEB_SEND_COOLDOWN
+[web_task_cache.TaskCache.reserve_send] 此模型请求间隔不足30秒，已停止发送。
+[web_task_cache.TaskCache.reserve_send] timeline_file
+[web_task_cache.TaskCache.reserve_send] INSERT INTO timeline_send_days(provider,day,sent_at) VALUES(?,?,?)
+[web_task_cache.TaskCache.reserve_send] UPDATE tasks SET state='submitted',sent_at=?,updated_at=? WHERE id=?
+[web_task_cache.TaskCache.reserve_send] INSERT INTO send_attempts(task_id,provider,sent_at) VALUES(?,?,?)
+[web_task_cache.TaskCache.input_ready] UPDATE tasks SET url=?,input_hash=?,state='ready',updated_at=? WHERE id=? AND state IN ('prepared','ready','not_sent')
+[web_task_cache.TaskCache.input_ready] WEB_TASK_UNCONFIRMED
+[web_task_cache.TaskCache.input_ready] 任务已提交或状态已变化，已停止输入和发送。
+[web_task_cache.TaskCache.transition] UPDATE tasks SET state=?,updated_at=?,prompt=CASE WHEN ?='completed' THEN '' ELSE prompt END WHERE id=?
+[web_task_cache.TaskCache.received] UPDATE tasks SET reply=?,state='received',updated_at=? WHERE id=?
+[web_task_cache.TaskCache.submission_context] UPDATE tasks SET url=?,read_context=?,updated_at=? WHERE id=?
+[web_task_cache.TaskCache.remember_page] UPDATE tasks SET url=? WHERE id=? AND state IN ('submitted','unknown') AND (url IS NULL OR url!=?)
+[web_task_cache.TaskCache.read_context] SELECT provider,url,read_context FROM tasks WHERE id=?
+[web_task_cache.TaskCache.read_context] read_context
+[web_task_cache.TaskCache.read_context] provider
+[web_task_cache.TaskCache.read_context] url
+[web_task_cache.TaskCache.reply] SELECT reply,state FROM tasks WHERE id=?
+[web_task_cache.TaskCache.reply] state
+[web_task_cache.TaskCache.reply] reply
+[web_task_cache.TaskCache.latest_replies] SELECT provider,reply,updated_at FROM tasks WHERE reply!='' AND state IN ('received','completed') ORDER BY updated_at DESC LIMIT 30
+[web_task_cache.TaskCache.owns_unsent_input] SELECT url,input_hash,state FROM tasks WHERE id=?
+[web_task_cache.TaskCache.owns_unsent_input] state
+[web_task_cache.TaskCache.owns_unsent_input] ready
+[web_task_cache.TaskCache.owns_unsent_input] url
+[web_task_cache.TaskCache.owns_unsent_input] input_hash
+[web_task_cache.TaskCache.interrupted] UPDATE tasks SET state=CASE WHEN state IN ('submitted','unknown') THEN 'unknown' ELSE 'not_sent' END,updated_at=? WHERE id=? AND state NOT IN ('received','completed')
+[web_task_cache] TaskCache
+[web_prompt_context] Confirmed conversation context: hashes only, with lossless input deltas.
+[web_prompt_context.reply_digest] ```(?:json)?\s*\n?([\s\S]*?)\n?```
+[web_prompt_context.remove_embedded_schema] content
+[web_prompt_context.remove_embedded_schema] 输出必须严格符合此 JSON Schema：
+[web_prompt_context.remove_embedded_schema] role
+[web_prompt_context.remove_embedded_schema] system
+[web_prompt_context._json_delta] hash
+[web_prompt_context._json_delta] keys
+[web_prompt_context.prepare_messages] Omit only exact confirmed material; arbitrary rewritten prose stays whole.
+[web_prompt_context.prepare_messages] text
+[web_prompt_context.prepare_messages] json
+[web_prompt_context.prepare_messages] replies
+[web_prompt_context.prepare_messages.<genexpr>] role
+[web_prompt_context.prepare_messages.<genexpr>] user
+[web_prompt_context.prepare_messages] role
+[web_prompt_context.prepare_messages] content
+[web_prompt_context.prepare_messages] assistant
+[web_prompt_context.prepare_messages] 以下输入字段有变化；未列出的沿用前文。若字段键增减，该对象完整替换旧值。
+[web_prompt_context.prepare_messages.<lambda>] length
+[web_prompt_context.prepare_messages] length
+[web_prompt_context.prepare_messages] hash
+[web_prompt_context.prepare_messages] user
+[web_prompt_context.prepare_messages] 本轮需求与之前相同，请再给出一份完整结果。
+[web_prompt_context.prepare_messages] schema
+[web_prompt_context.PromptMemory] PromptMemory
+[web_prompt_context.PromptMemory.__init__] CREATE TABLE IF NOT EXISTS prompt_memory(session_id TEXT PRIMARY KEY, account TEXT NOT NULL,url TEXT NOT NULL,state TEXT NOT NULL)
+[web_prompt_context.PromptMemory.read] SELECT state FROM prompt_memory WHERE session_id=? AND account=? AND url=?
+[web_prompt_context.PromptMemory.confirm] replies
+[web_prompt_context.PromptMemory.confirm] INSERT OR REPLACE INTO prompt_memory VALUES(?,?,?,?)
+[web_prompt_context] PromptMemory
+[web_validation] Opt-in synthetic website transport acceptance; never an application writing route.
+[web_validation.validate_parallel] ?mode=ro
+[web_validation.validate_parallel] SELECT id FROM projects WHERE title=? AND subtitle=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1
+[web_validation.validate_parallel] 固定合成测试；生成、持久化和采用结果保留，未读取正式作品。
+[web_validation.validate_parallel] WEB_TEST_INVALID
+[web_validation.validate_parallel] 缺少已标记的合成测试作品。
+[web_validation.validate_parallel] connectionStatus
+[web_validation.validate_parallel] connected
+[web_validation.validate_parallel.run] synthetic-parallel-validation
+[web_validation.validate_parallel.run] user
+[web_validation.validate_parallel.run] WEB_TEST_INVALID
+[web_validation.validate_parallel.run] 并行测试回答不符合短任务要求。
+[web_validation.validate_parallel] doubao
+[web_validation.validate_parallel] kimi
+[web_validation.validate_parallel] return_exceptions
+[web_validation.validate_parallel] 未观察到两个网页模型同时处理任务。
+[web_validation.validate_parallel] passed
+[web_validation.validate_parallel] web-parallel-validation.json
+[web_validation.validate_parallel] utf-8
+[web_sessions] Durable transport metadata. Manuscripts and quotas remain owned by Rust.
+[web_sessions.BrowserTask] BrowserTask
+[web_sessions.BrowserTask] project_id
+[web_sessions.BrowserTask] scope_id
+[web_sessions.BrowserTask] feature
+[web_sessions.BrowserTask] workflow_id
+[web_sessions.BrowserTask] request_id
+[web_sessions.BrowserTask] read_existing_reply
+[web_sessions.BrowserTask] isolated_scope
+[web_sessions] BrowserTask
+[web_sessions] web_task
+[web_sessions] current_task
+[web_sessions.SessionStore] SessionStore
+[web_sessions.SessionStore] data_dir
+[web_sessions.SessionStore.__init__] \\?\UNC\
+[web_sessions.SessionStore.__init__] \\
+[web_sessions.SessionStore.__init__] \\?\
+[web_sessions.SessionStore.__init__] web-sessions.db
+[web_sessions.SessionStore.__init__] application.db
+[web_sessions.SessionStore.__init__] CREATE TABLE IF NOT EXISTS books(
+                project_id TEXT NOT NULL, provider TEXT NOT NULL, title TEXT NOT NULL,
+                remote_url TEXT, status TEXT NOT NULL DEFAULT 'pending',
+                PRIMARY KEY(project_id,provider));
+            CREATE TABLE IF NOT EXISTS sessions(
+                id TEXT PRIMARY KEY, project_id TEXT NOT NULL, provider TEXT NOT NULL,
+                scope_id TEXT NOT NULL, feature TEXT NOT NULL, title TEXT NOT NULL,
+                url TEXT, turns INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'ready',
+                updated_at REAL NOT NULL, generation INTEGER NOT NULL DEFAULT 1);
+            CREATE TABLE IF NOT EXISTS provider_limits(
+                provider TEXT PRIMARY KEY, error_code TEXT, message TEXT, updated_at REAL NOT NULL);
+[web_sessions.SessionStore.__init__] PRAGMA table_info(sessions)
+[web_sessions.SessionStore.__init__] ALTER TABLE sessions ADD COLUMN
+[web_sessions.SessionStore.__init__] INTEGER NOT NULL DEFAULT 0
+[web_sessions.SessionStore.__init__] PRAGMA table_info(books)
+[web_sessions.SessionStore.__init__] remote_project_id
+[web_sessions.SessionStore.__init__] ALTER TABLE books ADD COLUMN remote_project_id TEXT
+[web_sessions.SessionStore.__init__] conversation_mode
+[web_sessions.SessionStore.__init__] ALTER TABLE books ADD COLUMN conversation_mode TEXT NOT NULL DEFAULT 'project'
+[web_sessions.SessionStore] project_id
+[web_sessions.SessionStore] return
+[web_sessions.SessionStore.book_title] 未命名
+[web_sessions.SessionStore.book_title] ?mode=ro
+[web_sessions.SessionStore.book_title] SELECT title FROM projects WHERE id=? AND deleted_at IS NULL
+[web_sessions.SessionStore.book_title] 《》
+[web_sessions.SessionStore.book_title] 》小说
+[web_sessions.SessionStore] task
+[web_sessions.SessionStore] provider
+[web_sessions.SessionStore.book] INSERT INTO books(project_id,provider,title) VALUES(?,?,?) ON CONFLICT(project_id,provider) DO UPDATE SET title=excluded.title
+[web_sessions.SessionStore.book] SELECT * FROM books WHERE project_id=? AND provider=?
+[web_sessions.SessionStore] url
+[web_sessions.SessionStore] remote_project_id
+[web_sessions.SessionStore.save_book] UPDATE books SET remote_url=?,remote_project_id=?,status=? WHERE project_id=? AND provider=?
+[web_sessions.SessionStore.save_book] remote
+[web_sessions.SessionStore.save_book] local
+[web_sessions.SessionStore.use_outside_chat] UPDATE books SET conversation_mode='chat',status='local',remote_url=NULL,remote_project_id=NULL WHERE project_id=? AND provider=?
+[web_sessions.SessionStore.use_project_mode] UPDATE books SET conversation_mode='project',status='pending',remote_url=NULL,remote_project_id=NULL WHERE project_id=? AND provider=?
+[web_sessions.SessionStore] feature
+[web_sessions.SessionStore.session] SELECT 1 FROM sqlite_master WHERE name='chat_file_bindings'
+[web_sessions.SessionStore.session] SELECT document_ids FROM chat_file_bindings WHERE project_id=? AND provider=? AND feature=?
+[web_sessions.SessionStore.session] :request:
+[web_sessions.SessionStore.session] book
+[web_sessions.SessionStore.session] 正文
+[web_sessions.SessionStore.session] 润色
+[web_sessions.SessionStore.session] 场景审校
+[web_sessions.SessionStore.session] 总纲
+[web_sessions.SessionStore.session] 章纲
+[web_sessions.SessionStore.session] 人物
+[web_sessions.SessionStore.session] 全文人物识别
+[web_sessions.SessionStore.session] 时间线
+[web_sessions.SessionStore.session] 世界设定
+[web_sessions.SessionStore.session] 一致性
+[web_sessions.SessionStore.session] 故事记忆
+[web_sessions.SessionStore.session] 风格
+[web_sessions.SessionStore.session] · 创作对话
+[web_sessions.SessionStore.session] SELECT 1 FROM sessions WHERE id=?
+[web_sessions.SessionStore.session] SELECT 1 FROM sqlite_master WHERE name='chat_file_copies'
+[web_sessions.SessionStore.session] SELECT * FROM sessions s WHERE project_id=? AND provider=? AND state='ready' AND url IS NOT NULL AND turns>0
+[web_sessions.SessionStore.session] AND NOT EXISTS(SELECT 1 FROM chat_file_copies c WHERE c.session_id=s.id)
+[web_sessions.SessionStore.session] ORDER BY updated_at DESC LIMIT 1
+[web_sessions.SessionStore.session] INSERT INTO sessions(id,project_id,provider,scope_id,feature,title,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title
+[web_sessions.SessionStore.session] UPDATE sessions SET url=?,turns=?,answer_count=?,context_characters=? WHERE id=?
+[web_sessions.SessionStore.session] url
+[web_sessions.SessionStore.session] turns
+[web_sessions.SessionStore.session] answer_count
+[web_sessions.SessionStore.session] context_characters
+[web_sessions.SessionStore.session] SELECT 1 FROM sqlite_master WHERE name='prompt_memory'
+[web_sessions.SessionStore.session] INSERT OR IGNORE INTO prompt_memory SELECT ?,account,url,state FROM prompt_memory WHERE session_id=?
+[web_sessions.SessionStore.session] id
+[web_sessions.SessionStore.session] UPDATE sessions SET state='archived' WHERE id=?
+[web_sessions.SessionStore.session] SELECT * FROM sessions WHERE id=?
+[web_sessions.SessionStore.chapter_scope] ?mode=ro
+[web_sessions.SessionStore.chapter_scope] SELECT 1 FROM sqlite_master WHERE type='table' AND name='outline_nodes'
+[web_sessions.SessionStore.chapter_scope] WITH RECURSIVE ancestors(id,parent_id,node_type,title) AS (SELECT id,parent_id,node_type,title FROM outline_nodes WHERE id=? AND project_id=? AND deleted_at IS NULL UNION SELECT n.id,n.parent_id,n.node_type,n.title FROM outline_nodes n JOIN ancestors a ON a.parent_id=n.id WHERE n.project_id=? AND n.deleted_at IS NULL) SELECT id,title FROM ancestors WHERE node_type='chapter' LIMIT 1
+[web_sessions.SessionStore] session_id
+[web_sessions.SessionStore] success
+[web_sessions.SessionStore.record] UPDATE sessions SET url=?,turns=turns+?,state=?,updated_at=? WHERE id=?
+[web_sessions.SessionStore.record] ready
+[web_sessions.SessionStore.record] unconfirmed
+[web_sessions.SessionStore.remember_page] UPDATE sessions SET url=?,updated_at=? WHERE id=?
+[web_sessions.SessionStore.list] SELECT s.*,b.title AS project_title,b.status AS project_status,b.remote_url AS project_url FROM sessions s JOIN books b ON b.project_id=s.project_id AND b.provider=s.provider
+[web_sessions.SessionStore.list] WHERE s.project_id=?
+[web_sessions.SessionStore.list] ORDER BY s.updated_at DESC
+[web_sessions.SessionStore.pending_sessions] session_id
+[web_sessions.SessionStore.pending_sessions] project_id
+[web_sessions.SessionStore.pending_sessions] scope_id
+[web_sessions.SessionStore.pending_sessions] feature
+[web_sessions.SessionStore.pending_sessions] book
+[web_sessions.SessionStore.pending_sessions] SELECT id,state,url FROM sessions WHERE provider=? AND state!='archived'
+[web_sessions.SessionStore.pending_sessions] state
+[web_sessions.SessionStore.pending_sessions] unconfirmed
+[web_sessions.SessionStore.pending_sessions] id
+[web_sessions.SessionStore.pending_sessions] url
+[web_sessions.SessionStore.rotate] SELECT generation FROM sessions WHERE id=?
+[web_sessions.SessionStore.rotate] SELECT 1 FROM sqlite_master WHERE type='table' AND name='chat_file_copies'
+[web_sessions.SessionStore.rotate] UPDATE chat_file_copies SET session_id=? WHERE session_id=?
+[web_sessions.SessionStore.rotate] SELECT 1 FROM sqlite_master WHERE type='table' AND name='prompt_memory'
+[web_sessions.SessionStore.rotate] UPDATE prompt_memory SET session_id=? WHERE session_id=?
+[web_sessions.SessionStore.rotate] INSERT OR IGNORE INTO sessions(id,project_id,provider,scope_id,feature,title,url,turns,state,updated_at,generation,answer_count,context_characters) SELECT ?,project_id,provider,scope_id,feature,title||' · 前一段',url,turns,'archived',updated_at,generation,answer_count,context_characters FROM sessions WHERE id=? AND url IS NOT NULL
+[web_sessions.SessionStore.rotate] UPDATE sessions SET url=NULL,turns=0,state='ready',answer_count=0,context_characters=0,generation=generation+1 WHERE id=?
+[web_sessions.SessionStore] answer_count
+[web_sessions.SessionStore] context_characters
+[web_sessions.SessionStore.record_counts] UPDATE sessions SET answer_count=?,context_characters=context_characters+? WHERE id=?
+[web_sessions.SessionStore.limits] SELECT * FROM provider_limits WHERE error_code IS NOT NULL
+[web_sessions.SessionStore.limits] provider
+[web_sessions.SessionStore.limits] error_code
+[web_sessions.SessionStore.limits] message
+[web_sessions.SessionStore.limit_checked_at] SELECT updated_at FROM provider_limits WHERE provider=?
+[web_sessions.SessionStore.save_limit] INSERT INTO provider_limits VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET error_code=excluded.error_code,message=excluded.message,updated_at=excluded.updated_at
+[web_sessions] SessionStore

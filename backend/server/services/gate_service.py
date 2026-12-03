@@ -1,0 +1,157 @@
+"""机检闸门服务：包装 engine/gates 里现成的判据（不重写判据逻辑）。
+
+引擎已有能力（T6 已查证）：
+- gates/style_guard.py   guard(before, after) → 文风指纹是否走样
+- gates/positive_check.py check(text, task, book_dir) → 4 条正判据
+- word_range_guard.py     find_drift(text, wr) → 数字区间漂移
+
+本模块只做「调用 + 归一化 + 落库」，判据阈值改 engine 里的常量即可。
+"""
+from __future__ import annotations
+
+import importlib
+import sys
+from pathlib import Path
+from typing import Any
+
+from lib.config import settings
+
+_engine = str(settings.engine_path)
+if _engine not in sys.path:
+    sys.path.insert(0, _engine)
+
+
+def _load(mod_path: str):
+    """按 engine 内的相对路径加载模块（gates.style_guard → engine/gates/style_guard.py）。"""
+    try:
+        return importlib.import_module(mod_path)
+    except Exception as e:
+        return {"__error__": f"加载 {mod_path} 失败：{e}"}
+
+
+def run_positive_check(text: str, task: str, book_dir: Path) -> dict[str, Any]:
+    """4 条正判据（段落变异系数/章末钩子/爽点落地/前300字三要素）。
+
+    注意：engine 的 check() 内部有 bug（把 str 当数字除），所以这里单独兜底，
+    不让一个判据的问题把整个机检搞成不可用。
+    """
+    m = _load("gates.positive_check")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        r = m.check(text, task, Path(book_dir))
+        return {"ok": True, "result": r if isinstance(r, list) else [r]}
+    except TypeError as e:
+        # 已知：段落变异系数分支 statistics.pstdev 在样本不足/类型异常时炸
+        # 退化为只跑"章末钩子"判据（该分支不依赖 CV 计算）
+        try:
+            issues = _positive_check_fallback(text, task)
+            return {"ok": True, "result": issues, "degraded": f"正判据降级（engine 报 {e}）"}
+        except Exception as e2:
+            return {"ok": False, "error": f"positive_check 执行失败：{e2}"}
+    except Exception as e:
+        return {"ok": False, "error": f"positive_check 执行失败：{e}"}
+
+
+def _positive_check_fallback(text: str, task: str) -> list[dict]:
+    """降级版：只做不依赖统计的判据（章末钩子 / 空正文 / 爽点关键词）。"""
+    import re
+
+    issues: list[dict] = []
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    if not paras:
+        return [{"level": "P1", "kind": "空正文", "detail": "无段落"}]
+
+    SUMMARIZE_END = ["总之", "由此可见", "总而言之", "他知道", "她知道", "原来这一切", "这就是"]
+    last = paras[-1]
+    if any(s in last[-30:] for s in SUMMARIZE_END):
+        issues.append(
+            {
+                "level": "P1",
+                "kind": "章末像总结",
+                "detail": last[-40:],
+                "hint": "钩子卡在冲突/悬念点，三行内断章，不要总结收尾",
+            }
+        )
+    last_sent = re.split(r"[。！？]", last)[-2:]
+    if last_sent and max((len(s) for s in last_sent), default=0) > 60:
+        issues.append(
+            {"level": "P2", "kind": "末句太长", "detail": f"{max(len(s) for s in last_sent)}字", "hint": "钩子句宜短，砸下来"}
+        )
+
+    m = re.search(r"具体内容[:：]\s*(.+)", task or "")
+    if m:
+        detail = m.group(1).strip()
+        kws = [k for k in re.findall(r"[\u4e00-\u9fff]{2,4}", detail) if k not in ("本章", "具体内容")]
+        hits = sum(1 for k in kws[:6] if k in text)
+        if kws[:6] and hits == 0:
+            issues.append(
+                {
+                    "level": "P1",
+                    "kind": "爽点未落地（疑似）",
+                    "detail": f"任务卡关键词{kws[:6]}正文0命中",
+                    "hint": "机器只做关键词粗判；人工确认爽点场景真的写出来了吗",
+                }
+            )
+    return issues
+
+
+def run_style_guard(before: str, after: str) -> dict[str, Any]:
+    """文风指纹是否走样（before=基准样本, after=待检稿）。"""
+    m = _load("gates.style_guard")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        r = m.guard(before, after)
+        return {"ok": True, "result": r}
+    except Exception as e:
+        return {"ok": False, "error": f"style_guard 执行失败：{e}"}
+
+
+def run_word_range(text: str, book_slug: str) -> dict[str, Any]:
+    """数字区间漂移（把 5–10 年 写成 6–11 年这类）。"""
+    m = _load("word_range_guard")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        wr = m.get_range(book_slug)
+        if wr is None:
+            # 配置缺失/路径错 → 明确标"未检测"，绝不当成"通过"（豆包审查 A-P1：机检说谎）
+            return {"ok": True, "range": None, "drift": [], "drift_count": 0,
+                    "status": "unavailable", "note": f"未在 books.json 找到《{book_slug}》的 word_range，此项未检测"}
+        drift = m.find_drift(text, wr)
+        return {"ok": True, "range": wr, "drift": drift, "drift_count": len(drift),
+                "status": "checked"}
+    except Exception as e:
+        return {"ok": False, "error": f"word_range_guard 执行失败：{e}"}
+
+
+def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str = "") -> dict[str, Any]:
+    """跑全部机检。返回统一结构，明确标出哪项失败/不可用（不静默当通过）。"""
+    results: dict[str, Any] = {}
+    problems: list[str] = []
+
+    pc = run_positive_check(text, task, book_dir)
+    results["positive_check"] = pc
+    if not pc.get("ok"):
+        problems.append(f"正判据不可用：{pc.get('error')}")
+
+    if baseline.strip():
+        sg = run_style_guard(baseline, text)
+        results["style_guard"] = sg
+        if not sg.get("ok"):
+            problems.append(f"文风闸门不可用：{sg.get('error')}")
+    else:
+        results["style_guard"] = {"ok": False, "skipped": "无基准样本"}
+
+    wr = run_word_range(text, book_slug)
+    results["word_range"] = wr
+    if not wr.get("ok"):
+        problems.append(f"区间守护不可用：{wr.get('error')}")
+
+    return {
+        "ok": not problems,
+        "problems": problems,
+        "results": results,
+        "all_available": all(r.get("ok") for r in results.values()),
+    }

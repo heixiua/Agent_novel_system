@@ -1,0 +1,28 @@
+{
+ "_note": "按书覆盖注入清单（C26）。只写要摘/要加的，其余沿用 01_引擎/roles CTX_FILES。摘项须与 _void_registry 的 cleared/retired/paused 对应；书2 未列 = 不动。",
+ "我在南梁写死法": {
+  "writer": {
+   "drop": [
+    "materials/正面样本.md",
+    "materials/narrative_momentum.json"
+   ]
+  },
+  "qc": {
+   "drop": [
+    "materials/正面样本.md"
+   ]
+  },
+  "reviser": {
+   "drop": [
+    "bible/style_samples.md",
+    "materials/正面样本.md",
+    "materials/narrative_momentum.json"
+   ]
+  },
+  "agent": {
+   "drop": [
+    "materials/narrative_momentum.json"
+   ]
+  }
+ }
+}

@@ -1,0 +1,449 @@
+"""小说（书）管理：列表 / 创建 / 详情 / 更新。
+
+内容真源在文件系统；这里维护元数据与按用户隔离的内容根目录。
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from lib.config import settings
+from lib.db import get_session
+from lib.models import Book, User
+from server.auth import get_current_user
+from server.services import backup_service
+
+router = APIRouter()
+
+_SLUG_RE = re.compile(r"[^\w\u4e00-\u9fff-]+")
+
+
+def _slug(name: str) -> str:
+    s = _SLUG_RE.sub("_", name.strip())
+    return s.strip("_") or "book"
+
+
+class BookIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    genre: str = Field(default="", max_length=64)
+
+
+class BookPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=200)
+    genre: str | None = Field(default=None, max_length=64)
+    phase: str | None = Field(default=None, max_length=32)
+    flow: str | None = Field(default=None, max_length=32)
+
+
+def _book_dict(b: Book) -> dict:
+    return {
+        "id": b.id,
+        "slug": b.slug,
+        "name": b.name,
+        "genre": b.genre,
+        "phase": b.phase,
+        "flow": b.flow,
+        "content_root": b.content_root,
+        "created_at": b.created_at.isoformat() if b.created_at else None,
+        "updated_at": b.updated_at.isoformat() if b.updated_at else None,
+    }
+
+
+async def _own_book(book_id: str, user: User, session: AsyncSession) -> Book:
+    book = (await session.execute(select(Book).where(Book.id == book_id))).scalar_one_or_none()
+    if book is None or book.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="小说不存在")
+    return book
+
+
+@router.get("")
+async def list_books(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    rows = (
+        await session.execute(select(Book).where(Book.owner_id == user.id).order_by(Book.updated_at.desc()))
+    ).scalars().all()
+    return {"ok": True, "books": [_book_dict(b) for b in rows]}
+
+
+@router.post("")
+async def create_book(
+    body: BookIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    slug = _slug(body.name)
+    exists = (
+        await session.execute(select(Book).where(Book.owner_id == user.id, Book.slug == slug))
+    ).scalar_one_or_none()
+    if exists is not None:
+        raise HTTPException(status_code=400, detail="同名小说已存在")
+
+    # 内容根：storage/<user_id>/<slug>/
+    root = settings.data_path / user.id / slug
+    root.mkdir(parents=True, exist_ok=True)
+    for sub in ("chapters", "outlines", "canon", "materials"):
+        (root / sub).mkdir(exist_ok=True)
+
+    book = Book(owner_id=user.id, slug=slug, name=body.name, genre=body.genre, content_root=str(root))
+    session.add(book)
+    await session.commit()
+    await session.refresh(book)
+    return {"ok": True, "book": _book_dict(book)}
+
+
+@router.get("/{book_id}")
+async def get_book(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    book = await _own_book(book_id, user, session)
+    return {"ok": True, "book": _book_dict(book)}
+
+
+@router.patch("/{book_id}")
+async def patch_book(
+    book_id: str,
+    body: BookPatch,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    book = await _own_book(book_id, user, session)
+    for field in ("name", "genre", "phase", "flow"):
+        val = getattr(body, field)
+        if val is not None:
+            setattr(book, field, val)
+    await session.commit()
+    await session.refresh(book)
+    return {"ok": True, "book": _book_dict(book)}
+
+
+@router.delete("/{book_id}")
+async def delete_book(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root) if book.content_root else None
+    await session.delete(book)
+    await session.commit()
+    # 内容目录移到归档而不是直接删（可回滚）
+    if root and root.is_dir():
+        trash = settings.data_path / "_trash" / user.id / book.slug
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        if trash.exists():
+            shutil.rmtree(trash, ignore_errors=True)
+        shutil.move(str(root), str(trash))
+    return {"ok": True, "archived_to": str(settings.data_path / "_trash" / user.id / book.slug)}
+
+
+# ---------------- 整书导出 / 备份（豆包审查 G-P0：没有这个不能收钱） ----------------
+
+@router.post("/{book_id}/reindex")
+async def reindex_book(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """文件↔DB 对账：补缺失索引、修陈旧 md5、修路径；报告缺文件（豆包审查 D-P1）。"""
+    from server.services import reindex_service
+
+    book = await _own_book(book_id, user, session)
+    r = await reindex_service.reconcile_book(session, book)
+    return {"ok": True, **r,
+            "note": ("已修正 " + str(len(r["added"]) + len(r["fixed_md5"]) + len(r["fixed_path"])) + " 处")
+            if r["changed"] else "索引与文件一致"}
+
+
+@router.get("/{book_id}/export")
+async def export_book(
+    book_id: str,
+    fmt: str = "md",
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """整书导出：把所有章节按序合并成单文件文本（md 带标题层级，txt 纯文本）。"""
+    from lib.models import Chapter
+
+    if fmt not in ("md", "txt"):
+        raise HTTPException(status_code=400, detail="fmt 只能是 md 或 txt")
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root) if book.content_root else None
+    if not root or not root.is_dir():
+        raise HTTPException(status_code=404, detail="书籍目录不存在")
+
+    rows = (
+        await session.execute(
+            select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.number)
+        )
+    ).scalars().all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="这本书还没有章节")
+
+    from lib.path_safety import safe_join
+
+    parts: list[str] = []
+    missing: list[int] = []
+    total = 0
+    if fmt == "md":
+        parts.append(f"# {book.name}\n")
+    for c in rows:
+        p = safe_join(root, c.rel_path)
+        text = p.read_text(encoding="utf-8") if p.is_file() else ""
+        if not p.is_file():
+            missing.append(c.number)
+        title = c.title or f"第{c.number}章"
+        if fmt == "md":
+            parts.append(f"\n## 第{c.number}章 {title}\n\n{text}\n")
+        else:
+            parts.append(f"\n第{c.number}章 {title}\n\n{text}\n")
+        total += len(re.sub(r"\s+", "", text))
+
+    body = "".join(parts)
+    # 体积保护：整书正文塞进 JSON 会撑爆内存/超时（实测 500 章 1.7s/1.4MB 没问题，
+    # 但 5000 章就会到 15MB+，JSON 序列化 + 传输会明显变慢）
+    MAX_BYTES = 8 * 1024 * 1024
+    size = len(body.encode("utf-8"))
+    if size > MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=(f"整书正文 {size/1024/1024:.1f}MB 超过单次导出上限 8MB。"
+                    f"请改用「备份」导出 zip（POST /books/{book_id}/backup），或分卷导出。"),
+        )
+    fname = f"{book.slug}.{fmt}"
+    return {
+        "ok": True, "filename": fname, "text": body, "bytes": size,
+        "chapters": len(rows), "words": total,
+        "missing_files": missing,
+        "note": f"缺 {len(missing)} 个正文文件" if missing else "全部章节齐全",
+    }
+
+
+@router.get("/{book_id}/backup")
+async def backup_book(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """整书打包备份（zip）：把 content_root 打成 zip 落到 data/_backups/。
+
+    返回下载用的相对路径与大小；不直接返回 zip 字节（避免大文件塞进 JSON）。
+    """
+    import base64
+    import zipfile
+    from datetime import datetime as _dt
+
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root) if book.content_root else None
+    if not root or not root.is_dir():
+        raise HTTPException(status_code=404, detail="书籍目录不存在")
+
+    ts = _dt.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    bdir = settings.data_path / "_backups" / user.id
+    bdir.mkdir(parents=True, exist_ok=True)
+    zpath = bdir / f"{book.slug}_{ts}.zip"
+    # 防同名覆盖：同毫秒内连续备份时追加序号
+    # （豆包审查遗留：原来用秒级时间戳，同秒两次备份会静默覆盖前一份）
+    if zpath.exists():
+        i = 2
+        while True:
+            cand = bdir / f"{book.slug}_{ts}_{i}.zip"
+            if not cand.exists():
+                zpath = cand
+                break
+            i += 1
+    count = 0
+    # 备份前检查：索引里有但磁盘上缺的章节，要在返回里明确告警
+    # （否则用户以为备份完整，恢复时才发现少文件）
+    from lib.models import Chapter
+    from lib.path_safety import safe_join
+    from sqlalchemy import select
+
+    rows = (await session.execute(
+        select(Chapter).where(Chapter.book_id == book_id)
+    )).scalars().all()
+    missing = [c.number for c in rows if not safe_join(root, c.rel_path).is_file()]
+
+    try:
+        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(root.rglob("*")):
+                if f.is_file():
+                    z.write(f, f.relative_to(root))
+                    count += 1
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"打包失败：{e}") from e
+
+    size = zpath.stat().st_size
+    note = "备份已落盘到 data/_backups，可人工拷贝走"
+    if missing:
+        note = (f"⚠ 备份不完整：第 {missing} 章有索引但磁盘缺文件。"
+                f"建议先跑 reindex 或从更早的备份恢复这些章节")
+    return {
+        "ok": True, "path": str(zpath), "filename": zpath.name,
+        "files": count, "bytes": size,
+        "size_mb": round(size / 1024 / 1024, 2),
+        "missing_chapters": missing,
+        "note": note,
+    }
+
+
+@router.get("/{book_id}/backups")
+async def list_backups(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """列出这本书的备份（供「恢复」入口选择）。"""
+    from datetime import datetime as _dt
+
+    book = await _own_book(book_id, user, session)
+    bdir = settings.data_path / "_backups" / user.id
+    items = []
+    if bdir.is_dir():
+        for z in sorted(backup_service.list_backup_paths(bdir, book.slug),
+                        key=lambda p: p.stat().st_mtime, reverse=True):
+            st = z.stat()
+            items.append({
+                "name": z.name,
+                "bytes": st.st_size,
+                "size_mb": round(st.st_size / 1024 / 1024, 2),
+                "mtime": _dt.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+            })
+    return {"ok": True, "book": book.slug, "backups": items,
+            "note": "恢复前会先把当前内容另存一份备份，不会覆盖丢失"}
+
+
+@router.post("/{book_id}/restore-backup")
+async def restore_backup(
+    book_id: str,
+    name: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """从 zip 备份恢复整书内容（豆包审查 G-P0「恢复入口」）。
+
+    安全：
+    - 先把当前 content_root 整体另存为 `_prerestore_<ts>` 备份，可回退
+    - 防穿越：拒绝含 ../ 或绝对路径的 zip 成员
+    - 恢复到临时目录 → 校验 → 用 os.replace 换入（不在原地解压）
+    - 恢复后自动 reindex，让 DB 索引与文件对齐
+    """
+    import shutil
+    import tempfile
+    import zipfile
+    from datetime import datetime as _dt
+
+    from server.services import reindex_service
+
+    book = await _own_book(book_id, user, session)
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(status_code=400, detail="非法备份文件名")
+    # 归属校验（豆包审查 ⑦：原来可以把 B 书的备份恢复到 A 书，
+    # reindex 还会把 B 的章节索引写进 A）
+    # 2026-12-02：只 startswith 对 A / A_B 同前缀书名会穿透 → 改用时间戳格式精确匹配
+    if not backup_service.backup_belongs_to(book.slug, name):
+        raise HTTPException(
+            status_code=400,
+            detail=f"该备份不属于《{book.name}》（备份名须为「{book.slug}_<日期>_<时间>_<毫秒>.zip」）",
+        )
+    bdir = settings.data_path / "_backups" / user.id
+    zpath = bdir / name
+    if not zpath.is_file():
+        raise HTTPException(status_code=404, detail="备份不存在")
+
+    root = Path(book.content_root) if book.content_root else None
+    if root is None:
+        raise HTTPException(status_code=400, detail="书籍目录未初始化")
+
+    ts = _dt.now().strftime("%Y%m%d_%H%M%S")
+    # 1) 先备份当前内容（可回退）
+    prerestore = root.parent / f"_prerestore_{book.slug}_{ts}"
+    try:
+        if root.is_dir():
+            shutil.copytree(root, prerestore)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"恢复前备份当前内容失败：{e}") from e
+
+    # 2) 解压到临时目录（先不覆盖）
+    tmpdir = Path(tempfile.mkdtemp(prefix="moan-restore-"))
+    try:
+        with zipfile.ZipFile(zpath) as z:
+            for member in z.namelist():
+                m = member.replace("\\", "/")
+                if m.startswith("/") or ".." in Path(m).parts:
+                    raise HTTPException(status_code=400, detail=f"备份含非法路径：{member}")
+            z.extractall(tmpdir)
+    except HTTPException:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise
+    except Exception as e:  # noqa: BLE001
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise HTTPException(status_code=400, detail=f"备份损坏无法解压：{e}") from e
+
+    # 3) 换入（原目录改名，临时目录改名过去）
+    try:
+        if root.exists():
+            old = root.parent / f"_replaced_{book.slug}_{ts}"
+            os.replace(root, old)
+            shutil.rmtree(old, ignore_errors=True)
+        shutil.move(str(tmpdir), str(root))
+    except Exception as e:  # noqa: BLE001
+        # 回滚
+        try:
+            if prerestore.is_dir() and not root.exists():
+                shutil.move(str(prerestore), str(root))
+        except Exception:
+            pass
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"恢复失败，已回退到恢复前状态：{e}") from e
+
+    # 4) reindex，让 DB 索引对齐恢复后的文件
+    fix = {}
+    try:
+        fix = await reindex_service.reconcile_book(session, book)
+    except Exception as e:  # noqa: BLE001
+        fix = {"error": str(e)[:200]}
+
+    return {
+        "ok": True, "restored_from": name,
+        "prerestore_copy": str(prerestore),
+        "reindex": {k: fix.get(k) for k in ("added", "missing", "fixed_md5") if k in fix},
+        "note": "已恢复；恢复前的内容也留了一份，可再回退",
+    }
+
+
+@router.get("/{book_id}/backup/download")
+async def download_backup(
+    book_id: str,
+    name: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """下载指定备份（返回 base64，供前端直接生成下载）。
+
+    防穿越：name 必须是纯文件名且在本用户备份目录里。
+    """
+    import base64
+
+    book = await _own_book(book_id, user, session)
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(status_code=400, detail="非法文件名")
+    if not backup_service.backup_belongs_to(book.slug, name):
+        raise HTTPException(status_code=400, detail=f"该备份不属于《{book.name}》")
+    p = settings.data_path / "_backups" / user.id / name
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="备份不存在")
+    data = p.read_bytes()
+    return {"ok": True, "filename": name,
+            "b64": base64.b64encode(data).decode("ascii"),
+            "bytes": len(data)}

@@ -1,0 +1,5 @@
+{
+ "active": "我在南梁写死法",
+ "switched_at": "2026-11-22T00:00:00",
+ "note": "book_context.py 用它定位当前书；API 化后每本书其实由 --book 显式指定，这个文件只是兼容 gate 内联脚本。"
+}

@@ -1,0 +1,129 @@
+"""正式外壳 v3：脱离项目目录独立运行。
+
+设计（不碰业务源码，全部在外壳入口收口）：
+- 前端 dist / engine+config → PyInstaller datas 内嵌，运行时从 sys._MEIPASS 读
+- DATA_DIR → %LOCALAPPDATA%/MoAn（书稿/DB/幂等/设置都在这）
+- 不依赖 PROJECT_ROOT：所有路径从 MEIPASS 或 LOCALAPPDATA 取
+- uvicorn 守护线程 + pywebview 主线程，单进程
+"""
+from __future__ import annotations
+
+import os
+import sys
+import threading
+from pathlib import Path
+
+FROZEN = getattr(sys, "frozen", False)
+MEIPASS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+DATA_DIR = LOCALAPPDATA / "MoAn"
+
+# 去黑框后 stdout/stderr 无处可去 → 重定向到文件，便于出错排查
+if FROZEN:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    _log = open(DATA_DIR / "shell.log", "a", encoding="utf-8", buffering=1)
+    sys.stdout = _log
+    sys.stderr = _log
+CONFIG_SRC = MEIPASS / "engine" / "config"
+FRONTEND_DIST = MEIPASS / "frontend" / "dist"
+
+# 环境变量覆盖：让 lib/config.py 的所有路径都指向打包内/用户目录
+os.environ["DATA_DIR"] = str(DATA_DIR)
+os.environ["NOVEL_ENGINE_DIR"] = str(MEIPASS / "engine")
+os.environ["NOVEL_CONFIG_DIR"] = str(MEIPASS / "engine" / "config")
+# 打包版默认启用 AI 通道（四家网页版反代）；用户在「设置 → AI 通道」里能看到并登录
+os.environ.setdefault("NOVEL_WEB_GATEWAY", "1")
+# 打包版默认关 debug：否则 SQLAlchemy/aiosqlite 的 DEBUG 会把 shell.log 刷到几十 MB
+os.environ.setdefault("DEBUG", "false")
+PORT = int(os.environ.get("MOAN_PORT", "8791"))
+# 监听地址（豆包审查：原来写死 127.0.0.1，台式机连不上笔记本）
+# 默认仍是本机；要用笔记本当服务器，显式设 MOAN_HOST=0.0.0.0
+HOST = os.environ.get("MOAN_HOST", "127.0.0.1").strip() or "127.0.0.1"
+
+
+def mount_frontend(app) -> None:
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    if not (FRONTEND_DIST / "index.html").is_file():
+        print(f"[v3] 前端缺失：{FRONTEND_DIST}")
+        return
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    def _favicon():
+        return FileResponse(str(FRONTEND_DIST / "favicon.svg"))
+
+    @app.get("/{spa_path:path}", include_in_schema=False)
+    def _spa(spa_path: str):
+        candidate = FRONTEND_DIST / spa_path
+        if spa_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST):
+            return FileResponse(str(candidate))
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
+
+
+def start_server() -> None:
+    import uvicorn
+    from server._win_loop_patch import patch_windows_event_loop
+    from server.app import app
+
+    mount_frontend(app)
+    patch_windows_event_loop()
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning", access_log=False)
+
+
+def main() -> None:
+    import time
+    import urllib.request
+    import webview
+
+    print(f"[v3] frozen={FROZEN} MEIPASS={MEIPASS}")
+    print(f"[v3] DATA_DIR={DATA_DIR}")
+    print(f"[v3] config={CONFIG_SRC} exists={CONFIG_SRC.is_dir()}")
+    print(f"[v3] frontend={FRONTEND_DIST} exists={FRONTEND_DIST.is_dir()}")
+    print(f"[v3] port={PORT}")
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    threading.Thread(target=start_server, daemon=True).start()
+
+    url = f"http://{'127.0.0.1' if HOST in ('0.0.0.0', '::') else HOST}:{PORT}/"
+    for _ in range(75):
+        try:
+            urllib.request.urlopen(url, timeout=1)
+            break
+        except Exception:
+            time.sleep(0.2)
+
+    webview.create_window("墨案 · 小说创作工作台", url, width=1280, height=800, min_size=(900, 600))
+    webview.start()
+    print("[v3] 退出")
+
+
+def run_login_helper(account_id: str) -> None:
+    """登录子进程入口：MoAn.exe --login <account_id>。
+
+    上游 login.py 的 _helper_cmd() 在 frozen 模式下调用 `sys.executable --login <id>`，
+    sys.executable 就是本 exe。这里必须识别 --login 并直接打开内嵌登录窗，
+    否则会再启动一个完整应用（用户截图里的第二个窗口）。
+
+    关键：主进程把 webai2api 数据目录重定向到了 DATA_DIR/web_ai/gateway，
+    登录子进程必须指向**同一个**目录，否则读空 db 找不到账号、登录永远停在 opening。
+    """
+    from webai2api import paths as wpaths
+
+    gw_data = DATA_DIR / "web_ai" / "gateway"
+    gw_data.mkdir(parents=True, exist_ok=True)
+    wpaths.user_data_dir = lambda: gw_data  # type: ignore[assignment]
+
+    from webai2api.login_webview import run_webview_login
+
+    run_webview_login(account_id)
+
+
+if __name__ == "__main__":
+    if "--login" in sys.argv:
+        idx = sys.argv.index("--login")
+        if idx + 1 < len(sys.argv):
+            run_login_helper(sys.argv[idx + 1])
+        sys.exit(0)
+    main()

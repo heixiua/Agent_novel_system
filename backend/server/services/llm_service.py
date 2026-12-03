@@ -1,0 +1,589 @@
+"""LLM 服务：包装 engine 的 api_client（不重写已有能力）。
+
+关键设计（对齐 ainovel-cli 的 step 级 checkpoint）：
+- 生成过程写 task.step + task.checkpoint，崩溃可续跑
+- 每步落盘后读回（T3）
+- 失败不静默：错误进 task.error + 事件流
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+from lib.config import settings
+
+# engine 目录加入 import 路径（api_client 是现成实现，不重写）
+_engine = str(settings.engine_path)
+if _engine not in sys.path:
+    sys.path.insert(0, _engine)
+
+
+# 用户上下文（contextvars）：路由层设置，_chat 内部读取用户自定义温度，
+# 不用改每个 generate_* 函数的签名。并发请求互相隔离。
+import contextvars
+
+_USER_ID_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("llm_user_id", default="")
+
+
+def set_user_context(user_id: str) -> None:
+    _USER_ID_CTX.set(user_id)
+
+
+def _resolve_role_temp(role: str) -> float | None:
+    """从用户设置读该 role 自定义温度（同步读 DB 需小心，这里用轻量方式）。"""
+    uid = _USER_ID_CTX.get()
+    if not uid:
+        return None
+    try:
+        from lib.db import get_session_factory
+        from lib.models import Setting
+        from sqlalchemy import select
+
+        # 同步读：用 asyncio 无法直接 await，这里读进程内缓存（user_settings 写入时刷新）
+        return _USER_TEMP_CACHE.get(uid, {}).get(role)
+    except Exception:
+        return None
+
+
+# 用户温度缓存：user_settings.patch_settings 写入时刷新 {uid: {role: temp}}
+_USER_TEMP_CACHE: dict[str, dict[str, float]] = {}
+
+
+def set_user_temp(uid: str, role: str, value: float | None) -> None:
+    d = _USER_TEMP_CACHE.setdefault(uid, {})
+    if value is None:
+        d.pop(role, None)
+    else:
+        d[role] = value
+
+
+# 自定义模型进程内缓存：**按用户隔离**（豆包审查 ④：原来全局 merge，A 的 key 会被 B 用掉）
+# 结构：{user_id: [ {provider,model,label,base_url,api_key,kind}, ... ]}
+_CUSTOM_MODELS: dict[str, list[dict]] = {}
+
+
+def set_custom_models(items: list[dict], user_id: str = "") -> None:
+    """刷新某用户的自定义模型缓存。
+
+    user_id 为空时（兼容旧调用）按 items 里每项的 owner_id 分组；
+    没有 owner_id 的归到 `""`（单用户场景）。
+    """
+    if user_id:
+        _CUSTOM_MODELS[user_id] = list(items)
+        return
+    grouped: dict[str, list[dict]] = {}
+    for it in items:
+        uid = str(it.get("_owner") or it.get("user_id") or "")
+        grouped.setdefault(uid, []).append(it)
+    _CUSTOM_MODELS.clear()
+    _CUSTOM_MODELS.update(grouped)
+
+
+def _custom_for_user(user_id: str) -> list[dict]:
+    """取某用户的自定义模型（精确匹配 + 兼容无 owner 的旧数据）。"""
+    if user_id:
+        return _CUSTOM_MODELS.get(user_id, [])
+    return [it for lst in _CUSTOM_MODELS.values() for it in lst]
+
+
+def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
+                      max_tokens: int, timeout: int,
+                      user_temp: float | None = None) -> dict:
+    """网页版 AI（webai2api 网关）：同进程直调上游账号客户端。
+
+    不走 HTTP、不需要 API Key、不受端口影响。用户选的 model 决定平台
+    （deepseek-chat→deepseek 等），从已登录账号池里挑一个可用的客户端。
+    """
+    import time
+
+    try:
+        from server.services import web_ai_gateway as G
+
+        registry = G._STATE.get("registry")
+        if registry is None:
+            return {"ok": False, "error": "网页 AI 网关未挂载（设 NOVEL_WEB_GATEWAY=1 重启）", "text": ""}
+
+        model = tier["model"]
+        # 模型 → provider 映射（providers.json 的 surface）
+        import json
+        from pathlib import Path
+        from lib.config import settings as cfg
+
+        p = Path(cfg.config_path) / "providers.json"
+        prov = ""
+        if p.is_file():
+            data = json.loads(p.read_text(encoding="utf-8-sig"))
+            for pid, surf in (data.get("providers", {}).get("web_gateway", {}).get("surface", {})).items():
+                if model in (surf.get("models") or []):
+                    prov = pid.replace("-web", "")
+                    break
+        if not prov:
+            return {"ok": False, "error": f"模型 {model} 未映射到网页平台", "text": ""}
+
+        # 找该平台可用账号客户端
+        ac = None
+        for a in registry.available():
+            if str(a.account.get("provider", "")).lower() == prov:
+                ac = a
+                break
+        if ac is None:
+            return {"ok": False, "error": f"{prov} 无可用账号（请先在设置里登录）", "text": ""}
+
+        t0 = time.time()
+        payload = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "stream": False,
+        }
+        r = ac.client.chat_completion(payload)
+        # 上游返回 OpenAI 兼容结构
+        if isinstance(r, dict) and r.get("error"):
+            return {"ok": False, "error": str(r["error"])[:300], "text": ""}
+        choices = r.get("choices") or [] if isinstance(r, dict) else []
+        text = ""
+        if choices:
+            text = (choices[0].get("message") or {}).get("content", "") or ""
+        if not text:
+            return {"ok": False, "error": f"网页 AI 返回空内容：{str(r)[:200]}", "text": ""}
+        return {
+            "ok": True, "text": text, "tier_used": "web_gateway",
+            "model": model, "temperature": tier.get("temperature", 0.4),
+            "degraded": False, "attempts": [],
+            "prompt_tokens": 0, "completion_tokens": 0,
+            "latency": round(time.time() - t0, 2), "account": ac.account.get("id", ""),
+            "temp_note": (f"网页版不支持自定义温度（你设置的是 {user_temp}，实际按上游默认）"
+                          if user_temp is not None else "网页版不支持自定义温度，上游按默认值处理"),
+        }
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"网页 AI 网关异常：{type(e).__name__}: {e}", "text": ""}
+
+
+def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int = 300,
+          model: str = "", allow_web: bool = True,
+          temperature: float | None = None,
+          cancel_check: Callable[[], bool] | None = None) -> dict:
+    """调 engine.api_client.chat()，返回 {ok, text, model, degraded, ...}。
+
+    model 非空时：把用户为该 role 选的模型构造成单档降级链，覆盖默认档位。
+    allow_web：API 全档失败后，是否尝试网页 AI 通道（第三通道，不替代 API）。
+    temperature 非 None 时覆盖该 role 的默认温度（用户可在设置里自调）。
+    cancel_check：每个档位/Key 尝试前查一次，用户取消后不再继续烧下一档。
+    """
+    try:
+        from api_client import chat  # type: ignore
+    except Exception as e:
+        return {"ok": False, "error": f"无法加载 engine.api_client：{e}", "text": ""}
+
+    if cancel_check is not None and cancel_check():
+        return {"ok": False, "cancelled": True, "error": "用户取消", "text": ""}
+
+    tiers = None
+    if model:
+        tiers = _tier_for_model(model)
+
+    # web_gateway（网页版 AI）：同进程直调上游 registry，不走 HTTP
+    if tiers and tiers[0].get("special") == "web_gateway":
+        eff_t = temperature if temperature is not None else _resolve_role_temp(role)
+        # 网页平台不支持自定义温度，但结果里如实带上用户设置值，便于前端说明
+        return _chat_web_gateway(tiers[0], role, messages, max_tokens, timeout,
+                                 user_temp=eff_t)
+
+    # 温度覆盖：显式参数 > 用户 context 设置 > 默认；**显式传参，不改全局**（豆包审查 C-P1）
+    eff_temp = temperature if temperature is not None else _resolve_role_temp(role)
+
+    r = chat(role, messages, max_tokens=max_tokens, timeout=timeout, tiers=tiers,
+             temperature=eff_temp, cancel_check=cancel_check)
+    # 注：豆包 DOM 兜底通道已删除（豆包审查 C-P1，实测不可用）
+    return r
+
+
+def _tier_for_model(model: str) -> list[dict] | None:
+    """把 providers.json 的某个 model 折成 api_client 认的 tier 结构（含 base/key）。
+
+    找不到对应 provider 时返回 None（不猜，回落默认降级链）。
+    自定义模型：从进程内缓存 _CUSTOM_MODELS 查（由 user_settings 路由在读写时刷新）。
+    """
+    import json
+    from pathlib import Path
+
+    from lib.config import settings as cfg
+
+    # 先查**当前用户**的自定义模型（按 user 隔离，避免 A 的 key 被 B 用掉）
+    uid = _USER_ID_CTX.get()
+    for it in _custom_for_user(uid):
+        if it.get("model") == model:
+            raw_key = it.get("api_key") or ""
+            try:
+                from lib import secret_store
+
+                raw_key = secret_store.decrypt(raw_key)  # DPAPI 解密（兼容旧明文）
+            except Exception:
+                pass
+            return [{
+                "name": it.get("provider") or "custom",
+                "base": it.get("base_url") or "",
+                "base_env": "",
+                "model": model,
+                "keys": [],
+                "api_key": raw_key,
+            }]
+
+    p = Path(cfg.config_path) / "providers.json"
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError:
+        return None
+    for pid, pv in (data.get("providers") or {}).items():
+        # web_gateway 是网页版网关（同进程挂载），base_url 不能用写死的 8770/旧路径
+        if pid == "web_gateway":
+            names = [str(m) for m in (pv.get("models") or [])]
+            if model not in names:
+                continue
+            # 同进程直调上游 registry（_chat_web_gateway），不需要 base/Key
+            return [{
+                "name": pid,
+                "base": "",
+                "base_env": "",
+                "model": model,
+                "keys": [],
+                "special": "web_gateway",
+            }]
+        names = []
+        if pv.get("model"):
+            names.append(str(pv["model"]))
+        names.extend(str(m) for m in (pv.get("models") or []))
+        if model not in names:
+            continue
+        return [{
+            "name": pid,
+            "base": pv.get("base_url") or "",
+            "base_env": pv.get("base_url_env") or "",
+            "model": model,
+            "keys": list(pv.get("key_envs") or []),
+        }]
+    return None
+
+
+async def resolve_model_for_role(user_id: str, role: str) -> str:
+    """查用户为该 role 配的模型；没有则返回空串（用默认降级链）。"""
+    from sqlalchemy import select
+
+    from lib.db import get_session_factory
+    from lib.models import Setting
+
+    factory = get_session_factory()
+    async with factory() as session:
+        row = (await session.execute(
+            select(Setting).where(Setting.user_id == user_id, Setting.key == f"model.{role}")
+        )).scalar_one_or_none()
+        return (row.value if row else "") or ""
+
+
+async def resolve_temperature_for_role(user_id: str, role: str) -> float | None:
+    """查用户为该 role 自调的温度；没配返回 None（用默认）。"""
+    from sqlalchemy import select
+
+    from lib.db import get_session_factory
+    from lib.models import Setting
+
+    factory = get_session_factory()
+    async with factory() as session:
+        row = (await session.execute(
+            select(Setting).where(Setting.user_id == user_id, Setting.key == f"temp.{role}")
+        )).scalar_one_or_none()
+        if not row or not row.value:
+            return None
+        try:
+            return float(row.value)
+        except ValueError:
+            return None
+
+
+def strip_code_fence(text: str) -> str:
+    """模型常把 JSON 包在 ```json 里，剥掉。"""
+    t = text.strip()
+    m = re.match(r"^```[a-zA-Z]*\s*\n(.*?)\n```\s*$", t, re.S)
+    return (m.group(1) if m else t).strip()
+
+
+def parse_json_loose(text: str) -> Any:
+    """宽容解析模型返回的 JSON（剥 fence → 直接 loads → 抓第一个完整 JSON 值）。
+
+    同时支持 **对象 `{...}` 和数组 `[...]`**（2026-11-30 修：原来只抓花括号，
+    导致关系抽取返回数组时解析成 None）。
+    """
+    t = strip_code_fence(text)
+    try:
+        return json.loads(t)
+    except json.JSONDecodeError:
+        pass
+
+    # 抓第一段完整的 [] 或 {}
+    starts = [i for i in (t.find("["), t.find("{")) if i >= 0]
+    if not starts:
+        return None
+    start = min(starts)
+    opener = t[start]
+    closer = "]" if opener == "[" else "}"
+
+    # 括号配对扫描（跳过字符串内的括号）
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(t)):
+        ch = t[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == opener:
+            depth += 1
+        elif ch == closer:
+            depth -= 1
+            if depth == 0:
+                try:
+                    return json.loads(t[start : i + 1])
+                except json.JSONDecodeError:
+                    return None
+    return None
+
+
+def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
+                     cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """用装配好的上下文生成一章草稿。
+
+    ctx: assemble_context() 的返回（parts 里有每件的 text）
+    model: 用户为 writer 角色配置的模型；空串走默认降级链。
+    cancel_check: 用户取消检查（异步任务用），取消后不再尝试下一档。
+    """
+    from server.prompting.registry import get_prompt
+
+    parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
+
+    def pick(*keys: str) -> str:
+        for k in keys:
+            for label, text in parts.items():
+                if k in label and text.strip():
+                    return text
+        return "（无）"
+
+    prompt = get_prompt("chapter_draft").render(
+        outline_card=pick("章纲卡"),
+        prev_state=pick("上一章状态"),
+        voices=pick("声纹"),
+        style=pick("文风"),
+        foreshadow=pick("伏笔"),
+        hard_rules=pick("口径表"),
+        instruction=instruction or "（无额外要求）",
+    )
+
+    r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
+              cancel_check=cancel_check)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error") or "生成失败",
+                "cancelled": bool(r.get("cancelled")),
+                "attempts": r.get("attempts", [])}
+
+    text = (r.get("text") or "").strip()
+    return {
+        "ok": bool(text),
+        "text": text,
+        "model": r.get("model"),
+        "tier": r.get("tier_used"),
+        "degraded": r.get("degraded", False),
+        "prompt_tokens": r.get("prompt_tokens"),
+        "completion_tokens": r.get("completion_tokens"),
+        "error": "" if text else "模型返回空文本",
+    }
+
+
+def check_chapter(ctx: dict, draft_text: str, model: str = "",
+                  cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """机检：让质检岗按章纲卡查草稿。返回解析后的 JSON。
+
+    model: 用户为 qc 角色配置的模型；空串走默认降级链。
+    cancel_check: 用户取消检查（异步任务用）。
+    """
+    from server.prompting.registry import get_prompt
+
+    parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
+
+    def pick(*keys: str) -> str:
+        for k in keys:
+            for label, text in parts.items():
+                if k in label and text.strip():
+                    return text
+        return "（无）"
+
+    prompt = get_prompt("chapter_check").render(
+        outline_card=pick("章纲卡"),
+        draft_text=draft_text[:24000],
+        voices=pick("声纹"),
+        hard_rules=pick("口径表"),
+    )
+
+    r = _chat("qc", [{"role": "user", "content": prompt}], max_tokens=4000, model=model,
+              cancel_check=cancel_check)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error") or "质检调用失败",
+                "cancelled": bool(r.get("cancelled")), "raw": ""}
+
+    raw = r.get("text") or ""
+    parsed = parse_json_loose(raw)
+    if not isinstance(parsed, dict):
+        # 解析不出来 / 返回了数组，都不算通过（T2：不许拿"没报错"当合格）
+        kind = "数组" if isinstance(parsed, list) else "非法 JSON"
+        return {"ok": False, "error": f"质检返回{kind}，期望对象", "raw": raw[:800]}
+
+    issues = parsed.get("issues") or []
+    p1 = [i for i in issues if str(i.get("level", "")).upper() == "P1"]
+    return {
+        "ok": True,
+        "pass": bool(parsed.get("pass")) and not p1,
+        "issues": issues,
+        "p1_count": len(p1),
+        "p2_count": len(issues) - len(p1),
+        "scene_beats_covered": parsed.get("scene_beats_covered"),
+        "summary": parsed.get("summary", ""),
+        "model": r.get("model"),
+        "degraded": r.get("degraded", False),
+        "raw": raw[:2000],
+    }
+
+
+# ---- 定向续写（光标级 + 多候选，借鉴 AI-Novel + 马良创作交接）----
+
+CONTINUE_INTENTS: dict[str, str] = {
+    "continue": "继续写下一段：顺着当前场景自然往下推进，保持节奏。",
+    "transition": "过渡：在场景/时间/视角之间做一段简洁自然的衔接。",
+    "dialogue": "对白：以人物对话为主推进，声纹必须准确，减少叙述。",
+    "description": "描写：聚焦环境、物件、身体感知的细节，动作要可感知。",
+    "inner_thought": "内心：写人物的判断、盘算与认知翻层，不写成空泛抒情。",
+    "conflict": "冲突：引入或升级对抗、阻力与危机感，推进矛盾。",
+    # 兼容马良 creativeHandoff 的语义
+    "continue_scene": "继续当前场景：顺着当前场景自然往下推进。",
+    "reuse_clue": "回收旧线索：优先考虑伏笔，让一条已埋的线索在此处派上用场。",
+    "opponent_move": "对手下一步：从对手/阻力一方的视角推进，写他的动作与打算。",
+}
+
+
+def continue_at_cursor(
+    ctx: dict,
+    intent: str,
+    before: str,
+    after: str,
+    count: int = 3,
+    instruction: str = "",
+    model: str = "",
+) -> dict[str, Any]:
+    """光标级定向续写：返回 2-3 个候选，人挑一个插入（不自动落盘，T1）。
+
+    ctx: assemble_context() 的返回（复用章纲卡/声纹/文风/伏笔/口径表）。
+    before/after: 光标前/后的正文（服务端不信任前端，截到合理长度）。
+    """
+    from server.prompting.registry import get_prompt
+
+    parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
+
+    def pick(*keys: str) -> str:
+        for k in keys:
+            for label, text in parts.items():
+                if k in label and text.strip():
+                    return text
+        return "（无）"
+
+    # 服务端截断：光标前后各取有限字数，防止超预算
+    before = (before or "")[-4000:]
+    after = (after or "")[:2000]
+    intent_text = CONTINUE_INTENTS.get(intent, CONTINUE_INTENTS["continue"])
+    if intent not in CONTINUE_INTENTS:
+        intent_text += f"（作者自定义意图：{intent[:80]}）"
+
+    n = max(2, min(3, int(count or 3)))  # 强制 2-3，与 AI-Novel 一致
+
+    prompt = get_prompt("continue_cursor").render(
+        intent=intent_text,
+        before=before if before.strip() else "（光标在章首，前面没有正文）",
+        after=after if after.strip() else "（光标在章末，后面没有正文）",
+        outline_card=pick("章纲卡"),
+        voices=pick("声纹"),
+        style=pick("文风"),
+        hard_rules=pick("口径表"),
+        foreshadow=pick("伏笔"),
+        count=n,
+        instruction=instruction or "（无额外要求）",
+    )
+
+    r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=5000, model=model)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error") or "续写调用失败", "attempts": r.get("attempts", [])}
+
+    parsed = parse_json_loose((r.get("text") or "").strip())
+    if not isinstance(parsed, list):
+        return {
+            "ok": False,
+            "error": "模型未返回候选数组",
+            "raw": (r.get("text") or "")[:600],
+        }
+
+    candidates: list[dict[str, str]] = []
+    for item in parsed[:n]:
+        if not isinstance(item, dict):
+            continue
+        content = str(item.get("content") or "").strip()
+        if not content:
+            continue
+        candidates.append(
+            {
+                "id": f"c{len(candidates) + 1}",
+                "label": str(item.get("label") or f"候选{len(candidates) + 1}")[:40],
+                "content": content,
+                "rationale": str(item.get("rationale") or "")[:200],
+                "risk": str(item.get("risk") or "")[:200],
+            }
+        )
+
+    if len(candidates) < 2:  # 与 AI-Novel 一致：不足 2 个不算成功
+        return {
+            "ok": False,
+            "error": "AI 返回的合格候选不足 2 个，请重试",
+            "raw": (r.get("text") or "")[:600],
+        }
+
+    return {
+        "ok": True,
+        "intent": intent,
+        "candidates": candidates,
+        "model": r.get("model"),
+        "degraded": r.get("degraded", False),
+        "note": "候选未写入正文，需人工选择插入后再保存",
+    }
+
+
+def word_count(text: str) -> int:
+    return len(re.sub(r"\s+", "", text))
+
+
+def save_draft_file(root: Path, rel: str, payload: dict) -> Path:
+    """落盘草稿 JSON 并读回校验（T3）。"""
+    from lib.path_safety import safe_join
+
+    p = safe_join(root, rel)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    p.write_text(text, encoding="utf-8", newline="\n")
+    if p.read_text(encoding="utf-8") != text:
+        raise RuntimeError(f"草稿写入后读回不一致：{rel}")
+    return p

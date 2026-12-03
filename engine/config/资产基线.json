@@ -1,0 +1,5 @@
+{
+ "at": "20261127_after_cleanup",
+ "strays": [],
+ "_说明": "strays = 位置/命名不合规、待迁 90_未归属 的文件。2026-11-27：stage_rules.json / book_spec.json / 口径表_检查器差集.md 已确认为 canon 正式件（被代码或流程引用），移出 strays。"
+}

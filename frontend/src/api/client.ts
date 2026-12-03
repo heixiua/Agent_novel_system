@@ -1,0 +1,601 @@
+/** API 客户端：统一 fetch 封装 + token 管理 + 错误规范化 */
+
+const TOKEN_KEY = "novel.token";
+
+export class ApiError extends Error {
+  status: number;
+  /** 出错的方法与路径，便于定位（405 只说 Method Not Allowed 时看不出是谁） */
+  method?: string;
+  path?: string;
+  constructor(status: number, message: string, extra?: { method?: string; path?: string }) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+    this.method = extra?.method;
+    this.path = extra?.path;
+  }
+}
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+type RequestOptions = {
+  method?: string;
+  body?: unknown;
+  /** 认证请求失败时回调（如 401 跳登录） */
+  onUnauthorized?: () => void;
+};
+
+async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const { method = "GET", body, onUnauthorized } = opts;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  let data: unknown = null;
+  const text = await res.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text };
+    }
+  }
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      setToken(null);
+      onUnauthorized?.();
+    }
+    let msg = `请求失败（${res.status}）`;
+    if (data && typeof data === "object") {
+      const obj = data as Record<string, unknown>;
+      const detail = obj.detail ?? obj.error;
+      if (typeof detail === "string" && detail.trim()) msg = detail;
+    }
+    // 服务端只说「Method Not Allowed」时补上方法与路径，否则没人知道是哪个请求
+    if (res.status === 405 || /method not allowed/i.test(msg)) {
+      msg = `${msg}（${method} /api${path}）`;
+    }
+    throw new ApiError(res.status, msg, { method, path: `/api${path}` });
+  }
+  return data as T;
+}
+
+export const api = {
+  // 健康
+  health: () => request<{ ok: boolean; env: string; version: string }>("/health"),
+
+  // 鉴权
+  login: (username: string, password: string) =>
+    request<{ ok: boolean; access_token: string; user: unknown }>("/auth/login", {
+      method: "POST",
+      body: { username, password },
+    }),
+  register: (username: string, password: string, display_name = "") =>
+    request<{ ok: boolean; access_token: string; user: unknown }>("/auth/register", {
+      method: "POST",
+      body: { username, password, display_name },
+    }),
+  me: (onUnauthorized?: () => void) => request<{ ok: boolean; user: unknown }>("/auth/me", { onUnauthorized }),
+
+  // 书
+  listBooks: (onUnauthorized?: () => void) =>
+    request<{ ok: boolean; books: import("./types").Book[] }>("/books", { onUnauthorized }),
+  createBook: (name: string, genre = "") =>
+    request<{ ok: boolean; book: import("./types").Book }>("/books", { method: "POST", body: { name, genre } }),
+  getBook: (id: string) => request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`),
+
+  // 章节
+  listChapters: (bookId: string) =>
+    request<{ ok: boolean; chapters: import("./types").Chapter[] }>(`/books/${bookId}/chapters`),
+  readChapter: (bookId: string, n: number) =>
+    request<{ ok: boolean; chapter: import("./types").Chapter; text: string }>(`/books/${bookId}/chapters/${n}`),
+  createChapter: (bookId: string, number: number, title: string, text: string) =>
+    request<{ ok: boolean; chapter: import("./types").Chapter }>(`/books/${bookId}/chapters`, {
+      method: "POST",
+      body: { number, title, text },
+    }),
+  insertChapter: (bookId: string, anchor: number, where: "above" | "below") =>
+    request<{ ok: boolean; inserted: number; shifted: number; note: string }>(
+      `/books/${bookId}/chapters/insert`,
+      { method: "POST", body: { anchor, where } },
+    ),
+  updateChapter: (bookId: string, n: number, patch: { title?: string; text?: string }) =>
+    request<{ ok: boolean; chapter: import("./types").Chapter }>(`/books/${bookId}/chapters/${n}`, {
+      method: "PATCH",
+      body: patch,
+    }),
+  deleteChapter: (bookId: string, n: number) =>
+    request<{ ok: boolean; deleted: number; backup: string }>(`/books/${bookId}/chapters/${n}`, {
+      method: "DELETE",
+    }),
+  exportChapter: (bookId: string, n: number) =>
+    request<{ ok: boolean; filename: string; text: string; word_count: number }>(
+      `/books/${bookId}/chapters/${n}/export`,
+    ),
+  aiTextTask: (bookId: string, kind: "deai" | "title" | "custom", text: string, instruction = "") =>
+    request<{ ok: boolean; kind: string; text: string; model?: string; tier?: string }>(
+      `/books/${bookId}/ai/text-task`,
+      { method: "POST", body: { kind, text, instruction } },
+    ),
+  listBackups: (bookId: string) =>
+    request<{ ok: boolean; book: string; backups: { name: string; bytes: number; size_mb: number; mtime: string }[]; note: string }>(
+      `/books/${bookId}/backups`,
+    ),
+  createBackup: (bookId: string) =>
+    request<{ ok: boolean; path: string; filename: string; files: number; size_mb: number }>(
+      `/books/${bookId}/backup`,
+    ),
+  restoreBackup: (bookId: string, name: string) =>
+    request<{ ok: boolean; restored_from: string; prerestore_copy: string; reindex: Record<string, unknown>; note: string }>(
+      `/books/${bookId}/restore-backup?name=${encodeURIComponent(name)}`,
+      { method: "POST" },
+    ),
+  passwordStatus: () =>
+    request<{ ok: boolean; must_change: boolean; hint: string;
+      initial_password_file?: string; initial_password_file_exists?: boolean }>(
+      "/auth/password-status"),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    request<{ ok: boolean; note: string }>("/auth/change-password", {
+      method: "POST",
+      body: { old_password: oldPassword, new_password: newPassword },
+    }),
+  chapterVersions: (bookId: string, n: number) =>
+    request<{ ok: boolean; versions: { name: string; size: number; mtime: string }[]; current: string }>(
+      `/books/${bookId}/chapters/${n}/versions`,
+    ),
+  restoreChapter: (bookId: string, n: number, backupName: string) =>
+    request<{ ok: boolean; restored_from: string; text: string }>(
+      `/books/${bookId}/chapters/${n}/restore`,
+      { method: "POST", body: { backup_name: backupName } },
+    ),
+
+  // 资产
+  listAssets: (bookId: string, kind?: string) =>
+    request<{ ok: boolean; assets: import("./types").Asset[]; counts: Record<string, number> }>(
+      `/books/${bookId}/assets${kind ? `?kind=${kind}` : ""}`,
+    ),
+  readAsset: (bookId: string, assetId: string) =>
+    request<{ ok: boolean; asset: import("./types").Asset; text: string }>(`/books/${bookId}/assets/${assetId}`),
+  createAsset: (bookId: string, payload: { kind: string; name: string; summary?: string; text?: string }) =>
+    request<{ ok: boolean; asset: import("./types").Asset }>(`/books/${bookId}/assets`, {
+      method: "POST",
+      body: payload,
+    }),
+  updateAsset: (
+    bookId: string,
+    assetId: string,
+    patch: { name?: string; summary?: string; text?: string; hidden_from_ai?: boolean; reveal_volume?: number },
+  ) =>
+    request<{ ok: boolean; asset: import("./types").Asset }>(`/books/${bookId}/assets/${assetId}`, {
+      method: "PATCH",
+      body: patch,
+    }),
+  deleteAsset: (bookId: string, assetId: string) =>
+    request<{ ok: boolean; trashed_to: string }>(`/books/${bookId}/assets/${assetId}`, { method: "DELETE" }),
+  listRelations: (bookId: string, assetId: string) =>
+    request<{ ok: boolean; relations: import("./types").AssetRelation[] }>(
+      `/books/${bookId}/assets/${assetId}/relations`,
+    ),
+  createRelation: (
+    bookId: string,
+    assetId: string,
+    payload: { from_id: string; to_id: string; label?: string; note?: string; symmetric?: boolean },
+  ) =>
+    request<{ ok: boolean }>(`/books/${bookId}/assets/${assetId}/relations`, { method: "POST", body: payload }),
+  deleteRelation: (bookId: string, assetId: string, relationId: string) =>
+    request<{ ok: boolean }>(`/books/${bookId}/assets/${assetId}/relations/${relationId}`, { method: "DELETE" }),
+
+  // canon 同步
+  previewCanon: (bookId: string) =>
+    request<{
+      ok: boolean;
+      total: number;
+      counts: Record<string, number>;
+      sample: { kind: string; name: string; summary: string }[];
+    }>(`/books/${bookId}/assets/canon-preview`),
+  syncCanon: (bookId: string) =>
+    request<{
+      ok: boolean;
+      scanned: number;
+      created: number;
+      updated: number;
+      unchanged: number;
+      counts: Record<string, number>;
+    }>(`/books/${bookId}/assets/sync-canon`, { method: "POST" }),
+
+  // 档案（装配 canon 真源）
+  getChapterArchive: (bookId: string, n: number) =>
+    request<{
+      ok: boolean;
+      chapter: number;
+      title: string;
+      subject: string;
+      sections: { tag: string; text: string; source: string }[];
+      counts: Record<string, number>;
+      sources: string[];
+      empty: boolean;
+    }>(`/books/${bookId}/archive/chapter/${n}`),
+  getCharacterArchive: (bookId: string, name: string, uptoChapter?: number) =>
+    request<{
+      ok: boolean;
+      title: string;
+      subject: string;
+      sections: { tag: string; text: string; source: string }[];
+      sources: string[];
+      empty: boolean;
+    }>(
+      `/books/${bookId}/archive/character/${encodeURIComponent(name)}${
+        uptoChapter != null ? `?upto_chapter=${uptoChapter}` : ""
+      }`,
+    ),
+
+  // 用户设置（不同 agent 用不同模型）
+  getModelCatalog: () =>
+    request<{
+      ok: boolean;
+      roles: Record<string, string>;
+      models: { provider: string; model: string; label: string }[];
+      groups: { id: string; label: string; models: { provider: string; model: string; label: string }[] }[];
+      fallback_chain: string[];
+      role_temperature: Record<string, number>;
+    }>("/settings/models"),
+  getSettings: () => request<{ ok: boolean; values: Record<string, string> }>("/settings"),
+  listCustomModels: () =>
+    request<{
+      ok: boolean;
+      items: { provider: string; model: string; label: string; base_url: string; kind: string; has_key: boolean }[];
+    }>("/settings/custom-models"),
+  addCustomModel: (body: {
+    provider: string; model: string; label?: string; base_url?: string; api_key?: string; kind?: string;
+  }) => request<{ ok: boolean; count: number }>("/settings/custom-models", { method: "POST", body }),
+  deleteCustomModel: (provider: string, model: string) =>
+    request<{ ok: boolean; count: number }>(
+      `/settings/custom-models?provider=${encodeURIComponent(provider)}&model=${encodeURIComponent(model)}`,
+      { method: "DELETE" },
+    ),
+  patchSettings: (values: Record<string, string>) =>
+    request<{ ok: boolean; saved: Record<string, string> }>("/settings", { method: "PATCH", body: { values } }),
+
+  // 网页 AI 网关状态（webai2api，保留：/web-ai/gateway 查的是网关而非豆包 DOM 通道）
+  generateChapterAsync: (bookId: string, n: number, instruction = "", check = true, force = true) =>
+    request<{ ok: boolean; task_id: string; poll: string; note: string }>(
+      `/books/${bookId}/chapters/${n}/generate-async`,
+      { method: "POST", body: { instruction, check, model: "", force } },
+    ),
+  cancelTask: (taskId: string) =>
+    request<{ ok: boolean; task: { status: string }; idem_released: boolean; note: string }>(
+      `/tasks/${taskId}/cancel`,
+      { method: "POST" },
+    ),
+  exportBook: (bookId: string, fmt: "md" | "txt" = "md") =>
+    request<{ ok: boolean; filename: string; text: string; chapters: number; words: number; missing_files: number[]; note: string }>(
+      `/books/${bookId}/export?fmt=${fmt}`,
+    ),
+  // AI 通道（我方自己的接口，包装 vendored 后端能力；UI 我方实现）
+  // 注：原 webAiGateway(/web-ai/gateway) 已随豆包 DOM 通道删除，后端无此路由
+  aiChannels: () =>
+    request<{
+      ok: boolean;
+      enabled: boolean;
+      hint?: string;
+      api_base?: string;
+      health?: {
+        status?: string;
+        version?: string;
+        accounts_available?: number;
+        accounts_total?: number;
+        keys_total?: number;
+      };
+      channels: {
+        id: string;
+        label: string;
+        need_login: boolean;
+        note: string;
+        accounts: number;
+        account_ids?: string[];
+        ready: number;
+      }[];
+    }>("/ai-channels-mine"),
+  aiChannelConnect: (provider: string, label: string) =>
+    request<{ ok: boolean; account_id?: string; error?: string }>(
+      "/ai-channels-mine/accounts",
+      { method: "POST", body: { provider, name: label } },
+    ),
+  aiChannelLogin: (accountId: string) =>
+    request<{ ok: boolean; state?: string; error?: string }>(
+      "/ai-channels-mine/accounts/login",
+      { method: "POST", body: { account_id: accountId } },
+    ),
+  aiChannelLoginState: (accountId: string) =>
+    request<{ ok: boolean; state: string }>(
+      `/ai-channels-mine/accounts/login-state?account_id=${encodeURIComponent(accountId)}`,
+    ),
+  aiChannelSetKey: (provider: string, key: string, label: string) =>
+    request<{ ok: boolean; account_id?: string; error?: string }>(
+      "/ai-channels-mine/set-key",
+      { method: "POST", body: { provider, key, name: label } },
+    ),
+
+  // 全书档案（目录工具行：现状/随章变化/数值 3 tab）
+  getWholeArchive: (bookId: string) =>
+    request<{
+      ok: boolean;
+      tabs: Record<string, { subject: string; tag: string; text: string; source: string }[]>;
+      counts: Record<string, number>;
+      subjects: number;
+      sources: string[];
+      empty: boolean;
+    }>(`/books/${bookId}/archive/whole`),
+
+  // 关系自动识别（LLM 抽取 + 机器校验）
+  extractRelations: (
+    bookId: string,
+    opts: { chapterLimit?: number; maxChars?: number; accept?: Record<string, unknown>[] },
+  ) =>
+    request<{
+      ok: boolean;
+      dry_run?: boolean;
+      mode?: string;
+      model?: string;
+      chapters_scanned?: number[];
+      raw_count?: number;
+      valid_count?: number;
+      rejected_count?: number;
+      rejected?: string[];
+      relations?: {
+        from: string;
+        to: string;
+        label: string;
+        symmetric: boolean;
+        evidence: string;
+        chapter: number;
+      }[];
+      created?: number;
+      skipped?: number;
+    }>(`/books/${bookId}/relations/extract`, {
+      method: "POST",
+      body: {
+        chapter_limit: opts.chapterLimit ?? 6,
+        max_chars: opts.maxChars ?? 6000,
+        ...(opts.accept ? { accept: opts.accept } : {}),
+      },
+    }),
+
+  // 任务
+  listTasks: () => request<{ ok: boolean; tasks: import("./types").Task[] }>("/tasks"),
+  getTask: (id: string) =>
+    request<{ ok: boolean; task: import("./types").Task; events: { at: string; level: string; message: string }[] }>(
+      `/tasks/${id}`,
+    ),
+
+  // 大纲
+  listOutlines: (bookId: string, kind?: string) =>
+    request<{ ok: boolean; items: import("./types").OutlineItem[]; counts: import("./types").OutlineCounts }>(
+      `/books/${bookId}/outlines${kind ? `?kind=${kind}` : ""}`,
+    ),
+  readOutline: (bookId: string, relPath: string) =>
+    request<import("./types").OutlineRead>(
+      `/books/${bookId}/outlines/read?rel_path=${encodeURIComponent(relPath)}`,
+    ),
+  saveOutline: (bookId: string, relPath: string, text: string) =>
+    request<{ ok: boolean; item: import("./types").OutlineItem }>(
+      `/books/${bookId}/outlines?rel_path=${encodeURIComponent(relPath)}`,
+      { method: "PATCH", body: { text } },
+    ),
+  createOutline: (bookId: string, relPath: string, text: string) =>
+    request<{ ok: boolean; item: import("./types").OutlineItem }>(`/books/${bookId}/outlines`, {
+      method: "POST",
+      body: { rel_path: relPath, text },
+    }),
+
+  // 章纲卡字段级编辑（只替换目标段，不重建整篇）
+  readCardStructured: (bookId: string, relPath: string) =>
+    request<import("./types").CardStructured>(
+      `/books/${bookId}/outlines/card?rel_path=${encodeURIComponent(relPath)}`,
+    ),
+  patchCardFields: (bookId: string, relPath: string, fields: Record<string, string>, ensureMissing = false) =>
+    request<{
+      ok: boolean;
+      changed: string[];
+      added: string[];
+      old_chars: number;
+      new_chars: number;
+      md5: string;
+    }>(`/books/${bookId}/outlines/card?rel_path=${encodeURIComponent(relPath)}`, {
+      method: "PATCH",
+      body: { fields, ensure_missing: ensureMissing },
+    }),
+
+  // 卷弧地图与细纲滚动生成
+  getArcMap: (bookId: string) =>
+    request<{
+      ok: boolean;
+      volumes: {
+        volume: number;
+        arcs: { code: string; name: string; start: number; end: number }[];
+      }[];
+      volume_count: number;
+      arc_count: number;
+      chapter_span: [number, number] | null;
+    }>(`/books/${bookId}/outlines/arc-map`),
+  locateChapter: (bookId: string, chapter: number) =>
+    request<{
+      ok: boolean;
+      chapter: number;
+      arc: { code: string; name: string; start: number; end: number; volume: number } | null;
+      has_detail: boolean;
+      detail_bytes: number;
+      has_card: boolean;
+    }>(`/books/${bookId}/outlines/locate?chapter=${chapter}`),
+  rollDetail: (
+    bookId: string,
+    opts: { startChapter: number; count?: number; instruction?: string; dryRun?: boolean; overwrite?: boolean },
+  ) =>
+    request<{
+      ok: boolean;
+      dry_run: boolean;
+      requested: number;
+      saved: number;
+      results: {
+        chapter: number;
+        ok: boolean;
+        arc?: string;
+        skipped?: boolean;
+        reason?: string;
+        saved?: string;
+        chars?: number;
+        problems?: string[];
+        warnings?: string[];
+        model?: string;
+        elapsed?: number;
+        error?: string;
+        context?: Record<string, number>;
+      }[];
+    }>(`/books/${bookId}/outlines/roll`, {
+      method: "POST",
+      body: {
+        start_chapter: opts.startChapter,
+        count: opts.count ?? 1,
+        instruction: opts.instruction ?? "",
+        dry_run: opts.dryRun ?? false,
+        overwrite: opts.overwrite ?? false,
+      },
+    }),
+
+  // 生产（上下文装配 / 草稿）
+  getContext: (bookId: string, n: number) =>
+    request<import("./types").ContextAssembly>(`/books/${bookId}/chapters/${n}/context`),
+  createDraft: (bookId: string, n: number, instruction: string, model = "") =>
+    request<{ ok: boolean; draft: string; context_total_bytes: number; within_budget: boolean; missing: string[]; note: string }>(
+      `/books/${bookId}/chapters/${n}/draft`,
+      { method: "POST", body: { instruction, model } },
+    ),
+  listDrafts: (bookId: string) =>
+    request<{ ok: boolean; drafts: import("./types").DraftItem[] }>(`/books/${bookId}/drafts`),
+  adoptDraft: (bookId: string, name: string) =>
+    request<{ ok: boolean; adopted_to: string; word_count: number }>(
+      `/books/${bookId}/drafts/${encodeURIComponent(name)}/adopt`,
+      { method: "POST" },
+    ),
+
+  // 真实生成（LLM）
+  generateChapter: (bookId: string, n: number, instruction: string, check = true) =>
+    request<{
+      ok: boolean;
+      task_id: string;
+      draft?: string;
+      words?: number;
+      model?: string;
+      degraded?: boolean;
+      check?: {
+        pass: boolean;
+        p1_count: number;
+        p2_count: number;
+        summary: string;
+        issues: { level: string; type: string; quote: string; why: string; fix: string }[];
+      } | null;
+      gates?: {
+        ok: boolean;
+        all_available: boolean;
+        problems: string[];
+        results: Record<string, unknown>;
+      } | null;
+      note?: string;
+      error?: string;
+    }>(`/books/${bookId}/chapters/${n}/generate`, {
+      method: "POST",
+      body: { instruction, check },
+    }),
+  readDraft: (bookId: string, name: string) =>
+    request<{ ok: boolean; draft: Record<string, unknown> }>(
+      `/books/${bookId}/drafts/${encodeURIComponent(name)}`,
+    ),
+
+  // 章纲卡片板（权威规格第六节）
+  getOutlineBoard: (bookId: string) =>
+    request<import("./types").OutlineBoard>(`/books/${bookId}/outlines/board`),
+
+  // 章节 AI 检测完成度
+  getChapterGateStatus: (bookId: string, n: number) =>
+    request<import("./types").ChapterGateStatus>(`/books/${bookId}/chapters/${n}/gate-status`),
+
+  // 统一 AI 会话（读全书 + 写逐条确认 + 可撤销）
+  listChatSessions: (bookId: string) =>
+    request<{ ok: boolean; sessions: import("./types").ChatSession[] }>(`/books/${bookId}/chat/sessions`),
+  createChatSession: (bookId: string, payload: { title?: string; model?: string; persona?: string; materials?: Record<string, unknown> }) =>
+    request<{ ok: boolean; session_id: string; title: string }>(`/books/${bookId}/chat/sessions`, {
+      method: "POST", body: payload,
+    }),
+  getChatSession: (bookId: string, sid: string) =>
+    request<{
+      ok: boolean;
+      session: import("./types").ChatSession;
+      messages: import("./types").ChatMessage[];
+      reverts: import("./types").ChatRevert[];
+    }>(`/books/${bookId}/chat/sessions/${sid}`),
+  patchChatSession: (bookId: string, sid: string, patch: { title?: string; materials?: Record<string, unknown> }) =>
+    request<{ ok: boolean; title: string; materials: Record<string, unknown> }>(`/books/${bookId}/chat/sessions/${sid}`, {
+      method: "PATCH", body: patch,
+    }),
+  postChatMessage: (bookId: string, sid: string, content: string) =>
+    request<{
+      ok: boolean;
+      user_message?: import("./types").ChatMessage;
+      message: import("./types").ChatMessage;
+      rejected_proposals: string[];
+      model?: string;
+      note?: string;
+    }>(`/books/${bookId}/chat/sessions/${sid}/messages`, { method: "POST", body: { content } }),
+  confirmChatProposal: (bookId: string, mid: string) =>
+    request<{ ok: boolean; written_to: string; backup: string; revert_id: string; remaining_proposals: number }>(
+      `/books/${bookId}/chat/messages/${mid}/confirm`, { method: "POST" },
+    ),
+  undoChatRevert: (bookId: string, rid: string) =>
+    request<{ ok: boolean; restored: string }>(`/books/${bookId}/chat/reverts/${rid}/undo`, { method: "POST" }),
+  chatDeleteSession: (bookId: string, sid: string) =>
+    request<{ ok: boolean; session_id: string }>(
+      `/books/${bookId}/chat/sessions/${sid}`,
+      { method: "DELETE" },
+    ),
+
+  // 光标级定向续写（多候选，人工确认插入）
+  continueAtCursor: (
+    bookId: string,
+    n: number,
+    opts: { intent: string; cursor: number; before: string; after: string; count?: number; instruction?: string },
+  ) =>
+    request<import("./types").ContinueResult>(`/books/${bookId}/chapters/${n}/continue`, {
+      method: "POST",
+      body: {
+        intent: opts.intent,
+        cursor: opts.cursor,
+        before: opts.before,
+        after: opts.after,
+        count: opts.count ?? 3,
+        instruction: opts.instruction ?? "",
+      },
+    }),
+};

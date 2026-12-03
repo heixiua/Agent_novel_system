@@ -1,0 +1,11 @@
+[
+  {
+    "gate": "48",
+    "match": "on html\\.dark",
+    "reason": "双主题块：html.dark 本身就是暗色 token 声明块，sloplint 只认 :root，块内赋值属误报。新增暗色变量仍须写进 html.dark，不许散落别处。"
+  },
+  {
+    "gate": "20",
+    "reason": "本项目不走 Hallmark 生成流程，无 Hallmark stamp 可写；交付凭据由 workbench-ui 回执 + 本闸门输出承担。伪造 stamp 属自欺，故豁免。"
+  }
+]

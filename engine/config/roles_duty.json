@@ -1,0 +1,59 @@
+{
+  "_说明": "岗位在岗登记。未登记=未在岗。只由人改，AI 不得自设。",
+  "books": {
+    "我在南梁写死法": {
+      "control": {
+        "on": true,
+        "session": "总控【南梁】",
+        "since": "2026-11-25 23:18"
+      },
+      "writer": {
+        "on": true,
+        "session": "南梁-作家",
+        "since": "2026-11-25 23:18"
+      },
+      "qc": {
+        "on": true,
+        "session": "质检【南梁】",
+        "since": "2026-11-26 00:09"
+      },
+      "reviser": {
+        "on": true,
+        "session": "返修【南梁】",
+        "since": "2026-11-25 23:24"
+      },
+      "research": {
+        "on": true,
+        "session": "南梁-调研",
+        "since": "2026-11-26 14:46"
+      }
+    },
+    "除名碑": {
+      "control": {
+        "on": false,
+        "session": "",
+        "since": ""
+      },
+      "writer": {
+        "on": true,
+        "session": "书2-作家",
+        "since": "2026-11-25 23:18"
+      },
+      "qc": {
+        "on": false,
+        "session": "",
+        "since": ""
+      },
+      "reviser": {
+        "on": false,
+        "session": "",
+        "since": ""
+      },
+      "research": {
+        "on": false,
+        "session": "",
+        "since": ""
+      }
+    }
+  }
+}

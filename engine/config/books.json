@@ -1,0 +1,98 @@
+{
+ "_说明": "每本书的配置。检查清单只写一份（check_profile），所有书默认继承——书与书之间的差异只在范式、字数、p2_max、定稿后缀，不在『查什么』。某本书要裁剪，才在自己的 checks 里显式覆盖。",
+ "_p2说明": "2026-11-24 出资人拍板：p2_max=20 只作极端量闸（拦异常量>20），P2 不再压成 P1。人审看到的 P1=真实硬伤数；P2 独立清单（本章/全书级/人判）交人审。",
+ "_清单来源": "2026-11-23 按旧系统 gate_all.py 的真实清单对齐。旧 gate_all 十三查 + 挂『+』的四项 + 字数内联 = 十八查，两本书从此同一套标准。",
+ "check_profile": [
+  "return_fix",
+  "expand_dup",
+  "world",
+  "consistency",
+  "物逻辑",
+  "time_anchor",
+  "readability",
+  "fingerprint",
+  "chapter_hygiene",
+  "ledger",
+  "space",
+  "stage",
+  "deadline",
+  "dialogue_wall",
+  "戏检",
+  "character_voice",
+  "cast",
+  "cast_quota",
+  "state",
+  "beat",
+  "foreshadow",
+  "chapter_dup",
+  "ai_tone",
+  "syntax",
+  "schema",
+  "叠字",
+  "structure",
+  "字数",
+  "void_check",
+  "style_baseline",
+  "turn",
+  "para_split",
+  "cliches"
+ ],
+ "books": {
+  "我在南梁写死法": {
+   "genre": "历史穿越",
+   "paradigm": "irony-mirror-dynasty",
+   "word_range": [
+    2600,
+    3100
+   ],
+   "gate_system": "统一二十项",
+   "p2_max": 20,
+   "final_suffix": ".md",
+   "dialogue_baseline": {
+    "target": 34,
+    "tolerance": 12,
+    "note": "2026-11-24按全本蒸馏实测重定：冒姓37.9%/绍宋29.9%（引号内中文/全章中文，同world_check口径）。南梁对标历史文取34±12（区间22-46），兼容两本。偏离才报P2。"
+   },
+   "frozen_chapters": [],
+   "frozen_reason": "2026-11-26 更新：frozen_chapters 已清空——第1章已封版；第2、3章旧稿已删、按新细纲重写，冻结无对象（旧文案『第2、3章仍冻结』与 frozen_chapters=[] 矛盾，会误导后续会话把第2章当冻结章跳过）。",
+   "source_system": "D:\\桌面\\xdf\\Agent novel\\Agent_novel_system",
+   "note": "书1 旧闸门只有 12 项，readability / chapter_hygiene / ledger / dialogue_wall / 戏检 / chapter_dup 从未跑过——那是漏项不是设计。2026-11-23 已按统一清单补齐；补上后第4–8章全部由『可放行』翻成『有条件放行』。",
+   "chapters_per_volume": 125,
+   "volumes": 6,
+   "total_chapters": 750,
+   "_chapters_note": "2026-11-26 补：总纲_定稿第5行写明「6卷×125章＝750章」。原先只写 chapters_per_volume，机器算不出全书章数，任何『章号越界』都判不了——伏笔 FS-003/005/006/007 的回收点 750/375/500/750 一度被读成越界错误，实为第6/3/4/6卷末，合法。补这一维之后，越界才可判。",
+   "target_words": 2000000,
+   "_target_words_说明": "C51/Q-006（2026-11-26）：target_words 唯一真源在此；book.json 同名格已废止置 0，只留历史存档。",
+   "_真源声明": "p2_max / target_words / frozen_chapters / frozen_reason 的唯一真源＝本件（03_配置/books.json）。02_书库/<书>/outlines/00_元数据/book.json 里同名格一律废止（置 0 或删），selfcheck「配置一致性」逐格比对，不一致即异常。",
+   "_word_range_说明": "2026-11-27 出资人改回 2600-3100（原 2200-2500 导致正文普遍压到下限、段落腰斩）。唯一真源仍为本件。"
+  },
+  "除名碑": {
+   "genre": "武侠·无系统流",
+   "paradigm": "武侠白描",
+   "word_range": [
+    2600,
+    3100
+   ],
+   "gate_system": "统一二十项",
+   "p2_max": 20,
+   "final_suffix": ".md",
+   "dialogue_baseline": {
+    "target": 20,
+    "tolerance": 12,
+    "note": "2026-11-24重定：武侠白描对标那年那蝉12%/雪中22%，取20±12（区间8-32），允许低对白写法。"
+   },
+   "source_system": "D:\\桌面\\xdf\\novel_2\\Agent_novel_system",
+   "note": "旧十八查 = 十三查 + 戏检/声纹/章内重复/AI味。books.json 早先写的『财务口径』在两个旧系统里都不存在，是编出来的名字，已删；『字数』原来没有独立脚本，现由闸门内联按 word_range 数。",
+   "chapters_per_volume": 180,
+   "_word_range_说明": "2026-11-27 出资人改回 2600-3100（原 2200-2500 导致正文普遍压到下限、段落腰斩）。唯一真源仍为本件。"
+  }
+ },
+ "_差异说明": {
+  "定稿命名": "两书统一 第NN章_最终定稿 已全部去后缀，一律 chapters/定稿归档/第NN章.md。2026-11-23 改：书1 原为 _最终定稿.md、书2 为 .md，两套命名让 structure_check 对书2 一个文件都匹配不到，仍然打 P1:0（假绿）。",
+  "查什么": "两书一致，走 check_profile。历史差异属漏项，已补齐。",
+  "封版": "书2有seal.py四校验（md5在gate_log+P1=0+P2不超基线+字数），书1没有——统一引擎应采用书2的seal。",
+  "账本终态": "书2派收.py有accept终态（待接单→已接单→已收到成果→已验收），书1没有——统一采用书2。"
+ },
+ "api_enabled": false,
+ "_api说明": "2026-11-25 出资人令：不用 API 生成正文。api_enabled=false = 引擎所有岗位只拼 messages、不调模型；正文与判稿由会话产出后落盘，机器只跑 gate/positive/seal。要恢复 API 调用改成 true。"
+}

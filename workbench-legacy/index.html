@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="墨案：长篇小说写作与校订工作台，三栏编辑，闸门校订，版本留痕。">
+<meta name="theme-color" content="#2d6a4f">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<title>墨案 · 小说工作台</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<!-- 顶部 app bar：对标马良——左段作品名+图标，中段图标化模式条，右段字数+工具+保存 -->
+<div id="appbar">
+  <!-- 左段 -->
+  <div class="brand"><h1>墨案</h1></div>
+  <div style="position:relative;margin-right:6px;">
+    <button class="btn ghost" id="btnBookPicker" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="切换作品"><span id="curBookLabel">选择作品</span> ⌄</button>
+    <div id="bookMenu" style="display:none;position:absolute;top:100%;left:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:220px;padding:5px;"></div>
+  </div>
+
+  <!-- 中段：图标化模式条（对标马良：写作/目录/章纲/工具/搜索/模式） -->
+  <div id="modebar">
+    <button class="mb" id="mbWrite" data-tip="写作" title="写作">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11.5 2.5l2 2L6 12l-2.5.5L4 10l7.5-7.5z"/></svg>
+    </button>
+    <button class="mb" id="mbOutline" data-tip="目录" title="目录">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h12M2 12h8"/></svg>
+    </button>
+    <button class="mb" id="mbZhanggang" data-tip="章纲" title="章纲">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5 6h6M5 9h4"/></svg>
+    </button>
+    <button class="mb" id="mbTools" data-tip="工具" title="工具">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>
+    </button>
+    <button class="mb" id="mbSearch" data-tip="搜索" title="搜索章节">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+    </button>
+    <button class="mb" id="btnMode" data-tip="模式" title="切换写作/审判态">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M2.5 6.5h11"/></svg>
+    </button>
+  </div>
+
+  <!-- 右段 -->
+  <span class="chapter-crumb" id="crumb" style="margin-left:auto"></span>
+  <span class="wordcount" id="topWords">0字</span>
+  <button class="icon-btn" id="btnTheme" title="切换明暗">◐</button>
+  <button class="icon-btn" id="btnRule" title="横格线开关">≡</button>
+  <div style="position:relative;margin-left:6px">
+    <button class="btn" id="btnSave">保存 ⌄</button>
+    <div id="saveMenu" style="display:none;position:absolute;top:100%;right:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:210px;padding:4px;">
+      <div class="save-opt" data-target="work" style="padding:8px 12px;font-size:12px;cursor:pointer;border-radius:6px">工作稿 <span style="color:var(--ink-2)">· 默认，继续改</span></div>
+      <div class="save-opt" data-target="final" style="padding:8px 12px;font-size:12px;cursor:pointer;border-radius:6px">定稿归档 <span style="color:var(--danger)">· 需确认</span></div>
+      <div class="save-opt" data-target="export" style="padding:8px 12px;font-size:12px;cursor:pointer;border-radius:6px">导出稿 <span style="color:var(--ink-2)">· 副本不污染书库</span></div>
+    </div>
+  </div>
+  <!-- 以下为隐藏的旧功能入口，保留 id 供 JS 绑定，视觉上不显示 -->
+  <button class="btn ghost" id="btnNew" style="display:none">新建小说</button>
+  <button class="btn ghost" id="btnStyle" style="display:none">文风检查</button>
+  <button class="btn ghost" id="btnReview" style="display:none">AI审稿</button>
+  <button class="btn ghost" id="btnCard" style="display:none">设定卡</button>
+  <button class="btn ghost" id="btnToolbox" style="display:none">创作工具箱</button>
+  <button class="icon-btn" id="btnFocus" title="沉浸模式">⤢</button>
+</div>
+
+<div id="app">
+  <div class="pane" id="left">
+    <div class="hd">
+      <div class="brand"><span class="sub" style="font-size:12px;">作品 / 目录</span></div>
+    </div>
+    <!-- 4 主 tab + 二级 chips（用户拍板的信息架构收敛）。
+         原 8 个 tab 元素保留在 #legacyTabs（隐藏），JS 的 onclick/id 引用全部不破；
+         新 chips 点击时触发对应原 tab 的 .click()，纯 UI 包装零渲染逻辑改动。 -->
+    <div class="tabs-new" id="tabsNew">
+      <div class="tn on" data-group="catalog">目录</div>
+      <div class="tn" data-group="zhanggang">章纲</div>
+      <div class="tn" data-group="review">设定</div>
+      <div class="tn" data-group="run">运行</div>
+    </div>
+    <div class="sub-chips" id="subChips"></div>
+    <div class="tabs legacy" id="legacyTabs" style="flex-wrap:wrap;gap:2px;">
+      <div class="tab on" id="tabChapters">章节</div>
+      <div class="tab" id="tabOutline">总纲</div>
+      <div class="tab" id="tabChapterOutline">章纲</div>
+      <div class="tab" id="tabAssets">资产</div>
+      <div class="tab" id="tabArchive">档案</div>
+      <div class="tab" id="tabMemory">记忆</div>
+      <div class="tab" id="tabSuspense">悬念</div>
+      <div class="tab" id="tabTasks">运行</div>
+    </div>
+    <div class="searchbox" id="searchBox">
+      <input id="chapterSearch" placeholder="搜索章节…">
+      <!-- 对标马良：搜索框右侧绿色＋（32x32），点开=创建卷/添加章节到当前卷 -->
+      <button class="zg-add" id="chAdd" title="添加卷或章节">＋</button>
+      <div class="zg-addmenu" id="chAddMenu" style="display:none">
+        <div data-act="vol">创建卷</div><div data-act="chapter">添加章节到当前卷</div>
+      </div>
+    </div>
+    <div class="list" id="leftList"><div class="empty">加载中…</div></div>
+  </div>
+
+  <div class="pane" id="mid">
+    <!-- 大纲查看层：点总纲/章纲时盖住编辑器显示大纲，关闭回到正文 -->
+    <div id="outlineView" style="display:none;flex:1;min-height:0;flex-direction:column;background:var(--panel);">
+      <div class="mid-hd" style="padding:10px 24px;border-bottom:1px solid var(--line);">
+        <span class="title" id="outlineTitle">大纲</span>
+        <button class="btn ghost" id="btnCloseOutline" style="padding:4px 12px;font-size:11px">返回正文</button>
+      </div>
+      <div id="outlineBody" style="flex:1;overflow:auto;padding:24px 40px;font-size:14px;line-height:1.9;white-space:pre-wrap;word-break:break-word;"></div>
+    </div>
+    <div id="ambiguityBar" style="display:none;padding:7px 16px;font-size:11px;background:var(--danger-soft);color:var(--danger);border-bottom:1px solid var(--line);"></div>
+    <div id="guardBar" style="display:none;padding:8px 20px;font-size:12px;line-height:1.7;white-space:normal;overflow-wrap:anywhere;background:var(--warm-soft);color:var(--warm);border:none;cursor:pointer;"></div>
+    <div id="guardDetail" style="display:none;padding:4px 20px 14px;font-size:12px;line-height:1.7;background:var(--warm-soft);color:var(--ink-2);border:none;white-space:pre-wrap;"></div>
+    <!-- 提示：默认收起成小图标，hover 才展开（豆包：不常驻挡正文） -->
+    <div class="tipbar" id="tipbar">
+      <span class="tip-ico" title="技巧提示">?</span>
+      <span class="tip-text">选中正文可重写；右栏点问题只高亮对应原文；全选三色分类；闸门绿不等于好文章</span>
+      <span class="tip-x" id="tipClose" title="关闭提示">×</span>
+    </div>
+    <div id="editorWrap">
+      <!-- 对标马良：正文头（大号章号 + 章名 + 右侧功能按钮） -->
+      <div id="chHead">
+        <div class="chh-left">
+          <span class="chh-no" id="chHeadNo">01</span>
+          <span class="chh-title" id="chHeadTitle">未选择章节</span>
+        </div>
+        <div class="chh-right">
+          <button class="chh-btn" id="chhStyle">文风检查</button>
+          <button class="chh-btn" id="chhReview">AI审稿</button>
+          <button class="chh-btn" id="chhTimeline">时间线</button>
+          <button class="chh-btn" id="chhContext" title="写这一章到底喂了AI什么">装配快照</button>
+          <button class="chh-btn" id="chhContinue" title="四种定向续写">续写</button>
+        </div>
+      </div>
+      <!-- B 稿纸感：垫在正文下面的"纸"，editor/hlLayer 盖其上。宽高由 autoGrow 同步。 -->
+      <div id="paperSheet" aria-hidden="true"></div>
+      <div id="hlLayer"></div>
+      <textarea id="editor" spellcheck="false" placeholder="从左侧选一章开始"></textarea>
+    </div>
+  </div>
+
+  <div class="pane" id="right">
+    <div class="right-sec">
+      <div class="sec-hd"><b>闸门校订</b><button class="btn ghost" id="btnGate" style="padding:4px 12px;font-size:11px">跑闸门</button><span class="hint" id="gateMeta"></span></div>
+      <div id="gateSum"><div class="empty">检查正文的确定性问题：重复、声纹、座次、字数…</div></div>
+      <div id="issues" style="overflow-y:auto;"></div>
+      <div id="reviewBox" style="display:none;padding:0 18px 14px;overflow-y:auto;border-top:1px solid var(--line);">
+        <div class="sec-hd" style="padding-left:0;padding-top:12px;"><b>AI 审稿</b><span class="hint">点问题只高亮它｜三色对应三类</span></div>
+        <div id="reviewFilter"></div>
+        <div id="reviewBody" style="font-size:12px;line-height:1.7;"></div>
+      </div>
+      <div id="styleBox" style="display:none;padding:0 18px 14px;overflow-y:auto;border-top:1px solid var(--line);">
+        <div class="sec-hd" style="padding-left:0;padding-top:12px;"><b>文风特征</b><span class="hint">真人基准带｜超标倍数</span></div>
+        <div id="styleBody" style="font-size:12px;line-height:1.7;"></div>
+      </div>
+      <div id="versionBox" style="padding:0 18px 8px;border-top:1px solid var(--line);">
+        <div class="sec-hd" style="padding-left:0;"><b>版本历史</b><button class="btn ghost" id="btnToggleVersions" style="padding:3px 9px;font-size:11px">展开</button></div>
+        <div id="versionList" style="display:none;font-size:11px;color:var(--ink-2);line-height:1.7;"></div>
+      </div>
+    </div>
+    <div class="right-sec" style="border-top:1px solid var(--line);">
+      <div class="sec-hd"><b>助手</b><span class="hint">选中正文段落可重写</span></div>
+      <div id="chatlog"><div class="empty">问写作问题，或选中一段正文让我按你的要求改写</div></div>
+      <div class="chatbox"><textarea id="chatInput" placeholder="例如：结尾改成主角做一个决定"></textarea><button class="btn" id="btnChat">发送</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 底部细状态栏：只显示状态，不放按钮 -->
+<div id="statusbar">
+  <span id="chapterStatus">未选择章节</span>
+  <span class="st-spacer"></span>
+  <span id="wordStatus">0 字</span>
+  <span id="md5Status">未计算</span>
+  <span id="diagStatus" title="全书闸门诊断聚合" style="cursor:pointer"></span>
+  <span id="saveStatus" class="s-saved"><i class="save-dot"></i><span id="saveStatusText">已保存</span></span>
+</div>
+
+<div id="selBar">
+  <span class="cost-hint">选中 <b id="selChars">0</b> 字</span>
+  <span class="sep"></span>
+  <input id="selInstruction" placeholder="改这段的要求…">
+  <button class="btn" id="btnRewrite">重写</button>
+</div>
+
+<!-- 重写工作台（O4）：左原文｜中改写｜右要求+必须保留+历史，居中可拖动 -->
+<div id="rewriteStudio">
+  <div class="rs-hd" id="rsHd">
+    <h2>重写工作台</h2>
+    <span class="rs-meta" id="rsMeta"></span>
+    <button class="rs-close" id="btnRsClose" title="关闭">×</button>
+  </div>
+  <div class="rs-body">
+    <div class="rs-col">
+      <div class="rs-col-hd">① 原文（选中段）</div>
+      <div class="rs-col-body"><div class="rs-orig" id="rsOrig"></div></div>
+    </div>
+    <div class="rs-col">
+      <div class="rs-col-hd">② 改写结果</div>
+      <div class="rs-col-body"><div class="rs-new" id="rsNew">选中正文后点「重写」</div></div>
+    </div>
+    <div class="rs-col">
+      <div class="rs-col-hd">③ 要求与记忆</div>
+      <div class="rs-side">
+        <label>修改要求</label>
+        <textarea id="rsInstruction" placeholder="例如：结尾改成主角做一个决定"></textarea>
+        <div style="margin-top:6px;">
+          <span class="rs-quick" data-q="写得更自然">更自然</span>
+          <span class="rs-quick" data-q="加强四拍：看见→不对劲→推出去→落到我">四拍</span>
+          <span class="rs-quick" data-q="去掉AI腔和空泛比喻">去AI腔</span>
+          <span class="rs-quick" data-q="压缩对白、合并问答">压对白</span>
+        </div>
+        <label>必须保留（脊梁句，AI 不许改）</label>
+        <textarea id="rsSpine" placeholder="逐字保留的关键句，多行可填多句"></textarea>
+        <label>本次改写历史</label>
+        <div class="rs-hist" id="rsHist">（尚无）</div>
+      </div>
+    </div>
+  </div>
+  <div class="rs-ft">
+    <span class="rs-cost" id="rsCost">选中 0 字</span>
+    <button class="btn ghost" id="btnRsRetry">再改一版</button>
+    <button class="btn ghost" id="btnRsDiscard">放弃</button>
+    <button class="btn" id="btnRsAdopt">采用到正文</button>
+  </div>
+</div>
+
+<!-- 设定编辑卡（O2）：人改字段才写回 characters.json，带备份+审计 -->
+<div id="charEditor">
+  <div class="ce-hd" id="ceHd"><h3 id="ceTitle">设定编辑</h3><button class="ce-close" id="btnCeClose">×</button></div>
+  <div class="ce-body" id="ceBody"></div>
+  <div class="ce-ft"><span class="ce-saved" id="ceSaved">改完点保存，自动备份+审计</span>
+    <button class="btn ghost" id="btnCeCancel">取消</button><button class="btn" id="btnCeSave">保存设定</button></div>
+</div>
+
+<!-- 可拖动浮窗：设定卡 / 创作工具箱（借鉴马良 FloatingPanel） -->
+<div class="float-card" id="floatCard">
+  <div class="fc-hd" id="fcHd">
+    <span class="fc-title" id="fcTitle">设定卡</span>
+    <button class="fc-btn" id="fcMin" title="最小化">−</button>
+    <button class="fc-btn" id="fcClose" title="关闭">×</button>
+  </div>
+  <div class="fc-tabs" id="fcTabs"></div>
+  <div class="fc-body" id="fcBody"></div>
+</div>
+
+<!-- 定向续写（O9）：四种意图，禁编造+防失忆 -->
+<div id="contPanel">
+  <div class="ctx-hd"><h3>定向续写</h3><button class="ctx-close" id="contClose">×</button></div>
+  <div class="cont-body" id="contBody">
+    <div class="cont-intents">
+      <div class="cont-intent on" data-intent="direct"><b>顺着写</b><span>接当前场景，落在一个动作或决定</span></div>
+      <div class="cont-intent" data-intent="recycle"><b>回收旧线索</b><span>让已埋伏笔派上用场（从伏笔账选）</span></div>
+      <div class="cont-intent" data-intent="opponent"><b>对手下一步</b><span>转到对手视角写他的打算</span></div>
+      <div class="cont-intent" data-intent="reference"><b>参考作品接着写</b><span>学节奏不抄句子</span></div>
+    </div>
+    <div class="cont-ref" id="contRefWrap" style="display:none">
+      <label>参考作品片段（仅学节奏，禁抄句子/设定）</label>
+      <textarea id="contRef" placeholder="贴一段你觉得节奏好的文字…"></textarea>
+    </div>
+    <div class="cont-tip">从正文末尾取最近 1500 字接着写；自动装配基线/禁重复/伏笔账防失忆。</div>
+    <div class="cont-actions">
+      <button class="btn" id="contGo">生成续写</button>
+      <span class="cont-status" id="contStatus"></span>
+    </div>
+    <div class="cont-result" id="contResult" style="display:none">
+      <div class="cont-result-hd"><b>续写草稿</b><span id="contGuard"></span></div>
+      <div class="cont-text" id="contText"></div>
+      <div class="cont-result-ft">
+        <button class="btn ghost" id="contDiscard">放弃</button>
+        <button class="btn" id="contAdopt">追加到正文末尾</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 装配快照（P10）：写这一章到底喂了AI什么——分项字节/缺口/预算 -->
+<div id="ctxPanel">
+  <div class="ctx-hd"><h3>装配快照 · 写这章喂了AI什么</h3><button class="ctx-close" id="ctxClose">×</button></div>
+  <div class="ctx-body" id="ctxBody"><div class="empty">加载中…</div></div>
+</div>
+
+<!-- 章纲编辑卡（像素级对标马良：悬浮可拖动 + 核心/扩展信息 tab + 分段字段） -->
+<div id="outlineCard">
+  <div class="oc-hd" id="ocHd">
+    <span class="oc-tab-label" id="ocTabLabel">第1章</span>
+    <span class="oc-hint">拖放章纲到此处添加标签页</span>
+    <div class="oc-tabs">
+      <span class="oc-tab on" data-tab="core">核心信息</span>
+      <span class="oc-tab" data-tab="ext">扩展信息</span>
+    </div>
+    <div class="oc-acts">
+      <button class="oc-act" id="ocHandoff" title="交给助手">交给助手</button>
+      <button class="oc-act" id="ocAiFill" title="AI智能补全">AI智能补全</button>
+      <button class="oc-act danger" id="ocDelete" title="删除">删除</button>
+      <button class="oc-act" id="ocCancel" title="取消">取消</button>
+      <button class="oc-btn" id="ocSave" title="保存">保存</button>
+    </div>
+    <button class="oc-min" id="ocMin" title="最小化">−</button>
+    <button class="oc-close" id="ocClose" title="关闭">×</button>
+  </div>
+  <div class="oc-body" id="ocBody"></div>
+</div>
+
+<!-- 创建卷弹窗（像素级对标马良截图4） -->
+<div id="volCreateMask" class="zc-mask">
+  <div class="zc-dlg">
+    <div class="zc-hd"><b>创建新卷</b><button class="zc-x" data-close="volCreateMask">×</button></div>
+    <div class="zc-body">
+      <div class="zc-note" id="volCount">已有 1 个卷</div>
+      <label>插入位置</label>
+      <select id="volInsert"><option value="end">添加到末尾</option><option value="before">插入到第一卷之前</option></select>
+      <label>卷标题 *</label>
+      <input id="volTitle" placeholder="如: 初入江湖">
+      <label>卷描述（可选）</label>
+      <textarea id="volDesc" placeholder="简要描述本卷的主要内容和情节发展…"></textarea>
+    </div>
+    <div class="zc-ft"><button class="btn ghost" data-close="volCreateMask">取消</button><button class="btn" id="volCreateConfirm">创建卷</button></div>
+  </div>
+</div>
+
+<!-- 创建章纲弹窗（像素级对标马良截图5） -->
+<div id="cardCreateMask" class="zc-mask">
+  <div class="zc-dlg">
+    <div class="zc-hd"><b>创建章纲</b><button class="zc-x" data-close="cardCreateMask">×</button></div>
+    <div class="zc-body">
+      <div class="zc-note" id="cardCount">全书已有 1 个章纲</div>
+      <label>所属卷 * <span class="zc-req">必选</span></label>
+      <select id="cardVol"></select>
+      <div class="zc-note" id="cardVolNote">该卷当前有 1 个章纲</div>
+      <label>插入位置</label>
+      <select id="cardInsert"><option value="end">添加到卷的末尾</option><option value="start">添加到卷的开头</option></select>
+      <label>章节标题 * <span class="zc-req">必填</span></label>
+      <input id="cardTitle" placeholder="如: 黑铜钥匙">
+      <div class="zc-preview" id="cardPreview">新章纲将创建</div>
+      <div class="zc-tip">创建后在详情中补充并保存。</div>
+    </div>
+    <div class="zc-ft"><button class="btn ghost" data-close="cardCreateMask">取消</button><button class="btn" id="cardCreateConfirm">创建章纲</button></div>
+  </div>
+</div>
+
+<!-- 创建小说（仿马良） -->
+<div id="createMask">
+  <div class="create-dlg">
+    <div class="create-main">
+      <h2>创建小说</h2>
+      <div class="desc">填写小说基本信息，开始创作</div>
+      <div class="fld"><label>小说标题 *</label><input id="newTitle" placeholder="给作品起个名字"></div>
+      <div class="fld"><label>选择题材</label><div id="genres"></div></div>
+      <div class="fld"><label>小说简介</label><textarea id="newDesc" placeholder="在这里填写小说简介，也可以先写几句卖点…"></textarea></div>
+      <div class="dlg-btns"><button class="btn ghost" id="btnCancelNew">取消</button><button class="btn" id="btnCreateNovel">创建小说</button></div>
+    </div>
+    <div class="create-side">
+      <div class="side-card"><h3>书名生成（辅助）</h3>
+        <textarea id="titleBrief" placeholder="写清书名气质和关键词：例如深度权谋、冷峻历史、庙堂博弈…"></textarea>
+        <div style="margin-top:10px;"><button class="btn ghost" id="btnGenTitle">生成书名</button></div>
+        <div id="titleCands" style="margin-top:8px;font-size:12px;line-height:1.9;"></div>
+      </div>
+      <div class="side-card"><h3>简介生成（辅助）</h3>
+        <textarea id="introBrief" placeholder="写更完整的设定：主角身份、开局困境、金手指、反派、世界观…"></textarea>
+        <div style="margin-top:10px;"><button class="btn ghost" id="btnGenIntro">生成简介</button></div>
+        <div id="introCand" style="margin-top:8px;font-size:12px;line-height:1.7;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/store.js" defer></script>
+<script src="/js/ui-shell.js" defer></script>
+<script src="/js/assets.js" defer></script>
+<script src="/js/float-windows.js" defer></script>
+<script src="/js/left-panel.js" defer></script>
+<script src="/js/context-view.js" defer></script>
+<script src="/js/continue-view.js" defer></script>
+<script src="/js/outline-card.js" defer></script>
+<script src="/js/zhanggang-tools.js" defer></script>
+<script src="/js/app.js" defer></script>
+</body>
+</html>
