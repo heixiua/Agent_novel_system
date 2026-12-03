@@ -5,7 +5,7 @@
 !define APP_EXE "MoAn.exe"
 ; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist38 installer.nsi
 !ifndef DIST_DIR
-  !define DIST_DIR "dist40"
+  !define DIST_DIR "dist43"
 !endif
 
 Name "${APP_TITLE}"
