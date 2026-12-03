@@ -10,15 +10,18 @@ router = APIRouter(tags=["health"])
 
 @router.get("/api/health")
 async def health() -> dict:
+    # 审查 P3（#14）：原来报的是安装目录下的 library/（打包后不存在），
+    # 真实书稿在 data_dir/<uid>/<slug>，这里改报数据目录本身。
     return {
         "ok": True,
         "env": settings.env,
         "version": "0.1.0",
         "data_dir": str(settings.data_path),
+        "books_root": str(settings.data_path),
+        "books_root_exists": settings.data_path.is_dir(),
         "engine_dir": str(settings.engine_path),
         "engine_exists": settings.engine_path.is_dir(),
-        "library_dir": str(settings.library_path),
-        "library_exists": settings.library_path.is_dir(),
+        "new_book_root": str(settings.data_path),
         "corpus_dir": str(settings.corpus_path),
         "corpus_exists": settings.corpus_path.is_dir(),
         "config_dir": str(settings.config_path),

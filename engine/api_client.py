@@ -254,7 +254,22 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
                     "model": tier["model"], "temperature": temp,
                     "degraded": len(attempts) > 0, "attempts": attempts,
                     "prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"]}
-    return {"ok": False, "error": "全部档位失败", "attempts": attempts,
+    # 审查 P3（#16）：原来只回「全部档位失败」，断网和密钥过期长得一模一样。
+    # 按 attempts 归因，给用户一句能动手的话。
+    joined = " ".join(str(a.get("error") or a.get("skip") or "") for a in attempts).lower()
+    if not attempts:
+        hint = "没有可用档位（未配置模型或密钥）"
+    elif any(k in joined for k in ("connect", "timed out", "timeout", "network", "dns",
+                                   "unreachable", "ssl", "proxy", "connection")):
+        hint = "网络不通，检查本机网络/代理后重试"
+    elif any(k in joined for k in ("401", "403", "unauthorized", "invalid api key", "invalid_api_key",
+                                   "quota", "credit", "余额", "欠费")):
+        hint = "凭据或额度有问题，检查 API Key 与账户余额"
+    elif all(a.get("skip") for a in attempts):
+        hint = "所有档位都被跳过（缺密钥或 base_url）"
+    else:
+        hint = "上游返回错误，展开 attempts 看具体原因"
+    return {"ok": False, "error": f"全部档位失败：{hint}", "attempts": attempts,
             "degraded": True, "text": ""}
 
 

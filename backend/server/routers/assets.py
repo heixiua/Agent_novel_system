@@ -96,8 +96,11 @@ async def create_asset(
     book = await _own_book(book_id, user, session)
     if body.kind not in KINDS:
         raise HTTPException(status_code=400, detail=f"未知资产类型：{body.kind}")
+    # 审查 P3（#15）：纯空格能建成功，但列表里看不见名字，等于脏数据
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="名称不能为空（也不能只输入空格）")
 
-    safe_name = "".join(c for c in body.name if c.isalnum() or c in "-_\u4e00-\u9fff")[:60] or "asset"
+    safe_name = "".join(c for c in body.name.strip() if c.isalnum() or c in "-_\u4e00-\u9fff")[:60] or "asset"
     rel = f"canon/{body.kind}/{safe_name}.md"
     path = safe_join(Path(book.content_root), rel)
     path.parent.mkdir(parents=True, exist_ok=True)

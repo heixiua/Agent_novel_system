@@ -16,6 +16,7 @@ export function ChatPanel({
   draftText,
   onClose,
   onDraftChanged,
+  widthOverride,
 }: {
   bookId: string;
   chapter: number | null;
@@ -23,6 +24,8 @@ export function ChatPanel({
   onClose: () => void;
   /** 确认写入正文后回调，让工作台刷新 textarea */
   onDraftChanged: (text: string) => void;
+  /** 窄屏抽屉模式：宽度交给外层（100%），不参与拖拽 */
+  widthOverride?: string;
 }) {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sid, setSid] = useState<string | null>(null);
@@ -199,15 +202,17 @@ export function ChatPanel({
 
   return (
     <aside
-      className="relative flex shrink-0 flex-col overflow-hidden border-l border-line bg-left"
-      style={{ width }}
+      className="relative flex h-full shrink-0 flex-col overflow-hidden border-l border-line bg-left"
+      style={{ width: widthOverride ?? width }}
     >
       {/* 左边缘拖拽条（相对 aside 定位，加宽到 8px 便于抓取） */}
-      <div
-        className="absolute -left-1 top-0 z-20 h-full w-2 cursor-col-resize hover:bg-accent/60"
-        title="拖动调整宽度"
-        onMouseDown={() => { drag.current = true; document.body.style.cursor = "col-resize"; }}
-      />
+      {!widthOverride && (
+        <div
+          className="absolute -left-1 top-0 z-20 h-full w-2 cursor-col-resize hover:bg-accent/60"
+          title="拖动调整宽度"
+          onMouseDown={() => { drag.current = true; document.body.style.cursor = "col-resize"; }}
+        />
+      )}
       {/* 顶栏（照马良：智能体 + 模型 + 会话历史 + 新建 + 关闭） */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
         <IconSparkle size={14} />

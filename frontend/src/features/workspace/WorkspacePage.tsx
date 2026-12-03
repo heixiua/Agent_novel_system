@@ -42,6 +42,9 @@ import { ContextPanel } from "@/features/production/ContextPanel";
 import { ContinuePanel } from "@/features/production/ContinuePanel";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { SettingsPanel } from "@/features/workspace/SettingsPanel";
+import { BackupPanel } from "@/features/workspace/BackupPanel";
+import { StructureView } from "@/features/workspace/StructureView";
+import { TaskListView } from "@/features/workspace/TaskListView";
 
 /** 模式条（马良顶栏中段：纯图标，激活绿底） */
 type Mode = "write" | "structure" | "tasks" | "tools" | "catalog" | "outline" | "assets" | "search" | "focus";
@@ -122,6 +125,13 @@ export function WorkspacePage({ user }: { user: User }) {
   const [wholeArchiveOpen, setWholeArchiveOpen] = useState(false);
   // 设置面板（不同 agent 用不同模型）
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 备份/恢复弹窗（审查 P2 #11：替代 window.prompt）
+  const [backupOpen, setBackupOpen] = useState(false);
+  // 顶栏「工具」下拉
+  const [toolsOpen, setToolsOpen] = useState(false);
+  // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
 
   // 文档/档案多开 tab（马良：顶部可切换+×关闭）
   const [archiveTabs, setArchiveTabs] = useState<ArchiveTab[]>([]);
@@ -408,8 +418,23 @@ export function WorkspacePage({ user }: { user: User }) {
     setMode("write");
     try {
       const r = await api.readChapter(bookId, n);
-      setText(r.text);
-      setDirty(false);
+      // 审查 P2（#8）：刷新/崩溃后，本地暂存优先。只在本地内容比磁盘新时提示，
+      // 不自动覆盖磁盘，避免把旧内容顶掉别人的修改。
+      const local = readLocalDraft(n);
+      if (local && local.t !== r.text) {
+        const when = local.at ? new Date(local.at).toLocaleString() : "上次编辑";
+        if (confirm(`发现未保存的本地草稿（${when}），要恢复吗？\n选「取消」则丢弃该草稿、使用磁盘内容。`)) {
+          setText(local.t);
+          setDirty(true);
+        } else {
+          clearLocalDraft(n);
+          setText(r.text);
+          setDirty(false);
+        }
+      } else {
+        setText(r.text);
+        setDirty(false);
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "读取失败");
     }
@@ -420,9 +445,12 @@ export function WorkspacePage({ user }: { user: User }) {
     setSaving(true);
     setMsg("");
     try {
-      await api.updateChapter(bookId, activeCh, { text });
+      // 乐观锁：带上加载时那一版的 md5，服务端发现已变会返回 409 而不是静默覆盖
+      const base = chapters.find((c) => c.number === activeCh)?.md5;
+      await api.updateChapter(bookId, activeCh, { text, base_md5: base || undefined });
       setMsg("已保存");
       setDirty(false);
+      clearLocalDraft(activeCh);
       const ch = await api.listChapters(bookId);
       setChapters(ch.chapters);
     } catch (e) {
@@ -432,8 +460,48 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
-  const reloadAssets = async () => {
+  // ---------------- 本地暂存（审查 P2 #8：刷新丢未保存正文） ----------------
+  function localDraftKey(n: number) {
+    return `moan:draft:${bookId}:${n}`;
+  }
+  function stashLocalDraft(n: number, t: string) {
     try {
+      if (t) localStorage.setItem(localDraftKey(n), JSON.stringify({ t, at: Date.now() }));
+      else localStorage.removeItem(localDraftKey(n));
+    } catch {
+      /* 配额满/隐私模式：不影响主流程 */
+    }
+  }
+  function readLocalDraft(n: number): { t: string; at: number } | null {
+    try {
+      const raw = localStorage.getItem(localDraftKey(n));
+      if (!raw) return null;
+      const v = JSON.parse(raw) as { t?: string; at?: number };
+      return v && typeof v.t === "string" ? { t: v.t, at: v.at || 0 } : null;
+    } catch {
+      return null;
+    }
+  }
+  function clearLocalDraft(n: number) {
+    try {
+      localStorage.removeItem(localDraftKey(n));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // 有未保存内容时拦截关闭/刷新（浏览器原生确认；配合上面的本地暂存，双保险）
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  const reloadAssets = async () => {    try {
       const as = await api.listAssets(bookId);
       setAssets(as.assets);
       setCounts(as.counts);
@@ -571,52 +639,35 @@ export function WorkspacePage({ user }: { user: User }) {
 
   /** 整书备份 / 恢复（豆包审查 G-P0：没有恢复入口不能交付） */
   async function showBookBackups() {
+    // 审查 P2（#11）：原来是 window.prompt 手输 1/2/3，现在走可视弹窗
+    setBackupOpen(true);
+  }
+
+  /** 文件↔索引对账（工具面板） */
+  async function reindexBook() {
     try {
-      const r = await api.listBackups(bookId);
-      const list = r.backups;
-      const doBackup = () => {
-        void (async () => {
-          try {
-            setMsg("正在备份…");
-            const b = await api.createBackup(bookId);
-            setMsg(`已备份 ${b.files} 个文件（${b.size_mb}MB）→ ${b.filename}`);
-          } catch (e) {
-            setErr(e instanceof Error ? e.message : "备份失败");
-          }
-        })();
-      };
-      if (!list.length) {
-        const pick0 = window.prompt(
-          "这本书还没有备份。\n\n输入：\n  1 = 现在创建备份\n  2 = 导出整书 Markdown\n  3 = 导出整书纯文本\n（留空取消）",
-        );
-        if (pick0 === "1") doBackup();
-        else if (pick0 === "2") void exportWholeBook("md");
-        else if (pick0 === "3") void exportWholeBook("txt");
-        return;
-      }
-      const lines = list.map((b, i) =>
-        `${i + 1}. ${b.name}  (${b.size_mb}MB, ${b.mtime.replace("T", " ").slice(0, 19)})`);
-      const pick = window.prompt(
-        `《${r.book}》的备份（输入序号恢复）：\n${lines.join("\n")}\n\n` +
-        `其他输入：n = 新建备份 / md = 导出整书Markdown / txt = 导出整书纯文本\n` +
-        `恢复前会自动把当前内容另存一份，可回退。\n输入：`,
-      );
-      if (!pick) return;
-      if (pick === "n") { doBackup(); return; }
-      if (pick === "md") { void exportWholeBook("md"); return; }
-      if (pick === "txt") { void exportWholeBook("txt"); return; }
-      const idx = Number(pick) - 1;
-      if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) {
-        setErr("无效的序号"); return;
-      }
-      const target = list[idx];
-      if (!window.confirm(`确认恢复到「${target.name}」？\n当前内容会先另存一份备份。`)) return;
-      setMsg("正在恢复…");
-      const rr = await api.restoreBackup(bookId, target.name);
+      setMsg("正在对账…");
+      const r = await api.reindexBook(bookId);
       await reloadChapters();
-      setMsg(`已恢复：${rr.restored_from}（当前内容已另存）`);
+      setMsg(r.note || "对账完成");
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "备份/恢复失败");
+      setErr(e instanceof Error ? e.message : "对账失败");
+    }
+  }
+
+  /** 历史草稿：不需要当次生成的上下文也能重新预览/采纳 */
+  async function toggleDrafts() {
+    if (draftsOpen) {
+      setDraftsOpen(false);
+      return;
+    }
+    try {
+      const r = await api.listDrafts(bookId);
+      setDraftList(r.drafts);
+      setDraftsOpen(true);
+      setGenPanelOpen(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "读取草稿列表失败");
     }
   }
 
@@ -768,6 +819,11 @@ export function WorkspacePage({ user }: { user: User }) {
               <button
                 key={m.key}
                 onClick={() => {
+                  // 工具不是一个视图，是菜单（审查 P1 #3：原来看不出任何反应）
+                  if (m.key === "tools") {
+                    setToolsOpen((v) => !v);
+                    return;
+                  }
                   setMode(m.key);
                   if (m.key !== "outline") setOutline(null);
                   if (m.key !== "assets") setAsset(null);
@@ -1094,7 +1150,14 @@ export function WorkspacePage({ user }: { user: User }) {
         )}
 
         {/* ========== 内容区（min-w-0：小屏允许压缩，正文靠 reading-area 自身限宽） ========== */}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <main
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          style={
+            rightAsOverlay && (chatOpen || inspectorOpen) && mode !== "focus" && !showingCard
+              ? { paddingBottom: "45dvh" }  // 底部抽屉让位，正文不被盖住
+              : undefined
+          }
+        >
           {archiveTabs.length > 0 ? (
             <DocsWorkspace
               bookId={bookId}
@@ -1119,6 +1182,15 @@ export function WorkspacePage({ user }: { user: User }) {
             />
           ) : outline ? (
             <OutlineCard bookId={bookId} item={outline} onClose={() => setOutline(null)} />
+          ) : mode === "tasks" ? (
+            <TaskListView bookId={bookId} />
+          ) : mode === "structure" ? (
+            <StructureView
+              bookName={book?.name ?? ""}
+              chapters={chapters}
+              counts={counts}
+              assets={assets}
+            />
           ) : (
             <>
               {/* 正文头（马良：大号灰章号 + 24px 章名 + 右侧图标文字按钮） */}
@@ -1208,9 +1280,12 @@ export function WorkspacePage({ user }: { user: User }) {
                   ref={editorRef}
                   value={text}
                   onChange={(e) => {
-                    setText(e.target.value);
+                    const v = e.target.value;
+                    setText(v);
                     setDirty(true);
                     setMsg("");
+                    // 本地暂存（审查 P2 #8）：刷新/崩溃后能捞回来
+                    if (activeCh != null) stashLocalDraft(activeCh, v);
                   }}
                   spellCheck={false}
                   placeholder="在左侧选择章节开始写作…"
@@ -1230,6 +1305,13 @@ export function WorkspacePage({ user }: { user: User }) {
                             ? "生成完成（下面是草稿正文，未进正文）"
                             : "整章生成"}
                       </span>
+                      <button
+                        onClick={() => void toggleDrafts()}
+                        className="ml-auto rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                        title="磁盘上的历史草稿，可重新采纳"
+                      >
+                        历史草稿{draftsOpen ? " ▲" : ""}
+                      </button>
                       {genRunning && genProgress && (
                         <>
                           <span className="text-xs text-ink-3">
@@ -1283,6 +1365,39 @@ export function WorkspacePage({ user }: { user: User }) {
                         <IconClose size={14} />
                       </button>
                     </div>
+
+                    {/* 历史草稿列表（刷新后仍能找回磁盘上的草稿） */}
+                    {draftsOpen && (
+                      <div className="mb-2 max-h-40 overflow-y-auto rounded border border-line">
+                        {draftList.length === 0 ? (
+                          <p className="px-2 py-2 text-2xs text-ink-3">
+                            还没有草稿。先生成一章会在这里留下记录。
+                          </p>
+                        ) : (
+                          <ul>
+                            {draftList.slice(0, 20).map((d) => (
+                              <li key={d.name} className="flex items-center gap-2 border-b border-line/60 px-2 py-1 last:border-0">
+                                <span className="truncate text-2xs text-ink-2" title={d.name}>{d.name}</span>
+                                <span className="ml-auto shrink-0 text-2xs text-ink-3">
+                                  {new Date(d.created).toLocaleString().slice(5, 16)}
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    if (confirm(`用这份草稿覆盖当前第 ${activeCh} 章正文？`)) {
+                                      void adoptDraft(d.name);
+                                      setDraftsOpen(false);
+                                    }
+                                  }}
+                                  className="shrink-0 rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                                >
+                                  采纳
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
 
                     {/* 生成前：指令输入（留空按章纲卡写） */}
                     {!genRunning && !genResult && (
@@ -1406,7 +1521,9 @@ export function WorkspacePage({ user }: { user: User }) {
           <div
             className={
               rightAsOverlay
-                ? "absolute inset-y-0 right-0 z-30 shadow-[-8px_0_24px_rgba(0,0,0,0.10)]"
+                ? // 审查 P2（#9）：911 宽下侧栏浮层会盖掉约 42% 正文。
+                  // 窄屏改成底部抽屉（占下半屏），正文上半屏完整可读。
+                  "absolute inset-x-0 bottom-0 z-30 h-[45dvh] w-full overflow-hidden border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.10)]"
                 : "relative shrink-0"
             }
           >
@@ -1414,6 +1531,7 @@ export function WorkspacePage({ user }: { user: User }) {
               bookId={bookId}
               chapter={activeCh}
               draftText={text}
+              widthOverride={rightAsOverlay ? "100%" : undefined}
               onClose={() => setChatOpen(false)}
               onDraftChanged={(t) => { setText(t); setDirty(false); }}
             />
@@ -1422,12 +1540,12 @@ export function WorkspacePage({ user }: { user: User }) {
         {inspectorOpen && !chatOpen && mode !== "focus" && !showingCard && (
           <aside
             className={
-              "flex flex-col overflow-hidden border-l border-line bg-left " +
+              "flex flex-col overflow-hidden border-line bg-left " +
               (rightAsOverlay
-                ? "absolute inset-y-0 right-0 z-30 shadow-[-8px_0_24px_rgba(0,0,0,0.10)]"
-                : "relative shrink-0")
+                ? "absolute inset-x-0 bottom-0 z-30 h-[45dvh] w-full border-t shadow-[0_-8px_24px_rgba(0,0,0,0.10)]"
+                : "relative shrink-0 border-l")
             }
-            style={{ width: rightWidth }}
+            style={rightAsOverlay ? undefined : { width: rightWidth }}
           >
             <div className="px-4 pt-4">
               <h3 className="mb-3 text-[13px] font-medium text-ink">装配快照</h3>
@@ -1543,6 +1661,61 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {/* 设置面板（不同 agent 用不同模型） */}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+
+      {/* 备份 / 恢复（审查 P2 #11：可视弹窗替代 window.prompt） */}
+      {backupOpen && (
+        <BackupPanel
+          bookId={bookId}
+          bookName={book?.name ?? ""}
+          onClose={() => setBackupOpen(false)}
+          onRestored={() => void reloadChapters()}
+          onExport={(fmt) => {
+            setBackupOpen(false);
+            void exportWholeBook(fmt);
+          }}
+        />
+      )}
+
+      {/* 工具面板（审查 P1 #3：原来点「工具」没有任何反应） */}
+      {toolsOpen && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/20" onClick={() => setToolsOpen(false)}>
+          <div
+            className="w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="工具"
+          >
+            <div className="flex items-center border-b border-line px-4 py-3">
+              <h3 className="font-serif text-[15px] font-semibold text-ink">工具</h3>
+              <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setToolsOpen(false)} aria-label="关闭">✕</button>
+            </div>
+            <ul className="flex flex-col p-2">
+              {(
+                [
+                  ["备份 / 恢复（整书）", () => setBackupOpen(true)],
+                  ["导出整书 Markdown", () => void exportWholeBook("md")],
+                  ["导出整书纯文本", () => void exportWholeBook("txt")],
+                  ["重新对账（文件↔索引）", () => void reindexBook()],
+                  ["模型与 AI 设置", () => setSettingsOpen(true)],
+                  ["全书档案", () => setWholeArchiveOpen(true)],
+                ] as [string, () => void][]
+              ).map(([label, act]) => (
+                <li key={label}>
+                  <button
+                    onClick={() => {
+                      setToolsOpen(false);
+                      act();
+                    }}
+                    className="w-full rounded px-3 py-2 text-left text-xs text-ink-2 hover:bg-line/60"
+                  >
+                    {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* 光标级定向续写悬浮面板（借鉴 AI-Novel 6 意图 + 多候选，人工确认插入） */}
       {continueOpen && activeCh != null && (

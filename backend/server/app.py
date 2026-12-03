@@ -96,20 +96,25 @@ async def lifespan(app: FastAPI):
                     log.info("已加载 %d 个自定义模型（按用户隔离）", total)
             except Exception as e:
                 log.warning("加载自定义模型失败：%s", e)
-            # 孤儿 running 任务（书已不存在）标 failed
+            # 重启即中断：本进程刚起来，不可能有任务真在跑。
+            # 审查 P1（#2）：原来只清「书已不存在」的孤儿，导致杀进程后任务
+            # 永远停在 running/40%，界面永远转圈。这里全量收敛，绝不留 running。
             live_books = set((await session.execute(select(Book.id))).scalars().all())
             stuck = (await session.execute(
-                select(Task).where(Task.status == "running")
+                select(Task).where(Task.status.in_(("running", "pending")))
             )).scalars().all()
             m = 0
             for t in stuck:
                 if t.book_id and t.book_id not in live_books:
                     t.status = "failed"
                     t.error = "启动时发现所属小说已不存在，标记为失败"
-                    m += 1
+                else:
+                    t.status = "failed"
+                    t.error = "服务重启导致任务中断（未产出结果），可重新发起生成"
+                m += 1
             if m:
                 await session.commit()
-                log.info("启动清理：标记 %d 个孤儿 running 任务为失败", m)
+                log.info("启动清理：%d 个未完成任务标记为失败（重启中断）", m)
         except Exception as e:
             log.warning("启动清理失败（不影响服务）：%s", e)
 

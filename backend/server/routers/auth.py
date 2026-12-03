@@ -10,9 +10,12 @@ from lib.config import settings
 from lib.db import get_session
 from lib.models import User
 from server.auth import (
+    bump_pwd_ver,
     create_access_token,
     get_current_user,
+    get_pwd_ver,
     hash_password,
+    oauth2_scheme,
     verify_password,
 )
 
@@ -46,11 +49,34 @@ async def login(body: LoginIn, session: AsyncSession = Depends(get_session)) -> 
     user = (await session.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码不正确")
-    return TokenOut(access_token=create_access_token(user.id), user=_user_dict(user))
+    return TokenOut(access_token=create_access_token(user.id, await get_pwd_ver(session, user.id)),
+                    user=_user_dict(user))
 
 
 @router.post("/register", response_model=TokenOut)
-async def register(body: RegisterIn, session: AsyncSession = Depends(get_session)) -> TokenOut:
+async def register(
+    body: RegisterIn,
+    session: AsyncSession = Depends(get_session),
+    token: str | None = Depends(oauth2_scheme),
+) -> TokenOut:
+    """注册。
+
+    审查 P2（#5）：原来不鉴权，任何人都能建号。现在默认关闭；
+    需要开放时设 MOAN_ALLOW_REGISTER=1；或由已登录的管理员代建。
+    """
+    from server.auth import decode_token_payload
+
+    payload = decode_token_payload(token) if token else None
+    caller = None
+    if payload and payload.get("sub"):
+        caller = (await session.execute(select(User).where(User.id == str(payload["sub"])))).scalar_one_or_none()
+    if not settings.allow_register:
+        if caller is None or not caller.is_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="注册已关闭（单机版默认不开放）。如需新增账号：用管理员账号登录后创建，"
+                       "或启动时设置环境变量 MOAN_ALLOW_REGISTER=1",
+            )
     exists = (await session.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
     if exists is not None:
         raise HTTPException(status_code=400, detail="用户名已被占用")
@@ -62,7 +88,7 @@ async def register(body: RegisterIn, session: AsyncSession = Depends(get_session
     session.add(user)
     await session.commit()
     await session.refresh(user)
-    return TokenOut(access_token=create_access_token(user.id), user=_user_dict(user))
+    return TokenOut(access_token=create_access_token(user.id, 0), user=_user_dict(user))
 
 
 @router.get("/me")
@@ -143,5 +169,13 @@ async def change_password(
         session.add(Setting(user_id=user.id, key=PWD_CHANGED_KEY, value="1"))
     else:
         row.value = "1"
+    # 审查 P2（#4）：改密即吊销所有旧 token（pv+1），并直接发一张新 token 给当前会话，
+    # 免得用户改完密码立刻被踢下线。
+    ver = await bump_pwd_ver(session, user.id)
     await session.commit()
-    return {"ok": True, "note": "密码已更新，下次登录生效"}
+    return {
+        "ok": True,
+        "note": "密码已更新，其他设备上的登录已失效",
+        "access_token": create_access_token(user.id, ver),
+        "token_type": "bearer",
+    }

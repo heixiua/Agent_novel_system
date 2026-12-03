@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import type { Book, User } from "@/api/types";
 
+type TrashItem = { slug: string; name: string; genre: string; deleted_at: string | null; bytes: number };
+
 export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
@@ -10,6 +12,13 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [genre, setGenre] = useState("");
+  // 审查 P2（#13）：空书名点创建原来毫无反馈
+  const [formErr, setFormErr] = useState("");
+  // 审查 P2（#6）：删除 + 回收站
+  const [confirmDel, setConfirmDel] = useState("");
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
+  const [busy, setBusy] = useState("");
 
   async function load() {
     setLoading(true);
@@ -30,15 +39,57 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    const n = name.trim();
+    if (!n) {
+      setFormErr("书名不能为空（也不能只输空格）");
+      return;
+    }
+    setFormErr("");
     try {
-      await api.createBook(name.trim(), genre.trim());
+      await api.createBook(n, genre.trim());
       setName("");
       setGenre("");
       setCreating(false);
       await load();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "创建失败");
+      setFormErr(e instanceof Error ? e.message : "创建失败");
+    }
+  }
+
+  async function remove(b: Book) {
+    setBusy(b.id);
+    try {
+      await api.deleteBook(b.id);
+      setConfirmDel("");
+      setErr("");
+      await load();
+      if (trashOpen) await loadTrash();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "删除失败");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function loadTrash() {
+    try {
+      const r = await api.listTrash();
+      setTrash(r.items);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "读取回收站失败");
+    }
+  }
+
+  async function restore(slug: string) {
+    setBusy(slug);
+    try {
+      await api.restoreTrash(slug);
+      await loadTrash();
+      await load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "恢复失败");
+    } finally {
+      setBusy("");
     }
   }
 
@@ -52,6 +103,15 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
           </p>
         </div>
         <div className="flex items-center gap-4">
+          <button
+            onClick={() => {
+              setTrashOpen((v) => !v);
+              if (!trashOpen) void loadTrash();
+            }}
+            className="text-sm text-ink-3 hover:text-ink"
+          >
+            回收站{trash.length ? `（${trash.length}）` : ""}
+          </button>
           <Link to="/tasks" className="text-sm text-ink-3 hover:text-ink">
             运行记录
           </Link>
@@ -72,18 +132,19 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       </div>
 
       {creating && (
-        <form onSubmit={create} className="mb-8 rounded-lg bg-left p-5">
+        <form onSubmit={create} className="mb-8 rounded-lg bg-left p-5" noValidate>
           <label className="mb-1 block text-sm text-ink-2" htmlFor="bname">
             小说标题
           </label>
           <input
             id="bname"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { setName(e.target.value); if (formErr) setFormErr(""); }}
             placeholder="给作品起个名字"
-            className="mb-4 w-full rounded-md border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
+            className="mb-1 w-full rounded-md border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
           />
-          <label className="mb-1 block text-sm text-ink-2" htmlFor="bgenre">
+          {formErr && <p className="mb-2 text-xs text-danger" role="alert">{formErr}</p>}
+          <label className="mb-1 mt-2 block text-sm text-ink-2" htmlFor="bgenre">
             题材（可选）
           </label>
           <input
@@ -112,19 +173,75 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {books.map((b) => (
-            <li key={b.id}>
+            <li key={b.id} className="group relative">
               <Link
                 to={`/books/${b.id}`}
                 className="block rounded-lg bg-left px-5 py-4 transition-colors hover:bg-active"
               >
-                <p className="font-serif text-lg font-semibold">{b.name}</p>
+                <p className="pr-10 font-serif text-lg font-semibold">{b.name}</p>
                 <p className="mt-1 text-sm text-ink-3">
                   {b.genre || "未设题材"} · {b.phase}
                 </p>
               </Link>
+              {confirmDel === b.id ? (
+                <div className="absolute right-3 top-3 flex items-center gap-1 rounded bg-paper/95 px-1 py-0.5 shadow">
+                  <span className="text-2xs text-danger">确认删除？</span>
+                  <button
+                    disabled={busy === b.id}
+                    onClick={(e) => { e.preventDefault(); void remove(b); }}
+                    className="rounded px-1.5 py-0.5 text-2xs text-danger hover:bg-danger/10 disabled:opacity-50"
+                  >
+                    删除
+                  </button>
+                  <button
+                    onClick={(e) => { e.preventDefault(); setConfirmDel(""); }}
+                    className="rounded px-1.5 py-0.5 text-2xs text-ink-3 hover:bg-line/60"
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={(e) => { e.preventDefault(); setConfirmDel(b.id); }}
+                  title="删除（可在回收站恢复）"
+                  className="absolute right-3 top-3 rounded px-1.5 py-0.5 text-2xs text-ink-3 opacity-0 transition-opacity hover:bg-line/60 hover:text-danger group-hover:opacity-100"
+                >
+                  删除
+                </button>
+              )}
             </li>
           ))}
         </ul>
+      )}
+
+      {trashOpen && (
+        <section className="mt-10 border-t border-line pt-6">
+          <h2 className="mb-3 text-lg font-semibold">回收站</h2>
+          {trash.length === 0 ? (
+            <p className="text-sm text-ink-3">回收站是空的。删掉的书会先放这里，随时可以恢复。</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {trash.map((t) => (
+                <li key={t.slug} className="flex items-center gap-3 rounded-md bg-left px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{t.name}</p>
+                    <p className="text-2xs text-ink-3">
+                      {t.genre || "未设题材"} · 删除于 {t.deleted_at ? t.deleted_at.replace("T", " ").slice(0, 16) : "未知"} ·{" "}
+                      {(t.bytes / 1024).toFixed(0)} KB
+                    </p>
+                  </div>
+                  <button
+                    disabled={busy === t.slug}
+                    onClick={() => void restore(t.slug)}
+                    className="ml-auto shrink-0 rounded border border-line px-3 py-1 text-xs text-ink-2 hover:bg-line/50 disabled:opacity-50"
+                  >
+                    恢复
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
     </div>
   );

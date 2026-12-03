@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     jwt_secret: str = ""  # 生产必须设置，dev 自动生成
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24 * 7
+    # 审查 P2（#5）：注册默认关闭。单机内测没有公开注册的必要，
+    # 开放等于任何人都能在局域网里建号。需要时设 MOAN_ALLOW_REGISTER=1。
+    allow_register: bool = False
 
     # 内容真源（沿用现有的文件即真源目录）
     novel_engine_dir: str = ""

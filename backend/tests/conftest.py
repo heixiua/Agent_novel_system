@@ -25,6 +25,11 @@ def isolated_data_dir(tmp_path_factory):
     os.environ["NOVEL_WEB_GATEWAY"] = "0"  # 不挂网关，避免外部依赖
     os.environ["DEBUG"] = "false"
     os.environ["MOAN_ADMIN_PASSWORD"] = "Test#Admin2026"  # 固定初始密码便于测试
+    # 审查 P2（#5）：注册默认关闭。测试要造第二用户，这里显式打开；
+    # 关闭行为本身由 test_security::test_register_closed_by_default 单独验证。
+    from lib.config import settings
+
+    settings.allow_register = True
     yield d
 
 
@@ -52,11 +57,8 @@ def token(client):
                          json={"old_password": "Test#Admin2026",
                                "new_password": "Test#Admin2026x"}, headers=h)
         assert cp.status_code == 200, cp.text
-        # 改密后旧 token 仍有效（JWT 不看密码），但后续用新密码登录更真实
-        r2 = client.post("/api/auth/login",
-                         json={"username": "admin", "password": "Test#Admin2026x"})
-        assert r2.status_code == 200, r2.text
-        tok = r2.json()["access_token"]
+        # 审查 P2（#4）：改密即吊销旧 token，这里直接用返回的新 token 继续
+        tok = cp.json().get("access_token") or tok
     return tok
 
 

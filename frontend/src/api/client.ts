@@ -73,6 +73,27 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
       const obj = data as Record<string, unknown>;
       const detail = obj.detail ?? obj.error;
       if (typeof detail === "string" && detail.trim()) msg = detail;
+      // 审查 P2（#10）：FastAPI 422 的 detail 是数组，原来被丢弃，界面只剩「请求失败（422）」。
+      // 这里把字段名 + 具体原因拼出来，用户才知道是哪一格超限。
+      else if (Array.isArray(detail)) {
+        const parts = detail
+          .map((d) => {
+            const it = d as { loc?: (string | number)[]; msg?: string; type?: string };
+            const field = (it.loc || []).filter((x) => x !== "body").join(".");
+            let why = it.msg || "";
+            if (it.type === "string_too_long") {
+              const m = /at most (\d+) characters/.exec(why);
+              why = m ? `超长（上限 ${m[1]} 字）` : "超长";
+            } else if (it.type === "string_too_short") {
+              why = "太短";
+            } else if (it.type === "missing") {
+              why = "必填";
+            }
+            return field ? `${field}：${why}` : why;
+          })
+          .filter(Boolean);
+        if (parts.length) msg = `参数不合法 → ${parts.join("；")}`;
+      }
     }
     // 服务端只说「Method Not Allowed」时补上方法与路径，否则没人知道是哪个请求
     if (res.status === 405 || /method not allowed/i.test(msg)) {
@@ -106,6 +127,17 @@ export const api = {
   createBook: (name: string, genre = "") =>
     request<{ ok: boolean; book: import("./types").Book }>("/books", { method: "POST", body: { name, genre } }),
   getBook: (id: string) => request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`),
+  deleteBook: (id: string) =>
+    request<{ ok: boolean; archived_to: string }>(`/books/${id}`, { method: "DELETE" }),
+  listTrash: () =>
+    request<{ ok: boolean; items: { slug: string; name: string; genre: string; deleted_at: string | null; bytes: number }[] }>(
+      "/books/trash",
+    ),
+  restoreTrash: (slug: string) =>
+    request<{ ok: boolean; book: import("./types").Book }>(
+      `/books/trash/${encodeURIComponent(slug)}/restore`,
+      { method: "POST" },
+    ),
 
   // 章节
   listChapters: (bookId: string) =>
@@ -122,7 +154,7 @@ export const api = {
       `/books/${bookId}/chapters/insert`,
       { method: "POST", body: { anchor, where } },
     ),
-  updateChapter: (bookId: string, n: number, patch: { title?: string; text?: string }) =>
+  updateChapter: (bookId: string, n: number, patch: { title?: string; text?: string; base_md5?: string }) =>
     request<{ ok: boolean; chapter: import("./types").Chapter }>(`/books/${bookId}/chapters/${n}`, {
       method: "PATCH",
       body: patch,
@@ -158,9 +190,13 @@ export const api = {
       initial_password_file?: string; initial_password_file_exists?: boolean }>(
       "/auth/password-status"),
   changePassword: (oldPassword: string, newPassword: string) =>
-    request<{ ok: boolean; note: string }>("/auth/change-password", {
+    request<{ ok: boolean; note: string; access_token?: string }>("/auth/change-password", {
       method: "POST",
       body: { old_password: oldPassword, new_password: newPassword },
+    }).then((r) => {
+      // 审查 P2（#4）：改密后旧 token 失效，后端会发一张新的，立刻换掉
+      if (r.access_token) setToken(r.access_token);
+      return r;
     }),
   chapterVersions: (bookId: string, n: number) =>
     request<{ ok: boolean; versions: { name: string; size: number; mtime: string }[]; current: string }>(
@@ -290,9 +326,18 @@ export const api = {
       `/tasks/${taskId}/cancel`,
       { method: "POST" },
     ),
+  retryTask: (taskId: string) =>
+    request<{ ok: boolean; task?: { status: string }; note?: string }>(`/tasks/${taskId}/retry`, {
+      method: "POST",
+    }),
   exportBook: (bookId: string, fmt: "md" | "txt" = "md") =>
     request<{ ok: boolean; filename: string; text: string; chapters: number; words: number; missing_files: number[]; note: string }>(
       `/books/${bookId}/export?fmt=${fmt}`,
+    ),
+  reindexBook: (bookId: string) =>
+    request<{ ok: boolean; added: unknown[]; fixed_md5: unknown[]; fixed_path: unknown[]; missing: number[]; note: string }>(
+      `/books/${bookId}/reindex`,
+      { method: "POST" },
     ),
   // AI 通道（我方自己的接口，包装 vendored 后端能力；UI 我方实现）
   // 注：原 webAiGateway(/web-ai/gateway) 已随豆包 DOM 通道删除，后端无此路由
@@ -495,11 +540,15 @@ export const api = {
     ),
   listDrafts: (bookId: string) =>
     request<{ ok: boolean; drafts: import("./types").DraftItem[] }>(`/books/${bookId}/drafts`),
-  adoptDraft: (bookId: string, name: string) =>
-    request<{ ok: boolean; adopted_to: string; word_count: number }>(
-      `/books/${bookId}/drafts/${encodeURIComponent(name)}/adopt`,
+  adoptDraft: (bookId: string, name: string) => {
+    // 审查 P1（#1）：调用方可能传 "drafts/ch01.json" 相对路径，
+    // 直接 encode 后 %2F 让路由匹配不上 → 405。统一取 basename。
+    const base = name.replace(/^.*[\\/]/, "");
+    return request<{ ok: boolean; adopted_to: string; word_count: number }>(
+      `/books/${bookId}/drafts/${encodeURIComponent(base)}/adopt`,
       { method: "POST" },
-    ),
+    );
+  },
 
   // 真实生成（LLM）
   generateChapter: (bookId: string, n: number, instruction: string, check = true) =>

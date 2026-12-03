@@ -44,6 +44,9 @@ class ChapterIn(BaseModel):
 class ChapterPatch(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     text: str | None = None
+    # 乐观锁（审查 P2 #7）：客户端加载时拿到的 md5。传了且与库内不一致 → 409，
+    # 避免两个窗口同开一章时后保存的静默覆盖先保存的。
+    base_md5: str | None = Field(default=None, max_length=64)
 
 
 async def _own_book(book_id: str, user: User, session: AsyncSession) -> Book:
@@ -160,6 +163,13 @@ async def update_chapter(
     if body.title is not None:
         ch.title = body.title
     if body.text is not None:
+        # 乐观锁：客户端带着旧 md5 来保存，而服务端已不是那个版本 → 拒绝，别静默覆盖
+        if body.base_md5 is not None and ch.md5 and body.base_md5 != ch.md5:
+            raise HTTPException(
+                status_code=409,
+                detail="这一章已被其它窗口修改过（版本不一致）。请刷新后再改，"
+                       "否则你的修改会覆盖掉别人的内容。",
+            )
         path = safe_join(Path(book.content_root), ch.rel_path)
         # 写前备份（保留可恢复）
         if path.is_file():

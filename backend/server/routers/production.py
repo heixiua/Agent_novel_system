@@ -264,19 +264,30 @@ async def list_drafts(
     return {"ok": True, "drafts": items}
 
 
-@router.post("/{book_id}/drafts/{name}/adopt")
+@router.post("/{book_id}/drafts/{name:path}/adopt")
 async def adopt_draft(
     book_id: str,
     name: str,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """采纳草稿：把草稿里的正文写进正式章节（需草稿含 text 字段）。"""
+    """采纳草稿：把草稿里的正文写进正式章节（需草稿含 text 字段）。
+
+    审查 P1（#1）：前端曾把 `drafts/ch01.json` 整段塞进 {name}，编码成 %2F 后
+    路由匹配不上直接 405。这里用 `:path` 兜住两种写法，并统一取 basename，
+    调用方传相对路径或纯文件名都能工作。
+    """
+    import hashlib
+
+    name = Path(name).name
+    if not name or not name.endswith(".json"):
+        raise HTTPException(status_code=400, detail="草稿名不合法（应形如 ch01_20261203_120000.json）")
     book = await _own_book(book_id, user, session)
     root = Path(book.content_root)
     dpath = safe_join(root, f"drafts/{name}")
     if not dpath.is_file():
-        raise HTTPException(status_code=404, detail="草稿不存在")
+        raise HTTPException(status_code=404, detail=f"草稿不存在：drafts/{name}")
+
 
     try:
         data = json.loads(dpath.read_text(encoding="utf-8"))
@@ -308,7 +319,10 @@ async def adopt_draft(
         session.add(ch)
     else:
         ch.word_count = len(re.sub(r"\s+", "", text))
+    # 审查 P3（#18）：采纳只改字数、md5 陈旧，要等重启对账才修。这里同步写回。
+    ch.md5 = hashlib.md5(text.encode("utf-8")).hexdigest()
     await session.commit()
+
 
     return {"ok": True, "adopted_to": rel, "word_count": ch.word_count}
 
@@ -538,6 +552,17 @@ async def generate_chapter_async(
     _register_runners_once()  # 懒注册（幂等）：确保 runner 在，不依赖 lifespan
     task_worker.start_worker()  # 懒启动（幂等）：保证有消费端
     book = await _own_book(book_id, user, session)
+
+    # 审查 P3（#17）：空指令 + 装配内容不足时，原来会先建一条任务再在 worker 里失败，
+    # 任务列表里平白多一条红记录。这里在入队前拦掉，直接给可操作提示。
+    if not (body.instruction or "").strip():
+        pre = await assemble_context(book_id, number, DEFAULT_BUDGET, user, session)
+        if pre.get("total_bytes", 0) < 100:
+            raise HTTPException(
+                status_code=400,
+                detail="本章没有可写的输入：既没有章纲卡/设定/上文，也没有给指令。"
+                       "先在生成框里写一句（写什么、什么风格、结尾留什么钩子），或先补章纲卡。",
+            )
 
     # 幂等：同样请求已成功过 → 直接回放
     from server.services import idempotency_service as idem

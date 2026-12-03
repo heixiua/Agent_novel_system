@@ -22,6 +22,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=Fals
 
 # 「已完成首次改密」标记的 setting key（换密码成功后置 1）
 PWD_CHANGED_KEY = "password_changed"
+# 密码版本号：改密 +1，旧 token 里的 pv 对不上即失效
+# 审查 P2（#4）：原来改密只换 hash，已签发 JWT 仍能用到过期（最长 7 天）
+PWD_VER_KEY = "pwd_ver"
 
 
 def hash_password(raw: str) -> str:
@@ -35,23 +38,62 @@ def verify_password(raw: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: str) -> str:
+def create_access_token(user_id: str, pwd_ver: int = 0) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user_id,
+        "pv": int(pwd_ver),
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
     return jwt.encode(payload, settings.secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_token(token: str) -> str | None:
+def decode_token_payload(token: str) -> dict | None:
     try:
-        payload = jwt.decode(token, settings.secret, algorithms=[settings.jwt_algorithm])
-        sub = payload.get("sub")
-        return str(sub) if sub else None
+        return jwt.decode(token, settings.secret, algorithms=[settings.jwt_algorithm])
     except jwt.PyJWTError:
         return None
+
+
+def decode_token(token: str) -> str | None:
+    payload = decode_token_payload(token)
+    if not payload:
+        return None
+    sub = payload.get("sub")
+    return str(sub) if sub else None
+
+
+async def get_pwd_ver(session: AsyncSession, user_id: str) -> int:
+    """读该用户的密码版本号；没有记录视为 0（老库兼容）。"""
+    from lib.models import Setting
+
+    row = (await session.execute(
+        select(Setting).where(Setting.user_id == user_id, Setting.key == PWD_VER_KEY)
+    )).scalar_one_or_none()
+    try:
+        return int(row.value) if row and row.value else 0
+    except ValueError:
+        return 0
+
+
+async def bump_pwd_ver(session: AsyncSession, user_id: str) -> int:
+    """改密时递增版本号，返回新值。"""
+    from lib.models import Setting
+
+    row = (await session.execute(
+        select(Setting).where(Setting.user_id == user_id, Setting.key == PWD_VER_KEY)
+    )).scalar_one_or_none()
+    new = 1
+    if row is None:
+        session.add(Setting(user_id=user_id, key=PWD_VER_KEY, value="1"))
+    else:
+        try:
+            new = int(row.value or 0) + 1
+        except ValueError:
+            new = 1
+        row.value = str(new)
+    return new
 
 
 async def get_current_user(
@@ -60,12 +102,19 @@ async def get_current_user(
 ) -> User:
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录")
-    user_id = decode_token(token)
+    payload = decode_token_payload(token)
+    user_id = str(payload.get("sub")) if payload and payload.get("sub") else ""
     if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="登录状态已失效")
     user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
+    # 密码改过 → 之前签发的 token 全部作废（审查 P2 #4）
+    if int(payload.get("pv") or 0) != await get_pwd_ver(session, user_id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="密码已修改，请重新登录",
+        )
     return user
 
 

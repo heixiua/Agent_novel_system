@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -100,6 +101,82 @@ async def create_book(
     return {"ok": True, "book": _book_dict(book)}
 
 
+@router.get("/trash")
+async def list_trash(user: User = Depends(get_current_user)) -> dict:
+    """回收站（审查 P2 #6：删掉的书原来只能靠手翻 _trash 找回来）。"""
+    root = settings.data_path / "_trash" / user.id
+    if not root.is_dir():
+        return {"ok": True, "items": []}
+    items = []
+    for p in sorted(root.iterdir()):
+        if not p.is_dir():
+            continue
+        meta = {}
+        try:
+            mf = p / "_meta.json"
+            if mf.is_file():
+                import json as _json
+
+                meta = _json.loads(mf.read_text(encoding="utf-8"))
+        except Exception:
+            meta = {}
+        try:
+            st = p.stat()
+            size = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+        except Exception:
+            st, size = None, 0
+        items.append(
+            {
+                "slug": p.name,
+                "name": meta.get("name") or p.name,
+                "genre": meta.get("genre", ""),
+                "deleted_at": meta.get("deleted_at") or (
+                    datetime.fromtimestamp(st.st_mtime).isoformat() if st else None),
+                "bytes": size,
+            }
+        )
+    return {"ok": True, "items": items}
+
+
+@router.post("/trash/{slug}/restore")
+async def restore_trash(
+    slug: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """从回收站恢复一本书：目录移回原位置 + 重建 DB 记录 + 对账索引。"""
+    import json as _json
+
+    src = settings.data_path / "_trash" / user.id / slug
+    if not src.is_dir():
+        raise HTTPException(status_code=404, detail="回收站里没有这本书")
+    dst = settings.data_path / user.id / slug
+    if dst.exists():
+        raise HTTPException(status_code=409, detail="同名目录已存在，无法恢复（可能已恢复过或又建了同名书）")
+    meta = {}
+    try:
+        mf = src / "_meta.json"
+        if mf.is_file():
+            meta = _json.loads(mf.read_text(encoding="utf-8"))
+            mf.unlink()
+    except Exception:
+        meta = {}
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dst))
+    book = Book(owner_id=user.id, slug=slug, name=meta.get("name") or slug,
+                genre=meta.get("genre", ""), content_root=str(dst))
+    session.add(book)
+    await session.commit()
+    await session.refresh(book)
+    try:
+        from server.services import reindex_service
+
+        await reindex_service.reconcile_book(session, book)
+    except Exception:
+        pass
+    return {"ok": True, "book": _book_dict(book)}
+
+
 @router.get("/{book_id}")
 async def get_book(
     book_id: str,
@@ -143,6 +220,19 @@ async def delete_book(
         trash.parent.mkdir(parents=True, exist_ok=True)
         if trash.exists():
             shutil.rmtree(trash, ignore_errors=True)
+        # 记一份元信息，恢复时才知道书名与题材（审查 P2 #6）
+        try:
+            import json as _json
+
+            (root / "_meta.json").write_text(
+                _json.dumps(
+                    {"name": book.name, "genre": book.genre, "slug": book.slug,
+                     "deleted_at": datetime.now().isoformat(timespec="seconds")},
+                    ensure_ascii=False, indent=2),
+                encoding="utf-8", newline="\n",
+            )
+        except Exception:
+            pass
         shutil.move(str(root), str(trash))
     return {"ok": True, "archived_to": str(settings.data_path / "_trash" / user.id / book.slug)}
 

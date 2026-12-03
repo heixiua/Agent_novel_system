@@ -113,3 +113,49 @@ def test_new_user_not_flagged_as_must_change(client):
     tok = r.json()["access_token"]
     st = client.get("/api/auth/password-status", headers={"Authorization": "Bearer " + tok})
     assert st.json()["must_change"] is False, st.text
+
+
+def test_register_closed_by_default(client, auth):
+    """审查 P2（#5）：未开开关时，匿名注册必须 403；管理员带 token 仍可建号。"""
+    import os
+
+    from lib.config import settings
+
+    old = settings.allow_register
+    settings.allow_register = False
+    try:
+        uname = "anon" + os.urandom(3).hex()
+        r = client.post("/api/auth/register",
+                        json={"username": uname, "password": "Anon#2026x", "display_name": "a"})
+        assert r.status_code == 403, r.text
+        # 管理员代建放行
+        r2 = client.post("/api/auth/register",
+                         json={"username": uname + "b", "password": "Anon#2026x", "display_name": "a"},
+                         headers=auth)
+        assert r2.status_code == 200, r2.text
+    finally:
+        settings.allow_register = old
+
+
+def test_old_token_revoked_after_password_change(client):
+    """审查 P2（#4）：改密后，改密前签发的 token 必须立刻 401。"""
+    import os
+
+    uname = "pwd" + os.urandom(3).hex()
+    r = client.post("/api/auth/register",
+                    json={"username": uname, "password": "Old#2026xx", "display_name": "p"})
+    assert r.status_code == 200, r.text
+    old_tok = r.json()["access_token"]
+    H = {"Authorization": "Bearer " + old_tok}
+
+    cp = client.post("/api/auth/change-password",
+                     json={"old_password": "Old#2026xx", "new_password": "New#2026yy"}, headers=H)
+    assert cp.status_code == 200, cp.text
+    assert cp.json().get("access_token"), "改密应返回新 token，避免把当前会话踢掉"
+
+    # 旧 token 失效
+    assert client.get("/api/books", headers=H).status_code == 401
+    # 新 token 可用
+    new_h = {"Authorization": "Bearer " + cp.json()["access_token"]}
+    assert client.get("/api/books", headers=new_h).status_code == 200
+
