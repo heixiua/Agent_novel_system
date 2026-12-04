@@ -6,7 +6,7 @@
 !define APP_ICON "moan.ico"
 ; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist57 installer.nsi
 !ifndef DIST_DIR
-  !define DIST_DIR "dist56"
+  !define DIST_DIR "dist57"
 !endif
 
 Name "${APP_TITLE}"
