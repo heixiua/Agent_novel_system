@@ -96,28 +96,31 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   }
 
   return (
-    <div className="mx-auto h-full max-w-[960px] overflow-auto px-8 py-10">
+    <div className="books-shell mx-auto h-full max-w-[1180px] overflow-auto px-8 py-10">
       <header className="mb-10 flex items-baseline justify-between">
-        <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-wide">墨案</h1>
-          <p className="text-sm text-ink-3">
-            {user.display_name || user.username} · 小说列表
-          </p>
+        <div className="flex items-center gap-3">
+          <span className="brand-seal" aria-hidden>墨</span>
+          <div>
+            <h1 className="font-serif text-2xl font-semibold tracking-wide">墨案</h1>
+            <p className="text-sm text-ink-3">
+              {user.display_name || user.username} · 小说列表
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
           <button
             onClick={() => {
               setTrashOpen((v) => !v);
               if (!trashOpen) void loadTrash();
             }}
-            className="text-sm text-ink-3 hover:text-ink"
+            className="btn-ghost px-3 py-1.5 text-sm"
           >
             回收站{trash.length ? `（${trash.length}）` : ""}
           </button>
-          <Link to="/tasks" className="text-sm text-ink-3 hover:text-ink">
+          <Link to="/tasks" className="btn-ghost px-3 py-1.5 text-sm">
             运行记录
           </Link>
-          <button onClick={onLogout} className="text-sm text-ink-3 hover:text-ink">
+          <button onClick={onLogout} className="btn-ghost px-3 py-1.5 text-sm">
             退出
           </button>
         </div>
@@ -128,13 +131,13 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
         <div className="flex items-center gap-2">
           <button
             onClick={() => setImportOpen(true)}
-            className="rounded-md border border-line px-4 py-2 text-sm text-ink-2 hover:bg-line/50"
+            className="btn-ghost px-4 py-2 text-sm"
           >
             导入旧稿
           </button>
           <button
             onClick={() => setCreating((v) => !v)}
-            className="rounded-md bg-ink px-4 py-2 text-sm text-white hover:opacity-90"
+            className="btn-primary px-4 py-2 text-sm"
           >
             {creating ? "取消" : "新建小说"}
           </button>
@@ -154,8 +157,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       {creating && (
         <form
           onSubmit={create}
-          className="mb-8 rounded-[14px] bg-white/65 p-5"
-          style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 8px rgba(51,52,56,0.06)" }}
+          className="surface-card mb-8 p-5"
           noValidate
         >
           <p className="ph-emboss mb-3 text-[13px]">新建小说</p>
@@ -180,7 +182,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             placeholder="如 历史穿越 / 武侠"
             className="mb-4 w-full rounded-md border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
           />
-          <button type="submit" className="rounded-md bg-ink px-5 py-2 text-sm text-white hover:opacity-90">
+          <button type="submit" className="btn-primary px-5 py-2 text-sm">
             创建
           </button>
         </form>
@@ -195,20 +197,24 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       {loading ? (
         <p className="text-ink-3">加载中…</p>
       ) : books.length === 0 ? (
-        <p className="text-ink-3">还没有小说。点「新建小说」开始。</p>
+        <p className="empty-plate px-6 py-10 text-ink-3">还没有小说。点「新建小说」开始。</p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {books.map((b) => (
             <li key={b.id} className="group relative">
               <Link
                 to={`/books/${b.id}`}
-                className="block rounded-[14px] bg-white px-5 py-4 transition-all hover:-translate-y-[1px] hover:bg-active"
-                style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9), 0 1px 3px rgba(51,52,56,0.07)" }}
+                className="book-card ph-lift block px-5 py-4"
               >
-                <p className="pr-10 font-serif text-lg font-semibold">{b.name}</p>
-                <p className="mt-1 text-sm text-ink-3">
-                  {b.genre || "未设题材"} · {b.phase}
-                </p>
+                <div className="flex gap-3">
+                  <span className="book-spine mt-1 self-stretch" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="pr-8 font-serif text-lg font-semibold">{b.name}</p>
+                    <p className="mt-1 text-sm text-ink-3">
+                      {b.genre || "未设题材"} · {b.phase}
+                    </p>
+                  </div>
+                </div>
               </Link>
               {confirmDel === b.id ? (
                 <div className="absolute right-3 top-3 flex items-center gap-1 rounded bg-paper/95 px-1 py-0.5 shadow">

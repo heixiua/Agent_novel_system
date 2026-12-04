@@ -506,3 +506,396 @@ body[data-width-cap="1"] .reading-area {
     0 2px 6px rgba(51, 52, 56, 0.06),
     inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
+
+/* ============================================================
+   2026-12-04 UI 皮肤：把物理感落到全站（只改材质/层级，不改几何）
+   设计口径：暖纸底 + 墨绿强调 + 磨砂玻璃浮层 + 拟物凸起/凹槽。
+   正文区域保持无 chrome；玻璃只进入顶栏、菜单、弹窗和操作钮。
+   ============================================================ */
+
+/* 顶栏：一条薄玻璃带，和纸面有轻微前后层级 */
+.wb-topbar {
+  background: rgb(var(--glass) / 0.76);
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+  backdrop-filter: blur(18px) saturate(1.12);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.9),
+    0 7px 20px -18px rgb(58 48 34 / 0.5);
+}
+
+/* 顶栏图标钮：小玻璃键，按下去有内凹反馈 */
+.topbar-btn {
+  border-radius: 9px;
+  background: rgb(var(--socle) / 0.56);
+  box-shadow:
+    0 1px 2px rgb(120 108 88 / 0.16),
+    inset 0 1px 0 rgb(255 255 252 / 0.9),
+    inset 0 -1px 0 rgb(var(--socle-lo) / 0.32);
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s, transform 0.14s;
+}
+.topbar-btn:hover {
+  background: rgb(var(--socle-hi) / 0.82);
+  box-shadow:
+    0 2px 5px rgb(120 108 88 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.95);
+  transform: translateY(-1px);
+}
+.topbar-btn:active {
+  transform: translateY(0);
+  box-shadow:
+    inset 1px 1px 3px rgb(var(--socle-lo) / 0.6),
+    inset -1px -1px 2px rgb(255 255 252 / 0.75);
+}
+.topbar-btn[data-on="true"] {
+  background: rgb(var(--accent));
+  color: #fff;
+  box-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 0.22),
+    0 1px 2px rgb(52 84 71 / 0.32);
+}
+
+/* 模式条：未选中是纸面浅槽，选中是实心墨绿键 */
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  color: rgb(var(--ink-2));
+  background: rgb(var(--socle) / 0.26);
+  box-shadow: inset 0 1px 0 rgb(255 255 252 / 0.72);
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s, transform 0.14s;
+}
+.mode-pill:hover {
+  background: rgb(var(--socle-hi) / 0.62);
+  color: rgb(var(--ink));
+}
+.mode-pill[data-on="true"] {
+  background: rgb(var(--accent));
+  color: #fff;
+  font-weight: 500;
+  box-shadow:
+    0 2px 5px rgb(52 84 71 / 0.24),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+}
+
+/* 章头/底栏/左栏操作钮：统一小凸台 */
+.abtn,
+.bbtn,
+.lbtn,
+.tool-btn,
+.icon-btn {
+  background: rgb(var(--socle) / 0.42);
+  box-shadow:
+    0 1px 2px rgb(120 108 88 / 0.12),
+    inset 0 1px 0 rgb(255 255 252 / 0.72);
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s, transform 0.14s;
+}
+.abtn:hover,
+.bbtn:hover,
+.lbtn:hover,
+.tool-btn:hover,
+.icon-btn:hover {
+  background: rgb(var(--socle-hi) / 0.78);
+  box-shadow:
+    0 2px 4px rgb(120 108 88 / 0.16),
+    inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+.abtn:active,
+.bbtn:active,
+.lbtn:active,
+.tool-btn:active,
+.icon-btn:active {
+  transform: translateY(0.5px);
+  box-shadow:
+    inset 1px 1px 2px rgb(var(--socle-lo) / 0.55),
+    inset -1px -1px 1px rgb(255 255 252 / 0.65);
+}
+.abtn[data-on="true"],
+.bbtn[data-on="true"],
+.lbtn[data-on="true"],
+.icon-btn[data-on="true"] {
+  background: rgb(var(--active));
+  color: rgb(var(--accent));
+  box-shadow:
+    inset 0 1px 2px rgb(70 99 86 / 0.16),
+    0 1px 1px rgb(255 255 255 / 0.7);
+}
+
+/* 左栏 tab：像纸面上的凹槽按键 */
+.sidebar-tab {
+  border-radius: 8px;
+  color: rgb(var(--ink-2));
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+}
+.sidebar-tab:hover {
+  background: rgb(var(--socle-hi) / 0.68);
+}
+.sidebar-tab[data-on="true"] {
+  background: rgb(var(--active));
+  color: rgb(var(--accent));
+  font-weight: 500;
+  box-shadow:
+    inset 0 1px 2px rgb(70 99 86 / 0.13),
+    0 1px 0 rgb(255 255 252 / 0.75);
+}
+
+/* 左栏整体：一条浅凹槽，不做大块渐变 */
+.wb-aside {
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 252 / 0.72),
+    inset 0 1px 0 rgb(255 255 252 / 0.55);
+}
+
+/* 绿色主钮/加号：厚一点的塑料键 */
+.btn-primary {
+  border-radius: 10px;
+  background: rgb(var(--accent));
+  color: #fff;
+  box-shadow:
+    0 2px 4px rgb(30 50 40 / 0.24),
+    0 8px 18px -12px rgb(52 84 71 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12);
+  transition: background 0.14s, transform 0.14s, box-shadow 0.14s;
+}
+.btn-primary:hover {
+  background: rgb(var(--accent-2));
+  transform: translateY(-1px);
+}
+.btn-primary:active {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.24),
+    0 1px 2px rgb(30 50 40 / 0.2);
+}
+
+.btn-ghost {
+  border-radius: 10px;
+  background: rgb(var(--socle) / 0.4);
+  color: rgb(var(--ink-2));
+  box-shadow:
+    0 1px 2px rgb(120 108 88 / 0.12),
+    inset 0 1px 0 rgb(255 255 252 / 0.78);
+  transition: background 0.14s, color 0.14s, transform 0.14s;
+}
+.btn-ghost:hover {
+  background: rgb(var(--socle-hi) / 0.8);
+  color: rgb(var(--ink));
+  transform: translateY(-1px);
+}
+
+.plus-btn {
+  border-radius: 9px;
+  box-shadow:
+    0 2px 4px rgb(30 50 40 / 0.24),
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12);
+}
+.plus-btn:hover {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+/* 书架：纸卡抬起，hover 只抬 1px；强调色只在书名/印章 */
+.books-shell {
+  background: rgb(var(--bg));
+}
+.brand-seal {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  color: #fff;
+  background: rgb(var(--accent));
+  font-family: var(--prose-font);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow:
+    0 3px 6px rgb(30 50 40 / 0.22),
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    inset 0 -2px 3px rgb(0 0 0 / 0.14);
+}
+.book-card {
+  background: rgb(var(--socle-hi) / 0.68);
+  border-radius: 16px;
+  box-shadow:
+    0 2px 4px rgb(120 108 88 / 0.12),
+    0 14px 28px -20px rgb(58 48 34 / 0.35),
+    inset 0 1px 0 rgb(255 255 252 / 0.92);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.book-card:hover {
+  background: rgb(var(--socle-hi) / 0.92);
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 8px rgb(120 108 88 / 0.14),
+    0 20px 36px -22px rgb(58 48 34 / 0.4),
+    inset 0 1px 0 #fff;
+}
+.book-card .book-spine {
+  width: 3px;
+  border-radius: 2px;
+  background: rgb(var(--accent) / 0.7);
+  box-shadow: 1px 0 0 rgb(255 255 252 / 0.65);
+}
+
+/* 新建表单/空状态：一块纸面，不和卡片叠边框 */
+.surface-card {
+  background: rgb(var(--socle-hi) / 0.6);
+  border-radius: 16px;
+  box-shadow:
+    0 2px 5px rgb(120 108 88 / 0.1),
+    inset 0 1px 0 rgb(255 255 252 / 0.9);
+}
+.empty-plate {
+  border-radius: 18px;
+  background: rgb(var(--socle-hi) / 0.38);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 252 / 0.8),
+    0 8px 24px -24px rgb(58 48 34 / 0.35);
+}
+
+/* 菜单/浮层：玻璃材质（已有 .ph-glass，这里补弹窗内的小浮层） */
+.glass-pop {
+  background: rgb(var(--glass) / 0.91);
+  -webkit-backdrop-filter: blur(16px) saturate(1.18);
+  backdrop-filter: blur(16px) saturate(1.18);
+  border-radius: 12px;
+  box-shadow:
+    0 12px 30px -16px rgb(58 48 34 / 0.32),
+    inset 0 1px 0 rgb(255 255 255 / 0.95);
+}
+
+/* 机械数字在顶栏/底栏也统一成凹槽读数 */
+.topbar-mech .ph-mech {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+}
+
+
+/* ============================================================
+   全站控件质感层（2026-12-04，用户要求：所有看得见的地方——
+   按钮 / 输入框 / 文本框 / 下拉 / 勾选 / 弹窗 / 二级按钮——统一质感）
+   作用域 .moan-ui（App 根）。用类+元素选择器压过 Tailwind 单类。
+   ============================================================ */
+
+/* —— 输入类：纸白内凹，聚焦时绿边 + 外发光 —— */
+.moan-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+.moan-ui textarea:not(.prose-read),
+.moan-ui select {
+  background-color: rgb(255 254 251) !important;
+  border: 1px solid rgb(var(--line)) !important;
+  border-radius: 8px !important;
+  color: rgb(var(--ink));
+  box-shadow:
+    inset 0 2px 4px rgb(51 52 56 / 0.055),
+    inset 0 -1px 0 rgb(255 255 255 / 0.85) !important;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+.moan-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover,
+.moan-ui textarea:not(.prose-read):hover,
+.moan-ui select:hover {
+  border-color: rgb(var(--line-strong, 214 209 199)) !important;
+}
+.moan-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+.moan-ui textarea:not(.prose-read):focus,
+.moan-ui select:focus {
+  outline: none !important;
+  border-color: rgb(var(--accent) / 0.55) !important;
+  box-shadow:
+    inset 0 2px 4px rgb(51 52 56 / 0.05),
+    0 0 0 3px rgb(var(--accent) / 0.12) !important;
+}
+.moan-ui input::placeholder,
+.moan-ui textarea::placeholder {
+  color: rgb(var(--ink-3) / 0.85);
+}
+.moan-ui input:disabled,
+.moan-ui textarea:disabled,
+.moan-ui select:disabled {
+  background-color: rgb(var(--line) / 0.25) !important;
+  color: rgb(var(--ink-3));
+  box-shadow: inset 0 1px 2px rgb(51 52 56 / 0.05) !important;
+}
+
+/* 下拉：去掉系统箭头，自绘墨绿细箭头 */
+.moan-ui select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px !important;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c5d61' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 9px center !important;
+  background-size: 12px !important;
+}
+
+/* 勾选 / 单选：统一墨绿 */
+.moan-ui input[type="checkbox"],
+.moan-ui input[type="radio"] {
+  accent-color: rgb(var(--accent));
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+/* —— 按钮：统一按压反馈与键盘焦点环（外观仍由各自类决定，不抢语义） —— */
+.moan-ui button {
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.1s ease,
+    opacity 0.14s ease;
+}
+.moan-ui button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+.moan-ui button:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.45);
+  outline-offset: 1px;
+}
+.moan-ui button:disabled {
+  cursor: default;
+}
+
+/* —— 弹窗兜底：没挂 .dlg 的 dialog 也给同一套材质 —— */
+.moan-ui [role="dialog"]:not(.dlg):not(.ph-glass) {
+  background-color: rgb(250 247 241 / 0.97);
+  -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  backdrop-filter: blur(16px) saturate(1.08);
+  border-radius: 14px;
+  box-shadow:
+    0 18px 48px rgba(51, 52, 56, 0.15),
+    0 2px 6px rgba(51, 52, 56, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+/* —— 表格：表头凹刻、行分隔细线 —— */
+.moan-ui table th {
+  font-weight: 500;
+  color: rgb(var(--ink-2));
+  background: rgb(var(--line) / 0.18);
+}
+.moan-ui table td,
+.moan-ui table th {
+  border-bottom: 1px solid rgb(var(--line) / 0.6);
+  padding: 6px 10px;
+}
+
+/* —— 二级小窗（右键菜单 / 悬浮小卡）：统一玻璃 + 轻投影 —— */
+.moan-ui .ctx-pop {
+  background: rgb(253 251 246 / 0.92);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border-radius: 10px;
+  box-shadow:
+    0 16px 40px -12px rgba(58, 48, 34, 0.28),
+    0 2px 6px rgba(58, 48, 34, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}

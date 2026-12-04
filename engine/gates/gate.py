@@ -39,9 +39,16 @@ except Exception:
 
 HERE = Path(__file__).resolve().parent
 CHECKS = HERE / "checks"
-ENGINE = HERE.parents[1]
-BOOKS = ENGINE / "02_书库"
-CONFIG = ENGINE / "03_配置" / "books.json"
+# 2026-12-04：目录重排后这里还写着 02_书库 / 03_配置（目录早改成 library/ 与
+# engine/config/），`--coverage` 直接 FileNotFoundError。路径统一走 paths.PATHS：
+# 全项目只有一个路径出口，迁移时改一处即可。
+ENGINE = HERE.parent                       # engine/
+sys.path.insert(0, str(ENGINE))
+from paths import PATHS  # noqa: E402
+
+ROOT = PATHS.root                          # 工作区根（子进程 cwd 保持旧行为 = 根）
+BOOKS = PATHS.library
+CONFIG = PATHS.books_json
 
 # ---------------------------------------------------------------- 注册表
 # 检查名 → (脚本文件名, 参数模板)
@@ -421,7 +428,7 @@ def run(book: str, chapter: int, p2_max: int) -> dict:
         try:
             r = subprocess.run([sys.executable, "-X", "utf8", str(path)] + args,
                                capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=180, cwd=str(ENGINE))
+                               errors="replace", timeout=180, cwd=str(ROOT))
             out = (r.stdout or "") + (r.stderr or "")
             c = classify_output(out, chapter)
             # 2026-11-26 C45：输出里一个 P0/P1/P2 计数都没有 = 判据没拿到。不许当 0 放行。
@@ -574,7 +581,7 @@ def main() -> int:
         import contextlib
         import io
         try:
-            sys.path.insert(0, str(ENGINE / "01_引擎"))
+            sys.path.insert(0, str(ENGINE))
             from prune_evidence import prune as _prune  # noqa: PLC0415
             with contextlib.redirect_stdout(io.StringIO()):
                 _n = _prune(a.book, 2, True)
@@ -586,7 +593,7 @@ def main() -> int:
     try:
         import contextlib as _cl
         import io as _io
-        sys.path.insert(0, str(ENGINE / "01_引擎"))
+        sys.path.insert(0, str(ENGINE))
         from evidence_layout import run as _layout  # noqa: PLC0415
         with _cl.redirect_stdout(_io.StringIO()):
             _layout(a.book, True)
@@ -639,7 +646,7 @@ def main() -> int:
     if chapter_path(a.book, a.chapter):
         cp = chapter_path(a.book, a.chapter)
         try:
-            sys.path.insert(0, str(ENGINE / "01_引擎"))
+            sys.path.insert(0, str(ENGINE))
             import backfill as _bf  # noqa: PLC0415
             txt = cp.read_text(encoding="utf-8")
             _r1 = _bf.backfill_continuity(a.book, a.chapter, txt, dry=False)

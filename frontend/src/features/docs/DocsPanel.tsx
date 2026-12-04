@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { IconChevronDown, IconDoc, IconMore } from "@/components/icons";
+import { DrawerCard } from "@/components/Physical";
 import type { Asset, Chapter } from "@/api/types";
 
 /**
@@ -202,25 +203,21 @@ function Group({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="mb-1">
-      <div className="group flex items-center gap-1 px-2 py-1.5">
-        <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-          <IconChevronDown
-            size={12}
-            className={"text-ink-3 transition-transform " + (open ? "" : "-rotate-90")}
-          />
+    <DrawerCard
+      open={open}
+      onToggle={onToggle}
+      className="mb-1"
+      head={
+        <span className="flex min-w-0 items-center gap-1.5">
           <span className="text-[13px] font-medium text-ink">{label}</span>
           <span className="text-2xs text-ink-3">{count}</span>
           {readOnly && <span className="text-2xs text-ink-3">只读</span>}
-        </button>
-      </div>
-      {open && (
-        <div className="pb-1">
-          {empty && <p className="px-6 py-1 text-2xs text-ink-3">{empty}</p>}
-          {children}
-        </div>
-      )}
-    </div>
+        </span>
+      }
+    >
+      {empty && <p className="px-2 py-1 text-2xs text-ink-3">{empty}</p>}
+      {children}
+    </DrawerCard>
   );
 }
 

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -41,14 +42,30 @@ except Exception:
     pass
 
 HERE = Path(__file__).resolve().parent
-ENGINE = HERE.parent
+ENGINE = HERE  # engine/ 本身（原来写成 HERE.parent=工作区根，再拼 "01_引擎" 扫到空）
+# 2026-12-04：原来直接用 PATHS 却没 import（启动即 NameError），
+# 且扫的是旧结构 "01_引擎/**/*.py"（目录重排后为空）。统一走 paths.PATHS。
+sys.path.insert(0, str(ENGINE))
+from paths import PATHS  # noqa: E402
+
 OUT = PATHS.corpus / "旧系统资产盘点_自动.md"
 
 # 旧系统（迁移来源）。改了目录结构就在这里加一行。
+# 2026-12-04：旧系统目录已不在原位置（D:\桌面\xdf 下没有 Agent_novel_system）。
+# 现在支持用 engine/config/legacy_sources.json 覆盖；配置缺失且目录不存在时，
+# main() 会明确判「无对照源 → 审计无效」，不再打印 0 个未迁的假绿。
 OLD_SYSTEMS = {
     "A_书1来源": Path(r"D:\桌面\xdf\Agent novel\Agent_novel_system\01_代码\tool_scripts"),
     "B_书2来源": Path(r"D:\桌面\xdf\novel_2\Agent_novel_system\01_代码\tool_scripts"),
 }
+CFG_LEGACY = PATHS.config / "legacy_sources.json"
+if CFG_LEGACY.is_file():
+    try:
+        raw = json.loads(CFG_LEGACY.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and raw:
+            OLD_SYSTEMS = {str(k): Path(str(v)) for k, v in raw.items()}
+    except Exception as e:  # 配置坏了要吼，不许静默回退
+        print(f"[warn] {CFG_LEGACY} 解析失败：{e}", file=sys.stderr)
 
 # 不计入差集的：迁移工具、临时文件、备份
 IGNORE = {"relink.py", "relink2.py", "audit_assets.py"}
@@ -62,9 +79,9 @@ def md5(p: Path) -> str:
 
 
 def scan_new() -> dict[str, Path]:
-    """新引擎里所有 py（01_引擎 全域，不含 02_书库 的正文）。"""
+    """新引擎里所有 py（engine/ 全域，不含书稿与归档）。"""
     out = {}
-    for p in ENGINE.glob("01_引擎/**/*.py"):
+    for p in ENGINE.rglob("*.py"):
         if "__pycache__" in str(p) or p.name in IGNORE:
             continue
         out.setdefault(p.name, p)   # 同名只留一份（checks/ 与 gates/ 根可能各有一份）
@@ -81,7 +98,22 @@ def main() -> int:
     lines = [f"# 旧系统资产差集（自动生成 {datetime.now():%Y-%m-%d %H:%M}）", ""]
     pending_total = 0
 
-    for tag, d in OLD_SYSTEMS.items():
+    sources = [(tag, d) for tag, d in OLD_SYSTEMS.items() if d.is_dir()]
+    if not sources:
+        # 没有任何旧系统目录 = 无从对照。这时打 "未迁 0 个" 是假绿，
+        # 会让人以为「全搬完了」，所以直接判审计无效并返回 2。
+        msg = (
+            "[无法审计] 旧系统目录一个都不存在，差集不能当「无漏迁」。\n"
+            + "\n".join(f"  - {tag}: {d}" for tag, d in OLD_SYSTEMS.items())
+            + f"\n把真实路径写进 {CFG_LEGACY}（JSON: {{\"来源名\": \"路径\"}}）后再跑。"
+        )
+        print(msg)
+        print(f"\n新引擎现有脚本 {len(new)} 个（未与旧系统比对）")
+        if a.strict:
+            print("\n[strict] 无对照源，返回 2", file=sys.stderr)
+        return 2
+
+    for tag, d in sources:
         if not d.is_dir():
             lines.append(f"## {tag} —— 目录不存在，跳过：{d}")
             continue

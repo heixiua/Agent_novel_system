@@ -26,6 +26,7 @@ import {
   IconTrash,
 } from "@/components/icons";
 import { ContextMenu, type MenuItem } from "@/components/menu/ContextMenu";
+import { GlassButton, MechNumber } from "@/components/Physical";
 import { WholeArchivePanel } from "@/features/archive/WholeArchivePanel";
 import { AssetCard } from "@/features/assets/AssetCard";
 import { AssetEditor } from "@/features/assets/AssetEditor";
@@ -962,7 +963,7 @@ export function WorkspacePage({ user }: { user: User }) {
     <div className="flex h-full flex-col bg-bg" data-immersive={immersive ? "1" : undefined}>
       {immersive && <span className="wb-exit-hint">全景沉浸 · Esc 退出</span>}
       {/* ========== 顶栏 56px（马良：左作品名 / 中图标模式条 / 右状态） ========== */}
-      <header className="flex h-topbar shrink-0 items-center gap-2 border-b border-line px-4">
+      <header className="wb-topbar flex h-topbar shrink-0 items-center gap-2 border-b border-line px-4">
         {/* 左段 */}
         <Link
           to="/"
@@ -1029,18 +1030,15 @@ export function WorkspacePage({ user }: { user: User }) {
                   if (m.key !== "outline") setOutline(null);
                   if (m.key !== "assets") setAsset(null);
                 }}
-                className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-sm transition-colors"
+                className="mode-pill px-2.5 text-sm"
                 style={{
                   height: 40,
                   // 宽度按马良实测（82/110/82/112/82/82）；不写死会被内容压窄，
                   // 之前实测只有 66/92/66/83/66/66，一列按钮参差不齐。
                   minWidth: m.w,
                   fontSize: 14,
-                  background: on ? "rgb(var(--active))" : "transparent",
-                  color: on ? "rgb(var(--accent))" : "rgb(92 93 97)",
-                  fontWeight: on ? 500 : 400,
-                  boxShadow: on ? "inset 0 1px 2px rgb(70 99 86 / 0.16)" : undefined,
                 }}
+                data-on={on}
                 aria-label={m.label}
                 aria-pressed={on}
               >
@@ -1056,35 +1054,32 @@ export function WorkspacePage({ user }: { user: User }) {
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {msg && <span className="max-w-[24ch] truncate text-xs text-accent" title={msg}>{msg}</span>}
           {err && <span className="max-w-[24ch] truncate text-xs text-danger" title={err}>{err}</span>}
-          <button
+          <GlassButton
             onClick={() => { setChatOpen((v) => !v); if (!chatOpen) setInspectorOpen(false); }}
             className="topbar-btn"
-            data-on={chatOpen}
+            on={chatOpen}
             title="AI 会话（读写全书 · 写逐条确认 · 可撤销）"
-            aria-label="AI 会话"
-            aria-pressed={chatOpen}
           >
             <IconSparkle size={15} />
-          </button>
-          <button
+          </GlassButton>
+          <GlassButton
             onClick={() => { setInspectorOpen((v) => !v); if (!inspectorOpen) setChatOpen(false); }}
             className="topbar-btn"
-            data-on={inspectorOpen}
+            on={inspectorOpen}
             title="装配快照"
-            aria-label="装配快照"
-            aria-pressed={inspectorOpen}
           >
             <IconChart size={15} />
-          </button>
-          <span className="hidden text-sm text-ink-2 md:inline">{curWords.toLocaleString()}字</span>
-          <button className="topbar-btn" title="设置" onClick={() => setSettingsOpen(true)}>
+          </GlassButton>
+          <span className="topbar-mech hidden md:inline-flex">
+            <MechNumber value={curWords} unit="字" width={4} />
+          </span>
+          <GlassButton className="topbar-btn" title="设置" onClick={() => setSettingsOpen(true)}>
             <IconGear size={15} />
-          </button>
+          </GlassButton>
           <button
             onClick={() => void save()}
             disabled={saving || activeCh == null}
-            className="flex h-10 min-w-[84px] items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-            style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(30,50,40,0.3)" }}
+            className="btn-primary flex h-10 min-w-[84px] items-center justify-center gap-1.5 px-3 text-sm text-white disabled:opacity-40"
           >
             <IconSave size={14} />
             {saving ? "保存中" : "保存"}
@@ -1117,9 +1112,9 @@ export function WorkspacePage({ user }: { user: User }) {
                   onClick={() => setMode(k)}
                   title={label}
                   className={
-                    "flex h-7 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md text-[14px] leading-none transition-colors " +
-                    (mode === k ? "bg-active font-medium text-accent" : "text-ink-2 hover:bg-line/60")
+                    "sidebar-tab flex h-7 flex-1 items-center justify-center gap-1 whitespace-nowrap text-[14px] leading-none"
                   }
+                  data-on={mode === k}
                 >
                   <Ico size={14} />
                   {/* 左栏被拖窄时只留图标，避免「设/定」竖排 */}
@@ -1996,7 +1991,7 @@ export function WorkspacePage({ user }: { user: User }) {
           </span>
           {prefs.view.showWords && (
             <span className="flex items-center gap-1">
-              总字数: {totalWords.toLocaleString()}
+              总字数: <MechNumber value={totalWords} unit="字" width={5} />
               <IconChevronDown size={11} className="text-ink-3" />
             </span>
           )}

@@ -66,7 +66,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <div className="moan-ui h-full">
     <Routes>
       <Route
         path="/login"
@@ -118,6 +118,6 @@ export default function App() {
         }}
       />
     )}
-  </>
+  </div>
   );
 }
