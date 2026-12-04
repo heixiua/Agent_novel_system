@@ -127,6 +127,14 @@ async def create_chapter(
     rel = f"chapters/第{body.number:02d}章.md"
     path = safe_join(Path(book.content_root), rel)
     path.parent.mkdir(parents=True, exist_ok=True)
+    # 文件是真源：索引缺但这章文件已经有内容 → 绝不覆盖（会直接吞掉正文）。
+    # 用户实测过「索引说没有、点新建说已存在、列表又看不见」，这里给出可操作的出路。
+    if path.exists() and path.stat().st_size > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"磁盘上已有第 {body.number} 章正文（{rel}），但索引里没有它。"
+                   f"请先点「目录 → 重建索引」（POST /api/books/{book_id}/reindex）把它收进列表，不要新建覆盖。",
+        )
     path.write_text(body.text, encoding="utf-8", newline="\n")
     if path.read_text(encoding="utf-8") != body.text:  # T3 读回
         raise HTTPException(status_code=500, detail="写入后读回不一致")

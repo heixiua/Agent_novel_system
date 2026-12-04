@@ -146,6 +146,9 @@ export function WorkspacePage({ user }: { user: User }) {
   const [usageOpen, setUsageOpen] = useState(false);
   // 顶栏「工具」下拉
   const [toolsOpen, setToolsOpen] = useState(false);
+  // 顶栏「模式」下拉（马良实测是 8 项菜单，不是一个视图切换）
+  const [modeMenu, setModeMenu] = useState<{ x: number; y: number } | null>(null);
+  const [bottomHidden, setBottomHidden] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
@@ -374,25 +377,33 @@ export function WorkspacePage({ user }: { user: User }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      try {
-        const [b, ch, as] = await Promise.all([
-          api.getBook(bookId),
-          api.listChapters(bookId),
-          api.listAssets(bookId),
-        ]);
-        if (!alive) return;
-        setBook(b.book);
-        setChapters(ch.chapters);
-        setAssets(as.assets);
-        setCounts(as.counts);
-        if (ch.chapters.length) {
-          const first = ch.chapters[0].number;
-          setActiveCh(first);
-          // 与手动点章节走同一条路，本地草稿才会被提示恢复（审查 P2）
-          await hydrateChapter(first);
-        }
-      } catch (e) {
-        if (alive) setErr(e instanceof Error ? e.message : "加载失败");
+      // 三个接口必须各自结算：设定接口挂了不能把章节列表一起带下水。
+      // 用户实测过「0 章 · 0 字，但点新建说第1章已存在」——就是 all 里一个 500 拖垮了全部。
+      const [bRes, chRes, asRes] = await Promise.allSettled([
+        api.getBook(bookId),
+        api.listChapters(bookId),
+        api.listAssets(bookId),
+      ]);
+      if (!alive) return;
+      if (bRes.status === "fulfilled") setBook(bRes.value.book);
+      const chList = chRes.status === "fulfilled" ? chRes.value.chapters : [];
+      if (chRes.status === "fulfilled") setChapters(chList);
+      if (asRes.status === "fulfilled") {
+        setAssets(asRes.value.assets);
+        setCounts(asRes.value.counts);
+      }
+      const failed: string[] = [];
+      if (bRes.status === "rejected") failed.push("书籍信息");
+      if (chRes.status === "rejected") failed.push("章节列表");
+      if (asRes.status === "rejected") failed.push("设定");
+      if (failed.length) {
+        setErr(`部分数据没加载出来：${failed.join(" / ")}。其余功能可继续用，重启应用可重试。`);
+      }
+      if (chList.length) {
+        const first = chList[0].number;
+        setActiveCh(first);
+        // 与手动点章节走同一条路，本地草稿才会被提示恢复（审查 P2）
+        await hydrateChapter(first);
       }
     })();
     return () => {
@@ -553,7 +564,14 @@ export function WorkspacePage({ user }: { user: User }) {
       setMode("write");
       setMsg(`已新建第 ${r.chapter.number} 章`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "新建章节失败");
+      const text = e instanceof Error ? e.message : "新建章节失败";
+      // 「第 N 章已存在」说明磁盘上有、列表没同步 → 必须重拉列表，否则用户看不见那章
+      await reloadChapters().catch(() => undefined);
+      setErr(
+        text.includes("已存在")
+          ? `${text}。已刷新章节列表，请在上面找第 ${n} 章。`
+          : text,
+      );
     }
   }
 
@@ -678,6 +696,24 @@ export function WorkspacePage({ user }: { user: User }) {
       setMsg(r.note || "对账完成");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "对账失败");
+    }
+  }
+
+  /** 体检当前章：footer 与「工具 → 全书体检」共用同一套判据 */
+  async function checkChapterGate() {
+    if (activeCh == null) {
+      setMsg("先选一章再做体检");
+      return;
+    }
+    try {
+      setMsg("体检中…");
+      const r = await api.getChapterGateStatus(bookId, activeCh);
+      setMsg(
+        `体检完成：${r.verdict || "无结论"} · P0 ${r.p0} / P1 ${r.p1} / P2 ${r.p2}` +
+          (r.checked_at ? ` · ${r.checked_at.slice(0, 19).replace("T", " ")}` : " · 尚未机检"),
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "体检失败");
     }
   }
 
@@ -862,10 +898,20 @@ export function WorkspacePage({ user }: { user: User }) {
             return (
               <button
                 key={m.key}
-                onClick={() => {
+                onClick={(e) => {
                   // 工具不是一个视图，是菜单（审查 P1 #3：原来看不出任何反应）
                   if (m.key === "tools") {
                     setToolsOpen((v) => !v);
+                    return;
+                  }
+                  // 「模式」是下拉（马良实测 8 项），不是一个视图状态
+                  if (m.key === "focus") {
+                    if (mode === "focus") {
+                      setMode("write");
+                      return;
+                    }
+                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    setModeMenu((v) => (v ? null : { x: r.left, y: r.bottom + 6 }));
                     return;
                   }
                   setMode(m.key);
@@ -1639,7 +1685,9 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {/* ========== 底栏 32px（规格：马良目录侧栏拆解.md 底部状态栏）
           三段：左(头像/工具) | 中(章节状态·体检) | 右(阅读复核·写作诊断·总字数) ========== */}
-      <footer className="flex h-bottombar shrink-0 items-center gap-3 border-t border-line px-4 text-2xs text-ink-2">
+      <footer
+        className={`${bottomHidden ? "hidden" : "flex"} h-bottombar shrink-0 items-center gap-3 border-t border-line px-4 text-2xs text-ink-2`}
+      >
         <span className="text-ink-3">{user.display_name || user.username}</span>
         <span className="text-line">|</span>
         {/* 中段：状态点 + 章节信息 + 体检 */}
@@ -1653,21 +1701,7 @@ export function WorkspacePage({ user }: { user: User }) {
           className="flex items-center gap-0.5 hover:text-ink disabled:opacity-40"
           title="体检（用引擎判据检查当前章）"
           disabled={activeCh == null}
-          onClick={() => {
-            if (activeCh == null) return;
-            void (async () => {
-              try {
-                setMsg("体检中…");
-                const r = await api.getChapterGateStatus(bookId, activeCh);
-                setMsg(
-                  `体检完成：${r.verdict || "无结论"} · P0 ${r.p0} / P1 ${r.p1} / P2 ${r.p2}` +
-                  (r.checked_at ? ` · ${r.checked_at.slice(0, 19).replace("T", " ")}` : " · 尚未机检"),
-                );
-              } catch (e) {
-                setErr(e instanceof Error ? e.message : "体检失败");
-              }
-            })();
-          }}
+          onClick={() => void checkChapterGate()}
         >
           <span>⚠</span>体检
         </button>
@@ -1789,44 +1823,84 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {usageOpen && <UsagePanel onClose={() => setUsageOpen(false)} />}
 
-      {/* 工具面板（审查 P1 #3：原来点「工具」没有任何反应） */}
+      {/* 工具面板：照马良「创作小工具」三分组（资料与规划 / 质量与检测 / 安全与备份）
+          只放我方真有动作的项：没有的能力不摆出来，不做死按钮。 */}
       {toolsOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/10" onClick={() => setToolsOpen(false)}>
           <div
-            className="w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
+            className="w-[min(440px,calc(100vw-24px))] overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
-            aria-label="工具"
+            aria-label="创作小工具"
           >
             <div className="flex items-center border-b border-line px-4 py-3">
-              <h3 className="font-serif text-[15px] font-semibold text-ink">工具</h3>
+              <h3 className="font-serif text-[15px] font-semibold text-ink">创作小工具</h3>
               <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setToolsOpen(false)} aria-label="关闭">✕</button>
             </div>
-            <ul className="flex flex-col p-2">
+            <div className="max-h-[70vh] overflow-y-auto p-2">
               {(
                 [
-                  ["备份 / 恢复（整书）", () => setBackupOpen(true)],
-                  ["用量统计", () => setUsageOpen(true)],
-                  ["导出整书 Markdown", () => void exportWholeBook("md")],
-                  ["导出整书纯文本", () => void exportWholeBook("txt")],
-                  ["重新对账（文件↔索引）", () => void reindexBook()],
-                  ["模型与 AI 设置", () => setSettingsOpen(true)],
-                  ["全书档案", () => setWholeArchiveOpen(true)],
-                ] as [string, () => void][]
-              ).map(([label, act]) => (
-                <li key={label}>
-                  <button
-                    onClick={() => {
-                      setToolsOpen(false);
-                      act();
-                    }}
-                    className="w-full rounded px-3 py-2 text-left text-xs text-ink-2 hover:bg-line/60"
-                  >
-                    {label}
-                  </button>
-                </li>
+                  [
+                    "资料与规划",
+                    [
+                      ["文档", () => setMode("search")],
+                      ["全书档案", () => setWholeArchiveOpen(true)],
+                      ["大纲与卷弧", () => setMode("outline")],
+                    ],
+                  ],
+                  [
+                    "质量与检测",
+                    [
+                      ["写作诊断", () => {
+                        setChatSeed({
+                          text: "诊断当前章质量：开篇抓力、冲突与节奏、爽点密度、章末钩子、人物言行、与章纲设定是否矛盾。只诊断，不改任何文件。",
+                          at: Date.now(),
+                        });
+                        setInspectorOpen(false);
+                        setChatOpen(true);
+                      }],
+                      ["全书体检", () => void checkChapterGate()],
+                      ["悬念一览", () => { setMode("assets"); setAsset(null); }],
+                    ],
+                  ],
+                  [
+                    "安全与备份",
+                    [
+                      ["本地存稿箱", () => void toggleDrafts()],
+                      ["备份 / 恢复（整书）", () => setBackupOpen(true)],
+                      ["导出整书 Markdown", () => void exportWholeBook("md")],
+                      ["导出整书纯文本", () => void exportWholeBook("txt")],
+                      ["重新对账（文件↔索引）", () => void reindexBook()],
+                    ],
+                  ],
+                  [
+                    "系统",
+                    [
+                      ["模型与 AI 设置", () => setSettingsOpen(true)],
+                      ["用量统计", () => setUsageOpen(true)],
+                    ],
+                  ],
+                ] as [string, [string, () => void][]][]
+              ).map(([group, items]) => (
+                <section key={group} className="mb-1">
+                  <p className="px-3 pb-1 pt-2 text-2xs" style={{ color: "rgb(108 109 114)" }}>
+                    {group}
+                  </p>
+                  {items.map(([label, act]) => (
+                    <button
+                      key={label}
+                      onClick={() => {
+                        setToolsOpen(false);
+                        act();
+                      }}
+                      className="block w-full rounded px-3 py-1.5 text-left text-xs text-ink-2 hover:bg-line/60"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </section>
               ))}
-            </ul>
+            </div>
           </div>
         </div>
       )}
@@ -1841,6 +1915,46 @@ export function WorkspacePage({ user }: { user: User }) {
           onInsert={insertContinue}
           onClose={() => setContinueOpen(false)}
         />
+      )}
+
+      {/* 顶栏「模式」下拉（马良实测：8 项开关，不是直接切视图）
+          只摆我方真能生效的项，没做的能力不出现。 */}
+      {modeMenu && (
+        <>
+          <div className="fixed inset-0 z-[68]" onClick={() => setModeMenu(null)} />
+          <div
+            className="fixed z-[70] w-[220px] rounded-lg border border-line bg-paper p-1 shadow-xl"
+            style={{ left: Math.min(modeMenu.x, window.innerWidth - 236), top: modeMenu.y }}
+            role="menu"
+            aria-label="模式"
+          >
+            <p className="px-2 pb-1 pt-1 text-2xs" style={{ color: "rgb(108 109 114)" }}>
+              写作模式
+            </p>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMode("focus");
+                setModeMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-ink-2 hover:bg-line/60"
+            >
+              极简打字
+              {mode === "focus" && <span className="ml-auto text-accent">✓</span>}
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setBottomHidden((v) => !v);
+                setModeMenu(null);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-ink-2 hover:bg-line/60"
+            >
+              收起整个底栏
+              {bottomHidden && <span className="ml-auto text-accent">✓</span>}
+            </button>
+          </div>
+        </>
       )}
 
       {/* 操作菜单（规格：马良目录侧栏拆解.md） */}
