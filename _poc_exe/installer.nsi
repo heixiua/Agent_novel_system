@@ -4,9 +4,9 @@
 !define APP_VERSION "0.1.0"
 !define APP_EXE "MoAn.exe"
 !define APP_ICON "moan.ico"
-; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist51 installer.nsi
+; 打包目录由命令行覆盖：makensis /DDIST_DIR=dist52 installer.nsi
 !ifndef DIST_DIR
-  !define DIST_DIR "dist51"
+  !define DIST_DIR "dist52"
 !endif
 
 Name "${APP_TITLE}"
@@ -49,3 +49,4 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoAn"
   ; Keep %LOCALAPPDATA%\MoAn (user data / manuscripts)
 SectionEnd
+

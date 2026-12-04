@@ -718,9 +718,14 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
-  const totalWords = useMemo(() => chapters.reduce((s, c) => s + c.word_count, 0), [chapters]);
   const curCh = chapters.find((c) => c.number === activeCh);
   const curWords = useMemo(() => text.replace(/\s/g, "").length, [text]);
+  // 总字数：当前章用编辑区实时字数，其余用库里的。不然边写边看是 0，
+  // 得保存后才跳数——用户会以为统计坏了。
+  const totalWords = useMemo(
+    () => chapters.reduce((s, c) => s + (c.number === activeCh ? curWords : c.word_count), 0),
+    [chapters, activeCh, curWords],
+  );
   const filteredChapters = useMemo(() => {
     const base = q.trim()
       ? chapters.filter((c) => (c.title || `第${c.number}章`).includes(q.trim()))
@@ -1133,7 +1138,7 @@ export function WorkspacePage({ user }: { user: User }) {
                                 {c.title || `第${c.number}章`}
                               </span>
                               <span className="shrink-0 text-2xs text-ink-3">
-                                {c.word_count.toLocaleString()}字
+                                {(c.number === activeCh ? curWords : c.word_count).toLocaleString()}字
                               </span>
                               <GateBadge gate={gateStatus.get(c.number) ?? null} />
                             </button>
