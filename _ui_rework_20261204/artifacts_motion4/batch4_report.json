@@ -1,0 +1,278 @@
+{
+  "1366": {
+    "console": [],
+    "vol": {
+      "openBefore": {
+        "height": 50,
+        "grid": "50px",
+        "open": "true",
+        "chapters": 1
+      },
+      "closingMid": {
+        "height": 12.7,
+        "grid": "3.21875px",
+        "open": "false",
+        "chapters": 1
+      },
+      "closed": {
+        "height": 0,
+        "grid": "0px",
+        "open": "false",
+        "chapters": 1
+      },
+      "openingMid": {
+        "height": 41.5,
+        "grid": "34.375px",
+        "open": "true",
+        "chapters": 1
+      },
+      "reopened": {
+        "height": 50,
+        "grid": "50px",
+        "open": "true",
+        "chapters": 1
+      }
+    },
+    "docs": {
+      "openBefore": {
+        "height": 30,
+        "grid": "30px",
+        "open": "true",
+        "rows": 1
+      },
+      "closingMid": {
+        "height": 8.3,
+        "grid": "2.26562px",
+        "open": "false",
+        "rows": 1
+      },
+      "closed": {
+        "height": 0,
+        "grid": "0px",
+        "open": "false",
+        "rows": 1
+      },
+      "openingMid": {
+        "height": 24.9,
+        "grid": "20.625px",
+        "open": "true",
+        "rows": 1
+      },
+      "reopened": {
+        "height": 30,
+        "grid": "30px",
+        "open": "true",
+        "rows": 1
+      }
+    },
+    "switch": {
+      "before": {
+        "width": "19px",
+        "transform": "none",
+        "borderRadius": "50%",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "pressed": {
+        "width": "24.7188px",
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "borderRadius": "calc(2.3419% + 9.53162px)",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "releasing": {
+        "width": "19.4844px",
+        "transform": "matrix(1, 0, 0, 1, 17.6519, 0)",
+        "borderRadius": "calc(45.9036% + 0.819286px)",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "settled": {
+        "width": "19px",
+        "transform": "matrix(1, 0, 0, 1, 17, 0)",
+        "borderRadius": "50%",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "settledAria": "true"
+    },
+    "error": {
+      "shaking": {
+        "invalid": "true",
+        "ariaInvalid": "true",
+        "animationName": "field-shake",
+        "animationDuration": "0.38s",
+        "color": "rgb(164, 67, 80)",
+        "boxShadow": "rgb(164, 67, 80) 0px -2px 0px 0px inset",
+        "value": ""
+      },
+      "errText": "设定名不能为空",
+      "fieldVisible": true,
+      "fieldRect": {
+        "x": 357.0152282714844,
+        "y": 300.25,
+        "width": 644.0000305175781,
+        "height": 34.546875
+      },
+      "settled": {
+        "invalid": "true",
+        "ariaInvalid": "true",
+        "animationName": "field-shake",
+        "animationDuration": "0.38s",
+        "color": "rgb(164, 67, 80)",
+        "boxShadow": "rgb(164, 67, 80) 0px -2px 0px 0px inset",
+        "value": ""
+      },
+      "afterType": {
+        "invalid": null,
+        "ariaInvalid": null,
+        "animationName": "none",
+        "animationDuration": "0s",
+        "color": "rgb(51, 52, 56)",
+        "boxShadow": "rgba(52, 84, 71, 0.6) 0px -2px 0px 0px inset",
+        "value": "抖动验收"
+      },
+      "errAfterType": 0
+    },
+    "layout": {
+      "viewport": "1366x768",
+      "scrollWidth": 1366,
+      "bodyScrollWidth": 1366,
+      "overflowX": false
+    }
+  },
+  "2560": {
+    "console": [],
+    "vol": {
+      "openBefore": {
+        "height": 55.4,
+        "grid": "55.3594px",
+        "open": "true",
+        "chapters": 1
+      },
+      "closingMid": {
+        "height": 14.1,
+        "grid": "3.5625px",
+        "open": "false",
+        "chapters": 1
+      },
+      "closed": {
+        "height": 0,
+        "grid": "0px",
+        "open": "false",
+        "chapters": 1
+      },
+      "openingMid": {
+        "height": 46.6,
+        "grid": "39.2969px",
+        "open": "true",
+        "chapters": 1
+      },
+      "reopened": {
+        "height": 55.4,
+        "grid": "55.3594px",
+        "open": "true",
+        "chapters": 1
+      }
+    },
+    "docs": {
+      "openBefore": {
+        "height": 30.6,
+        "grid": "30.6094px",
+        "open": "true",
+        "rows": 1
+      },
+      "closingMid": {
+        "height": 8.4,
+        "grid": "2.3125px",
+        "open": "false",
+        "rows": 1
+      },
+      "closed": {
+        "height": 0,
+        "grid": "0px",
+        "open": "false",
+        "rows": 1
+      },
+      "openingMid": {
+        "height": 25.8,
+        "grid": "21.7188px",
+        "open": "true",
+        "rows": 1
+      },
+      "reopened": {
+        "height": 30.6,
+        "grid": "30.6094px",
+        "open": "true",
+        "rows": 1
+      }
+    },
+    "switch": {
+      "before": {
+        "width": "19px",
+        "transform": "none",
+        "borderRadius": "50%",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "pressed": {
+        "width": "24.7188px",
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "borderRadius": "calc(2.31645% + 9.53671px)",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "releasing": {
+        "width": "19.2656px",
+        "transform": "matrix(1, 0, 0, 1, 18.5604, 0)",
+        "borderRadius": "calc(47.6786% + 0.464287px)",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "settled": {
+        "width": "19px",
+        "transform": "matrix(1, 0, 0, 1, 17, 0)",
+        "borderRadius": "50%",
+        "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+      },
+      "settledAria": "true"
+    },
+    "error": {
+      "shaking": {
+        "invalid": "true",
+        "ariaInvalid": "true",
+        "animationName": "field-shake",
+        "animationDuration": "0.38s",
+        "color": "rgb(164, 67, 80)",
+        "boxShadow": "rgb(164, 67, 80) 0px -2px 0px 0px inset",
+        "value": ""
+      },
+      "errText": "设定名不能为空",
+      "fieldVisible": true,
+      "fieldRect": {
+        "x": 954.0352172851562,
+        "y": 304.265625,
+        "width": 643.9999389648438,
+        "height": 40.171875
+      },
+      "settled": {
+        "invalid": "true",
+        "ariaInvalid": "true",
+        "animationName": "field-shake",
+        "animationDuration": "0.38s",
+        "color": "rgb(164, 67, 80)",
+        "boxShadow": "rgb(164, 67, 80) 0px -2px 0px 0px inset",
+        "value": ""
+      },
+      "afterType": {
+        "invalid": null,
+        "ariaInvalid": null,
+        "animationName": "none",
+        "animationDuration": "0s",
+        "color": "rgb(51, 52, 56)",
+        "boxShadow": "rgba(52, 84, 71, 0.6) 0px -2px 0px 0px inset",
+        "value": "抖动验收"
+      },
+      "errAfterType": 0
+    },
+    "layout": {
+      "viewport": "2560x1440",
+      "scrollWidth": 2560,
+      "bodyScrollWidth": 2560,
+      "overflowX": false
+    }
+  }
+}

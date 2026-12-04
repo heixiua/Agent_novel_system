@@ -1386,8 +1386,9 @@ export function WorkspacePage({ user }: { user: User }) {
                   </div>
 
                   {/* 章节行（马良实测：38.1 高 / 12px / 激活浅绿底 + 左竖条） */}
-                  {volOpen && (
-                    <ul className="pb-3">
+                  <div className="list-reveal" data-open={volOpen}>
+                    <div className="list-reveal-inner">
+                      <ul className="pb-3">
                       {filteredChapters.map((c) => (
                         <li key={c.id} className="group">
                           <div
@@ -1451,8 +1452,9 @@ export function WorkspacePage({ user }: { user: User }) {
                           </div>
                         </li>
                       ))}
-                    </ul>
-                  )}
+                      </ul>
+                    </div>
+                  </div>
                   {multiMode && (
                     <div
                       className="sticky bottom-0 z-10 mx-2 mb-2 flex items-center gap-1.5 rounded-lg px-2 py-1.5"

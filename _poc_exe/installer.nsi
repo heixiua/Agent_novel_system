@@ -4,10 +4,10 @@
 !define APP_VERSION "0.1.0"
 !define APP_EXE "MoAn.exe"
 !define APP_ICON "moan.ico"
-; Default dist dir: dist66 (current build). Override: makensis /DDIST_DIR=distXX installer.nsi
+; Default dist dir: dist67 (current build). Override: makensis /DDIST_DIR=distXX installer.nsi
 ; Never default to dist61 again; old installers stay in _old.
 !ifndef DIST_DIR
-  !define DIST_DIR "dist66"
+  !define DIST_DIR "dist67"
 !endif
 !if /FileExists "${DIST_DIR}\MoAn\MoAn.exe"
 !else

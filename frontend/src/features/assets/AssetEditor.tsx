@@ -70,6 +70,8 @@ export function AssetEditor({
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [nameInvalid, setNameInvalid] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   /** AI 补全进行中 */
   const [aiBusy, setAiBusy] = useState(false);
@@ -143,10 +145,24 @@ export function AssetEditor({
     };
   }, [bookId, asset]);
 
+  /** 设定名为空：报错 + 抖动，并把字段滚回视野，避免弹窗滚到底时只听见报错看不见人 */
+  function flagNameInvalid(message: string) {
+    setErr(message);
+    setNameInvalid(false);
+    requestAnimationFrame(() => {
+      setNameInvalid(true);
+      const el = nameInputRef.current;
+      if (!el) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      el.focus({ preventScroll: true });
+    });
+  }
+
   /** AI 智能补全：按用户填的要求补一段详述，追加到详述区，人确认后再保存 */
   async function aiComplete(instruction: string) {
     if (!name.trim()) {
-      setErr("先填设定名，AI 才知道补什么");
+      flagNameInvalid("先填设定名，AI 才知道补什么");
       return;
     }
     setAiBusy(true);
@@ -182,12 +198,13 @@ export function AssetEditor({
 
   async function save() {
     if (!name.trim()) {
-      setErr("设定名不能为空");
+      flagNameInvalid("设定名不能为空");
       return;
     }
     setSaving(true);
     setMsg("");
     setErr("");
+    setNameInvalid(false);
     // 空行不落库（马良：别名/标签/属性都是可空数组）
     const cleanAliases = aliases.map((s) => s.trim()).filter(Boolean);
     const cleanTags = tags.map((s) => s.trim()).filter(Boolean);
@@ -355,7 +372,7 @@ export function AssetEditor({
       </div>
 
       {msg && <p className="px-4 pt-2 text-2xs text-accent">{msg}</p>}
-      {err && <p className="px-4 pt-2 text-2xs text-danger">{err}</p>}
+      {err && <p id="asset-editor-err" className="px-4 pt-2 text-2xs text-danger">{err}</p>}
 
       {/* 主体 */}
       <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
@@ -376,10 +393,20 @@ export function AssetEditor({
                 ))}
               </select>
               <input
+                ref={nameInputRef}
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (nameInvalid) {
+                    setNameInvalid(false);
+                    setErr("");
+                  }
+                }}
                 placeholder="设定名"
                 className="asset-name-input"
+                data-invalid={nameInvalid ? "true" : undefined}
+                aria-invalid={nameInvalid || undefined}
+                aria-describedby={err ? "asset-editor-err" : undefined}
               />
               <div className="flex items-center gap-2">
                 <button

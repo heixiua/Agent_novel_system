@@ -1,0 +1,274 @@
+{
+  "base": "http://127.0.0.1:8805",
+  "when": "2026-12-04T18:50:39.393Z",
+  "viewports": {
+    "1366x768": {
+      "console": [],
+      "loginOk": true,
+      "assets": {
+        "css": [
+          "http://127.0.0.1:8805/assets/index-CLl7hX-r.css"
+        ],
+        "js": [
+          "http://127.0.0.1:8805/assets/index-Dc59-5rf.js"
+        ]
+      },
+      "vol": {
+        "openBefore": {
+          "height": 50,
+          "grid": "50px",
+          "open": "true",
+          "chapters": 1
+        },
+        "closingMid": {
+          "height": 14.9,
+          "grid": "4.40625px",
+          "open": "false",
+          "chapters": 1
+        },
+        "closed": {
+          "height": 0,
+          "grid": "0px",
+          "open": "false",
+          "chapters": 1
+        },
+        "openingMid": {
+          "height": 41.5,
+          "grid": "34.3906px",
+          "open": "true",
+          "chapters": 1
+        },
+        "reopened": {
+          "height": 50,
+          "grid": "50px",
+          "open": "true",
+          "chapters": 1
+        }
+      },
+      "docs": {
+        "openBefore": {
+          "height": 30,
+          "grid": "30px",
+          "open": "true",
+          "rows": 1
+        },
+        "closingMid": {
+          "height": 8.3,
+          "grid": "2.26562px",
+          "open": "false",
+          "rows": 1
+        },
+        "closed": {
+          "height": 0,
+          "grid": "0px",
+          "open": "false",
+          "rows": 1
+        },
+        "openingMid": {
+          "height": 24.9,
+          "grid": "20.625px",
+          "open": "true",
+          "rows": 1
+        },
+        "reopened": {
+          "height": 30,
+          "grid": "30px",
+          "open": "true",
+          "rows": 1
+        }
+      },
+      "menu": {
+        "animationName": "pop-in",
+        "duration": "0.16s",
+        "opacity": "0.900764",
+        "transform": "matrix(0.998511, 0, 0, 0.998511, 0, -0.396946)"
+      },
+      "menuEsc": 0,
+      "switch": {
+        "before": {
+          "width": "19px",
+          "transform": "none",
+          "borderRadius": "50%",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "pressed": {
+          "width": "24.7188px",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "borderRadius": "calc(2.32261% + 9.53548px)",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "releasing": {
+          "width": "19.7812px",
+          "transform": "matrix(1, 0, 0, 1, 17.1656, 0)",
+          "borderRadius": "calc(43.4452% + 1.31096px)",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "settled": {
+          "width": "19px",
+          "transform": "matrix(1, 0, 0, 1, 17, 0)",
+          "borderRadius": "50%",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "settledAria": "true"
+      },
+      "error": {
+        "invalid": "true",
+        "ariaInvalid": "true",
+        "animationName": "field-shake",
+        "animationDuration": "0.38s",
+        "color": "rgb(164, 67, 80)",
+        "boxShadow": "rgb(164, 67, 80) 0px -2px 0px 0px inset",
+        "value": ""
+      },
+      "errorText": "设定名不能为空",
+      "errorFieldVisible": true,
+      "errorRecovered": {
+        "invalid": null,
+        "animationName": "none",
+        "value": "抖动验收"
+      },
+      "errorTextAfterType": 0,
+      "layout": {
+        "viewport": "1366x768",
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "overflowX": false,
+        "topbar": 56
+      }
+    },
+    "2560x1440": {
+      "console": [],
+      "loginOk": true,
+      "assets": {
+        "css": [
+          "http://127.0.0.1:8805/assets/index-CLl7hX-r.css"
+        ],
+        "js": [
+          "http://127.0.0.1:8805/assets/index-Dc59-5rf.js"
+        ]
+      },
+      "vol": {
+        "openBefore": {
+          "height": 55.4,
+          "grid": "55.3594px",
+          "open": "true",
+          "chapters": 1
+        },
+        "closingMid": {
+          "height": 15.2,
+          "grid": "4.17188px",
+          "open": "false",
+          "chapters": 1
+        },
+        "closed": {
+          "height": 0,
+          "grid": "0px",
+          "open": "false",
+          "chapters": 1
+        },
+        "openingMid": {
+          "height": 45.9,
+          "grid": "38.0625px",
+          "open": "true",
+          "chapters": 1
+        },
+        "reopened": {
+          "height": 55.4,
+          "grid": "55.3594px",
+          "open": "true",
+          "chapters": 1
+        }
+      },
+      "docs": {
+        "openBefore": {
+          "height": 30.6,
+          "grid": "30.6094px",
+          "open": "true",
+          "rows": 1
+        },
+        "closingMid": {
+          "height": 8.4,
+          "grid": "2.3125px",
+          "open": "false",
+          "rows": 1
+        },
+        "closed": {
+          "height": 0,
+          "grid": "0px",
+          "open": "false",
+          "rows": 1
+        },
+        "openingMid": {
+          "height": 26.2,
+          "grid": "22.375px",
+          "open": "true",
+          "rows": 1
+        },
+        "reopened": {
+          "height": 30.6,
+          "grid": "30.6094px",
+          "open": "true",
+          "rows": 1
+        }
+      },
+      "menu": {
+        "animationName": "pop-in",
+        "duration": "0.16s",
+        "opacity": "0.90103",
+        "transform": "matrix(0.998515, 0, 0, 0.998515, 0, -0.39588)"
+      },
+      "menuEsc": 0,
+      "switch": {
+        "before": {
+          "width": "19px",
+          "transform": "none",
+          "borderRadius": "50%",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "pressed": {
+          "width": "24.7188px",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "borderRadius": "calc(2.33276% + 9.53345px)",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "releasing": {
+          "width": "19.2656px",
+          "transform": "matrix(1, 0, 0, 1, 18.5587, 0)",
+          "borderRadius": "calc(47.6674% + 0.466522px)",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "settled": {
+          "width": "19px",
+          "transform": "matrix(1, 0, 0, 1, 17, 0)",
+          "borderRadius": "50%",
+          "transition": "transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s, border-radius 0.13s"
+        },
+        "settledAria": "true"
+      },
+      "error": {
+        "invalid": "true",
+        "ariaInvalid": "true",
+        "animationName": "field-shake",
+        "animationDuration": "0.38s",
+        "color": "rgb(164, 67, 80)",
+        "boxShadow": "rgb(164, 67, 80) 0px -2px 0px 0px inset",
+        "value": ""
+      },
+      "errorText": "设定名不能为空",
+      "errorFieldVisible": true,
+      "errorRecovered": {
+        "invalid": null,
+        "animationName": "none",
+        "value": "抖动验收"
+      },
+      "errorTextAfterType": 0,
+      "layout": {
+        "viewport": "2560x1440",
+        "scrollWidth": 2560,
+        "clientWidth": 2560,
+        "overflowX": false,
+        "topbar": 63
+      }
+    }
+  }
+}

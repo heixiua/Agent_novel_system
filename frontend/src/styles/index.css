@@ -1088,10 +1088,21 @@ body[data-width-cap="1"] .reading-area {
   box-shadow:
     0 1px 2px rgb(40 34 24 / 0.35),
     inset 0 1px 0 #fff;
-  transition: transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1);
+  transition: transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1), width 0.13s ease, border-radius 0.13s ease;
 }
 .ph-pwr[data-on="true"] .ph-pwr-knob {
   transform: translateX(17px);
+}
+/* #67 开关滑块拉伸：按住先横向拉长，松手再落位；只动滑块，不推轨道 */
+.ph-pwr:active .ph-pwr-knob {
+  width: 25px;
+  border-radius: 10px;
+}
+.ph-pwr[data-on="false"]:active .ph-pwr-knob {
+  transform: translateX(0);
+}
+.ph-pwr[data-on="true"]:active .ph-pwr-knob {
+  transform: translateX(11px);
 }
 .ph-pwr-led {
   width: 6px;
@@ -2354,6 +2365,19 @@ body[data-width-cap="1"] .reading-area {
 .doc-drawer-body > div {
   overflow: hidden;
 }
+/* #65 列表就地展开：卷章节 / 文档子分组共用，0fr → 1fr 不跳页 */
+.list-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 420ms var(--ease-out);
+}
+.list-reveal[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.list-reveal > .list-reveal-inner {
+  min-height: 0;
+  overflow: hidden;
+}
 .doc-empty {
   padding: 2px 8px 6px 22px;
   font-size: var(--fs-meta);
@@ -3006,6 +3030,14 @@ body[data-width-cap="1"] .reading-area {
   border: 0;
   box-shadow: inset 0 -1px 0 rgb(var(--accent) / 0.6);
 }
+/* #64 错误抖动：只在设定名为空时抖，接口报错不误伤输入框 */
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-7px); }
+  35% { transform: translateX(6px); }
+  55% { transform: translateX(-4px); }
+  75% { transform: translateX(2px); }
+}
 
 .moan-ui .asset-card textarea.asset-prose-input {
   height: auto;
@@ -3049,6 +3081,12 @@ body[data-width-cap="1"] .reading-area {
 .moan-ui .asset-card input.asset-name-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus:not(:disabled) {
   border: 0;
   box-shadow: inset 0 -2px 0 rgb(var(--accent) / 0.6);
+}
+/* 错误态必须压过聚焦绿线：同特异性、后写；否则报错时字段被 focus 染绿 */
+.moan-ui .asset-card input.asset-name-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not(:disabled)[data-invalid="true"] {
+  color: rgb(var(--danger));
+  box-shadow: inset 0 -2px 0 rgb(var(--danger));
+  animation: field-shake 380ms ease;
 }
 .moan-ui .asset-card input.asset-line-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus:not(:disabled) {
   border: 0;

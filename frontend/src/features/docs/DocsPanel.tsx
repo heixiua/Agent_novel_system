@@ -246,7 +246,9 @@ function SubGroup({
           <span className="asset-count">{count}</span>
         </button>
       </div>
-      {open && <div>{children}</div>}
+      <div className="list-reveal" data-open={open}>
+        <div className="list-reveal-inner">{children}</div>
+      </div>
     </div>
   );
 }

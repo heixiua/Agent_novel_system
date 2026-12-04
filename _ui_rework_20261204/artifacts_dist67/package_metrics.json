@@ -1,0 +1,28 @@
+{
+  "generated_at": "2026-12-05T02:51:25",
+  "dist67": {
+    "path": "_poc_exe\\dist67\\MoAn",
+    "files": 506,
+    "bytes": 76926817,
+    "exe_bytes": 14980153,
+    "exe_sha256": "F50D9C644BF403BE9A3C907577CA1163E5FDD6DE2ADDCCBB876259D4FF7FA13A"
+  },
+  "setup": {
+    "path": "_poc_exe\\MoAn-Setup-0.1.0.exe",
+    "bytes": 32318146,
+    "sha256": "7EAA8EE5785A34AA221AA39C1DE8CC8DEA4862E1826A109E7F4A6D5783C658C5"
+  },
+  "installed": {
+    "path": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\MoAn",
+    "files": 507,
+    "bytes": 76995277,
+    "note": "fresh install after silent uninstall"
+  },
+  "frontend": {
+    "css": "index-CLl7hX-r.css",
+    "css_bytes": 82444,
+    "js": "index-Dc59-5rf.js",
+    "js_bytes": 509906
+  },
+  "old_backup": "_poc_exe\\_old\\MoAn-Setup-0.1.0-dist66-B98253F1.exe.bak"
+}
