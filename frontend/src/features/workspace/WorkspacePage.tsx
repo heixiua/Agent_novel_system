@@ -46,8 +46,9 @@ import { BackupPanel } from "@/features/workspace/BackupPanel";
 import { UsagePanel } from "@/features/workspace/UsagePanel";
 import { StructureView } from "@/features/workspace/StructureView";
 import { TaskListView } from "@/features/workspace/TaskListView";
-import { TypographyPanel, applySavedTypo } from "@/features/workspace/TypographyPanel";
+import { TypographyPanel } from "@/features/workspace/TypographyPanel";
 import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
+import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
 
 /** 模式条（马良顶栏中段：纯图标，激活绿底） */
 type Mode = "write" | "structure" | "tasks" | "tools" | "catalog" | "outline" | "assets" | "search" | "focus";
@@ -185,9 +186,12 @@ export function WorkspacePage({ user }: { user: User }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 上次在 Aa 面板调的字号/行距等：进页面就复原（localStorage 里存着）
+  // 上次在设置面板调的排版/显示/保存：进页面就复原（localStorage 里存着）
+  const [prefs, setPrefs] = useState<Prefs>(() => readPrefs());
   useEffect(() => {
-    applySavedTypo();
+    applySavedPrefs();
+    // 设置面板改完会派发 moan:prefs，这里跟着重读（单一真源在 localStorage）
+    return onPrefsChange(() => setPrefs(readPrefs()));
   }, []);
   const leftMin = vw < 1100 ? 180 : 196;
   const leftMax = Math.round(Math.min(360, Math.max(240, vw * 0.3)));
@@ -708,6 +712,19 @@ export function WorkspacePage({ user }: { user: User }) {
       setErr(e instanceof Error ? e.message : "对账失败");
     }
   }
+
+  // 自动保存（设置面板可关/可调间隔）：只对「改过的正文」计时，走同一个 save()，
+  // 因此仍带 base_md5 乐观锁——别人改过会 409，不会静默覆盖（P2 #9 的坑）。
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (!prefs.save.auto || !dirty || activeCh == null) return;
+    const ms = Math.max(1, prefs.save.minutes) * 60_000;
+    const timer = window.setTimeout(() => {
+      void saveRef.current();
+    }, ms);
+    return () => window.clearTimeout(timer);
+  }, [prefs.save.auto, prefs.save.minutes, dirty, activeCh, text]);
 
   /** 体检当前章：footer 与「工具 → 全书体检」共用同一套判据 */
   async function checkChapterGate() {
@@ -1398,7 +1415,7 @@ export function WorkspacePage({ user }: { user: User }) {
               </div>
 
               {/* 超字数提示条（权威规格：超 3000 字提醒；淡底 + info SVG + 不再提醒） */}
-              {curWords > 3000 && !wordTipClosed && (
+              {prefs.view.showWordTip && curWords > 3000 && !wordTipClosed && (
                 <div className="reading-area shrink-0 pb-0">
                   <div className="flex items-center gap-2 rounded-md bg-line/50 px-3 py-1.5 text-[11px] text-ink-2">
                     <IconInfo size={12} className="shrink-0 text-ink-3" />
@@ -1714,7 +1731,7 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* ========== 底栏 32px（规格：马良目录侧栏拆解.md 底部状态栏）
           三段：左(头像/工具) | 中(章节状态·体检) | 右(阅读复核·写作诊断·总字数) ========== */}
       <footer
-        className={`${bottomHidden ? "hidden" : "flex"} h-bottombar shrink-0 items-center gap-3 border-t border-line px-4 text-2xs text-ink-2`}
+        className={`${bottomHidden || !prefs.view.showBottom ? "hidden" : "flex"} h-bottombar shrink-0 items-center gap-3 border-t border-line px-4 text-2xs text-ink-2`}
       >
         <span className="text-ink-3">{user.display_name || user.username}</span>
         <span className="text-line">|</span>
@@ -1758,10 +1775,12 @@ export function WorkspacePage({ user }: { user: User }) {
             ▤
             <IconChevronDown size={11} className="text-ink-3" />
           </span>
-          <span className="flex items-center gap-1">
-            总字数: {totalWords.toLocaleString()}
-            <IconChevronDown size={11} className="text-ink-3" />
-          </span>
+          {prefs.view.showWords && (
+            <span className="flex items-center gap-1">
+              总字数: {totalWords.toLocaleString()}
+              <IconChevronDown size={11} className="text-ink-3" />
+            </span>
+          )}
         </span>
       </footer>
 

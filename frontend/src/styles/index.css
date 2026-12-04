@@ -33,14 +33,18 @@
   /* 正文容器：铺满中间栏（不再有像素上限，见 .reading-area） */
   --reading-max: 100%;
 
-  /* 排版面板（章头 Aa）可调项；默认值 = 马良实测参数。
-     Aa 面板只改这几个变量 + localStorage，不改组件树。 */
+  /* 排版面板（章头 Aa / 编辑器设置）可调项；默认值 = 马良实测参数。
+     面板只改这几个变量 + localStorage，不改组件树。 */
   --prose-size: clamp(16px, 0.42vw + 10px, 21px);
   --prose-line: 1.9;
   --prose-para: 12px;
   --prose-indent: 2em;
   --prose-letter: 0px;
   --prose-width: 100%;
+  --prose-font: "Lora", "Noto Serif SC", "Songti SC", "SimSun", "Source Han Serif SC", serif;
+  --prose-weight: 400;
+  --prose-pad-h: 0px;   /* 0 = 用下面的默认 clamp；用户拖了水平边距才覆盖 */
+  --prose-pad-v: 10px;
 
   color-scheme: light;
 }
@@ -69,9 +73,10 @@ body {
    字号跟视口一起长：13" 16px，27" 2K 到 21px。早先封在 17.5px，
    大屏上就是一小片字漂在中间——"留白"的观感一半来自字号没跟上。 */
 .prose-read {
-  font-family: "Lora", "Noto Serif SC", "Songti SC", "SimSun", "Source Han Serif SC", serif;
+  font-family: var(--prose-font);
+  font-weight: var(--prose-weight);
   font-size: var(--prose-size);
-  line-height: var(--prose-line); /* 中文正文行高：默认 1.9，Aa 面板可调 */
+  line-height: var(--prose-line); /* 中文正文行高：默认 1.9，设置面板可调 */
   letter-spacing: var(--prose-letter);
   color: rgb(var(--ink));
   /* 首行缩进（默认 2em = 32px，马良实测 text-indent:32px） */
@@ -85,7 +90,11 @@ body {
    章头（章号+章名+按钮）会被挤成一团居中，跟正文左边缘对不上。 */
 .reading-area {
   max-width: var(--prose-width);
-  padding: 10px clamp(24px, 2.6vw, 64px) 10px clamp(28px, 3vw, 72px);
+  /* 水平/垂直边距由设置面板控制：没设变量时用默认的呼吸距 */
+  padding-top: var(--prose-pad-v);
+  padding-bottom: var(--prose-pad-v);
+  padding-left: var(--prose-pad-l, clamp(28px, 3vw, 72px));
+  padding-right: var(--prose-pad-r, clamp(24px, 2.6vw, 64px));
 }
 
 /* 只有 Aa 面板开了「收紧行宽」才居中；默认铺满时绝不能加 margin-inline:auto，
