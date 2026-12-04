@@ -76,6 +76,30 @@ def start_server() -> None:
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning", access_log=False)
 
 
+class NativeApi:
+    """暴露给前端的原生能力（pywebview js_api）。
+
+    为什么需要：WebView2 里 `document.requestFullscreen()` 不生效，
+    顶栏「全屏」点了没反应（用户实测）。桌面版必须走原生窗口全屏。
+    """
+
+    def __init__(self) -> None:
+        self._window = None
+
+    def bind(self, window) -> None:
+        self._window = window
+
+    def toggle_fullscreen(self) -> bool:  # 前端 await pywebview.api.toggle_fullscreen()
+        if self._window is None:
+            return False
+        try:
+            self._window.toggle_fullscreen()
+            return True
+        except Exception as exc:  # noqa: BLE001 - 任何原生层异常都不该让界面崩
+            print(f"[v3] toggle_fullscreen 失败：{exc}")
+            return False
+
+
 def main() -> None:
     import time
     import urllib.request
@@ -98,7 +122,11 @@ def main() -> None:
         except Exception:
             time.sleep(0.2)
 
-    webview.create_window("墨案 · 小说创作工作台", url, width=1280, height=800, min_size=(900, 600))
+    api = NativeApi()
+    window = webview.create_window(
+        "墨案 · 小说创作工作台", url, width=1280, height=800, min_size=(900, 600), js_api=api
+    )
+    api.bind(window)
     webview.start()
     print("[v3] 退出")
 

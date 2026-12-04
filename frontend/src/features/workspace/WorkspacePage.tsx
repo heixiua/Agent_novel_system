@@ -60,6 +60,20 @@ const MODES: { key: Mode; label: string; icon: (p: { size?: number }) => ReactEl
   { key: "focus", label: "模式", icon: IconMonitor, w: 82 },
 ];
 
+/**
+ * 章名去掉与外部序号重复的章号前缀。
+ * 章头左边已经有大号 "01"，标题再写 "第1章" 就是同一件事说两遍。
+ * "第一章 雨夜" → "雨夜"；"雨夜" → "雨夜"；只剩章号 → 保留原样。
+ */
+function stripChapterNo(title?: string | null): string {
+  const t = (title ?? "").trim();
+  if (!t) return "";
+  const stripped = t
+    .replace(/^第\s*[0-9一二三四五六七八九十百零〇两]+\s*[章回节幕卷篇][\s:：·、.．—-]*/, "")
+    .trim();
+  return stripped || t;
+}
+
 /** 章节行检测完成度徽标：⟳{percent}% / 未检测；通过且 100% 用 accent */
 function GateBadge({ gate }: { gate: ChapterGateStatus | null }) {
   if (!gate || typeof gate.percent !== "number") {
@@ -152,6 +166,8 @@ export function WorkspacePage({ user }: { user: User }) {
   const [inspectorOpen, setInspectorOpen] = useState(false); // 装配快照默认收起（马良正文区无右栏）
   // 统一 AI 会话右侧面板（照马良：顶栏 AI 按钮开关，默认收起）
   const [chatOpen, setChatOpen] = useState(false);
+  // 「交给助手」预填（只填不发，人检查后再发）
+  const [chatSeed, setChatSeed] = useState<{ text: string; at: number } | null>(null);
   // 左栏宽度可调（拖分隔条，localStorage 记忆）；窄屏自动收窄，保中间正文区
   // 自适应：默认宽度按视口比例算，13" 的 1366 和 27" 的 2560 不会同一把尺子
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 1440 : window.innerWidth));
@@ -818,8 +834,21 @@ export function WorkspacePage({ user }: { user: User }) {
           className="icon-btn"
           title="全屏（再次点击退出）"
           onClick={() => {
+            // WebView2 里 document.requestFullscreen 不生效（用户实测点了没反应），
+            // 桌面壳通过 pywebview js_api 暴露原生窗口全屏；浏览器里退回标准 API。
+            const native = (window as unknown as {
+              pywebview?: { api?: { toggle_fullscreen?: () => Promise<boolean> } };
+            }).pywebview?.api;
+            if (native?.toggle_fullscreen) {
+              void native.toggle_fullscreen().catch(() => setErr("全屏切换失败"));
+              return;
+            }
             if (document.fullscreenElement) void document.exitFullscreen();
-            else void document.documentElement.requestFullscreen().catch(() => setErr("浏览器/内嵌视图不支持全屏"));
+            else
+              void document
+                .documentElement
+                .requestFullscreen()
+                .catch(() => setErr("当前环境不支持全屏（桌面版请用客户端窗口按钮）"));
           }}
         >
           <IconFullscreen size={15} />
@@ -903,7 +932,7 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* ========== 中间：左栏 + 内容区（relative：窄屏右栏浮层用） ========== */}
       <div className="relative flex min-h-0 flex-1">
         {mode !== "focus" && (
-          <aside className="relative flex shrink-0 flex-col border-r border-line bg-left" style={{ width: leftWidth }}>
+          <aside className="relative flex shrink-0 flex-col border-r border-line bg-sidebar" style={{ width: leftWidth }}>
             {/* 右边缘拖拽条：调整左栏宽度 */}
             <div
               className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize hover:bg-accent/60"
@@ -1063,6 +1092,32 @@ export function WorkspacePage({ user }: { user: User }) {
                     else if (a.kind === "character") setCharacterTarget({ asset: a });
                     else setEditorTarget({ asset: a });
                   }}
+                  onCreate={(kind) => {
+                    if (kind === "suspense") setSuspenseTarget({ asset: null });
+                    else if (kind === "character") setCharacterTarget({ asset: null });
+                    else setEditorTarget({ asset: null, kind });
+                  }}
+                  onDelete={(a) => {
+                    void (async () => {
+                      try {
+                        await api.deleteAsset(bookId, a.id);
+                        if (asset?.id === a.id) setAsset(null);
+                        await reloadAssets();
+                      } catch (e) {
+                        setErr(e instanceof Error ? e.message : "删除失败");
+                      }
+                    })();
+                  }}
+                  onRename={(a, name) => {
+                    void (async () => {
+                      try {
+                        await api.updateAsset(bookId, a.id, { name });
+                        await reloadAssets();
+                      } catch (e) {
+                        setErr(e instanceof Error ? e.message : "改名失败");
+                      }
+                    })();
+                  }}
                 />
               ) : mode === "search" ? (
                 <DocsPanel
@@ -1214,7 +1269,9 @@ export function WorkspacePage({ user }: { user: User }) {
                   {activeCh != null ? String(activeCh).padStart(2, "0") : "--"}
                 </span>
                 <h1 className="min-w-0 truncate whitespace-nowrap font-serif text-xl font-semibold text-ink">
-                  {curCh?.title || (activeCh != null ? `第${activeCh}章` : "未选择章节")}
+                  {activeCh != null
+                    ? stripChapterNo(curCh?.title) || "未命名"
+                    : "未选择章节"}
                 </h1>
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 pb-1">
                   {/* 只保留有真实动作的按钮；Aa/基准对比/文风检查 暂无实现，按豆包"按钮审计"移除 */}
@@ -1317,7 +1374,7 @@ export function WorkspacePage({ user }: { user: User }) {
 
               {/* 生成结果面板（底部滑出） */}
               {genPanelOpen && (
-                <div className="shrink-0 border-t border-line bg-left px-6 py-3">
+                <div className="shrink-0 border-t border-line bg-sidebar px-6 py-3">
                   <div className="reading-area">
                     <div className="mb-2 flex items-center gap-3">
                       <span className="text-[13px] font-medium text-ink">
@@ -1553,6 +1610,7 @@ export function WorkspacePage({ user }: { user: User }) {
               bookId={bookId}
               chapter={activeCh}
               draftText={text}
+              seed={chatSeed}
               widthOverride={rightAsOverlay ? "100%" : undefined}
               onClose={() => setChatOpen(false)}
               onDraftChanged={(t) => { setText(t); setDirty(false); }}
@@ -1562,7 +1620,7 @@ export function WorkspacePage({ user }: { user: User }) {
         {inspectorOpen && !chatOpen && mode !== "focus" && !showingCard && (
           <aside
             className={
-              "flex flex-col overflow-hidden border-line bg-left " +
+              "flex flex-col overflow-hidden border-line bg-sidebar " +
               (rightAsOverlay
                 ? "absolute inset-x-0 bottom-0 z-30 h-[45dvh] w-full border-t shadow-[0_-8px_24px_rgba(0,0,0,0.10)]"
                 : "relative shrink-0 border-l")
@@ -1588,7 +1646,7 @@ export function WorkspacePage({ user }: { user: User }) {
         <span className="flex items-center gap-1">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
           {activeCh != null
-            ? `第${activeCh}章 ${curCh?.title ?? ""} ${curWords.toLocaleString()}字`
+            ? `第${activeCh}章 ${stripChapterNo(curCh?.title)} ${curWords.toLocaleString()}字`
             : "未选择章节"}
         </span>
         <button
@@ -1653,6 +1711,17 @@ export function WorkspacePage({ user }: { user: User }) {
           initialKind={editorTarget.kind}
           onClose={() => setEditorTarget(null)}
           onSaved={() => void reloadAssets()}
+          onHandoff={(t) => {
+            // 中栏若正展示资产卡，右侧会话会被 showingCard 挡住 → 先收卡，悬浮编辑器保留
+            setAsset(null);
+            setChatSeed({ text: t, at: Date.now() });
+            setInspectorOpen(false);
+            setChatOpen(true);
+          }}
+          onUpgrade={() => {
+            setEditorTarget(null);
+            setUsageOpen(true);
+          }}
         />
       )}
 
@@ -1663,6 +1732,16 @@ export function WorkspacePage({ user }: { user: User }) {
           asset={suspenseTarget.asset}
           onClose={() => setSuspenseTarget(null)}
           onSaved={() => void reloadAssets()}
+          onHandoff={(t) => {
+            setAsset(null);
+            setChatSeed({ text: t, at: Date.now() });
+            setInspectorOpen(false);
+            setChatOpen(true);
+          }}
+          onUpgrade={() => {
+            setSuspenseTarget(null);
+            setUsageOpen(true);
+          }}
         />
       )}
 
@@ -1673,6 +1752,16 @@ export function WorkspacePage({ user }: { user: User }) {
           asset={characterTarget.asset}
           onClose={() => setCharacterTarget(null)}
           onSaved={() => void reloadAssets()}
+          onHandoff={(t) => {
+            setAsset(null);
+            setChatSeed({ text: t, at: Date.now() });
+            setInspectorOpen(false);
+            setChatOpen(true);
+          }}
+          onUpgrade={() => {
+            setCharacterTarget(null);
+            setUsageOpen(true);
+          }}
         />
       )}
 

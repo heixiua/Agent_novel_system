@@ -62,7 +62,7 @@ export function OutlinesPanel({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="搜索大纲…"
-          className="w-full rounded-md border border-line bg-left px-3 py-1.5 text-sm outline-none focus:border-accent"
+          className="w-full rounded-md border border-line bg-sidebar px-3 py-1.5 text-sm outline-none focus:border-accent"
         />
         <p className="mt-2 px-1 text-xs text-ink-3">
           共 {items.length} 个 · 章纲 {counts.card ?? 0} · 卷纲 {(counts.volume ?? 0) + (counts.arc ?? 0)}

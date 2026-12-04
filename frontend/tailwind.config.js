@@ -1,4 +1,4 @@
-﻿/** @type {import('tailwindcss').Config} */
+/** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
@@ -11,7 +11,7 @@ export default {
         // Tailwind 直接不生成类，弹窗等于没有背景，浮在灰色遮罩上像"白底白字"。
         // 比页面底(250)略亮一档，弹窗才"浮"得起来；不要用纯白，会破坏纸感。
         paper: "rgb(253 252 249)",
-        left: "rgb(252 251 247)",
+        sidebar: "rgb(252 251 247)", // 原键名 left 与内置 text-left/bg-left 撞车，必须改名
         input: "rgb(245 244 239)",
         active: "rgb(220 232 224)",
         "active-row": "rgb(232 242 236)",
@@ -47,3 +47,4 @@ export default {
   },
   plugins: [],
 };
+

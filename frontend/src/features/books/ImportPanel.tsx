@@ -134,7 +134,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例如：长夜将尽"
-              className="mt-1 w-full rounded border border-line bg-left px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+              className="mt-1 w-full rounded border border-line bg-sidebar px-2 py-1 text-xs text-ink outline-none focus:border-accent"
             />
           </label>
 
@@ -147,7 +147,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
                   setMode(e.target.value as "auto" | "heading" | "length");
                   setPreview(null);
                 }}
-                className="ml-1 rounded border border-line bg-left px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+                className="ml-1 rounded border border-line bg-sidebar px-2 py-1 text-xs text-ink outline-none focus:border-accent"
               >
                 <option value="auto">自动（先按标题）</option>
                 <option value="heading">只按章节标题</option>
@@ -164,7 +164,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
                   step={500}
                   value={target}
                   onChange={(e) => setTarget(Number(e.target.value) || 2500)}
-                  className="mx-1 w-20 rounded border border-line bg-left px-2 py-1 text-right font-mono text-xs text-ink outline-none focus:border-accent"
+                  className="mx-1 w-20 rounded border border-line bg-sidebar px-2 py-1 text-right font-mono text-xs text-ink outline-none focus:border-accent"
                 />
                 字
               </label>

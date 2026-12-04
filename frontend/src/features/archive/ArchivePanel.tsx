@@ -154,7 +154,7 @@ export function ArchivePanel({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* 文档大纲树（马良：左侧可收起，点条目滚动定位） */}
         {outlineOpen && (
-          <div className="w-[150px] shrink-0 overflow-y-auto border-r border-line bg-left/50 px-2 py-3">
+          <div className="w-[150px] shrink-0 overflow-y-auto border-r border-line bg-sidebar/50 px-2 py-3">
             <p className="mb-2 px-1 text-2xs font-medium text-ink-3">文档大纲</p>
             <div className="mb-1 px-1 text-xs text-ink" title={data?.title}>
               {data?.subject ?? String(target)}

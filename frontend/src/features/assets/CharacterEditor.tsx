@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { IconClose, IconGear, IconSparkle } from "@/components/icons";
+import { IconClose } from "@/components/icons";
+import { CardToolbar } from "./CardToolbar";
 
 /**
  * 角色专用悬浮卡（照马良「新建角色」弹窗实测 2026-12-01）
@@ -23,11 +24,17 @@ export function CharacterEditor({
   asset,
   onClose,
   onSaved,
+  onHandoff,
+  onUpgrade,
 }: {
   bookId: string;
   asset: { id: string; name: string; summary: string; hidden_from_ai: boolean; reveal_volume: number } | null;
   onClose: () => void;
   onSaved: () => void;
+  /** 交给右侧会话（只填入，不自动发送） */
+  onHandoff?: (text: string) => void;
+  /** 付费门：打开订阅入口 */
+  onUpgrade?: () => void;
 }) {
   const [name, setName] = useState(asset?.name ?? "");
   const [role, setRole] = useState("配角");
@@ -43,6 +50,7 @@ export function CharacterEditor({
   const [reveal, setReveal] = useState(asset?.reveal_volume ?? 0);
   const [readonly, setReadonly] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -119,6 +127,41 @@ export function CharacterEditor({
     setMulti((m) => ({ ...m, [k]: m[k].map((x, j) => (j === i ? v : x)) }));
   }
 
+  async function aiComplete(instruction: string) {
+    if (!name.trim()) {
+      setErr("先填角色名，AI 才知道补谁");
+      return;
+    }
+    setAiBusy(true);
+    setErr("");
+    setMsg("");
+    try {
+      const base =
+        `名称：${name}\n定位：${role}\n` +
+        `已有信息（既定资料，不要改动，只补充空缺）：\n` +
+        `简述：${brief || "（暂无）"}\n外貌：${appearance || "（暂无）"}\n身世经历：${background || "（暂无）"}`;
+      const r = await api.aiTextTask(
+        bookId,
+        "custom",
+        base,
+        "你是小说人物编辑。请根据以下需求补全这个角色的信息。\n" +
+          `用户需求：${instruction}\n` +
+          "要求：200–400 字，具体、有细节、能直接用于写作；不要罗列形容词；只输出正文，不要标题、不要解释。",
+      );
+      const out = (r.text || "").trim();
+      if (!out) {
+        setErr("AI 返回为空，稍后再试");
+      } else {
+        setBackground((b) => (b.trim() ? b.trimEnd() + "\n\n" + out : out));
+        setMsg("AI 已补全到「身世经历」，确认后点保存更改");
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "AI 补全失败");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function save() {
     if (!name.trim()) { setErr("角色名不能为空"); return; }
     setSaving(true); setMsg(""); setErr("");
@@ -171,22 +214,48 @@ export function CharacterEditor({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 px-4 py-2" style={{ borderBottom: "1px solid rgb(238 236 230)" }}>
-        <button className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50" title="角色卡怎么填">角色卡怎么填</button>
-        <button className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50">
-          <IconGear size={11} /> 交给助手
-        </button>
-        <button className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50">
-          <IconSparkle size={11} /> AI智能补全
-        </button>
-        <button className="rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50" title="立绘">立绘</button>
-        <div className="ml-auto flex items-center gap-1.5">
-          <button onClick={onClose} className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50">取消</button>
-          <button onClick={() => void save()} disabled={saving}
-            className="rounded px-3 py-1 text-2xs text-white disabled:opacity-40"
-            style={{ background: "rgb(52 84 71)" }}>
-            {saving ? "保存中" : "保存更改"}
-          </button>
-        </div>
+        <CardToolbar
+          helpLabel="角色卡怎么填"
+          helpTitle="角色卡怎么填"
+          helpLines={[
+            "先定定位和名字，再补外貌、身世和性格多值项。稳定事实写进核心属性。",
+            "多值项一行一条，AI 按条装配；写完一条按回车再加下一条。",
+            "AI 只会补充当前卡片，完成后还需要你手动保存。",
+          ]}
+          handoffItems={[
+            {
+              label: "衍生相关角色",
+              prompt: `我在写角色「${name || "未命名"}」（定位：${role}），请基于他/她衍生 3 个与之关系密切的角色，每个给名字、一句话关系、以及能制造冲突的点。`,
+            },
+            {
+              label: "用规则生出剧情",
+              prompt: `角色「${name || "未命名"}」设定如下：\n定位：${role}\n简述：${brief || "（暂无）"}\n外貌：${appearance || "（暂无）"}\n身世：${background || "（暂无）"}\n\n请用这个角色的动机与秘密推导 3 个剧情冲突，每个 2-3 句。`,
+            },
+            {
+              label: "完善当前角色",
+              prompt: `帮我完善角色「${name || "未命名"}」：\n${brief || "（暂无）"}\n${background || ""}`,
+            },
+            {
+              label: "从公共库找参考",
+              prompt: `我想给角色「${name || "未命名"}」找参考。先问我这个角色要承担什么功能，再给 3 个同类作品里的经典写法。`,
+            },
+            {
+              label: "保存当前材料为文档",
+              prompt: `把下面这段角色材料整理成结构清晰的文档：\n${brief || ""}\n${background || ""}`,
+            },
+          ]}
+          onHandoff={onHandoff}
+          aiTitle="AI 智能补全角色"
+          aiHint="输入补全要求，按 Enter 生成；结果填进「身世经历」，不会自动保存。"
+          onAi={aiComplete}
+          aiBusy={aiBusy}
+          imageLabel="立绘"
+          gateText="立绘生成与图片管理仅订阅用户可使用。"
+          onUpgrade={onUpgrade}
+          onClose={onClose}
+          onSave={() => void save()}
+          saving={saving}
+        />
       </div>
 
       {msg && <p className="px-4 pt-2 text-2xs text-accent">{msg}</p>}

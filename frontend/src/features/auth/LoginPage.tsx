@@ -37,7 +37,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (u: User) => void }) {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="username"
-          className="mb-4 w-full rounded-md border border-line bg-left px-3 py-2 text-base outline-none focus:border-accent"
+          className="mb-4 w-full rounded-md border border-line bg-sidebar px-3 py-2 text-base outline-none focus:border-accent"
         />
 
         <label className="mb-1 block text-sm text-ink-2" htmlFor="password">
@@ -49,7 +49,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (u: User) => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
-          className="mb-5 w-full rounded-md border border-line bg-left px-3 py-2 text-base outline-none focus:border-accent"
+          className="mb-5 w-full rounded-md border border-line bg-sidebar px-3 py-2 text-base outline-none focus:border-accent"
         />
 
         {err && (

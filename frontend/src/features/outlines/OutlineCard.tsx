@@ -174,7 +174,7 @@ export function OutlineCard({
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       spellCheck={false}
-                      className="min-h-[220px] w-full resize-y rounded-md border border-line bg-left px-3 py-2 font-serif text-base leading-[1.95] outline-none focus:border-accent"
+                      className="min-h-[220px] w-full resize-y rounded-md border border-line bg-sidebar px-3 py-2 font-serif text-base leading-[1.95] outline-none focus:border-accent"
                     />
                   ) : (
                     <div className="whitespace-pre-wrap font-serif text-base leading-[1.95] text-ink">

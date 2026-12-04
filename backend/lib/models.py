@@ -90,6 +90,10 @@ class Asset(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     hidden_from_ai: Mapped[bool] = mapped_column(default=False)  # C89 语义
     reveal_volume: Mapped[int] = mapped_column(default=0)  # 按卷渐进开放，0=不限制
+    # 设定卡结构化字段（马良：+别名 / +标签 / 核心属性）。JSON 文本，只进索引不进正文。
+    aliases: Mapped[str] = mapped_column(Text, default="[]")      # ["老陈", ...]
+    tags: Mapped[str] = mapped_column(Text, default="[]")         # ["主角", ...]
+    attributes: Mapped[str] = mapped_column(Text, default="[]")   # [{"k": "年龄", "v": "42"}]
     updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
 
 

@@ -35,7 +35,7 @@ export function DocsWorkspace({
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* 多开 tab 栏（马良：可切换 + × 关闭） */}
       {tabs.length > 0 && (
-        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-left px-2 py-1.5">
+        <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-sidebar px-2 py-1.5">
           {tabs.map((t, i) => (
             <div
               key={`${t.kind}-${t.label}-${i}`}

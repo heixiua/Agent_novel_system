@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { IconClose, IconDoc, IconGear, IconSparkle } from "@/components/icons";
+import { IconClose } from "@/components/icons";
+import { CardToolbar } from "./CardToolbar";
 import { ASSET_KINDS } from "./assetTypes";
 
 /**
@@ -26,14 +27,30 @@ export function AssetEditor({
   initialKind,
   onClose,
   onSaved,
+  onHandoff,
+  onUpgrade,
 }: {
   bookId: string;
   /** 传 null 表示新建 */
-  asset: { id: string; kind: string; name: string; summary: string; hidden_from_ai: boolean; reveal_volume: number } | null;
+  asset: {
+    id: string;
+    kind: string;
+    name: string;
+    summary: string;
+    hidden_from_ai: boolean;
+    reveal_volume: number;
+    aliases?: string[];
+    tags?: string[];
+    attributes?: { k: string; v: string }[];
+  } | null;
   /** 新建时的默认类型（马良新建设定/新建角色菜单项区分） */
   initialKind?: string;
   onClose: () => void;
   onSaved: () => void;
+  /** 交给右侧 AI 会话：父级负责打开面板并预填输入框 */
+  onHandoff?: (text: string) => void;
+  /** 付费门：打开订阅/升级入口（未配置时按钮显示为不可用） */
+  onUpgrade?: () => void;
 }) {
   const [name, setName] = useState(asset?.name ?? "");
   const [kind, setKind] = useState(asset?.kind ?? initialKind ?? "setting");
@@ -41,13 +58,16 @@ export function AssetEditor({
   const [summary, setSummary] = useState(asset?.summary ?? "");
   const [hidden, setHidden] = useState(asset?.hidden_from_ai ?? false);
   const [revealVol, setRevealVol] = useState(asset?.reveal_volume ?? 0);
-  const [aliases, setAliases] = useState<string[]>([]);
-  const [tags, setTags] = useState<string[]>([]);
+  const [aliases, setAliases] = useState<string[]>(asset?.aliases ?? []);
+  const [tags, setTags] = useState<string[]>(asset?.tags ?? []);
+  const [attrs, setAttrs] = useState<{ k: string; v: string }[]>(asset?.attributes ?? []);
   const [tab, setTab] = useState<"detail" | "relation">("detail");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [collapsed, setCollapsed] = useState(false);
+  /** AI 补全进行中 */
+  const [aiBusy, setAiBusy] = useState(false);
   // 最大化（马良顶栏 ⤢：展开到近全屏，再点还原）
   const [maximized, setMaximized] = useState(false);
   // 共享 canon 文件（characters.json 等）→ 详述只读，避免覆写整份数据
@@ -98,6 +118,9 @@ export function AssetEditor({
         setSummary(r.asset.summary);
         setHidden(r.asset.hidden_from_ai);
         setRevealVol(r.asset.reveal_volume);
+        setAliases(r.asset.aliases ?? []);
+        setTags(r.asset.tags ?? []);
+        setAttrs(r.asset.attributes ?? []);
       } catch {
         /* 忽略 */
       }
@@ -107,6 +130,43 @@ export function AssetEditor({
     };
   }, [bookId, asset]);
 
+  /** AI 智能补全：按用户填的要求补一段详述，追加到详述区，人确认后再保存 */
+  async function aiComplete(instruction: string) {
+    if (!name.trim()) {
+      setErr("先填设定名，AI 才知道补什么");
+      return;
+    }
+    setAiBusy(true);
+    setErr("");
+    setMsg("");
+    try {
+      const kindText = ASSET_KINDS.find((k) => k.key === kind)?.label ?? kind;
+      const base =
+        `名称：${name}\n类型：${kindText}\n` +
+        `已有内容（既定资料，不要改动，只补充空缺、丰富描述）：\n${detail.trim() || "（暂无）"}`;
+      const r = await api.aiTextTask(
+        bookId,
+        "custom",
+        base,
+        "你是小说设定编辑。请根据以下需求生成/补全这个设定的详细信息。\n" +
+          `用户需求：${instruction}\n` +
+          "要求：200–400 字，分 2–3 个自然段；具体、可感、有细节，不要空泛形容词；" +
+          "不要复述设定名；只输出设定正文本身，不要标题、不要解释、不要 markdown 标记。",
+      );
+      const out = (r.text || "").trim();
+      if (!out) {
+        setErr("AI 返回为空，稍后再试");
+      } else {
+        setDetail((d) => (d.trim() ? d.trimEnd() + "\n\n" + out : out));
+        setMsg("AI 已补全，确认后点「保存更改」");
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "AI 补全失败");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function save() {
     if (!name.trim()) {
       setErr("设定名不能为空");
@@ -115,6 +175,10 @@ export function AssetEditor({
     setSaving(true);
     setMsg("");
     setErr("");
+    // 空行不落库（马良：别名/标签/属性都是可空数组）
+    const cleanAliases = aliases.map((s) => s.trim()).filter(Boolean);
+    const cleanTags = tags.map((s) => s.trim()).filter(Boolean);
+    const cleanAttrs = attrs.map((a) => ({ k: a.k.trim(), v: a.v.trim() })).filter((a) => a.k);
     try {
       if (asset) {
         await api.updateAsset(bookId, asset.id, {
@@ -123,6 +187,9 @@ export function AssetEditor({
           ...(readonlyDetail ? {} : { text: detail }),
           hidden_from_ai: hidden,
           reveal_volume: revealVol,
+          aliases: cleanAliases,
+          tags: cleanTags,
+          attributes: cleanAttrs,
         });
       } else {
         await api.createAsset(bookId, {
@@ -130,6 +197,9 @@ export function AssetEditor({
           name: name.trim(),
           summary,
           text: detail || `# ${name.trim()}\n\n`,
+          aliases: cleanAliases,
+          tags: cleanTags,
+          attributes: cleanAttrs,
         });
       }
       setMsg("已保存");
@@ -239,31 +309,48 @@ export function AssetEditor({
             {label}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-1.5">
-          <button className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50">
-            <IconGear size={11} />
-            交给助手
-          </button>
-          <button className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50">
-            <IconSparkle size={11} />
-            AI 智能补全
-          </button>
-          <button className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50">
-            <IconDoc size={11} />
-            插图
-          </button>
-          <button onClick={onClose} className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50">
-            取消
-          </button>
-          <button
-            onClick={() => void save()}
-            disabled={saving}
-            className="rounded px-3 py-1 text-2xs text-white hover:opacity-90 disabled:opacity-40"
-            style={{ background: "rgb(52 84 71)" }}
-          >
-            {saving ? "保存中" : "保存更改"}
-          </button>
-        </div>
+        <CardToolbar
+          helpLabel="?"
+          helpTitle="设定卡怎么填"
+          helpLines={[
+            "先定类型和名称，再补边界、规则和核心属性。稳定事实写卡里，长备注放文档区。",
+            "新建设定后先确认类型是否正确。",
+            "AI 只会补充当前卡片，完成后还需要你手动保存。",
+          ]}
+          handoffItems={[
+            {
+              label: "衍生相关设定",
+              prompt: `我在写设定「${name || "未命名"}」，请基于它衍生 3 个与之强相关的设定（地点/物品/组织），每个给名称、一句话简述、以及它与本设定的关系。`,
+            },
+            {
+              label: "用规则生出剧情",
+              prompt: `设定「${name || "未命名"}」如下：\n${detail || summary || "（还没有内容）"}\n\n请用这个设定的规则推导出 3 个可能发生的剧情冲突，每个 2-3 句，要能直接写进章节。`,
+            },
+            {
+              label: "完善当前设定",
+              prompt: `帮我完善设定「${name || "未命名"}」：\n${detail || summary || "（还没有内容）"}`,
+            },
+            {
+              label: "从公共库找参考",
+              prompt: `我想给设定「${name || "未命名"}」找参考。请先问我：这个设定属于什么类型、想要什么调性，再给 3 个同类作品里的经典处理方式。`,
+            },
+            {
+              label: "保存当前材料为文档",
+              prompt: `把下面这段设定材料整理成一份结构清晰的文档（含标题、分节、要点）：\n${detail || summary || "（还没有内容）"}`,
+            },
+          ]}
+          onHandoff={onHandoff}
+          aiTitle="AI 智能补全设定"
+          aiHint="输入补全要求，按 Enter 生成；结果填进卡片，不会自动保存。"
+          onAi={aiComplete}
+          aiBusy={aiBusy}
+          imageLabel="生成或上传插图"
+          gateText="图片生成功能仅订阅用户可使用。"
+          onUpgrade={onUpgrade}
+          onClose={onClose}
+          onSave={() => void save()}
+          saving={saving}
+        />
       </div>
 
       {msg && <p className="px-4 pt-2 text-2xs text-accent">{msg}</p>}
@@ -364,14 +451,46 @@ export function AssetEditor({
               />
             </Section>
 
-            {/* 核心属性 */}
+            {/* 核心属性（马良：+ 新增属性，可增删） */}
             <Section title="核心属性">
-              <button
-                className="rounded border border-dashed px-3 py-1 text-2xs text-ink-3"
-                style={{ borderColor: "rgb(214 210 202)" }}
-              >
-                + 新增属性
-              </button>
+              <div className="flex flex-col gap-1">
+                {attrs.map((a, i) => (
+                  <div key={`attr-${i}`} className="flex items-center gap-1.5">
+                    <input
+                      value={a.k}
+                      onChange={(e) =>
+                        setAttrs(attrs.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))
+                      }
+                      placeholder="属性名"
+                      className="w-24 rounded px-1.5 py-0.5 text-2xs outline-none"
+                      style={{ background: "rgb(245 244 239)" }}
+                    />
+                    <input
+                      value={a.v}
+                      onChange={(e) =>
+                        setAttrs(attrs.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))
+                      }
+                      placeholder="值"
+                      className="min-w-0 flex-1 rounded px-1.5 py-0.5 text-2xs outline-none"
+                      style={{ background: "rgb(245 244 239)" }}
+                    />
+                    <button
+                      onClick={() => setAttrs(attrs.filter((_, j) => j !== i))}
+                      className="tool-btn"
+                      title="删除该属性"
+                    >
+                      <IconClose size={11} />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  onClick={() => setAttrs([...attrs, { k: "", v: "" }])}
+                  className="self-start rounded border border-dashed px-3 py-1 text-2xs text-ink-3 hover:bg-line/40"
+                  style={{ borderColor: "rgb(214 210 202)" }}
+                >
+                  + 新增属性
+                </button>
+              </div>
             </Section>
 
             {/* AI 可见性 */}

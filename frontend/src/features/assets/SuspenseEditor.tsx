@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { IconClose, IconSparkle } from "@/components/icons";
+import { CardToolbar } from "./CardToolbar";
 
 /**
  * 悬念专用悬浮卡（照马良「新建悬念」弹窗实测 2026-12-01）
@@ -22,12 +23,18 @@ export function SuspenseEditor({
   asset,
   onClose,
   onSaved,
+  onHandoff,
+  onUpgrade,
 }: {
   bookId: string;
   /** null=新建 */
   asset: { id: string; name: string; summary: string } | null;
   onClose: () => void;
   onSaved: () => void;
+  /** 交给右侧会话（只填入，不自动发送） */
+  onHandoff?: (text: string) => void;
+  /** 付费门：打开订阅入口 */
+  onUpgrade?: () => void;
 }) {
   const [name, setName] = useState(asset?.name ?? "");
   const [stage, setStage] = useState("已规划");
@@ -36,6 +43,7 @@ export function SuspenseEditor({
   const [planted, setPlanted] = useState("");
   const [recover, setRecover] = useState("");
   const [saving, setSaving] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -114,6 +122,40 @@ export function SuspenseEditor({
     ].join("\n");
   }
 
+  async function aiComplete(instruction: string) {
+    if (!name.trim()) {
+      setErr("先填悬念名，AI 才知道补什么");
+      return;
+    }
+    setAiBusy(true);
+    setErr("");
+    setMsg("");
+    try {
+      const base =
+        `名称：${name}\n阶段：${stage}\n强度：${intensity}/5\n` +
+        `已有信息（既定资料，不要改动，只补充空缺）：\n${detail || "（暂无）"}`;
+      const r = await api.aiTextTask(
+        bookId,
+        "custom",
+        base,
+        "你是小说结构编辑。请根据以下需求补全这个悬念的说明。\n" +
+          `用户需求：${instruction}\n` +
+          "要求：写清读者要等的那个问题、它如何被不断提起、以及回收时的代价；200–400 字；只输出正文。",
+      );
+      const out = (r.text || "").trim();
+      if (!out) {
+        setErr("AI 返回为空，稍后再试");
+      } else {
+        setDetail((d) => (d.trim() ? d.trimEnd() + "\n\n" + out : out));
+        setMsg("AI 已补全到「悬念详述」，确认后点保存更改");
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "AI 补全失败");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function save() {
     if (!name.trim()) { setErr("悬念名不能为空"); return; }
     setSaving(true); setMsg(""); setErr("");
@@ -162,20 +204,50 @@ export function SuspenseEditor({
         </div>
       </div>
 
-      {/* 操作行（照马良：悬念卡怎么填 / AI智能补全 / 取消 / 保存更改） */}
+      {/* 操作行（照马良：悬念卡怎么填 / 交给助手 / AI智能补全 / 取消 / 保存更改） */}
       <div className="flex shrink-0 items-center gap-2 px-4 py-2" style={{ borderBottom: "1px solid rgb(238 236 230)" }}>
-        <button className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50" title="悬念卡怎么填">悬念卡怎么填</button>
-        <button className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50">
-          <IconSparkle size={11} /> AI智能补全
-        </button>
-        <div className="ml-auto flex items-center gap-1.5">
-          <button onClick={onClose} className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50">取消</button>
-          <button onClick={() => void save()} disabled={saving}
-            className="rounded px-3 py-1 text-2xs text-white disabled:opacity-40"
-            style={{ background: "rgb(52 84 71)" }}>
-            {saving ? "保存中" : "保存更改"}
-          </button>
-        </div>
+        <CardToolbar
+          helpLabel="悬念卡怎么填"
+          helpTitle="悬念卡怎么填"
+          helpLines={[
+            "先写清读者要等的那个问题（一句话说得出），再定阶段和强度。",
+            "埋设章节记它第一次出现的位置；计划回收章节可以先空着，但空白久了要补。",
+            "AI 只会补充当前卡片，完成后还需要你手动保存。",
+          ]}
+          handoffItems={[
+            {
+              label: "衍生相关悬念",
+              prompt: `我在写悬念「${name || "未命名"}」（阶段：${stage}，强度：${intensity}），请基于它衍生 3 个可交织的次悬念，每个给一句问题、埋设时机、回收条件。`,
+            },
+            {
+              label: "用规则生出剧情",
+              prompt: `悬念「${name || "未命名"}」如下：\n${detail || "（暂无）"}\n\n请推导 3 种回收方式，每种说明代价与后果，各 2-3 句。`,
+            },
+            {
+              label: "完善当前悬念",
+              prompt: `帮我完善悬念「${name || "未命名"}」：\n${detail || "（暂无）"}`,
+            },
+            {
+              label: "从公共库找参考",
+              prompt: `我想给悬念「${name || "未命名"}」找参考。先问我这个悬念要吊读者多久，再给 3 个同类作品的经典处理。`,
+            },
+            {
+              label: "保存当前材料为文档",
+              prompt: `把下面这段悬念材料整理成结构清晰的文档：\n${detail || "（暂无）"}`,
+            },
+          ]}
+          onHandoff={onHandoff}
+          aiTitle="AI 智能补全悬念"
+          aiHint="输入补全要求，按 Enter 生成；结果填进详情，不会自动保存。"
+          onAi={aiComplete}
+          aiBusy={aiBusy}
+          imageLabel="插图"
+          gateText="悬念插图与图片管理仅订阅用户可使用。"
+          onUpgrade={onUpgrade}
+          onClose={onClose}
+          onSave={() => void save()}
+          saving={saving}
+        />
       </div>
 
       {msg && <p className="px-4 pt-2 text-2xs text-accent">{msg}</p>}

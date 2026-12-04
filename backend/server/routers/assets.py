@@ -5,6 +5,7 @@ C89 的 hidden_from_ai / reveal_volume 直接进模型。
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -29,6 +30,9 @@ class AssetIn(BaseModel):
     text: str = ""
     hidden_from_ai: bool = False
     reveal_volume: int = 0
+    aliases: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    attributes: list[dict] = Field(default_factory=list)
 
 
 class AssetPatch(BaseModel):
@@ -37,6 +41,9 @@ class AssetPatch(BaseModel):
     text: str | None = None
     hidden_from_ai: bool | None = None
     reveal_volume: int | None = None
+    aliases: list[str] | None = None
+    tags: list[str] | None = None
+    attributes: list[dict] | None = None
 
 
 class RelationIn(BaseModel):
@@ -45,6 +52,17 @@ class RelationIn(BaseModel):
     label: str = Field(default="", max_length=64)
     note: str = Field(default="", max_length=500)
     symmetric: bool = False
+
+
+def _loads_list(raw: str | None) -> list:
+    """JSON 列容错解析：老数据/手改坏了都退化成空列表，不让列表接口 500。"""
+    if not raw:
+        return []
+    try:
+        v = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    return v if isinstance(v, list) else []
 
 
 def _asset_dict(a: Asset) -> dict:
@@ -56,6 +74,9 @@ def _asset_dict(a: Asset) -> dict:
         "summary": a.summary,
         "hidden_from_ai": a.hidden_from_ai,
         "reveal_volume": a.reveal_volume,
+        "aliases": _loads_list(getattr(a, "aliases", "[]")),
+        "tags": _loads_list(getattr(a, "tags", "[]")),
+        "attributes": _loads_list(getattr(a, "attributes", "[]")),
         "updated_at": a.updated_at.isoformat() if a.updated_at else None,
     }
 
@@ -117,6 +138,12 @@ async def create_asset(
         summary=body.summary,
         hidden_from_ai=body.hidden_from_ai,
         reveal_volume=body.reveal_volume,
+        aliases=json.dumps([s for s in body.aliases if s.strip()], ensure_ascii=False),
+        tags=json.dumps([s for s in body.tags if s.strip()], ensure_ascii=False),
+        attributes=json.dumps(
+            [{"k": str(x.get("k", "")), "v": str(x.get("v", ""))} for x in body.attributes if str(x.get("k", "")).strip()],
+            ensure_ascii=False,
+        ),
     )
     session.add(asset)
     await session.commit()
@@ -229,6 +256,15 @@ async def update_asset(
         a.hidden_from_ai = body.hidden_from_ai
     if body.reveal_volume is not None:
         a.reveal_volume = body.reveal_volume
+    if body.aliases is not None:
+        a.aliases = json.dumps([s for s in body.aliases if s.strip()], ensure_ascii=False)
+    if body.tags is not None:
+        a.tags = json.dumps([s for s in body.tags if s.strip()], ensure_ascii=False)
+    if body.attributes is not None:
+        a.attributes = json.dumps(
+            [{"k": str(x.get("k", "")), "v": str(x.get("v", ""))} for x in body.attributes if str(x.get("k", "")).strip()],
+            ensure_ascii=False,
+        )
     # 只有「专属文件」才允许写正文；共享 canon 文件绝不覆写（否则毁整份数据）
     if body.text is not None and _is_own_file(a.rel_path):
         p = safe_join(Path(book.content_root), a.rel_path)

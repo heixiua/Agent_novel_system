@@ -4,42 +4,64 @@ import type { Asset } from "@/api/types";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
 
 /**
- * 设定面板（照马良「设定」tab 实测，2026-11-30）
+ * 设定面板（照马良「设定」tab 实测 2026-11-30 / 点击响应补抓 2026-12-04）
  *
  * 结构：
- *   筛选行：`设定 1 · 角色 0 · 悬念 0` + 图标按钮
- *   按马良 9 大类分组折叠：
- *     角色 / 地点 / 物品 / 背景知识（8 子类）/ 组织·势力 / 事件 / 概念·规则 / 生物·种族 / 魔法体系
- *   每条：名称 + 类型徽标 + ⋮
+ *   筛选行：`设定 N · 角色 N · 悬念 N`（三个可切换 checked 按钮）
+ *         + 右侧 `?` 资料区怎么用 / `☑` 多选模式 / `◫` 紧凑视图
+ *   按 9 大类分组折叠，每条 = 打开编辑 + `⋮` 更多操作
+ *   组头 `⋮` = 在该类新建设定（后端不支持的类给出原因，不做死按钮）
  *
- * 与「目录」的区别：设定是资料，不是写作流。
+ * 全部按钮都有真实动作：无动作的一律不渲染。
  */
+
+/** 后端 KINDS 白名单（backend/server/routers/assets.py），不在里面的类不能手建 */
+const CREATABLE = new Set([
+  "setting", "character", "suspense", "outline",
+  "item", "place", "org", "event", "concept",
+]);
+
 export function AssetsPanel({
   assets,
   counts,
   activeId,
   onSelect,
+  onCreate,
+  onDelete,
+  onRename,
 }: {
   assets: Asset[];
   counts: Record<string, number>;
   activeId?: string | null;
   onSelect: (a: Asset) => void;
+  /** 在某个大类下新建 */
+  onCreate?: (kind: string) => void;
+  /** 删除（父级负责调接口 + 刷新） */
+  onDelete?: (a: Asset) => void;
+  /** 改名（父级负责调接口 + 刷新） */
+  onRename?: (a: Asset, name: string) => void;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState("");
-  // 马良实测：筛选行是 3 个可切换 checked 按钮（不是静态文字）；另有紧凑视图开关
   const [filter, setFilter] = useState<{ setting: boolean; character: boolean; suspense: boolean }>({
     setting: true, character: true, suspense: true,
   });
   const [compact, setCompact] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [multi, setMulti] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [menu, setMenu] = useState<
+    | { type: "group"; kind: string; label: string; x: number; y: number }
+    | { type: "asset"; asset: Asset; x: number; y: number }
+    | null
+  >(null);
 
   const byKind = useMemo(() => {
     const m: Record<string, Asset[]> = {};
-    // 筛选行：按类型开关过滤（马良 3 个 checked 按钮的真实语义）
     const kindVisible = (kind: string): boolean => {
       if (kind === "character") return filter.character;
       if (kind === "suspense") return filter.suspense;
-      return filter.setting; // 其余都归"设定"
+      return filter.setting;
     };
     for (const a of assets) {
       if (q.trim() && !a.name.includes(q.trim())) continue;
@@ -51,16 +73,38 @@ export function AssetsPanel({
 
   const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
-  // 统计：设定(非角色非悬念) / 角色 / 悬念
   const charCount = counts.character ?? 0;
   const suspCount = counts.suspense ?? 0;
   const settingCount = Object.entries(counts)
     .filter(([k]) => k !== "character" && k !== "suspense")
     .reduce((s, [, v]) => s + v, 0);
 
+  function openMenu(
+    e: React.MouseEvent,
+    payload: { type: "group"; kind: string; label: string } | { type: "asset"; asset: Asset },
+  ) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({ ...payload, x: r.right, y: r.bottom + 4 } as NonNullable<typeof menu>);
+  }
+
+  function togglePick(id: string) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function exitMulti() {
+    setMulti(false);
+    setPicked(new Set());
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* 筛选行（马良实测：3 个可切换 checked 按钮 + 帮助/多选/紧凑视图） */}
+      {/* 筛选行 */}
       <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
         {([
           ["setting", "设定", settingCount],
@@ -83,8 +127,18 @@ export function AssetsPanel({
           </button>
         ))}
         <div className="ml-auto flex items-center gap-0.5">
-          <button className="tool-btn" title="资料区怎么用">?</button>
-          <button className="tool-btn" title="多选模式">☑</button>
+          <button className="tool-btn" title="资料区怎么用" onClick={() => setHelp((v) => !v)}>
+            ?
+          </button>
+          <button
+            className="tool-btn"
+            title={multi ? "退出多选" : "多选模式"}
+            data-on={multi}
+            style={multi ? { background: "rgb(220 232 224)", color: "rgb(52 84 71)" } : undefined}
+            onClick={() => (multi ? exitMulti() : setMulti(true))}
+          >
+            ☑
+          </button>
           <button
             className="tool-btn"
             title="切换为紧凑视图"
@@ -97,6 +151,25 @@ export function AssetsPanel({
         </div>
       </div>
 
+      {/* 帮助卡 */}
+      {help && (
+        <div
+          className="mx-3 mb-2 rounded-md px-3 py-2 text-2xs leading-relaxed"
+          style={{ background: "rgb(245 242 236)", border: "1px solid rgb(229 226 219)", color: "rgb(92 93 97)" }}
+        >
+          <p className="mb-1" style={{ color: "rgb(51 52 56)" }}>
+            资料区怎么用
+          </p>
+          <p>· 上面三个按钮切换看设定 / 角色 / 悬念，再点一次取消该类。</p>
+          <p>· 每条点正文打开编辑卡；点 ⋮ 可重命名或删除。</p>
+          <p>· 组头 ⋮ 可以在该类下直接新建。背景知识子类由 canon 同步产生，不支持手建。</p>
+          <p>· 角色和设定会装配进 AI 上下文，不想被看到的在卡里开「对 AI 隐藏」。</p>
+          <button className="mt-1.5 text-accent" onClick={() => setHelp(false)}>
+            知道了
+          </button>
+        </div>
+      )}
+
       {/* 搜索 */}
       <div className="shrink-0 px-3 pb-2">
         <input
@@ -107,11 +180,10 @@ export function AssetsPanel({
         />
       </div>
 
-      {/* 9 大类分组 */}
+      {/* 分组列表 */}
       <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4">
         {ASSET_KINDS.map((k) => {
           const list = byKind[k.key] ?? [];
-          // 背景知识有子类：把子类也翻出来
           const childLists = (k.children ?? []).map((c) => ({
             key: c.key,
             label: c.label,
@@ -139,24 +211,29 @@ export function AssetsPanel({
                   </span>
                   <span className="text-2xs text-ink-3">{total}</span>
                 </button>
-                <button className="tool-btn shrink-0 opacity-0 group-hover:opacity-100" title="操作">
+                <button
+                  className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"
+                  title="操作"
+                  onClick={(e) => openMenu(e, { type: "group", kind: k.key, label: k.label })}
+                >
                   <IconMore size={12} />
                 </button>
               </div>
 
               {isOpen && (
                 <div className="pb-1">
-                  {/* 大类自身的条目 */}
                   {list.map((a) => (
                     <AssetRow
                       key={a.id}
                       asset={a}
                       active={activeId === a.id}
-                      onClick={() => onSelect(a)}
+                      onClick={() => (multi ? togglePick(a.id) : onSelect(a))}
+                      onMenu={(e) => openMenu(e, { type: "asset", asset: a })}
+                      checked={picked.has(a.id)}
+                      multi={multi}
                       compact={compact}
                     />
                   ))}
-                  {/* 子类 */}
                   {childLists.map((c) =>
                     c.list.length === 0 ? null : (
                       <div key={c.key}>
@@ -168,7 +245,10 @@ export function AssetsPanel({
                             key={a.id}
                             asset={a}
                             active={activeId === a.id}
-                            onClick={() => onSelect(a)}
+                            onClick={() => (multi ? togglePick(a.id) : onSelect(a))}
+                            onMenu={(e) => openMenu(e, { type: "asset", asset: a })}
+                            checked={picked.has(a.id)}
+                            multi={multi}
                             indent
                             compact={compact}
                           />
@@ -183,7 +263,119 @@ export function AssetsPanel({
           );
         })}
       </div>
+
+      {/* 多选操作条 */}
+      {multi && (
+        <div
+          className="flex shrink-0 items-center gap-2 px-3 py-2 text-2xs"
+          style={{ borderTop: "1px solid rgb(229 226 219)", background: "rgb(250 249 245)" }}
+        >
+          <span className="text-ink-2">已选 {picked.size}</span>
+          <button
+            className="ml-auto rounded px-2 py-1 text-danger disabled:opacity-40"
+            disabled={picked.size === 0 || !onDelete}
+            title={onDelete ? "删除所选" : "当前不可删除"}
+            onClick={() => {
+              if (!onDelete) return;
+              const targets = assets.filter((a) => picked.has(a.id));
+              if (!targets.length) return;
+              if (!window.confirm(`删除 ${targets.length} 条？会移入回收目录。`)) return;
+              targets.forEach((a) => onDelete(a));
+              setPicked(new Set());
+            }}
+          >
+            删除所选
+          </button>
+          <button className="rounded px-2 py-1 text-ink-3" onClick={exitMulti}>
+            退出多选
+          </button>
+        </div>
+      )}
+
+      {/* 浮动菜单（fixed，避开列表裁剪） */}
+      {menu && (
+        <>
+          <div className="fixed inset-0 z-[70]" onClick={() => setMenu(null)} />
+          <div
+            className="fixed z-[71] w-44 overflow-hidden rounded-md py-1 shadow-lg"
+            style={{
+              left: Math.max(8, menu.x - 176),
+              top: menu.y,
+              background: "rgb(255 254 252)",
+              border: "1px solid rgb(229 226 219)",
+            }}
+          >
+            {menu.type === "group" ? (
+              CREATABLE.has(menu.kind) ? (
+                <MenuItem
+                  label={`新建${menu.label}`}
+                  disabled={!onCreate}
+                  onClick={() => {
+                    onCreate?.(menu.kind);
+                    setMenu(null);
+                  }}
+                />
+              ) : (
+                <div className="px-3 py-2 text-2xs text-ink-3">
+                  「{menu.label}」由 canon 同步产生，不支持手建
+                </div>
+              )
+            ) : (
+              <>
+                <MenuItem
+                  label="打开编辑"
+                  onClick={() => {
+                    onSelect(menu.asset);
+                    setMenu(null);
+                  }}
+                />
+                <MenuItem
+                  label="重命名"
+                  disabled={!onRename}
+                  onClick={() => {
+                    const v = window.prompt("新的名称", menu.asset.name);
+                    if (v && v.trim() && v.trim() !== menu.asset.name) onRename?.(menu.asset, v.trim());
+                    setMenu(null);
+                  }}
+                />
+                <MenuItem
+                  label="删除"
+                  danger
+                  disabled={!onDelete}
+                  onClick={() => {
+                    if (window.confirm(`删除「${menu.asset.name}」？会移入回收目录。`)) onDelete?.(menu.asset);
+                    setMenu(null);
+                  }}
+                />
+              </>
+            )}
+          </div>
+        </>
+      )}
     </div>
+  );
+}
+
+function MenuItem({
+  label,
+  onClick,
+  danger,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="block w-full px-3 py-1.5 text-left text-xs hover:bg-line/40 disabled:opacity-40"
+      style={{ color: danger ? "rgb(164 67 80)" : "rgb(51 52 56)" }}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -191,17 +383,32 @@ function AssetRow({
   asset,
   active,
   onClick,
+  onMenu,
+  checked,
+  multi,
   indent,
   compact,
 }: {
   asset: Asset;
   active: boolean;
   onClick: () => void;
+  onMenu: (e: React.MouseEvent) => void;
+  checked: boolean;
+  multi: boolean;
   indent?: boolean;
   compact?: boolean;
 }) {
   return (
     <div className={"group flex items-center gap-1.5 pr-2 " + (indent ? "pl-9" : "pl-6")}>
+      {multi && (
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onClick}
+          className="h-3 w-3 shrink-0 accent-[rgb(52,84,71)]"
+          title={`选择 ${asset.name}`}
+        />
+      )}
       <button
         onClick={onClick}
         className={
@@ -214,7 +421,11 @@ function AssetRow({
           {kindLabel(asset.kind)}
         </span>
       </button>
-      <button className="tool-btn shrink-0 opacity-0 group-hover:opacity-100" title="操作">
+      <button
+        className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"
+        title="操作"
+        onClick={onMenu}
+      >
         <IconMore size={11} />
       </button>
     </div>

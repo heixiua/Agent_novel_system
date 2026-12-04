@@ -254,7 +254,7 @@ export const api = {
     ),
   readAsset: (bookId: string, assetId: string) =>
     request<{ ok: boolean; asset: import("./types").Asset; text: string }>(`/books/${bookId}/assets/${assetId}`),
-  createAsset: (bookId: string, payload: { kind: string; name: string; summary?: string; text?: string }) =>
+  createAsset: (bookId: string, payload: { kind: string; name: string; summary?: string; text?: string; aliases?: string[]; tags?: string[]; attributes?: { k: string; v: string }[] }) =>
     request<{ ok: boolean; asset: import("./types").Asset }>(`/books/${bookId}/assets`, {
       method: "POST",
       body: payload,
@@ -262,7 +262,16 @@ export const api = {
   updateAsset: (
     bookId: string,
     assetId: string,
-    patch: { name?: string; summary?: string; text?: string; hidden_from_ai?: boolean; reveal_volume?: number },
+    patch: {
+      name?: string;
+      summary?: string;
+      text?: string;
+      hidden_from_ai?: boolean;
+      reveal_volume?: number;
+      aliases?: string[];
+      tags?: string[];
+      attributes?: { k: string; v: string }[];
+    },
   ) =>
     request<{ ok: boolean; asset: import("./types").Asset }>(`/books/${bookId}/assets/${assetId}`, {
       method: "PATCH",

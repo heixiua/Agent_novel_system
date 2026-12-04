@@ -38,6 +38,10 @@ export type Asset = {
   summary: string;
   hidden_from_ai: boolean;
   reveal_volume: number;
+  /** 设定卡结构化字段（马良 +别名 / +标签 / 核心属性） */
+  aliases?: string[];
+  tags?: string[];
+  attributes?: { k: string; v: string }[];
   updated_at: string | null;
 };
 

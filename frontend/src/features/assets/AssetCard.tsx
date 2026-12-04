@@ -237,7 +237,7 @@ export function AssetCard({
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                   rows={2}
-                  className="w-full resize-y rounded-md border border-line bg-left px-3 py-2 font-serif text-base outline-none focus:border-accent"
+                  className="w-full resize-y rounded-md border border-line bg-sidebar px-3 py-2 font-serif text-base outline-none focus:border-accent"
                 />
               ) : (
                 <p className="whitespace-pre-wrap font-serif text-base leading-[1.95] text-ink">
@@ -256,7 +256,7 @@ export function AssetCard({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   spellCheck={false}
-                  className="min-h-[40vh] w-full resize-y rounded-md border border-line bg-left px-3 py-2 font-serif text-base leading-[1.95] outline-none focus:border-accent"
+                  className="min-h-[40vh] w-full resize-y rounded-md border border-line bg-sidebar px-3 py-2 font-serif text-base leading-[1.95] outline-none focus:border-accent"
                 />
               ) : (
                 <div className="whitespace-pre-wrap font-serif text-base leading-[1.95] text-ink">
@@ -292,7 +292,7 @@ export function AssetCard({
                   max={999}
                   value={revealVol}
                   onChange={(e) => setRevealVol(Number(e.target.value))}
-                  className="w-20 rounded-md border border-line bg-left px-2 py-1 text-sm outline-none focus:border-accent"
+                  className="w-20 rounded-md border border-line bg-sidebar px-2 py-1 text-sm outline-none focus:border-accent"
                 />
                 <span className="text-xs text-ink-3">0 = 不限制；&gt;0 表示到该卷才对 AI 可见</span>
               </label>
@@ -328,7 +328,7 @@ export function AssetCard({
                 <select
                   value={newTo}
                   onChange={(e) => setNewTo(e.target.value)}
-                  className="rounded-md border border-line bg-left px-3 py-1.5 text-sm outline-none focus:border-accent"
+                  className="rounded-md border border-line bg-sidebar px-3 py-1.5 text-sm outline-none focus:border-accent"
                 >
                   <option value="">选择目标…</option>
                   {allAssets.map((a) => (
@@ -341,7 +341,7 @@ export function AssetCard({
                   value={newLabel}
                   onChange={(e) => setNewLabel(e.target.value)}
                   placeholder="关系名，如 师徒 / 敌对"
-                  className="rounded-md border border-line bg-left px-3 py-1.5 text-sm outline-none focus:border-accent"
+                  className="rounded-md border border-line bg-sidebar px-3 py-1.5 text-sm outline-none focus:border-accent"
                 />
                 <button
                   onClick={() => void addRelation()}
@@ -373,7 +373,7 @@ export function AssetCard({
               </div>
 
               {candidates && candidates.length > 0 && (
-                <div className="rounded-md bg-left p-3">
+                <div className="rounded-md bg-sidebar p-3">
                   <ul className="mb-3 max-h-[240px] space-y-1.5 overflow-y-auto">
                     {candidates.map((c, i) => (
                       <li key={`${c.from}-${c.to}-${c.label}-${i}`} className="flex items-start gap-2">

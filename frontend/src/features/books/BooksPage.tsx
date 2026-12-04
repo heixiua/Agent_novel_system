@@ -152,7 +152,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       )}
 
       {creating && (
-        <form onSubmit={create} className="mb-8 rounded-lg bg-left p-5" noValidate>
+        <form onSubmit={create} className="mb-8 rounded-lg bg-sidebar p-5" noValidate>
           <label className="mb-1 block text-sm text-ink-2" htmlFor="bname">
             小说标题
           </label>

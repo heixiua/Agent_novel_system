@@ -17,6 +17,7 @@ export function ChatPanel({
   onClose,
   onDraftChanged,
   widthOverride,
+  seed,
 }: {
   bookId: string;
   chapter: number | null;
@@ -26,12 +27,21 @@ export function ChatPanel({
   onDraftChanged: (text: string) => void;
   /** 窄屏抽屉模式：宽度交给外层（100%），不参与拖拽 */
   widthOverride?: string;
+  /**
+   * 外部预填输入框（马良「交给助手」的语义：只填入，不自动发送，人检查后再发）。
+   * at 用于区分同一段文字被多次塞入。
+   */
+  seed?: { text: string; at: number } | null;
 }) {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sid, setSid] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reverts, setReverts] = useState<ChatRevert[]>([]);
   const [input, setInput] = useState("");
+  // 「交给助手」只预填，不自动发送（马良文案：选择后先填入右侧助手，检查后再发送）
+  useEffect(() => {
+    if (seed?.text) setInput(seed.text);
+  }, [seed?.at, seed?.text]);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
   const [width, setWidth] = useState(() => {
@@ -202,7 +212,7 @@ export function ChatPanel({
 
   return (
     <aside
-      className="relative flex h-full shrink-0 flex-col overflow-hidden border-l border-line bg-left"
+      className="relative flex h-full shrink-0 flex-col overflow-hidden border-l border-line bg-sidebar"
       style={{ width: widthOverride ?? width }}
     >
       {/* 左边缘拖拽条（相对 aside 定位，加宽到 8px 便于抓取） */}

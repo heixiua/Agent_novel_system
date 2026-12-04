@@ -208,7 +208,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
                           value={draft[u.id] ?? String(u.quota_tokens)}
                           onChange={(e) => setDraft((p) => ({ ...p, [u.id]: e.target.value }))}
                           inputMode="numeric"
-                          className="ml-auto w-24 rounded border border-line bg-left px-2 py-0.5 text-right font-mono text-2xs text-ink outline-none focus:border-accent"
+                          className="ml-auto w-24 rounded border border-line bg-sidebar px-2 py-0.5 text-right font-mono text-2xs text-ink outline-none focus:border-accent"
                           aria-label={`${u.username} 的月度额度`}
                         />
                         <button

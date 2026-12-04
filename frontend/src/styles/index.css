@@ -1,4 +1,4 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -9,7 +9,7 @@
 :root {
   /* 底色：马良实测页面底 rgb(250,247,241) 米白，不是纯白 */
   --bg: 250 249 245;
-  --bg-left: 252 251 247;
+  --bg-sidebar: 252 251 247;
   --bg-input: 245 244 239;
 
   /* 激活绿（马良实测 rgb(220,232,224)） */
