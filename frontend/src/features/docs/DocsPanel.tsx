@@ -152,12 +152,10 @@ export function DocsPanel({
         <>
           <div className="fixed inset-0 z-[70]" onClick={() => setLeafMenu(null)} />
           <div
-            className="fixed z-[71] w-40 overflow-hidden rounded-md py-1 shadow-lg"
+            className="ph-glass fixed z-[71] w-40 overflow-hidden rounded-md py-1"
             style={{
               left: Math.max(8, leafMenu.x - 168),
               top: leafMenu.y,
-              background: "rgb(255 254 252)",
-              border: "1px solid rgb(229 226 219)",
             }}
           >
             <button

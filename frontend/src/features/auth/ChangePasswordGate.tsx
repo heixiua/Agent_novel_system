@@ -35,7 +35,7 @@ export function ChangePasswordGate({ onDone, onLogout, initialPasswordFile = "",
 
   return (
     <div className="fixed inset-0 z-[100] grid place-items-center" style={{ background: "rgb(0 0 0 / 0.35)" }}>
-      <div className="w-[min(420px,92vw)] rounded-lg border border-line bg-bg p-5 shadow-lg">
+      <div className="dlg w-[min(420px,92vw)] p-5">
         <h2 className="text-base font-semibold text-ink">请先修改初始密码</h2>
         <p className="mt-1 text-xs leading-relaxed text-ink-3">
           首次启动的初始密码是随机生成的，不是 admin。新装用户请查看数据目录的

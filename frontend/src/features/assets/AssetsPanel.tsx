@@ -297,12 +297,10 @@ export function AssetsPanel({
         <>
           <div className="fixed inset-0 z-[70]" onClick={() => setMenu(null)} />
           <div
-            className="fixed z-[71] w-44 overflow-hidden rounded-md py-1 shadow-lg"
+            className="ph-glass fixed z-[71] w-44 overflow-hidden rounded-md py-1"
             style={{
               left: Math.max(8, menu.x - 176),
               top: menu.y,
-              background: "rgb(255 254 252)",
-              border: "1px solid rgb(229 226 219)",
             }}
           >
             {menu.type === "group" ? (

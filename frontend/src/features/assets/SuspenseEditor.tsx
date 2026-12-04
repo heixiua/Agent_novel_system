@@ -183,8 +183,8 @@ export function SuspenseEditor({
         width: maximized ? "calc(100vw - 48px)" : 680,
         maxHeight: maximized ? "calc(100vh - 48px)" : "86vh",
         height: maximized ? "calc(100vh - 48px)" : undefined,
-        background: "rgb(255 254 252)", borderRadius: 12,
-        border: "1px solid rgba(51,52,56,.14)", boxShadow: "0 16px 48px rgba(51,52,56,.18)", zIndex: 60,
+        background: "rgb(250 247 241)", borderRadius: "18px 18px 5px 5px",
+        boxShadow: "0 16px 16px rgba(51,52,56,.12)", zIndex: 60,
       }}
     >
       {/* 顶栏（拖动区） */}

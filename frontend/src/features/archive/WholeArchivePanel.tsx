@@ -60,12 +60,11 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
 
   return (
     <div
-      className="fixed flex flex-col overflow-hidden"
+      className="dlg fixed flex flex-col overflow-hidden"
       style={{
         left: Math.min(origin.x, Math.max(12, window.innerWidth - Math.min(700, window.innerWidth - 24) - 12)),
         top: origin.y, width: "min(700px, calc(100vw - 24px))", maxHeight: "84dvh",
-        background: "rgb(255 254 252)", borderRadius: 12,
-        border: "1px solid rgba(51,52,56,.14)", boxShadow: "0 16px 48px rgba(51,52,56,.18)", zIndex: 60,
+        zIndex: 60,
       }}
     >
       {/* 顶栏（拖动区） */}

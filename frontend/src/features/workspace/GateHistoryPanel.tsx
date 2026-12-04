@@ -43,7 +43,7 @@ export function GateHistoryPanel({
       aria-label="AI 检测历史"
     >
       <div
-        className="w-[min(560px,calc(100vw-24px))] overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
+        className="w-[min(560px,calc(100vw-24px))] overflow-hidden dlg"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center border-b border-line px-4 py-3">

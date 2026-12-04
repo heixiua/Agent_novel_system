@@ -163,12 +163,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed flex flex-col overflow-hidden"
+      className="dlg fixed flex flex-col overflow-hidden"
       style={{
         left: Math.max(12, (window.innerWidth - Math.min(560, window.innerWidth - 24)) / 2),
         top: 70, width: "min(560px, calc(100vw - 24px))", maxHeight: "82dvh",
-        background: "rgb(255 254 252)", borderRadius: 12,
-        border: "1px solid rgba(51,52,56,.14)", boxShadow: "0 16px 48px rgba(51,52,56,.18)", zIndex: 60,
+        zIndex: 60,
       }}
     >
       <div className="flex shrink-0 items-center gap-2 px-4 py-2.5" style={{ borderBottom: "1px solid rgb(238 236 230)" }}>

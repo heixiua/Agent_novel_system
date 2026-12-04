@@ -116,13 +116,10 @@ export function ContinuePanel({
     return (
       <button
         onClick={() => setCollapsed(false)}
-        className="fixed rounded-md px-3 py-2 text-xs"
+        className="dlg fixed rounded-md px-3 py-2 text-xs"
         style={{
           left: origin.x,
           top: origin.y,
-          background: "rgb(255 254 252)",
-          border: "1px solid rgba(51,52,56,.14)",
-          boxShadow: "0 8px 24px rgba(51,52,56,.13)",
           color: "rgb(51 52 56)",
           zIndex: 60,
         }}
@@ -134,16 +131,12 @@ export function ContinuePanel({
 
   return (
     <div
-      className="fixed flex flex-col overflow-hidden"
+      className="dlg fixed flex flex-col overflow-hidden"
       style={{
         left: Math.min(origin.x, Math.max(12, window.innerWidth - Math.min(760, window.innerWidth - 24) - 12)),
         top: origin.y,
         width: "min(760px, calc(100vw - 24px))",
         maxHeight: "88dvh",
-        background: "rgb(255 254 252)",
-        borderRadius: 12,
-        border: "1px solid rgba(51,52,56,.14)",
-        boxShadow: "0 16px 48px rgba(51,52,56,.18)",
         zIndex: 60,
       }}
     >

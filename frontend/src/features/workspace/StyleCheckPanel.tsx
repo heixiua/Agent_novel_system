@@ -57,7 +57,7 @@ export function StyleCheckPanel({
     <>
       <div className="fixed inset-0 z-[68]" onClick={onClose} />
       <div
-        className="fixed right-4 top-[64px] z-[70] w-[380px] rounded-lg border border-line bg-paper p-3 shadow-xl"
+        className="fixed right-4 top-[64px] z-[70] w-[380px] dlg p-3"
         role="dialog"
         aria-label="文风检查"
       >

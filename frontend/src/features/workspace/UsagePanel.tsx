@@ -91,7 +91,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/10" onClick={onClose}>
       <div
-        className="flex max-h-[82dvh] w-[min(680px,calc(100vw-24px))] flex-col overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
+        className="flex max-h-[82dvh] w-[min(680px,calc(100vw-24px))] flex-col overflow-hidden dlg"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="用量统计"

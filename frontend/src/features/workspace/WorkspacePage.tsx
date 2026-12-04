@@ -49,6 +49,7 @@ import { TaskListView } from "@/features/workspace/TaskListView";
 import { TypographyPanel } from "@/features/workspace/TypographyPanel";
 import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
 import { GateHistoryPanel } from "@/features/workspace/GateHistoryPanel";
+import { PolishPanel } from "@/features/workspace/PolishPanel";
 import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
 
 /** 模式条（马良顶栏中段：纯图标，激活绿底） */
@@ -156,11 +157,18 @@ export function WorkspacePage({ user }: { user: User }) {
   // 章头 Aa 排版面板 / 文风检查面板（P0-4）
   const [typoOpen, setTypoOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  // 写作治理面板（P2：一键网文排版 / 节奏分析 / 投稿合规）
+  const [polishTab, setPolishTab] = useState<null | "format" | "rhythm" | "compliance">(null);
+  // 编辑提醒条（P2 标注层的落地版：不上标注层，改在正文上方挂可关闭提醒条）
+  const [notesOpen, setNotesOpen] = useState(false);
   // AI 检测历史（P1-B：章节菜单 → evidence 全量记录）
   const [gateHistoryOpen, setGateHistoryOpen] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
+  // 目录多章编辑（P2）：多选模式 + 选中集合（章号）
+  const [multiMode, setMultiMode] = useState(false);
+  const [multiSel, setMultiSel] = useState<Set<number>>(new Set());
 
   // 文档/档案多开 tab（马良：顶部可切换+×关闭）
   const [archiveTabs, setArchiveTabs] = useState<ArchiveTab[]>([]);
@@ -583,6 +591,61 @@ export function WorkspacePage({ user }: { user: User }) {
     return r.chapters;
   };
 
+  /** 多章编辑：导出选中章为一份 txt（本地拼，不写库） */
+  async function batchExport() {
+    const nums = [...multiSel].sort((a, b) => a - b);
+    if (!nums.length) return;
+    setMsg(`正在导出 ${nums.length} 章…`);
+    try {
+      const parts: string[] = [];
+      for (const n of nums) {
+        const r = await api.exportChapter(bookId, n);
+        const t = chapters.find((c) => c.number === n)?.title || "";
+        parts.push(`第${n}章 ${stripChapterNo(t)}\n\n${r.text.trim()}`);
+      }
+      const blob = new Blob([parts.join("\n\n\n")], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${book?.name || "book"}-选中${nums.length}章.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMsg(`已导出 ${nums.length} 章`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "批量导出失败");
+    }
+  }
+
+  /** 多章编辑：批量删除（服务端逐章留 .bak 备份；逐章报结果，不静默吞错） */
+  async function batchDelete() {
+    const nums = [...multiSel].sort((a, b) => a - b);
+    if (!nums.length) return;
+    if (!window.confirm(`删除选中的 ${nums.length} 章（第 ${nums[0]}–${nums[nums.length - 1]} 章）？服务端会逐章留备份。`)) return;
+    let ok = 0;
+    const failed: number[] = [];
+    for (const n of nums) {
+      try {
+        await api.deleteChapter(bookId, n);
+        ok++;
+      } catch {
+        failed.push(n);
+      }
+    }
+    const left = await reloadChapters().catch(() => []);
+    setMultiSel(new Set());
+    setMultiMode(false);
+    if (activeCh != null && nums.includes(activeCh)) {
+      const next = left[0]?.number ?? null;
+      if (next != null) void openChapter(next);
+      else {
+        setActiveCh(null);
+        setText("");
+        setDirty(false);
+      }
+    }
+    setMsg(`已删除 ${ok} 章${failed.length ? `，失败 ${failed.length} 章（${failed.join(",")}）` : ""}`);
+  }
+
   async function createChapterAt(n: number) {
     try {
       const r = await api.createChapter(bookId, n, "", "");
@@ -908,14 +971,14 @@ export function WorkspacePage({ user }: { user: User }) {
           {book?.name ?? "…"}
           <IconChevronDown size={14} className="text-ink-3" />
         </Link>
-        <button className="icon-btn" title="设置" onClick={() => setSettingsOpen(true)}>
+        <button className="topbar-btn" title="设置" onClick={() => setSettingsOpen(true)}>
           <IconGear size={15} />
         </button>
-        <button className="icon-btn" title="备份 / 恢复（整书）" onClick={() => void showBookBackups()}>
+        <button className="topbar-btn" title="备份 / 恢复（整书）" onClick={() => void showBookBackups()}>
           <IconSave size={15} />
         </button>
         <button
-          className="icon-btn"
+          className="topbar-btn"
           title="全屏（再次点击退出）"
           onClick={() => {
             // WebView2 里 document.requestFullscreen 不生效（用户实测点了没反应），
@@ -968,7 +1031,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 }}
                 className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-sm transition-colors"
                 style={{
-                  height: 34,
+                  height: 40,
                   // 宽度按马良实测（82/110/82/112/82/82）；不写死会被内容压窄，
                   // 之前实测只有 66/92/66/83/66/66，一列按钮参差不齐。
                   minWidth: m.w,
@@ -976,6 +1039,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   background: on ? "rgb(var(--active))" : "transparent",
                   color: on ? "rgb(var(--accent))" : "rgb(92 93 97)",
                   fontWeight: on ? 500 : 400,
+                  boxShadow: on ? "inset 0 1px 2px rgb(70 99 86 / 0.16)" : undefined,
                 }}
                 aria-label={m.label}
                 aria-pressed={on}
@@ -994,7 +1058,7 @@ export function WorkspacePage({ user }: { user: User }) {
           {err && <span className="max-w-[24ch] truncate text-xs text-danger" title={err}>{err}</span>}
           <button
             onClick={() => { setChatOpen((v) => !v); if (!chatOpen) setInspectorOpen(false); }}
-            className="icon-btn"
+            className="topbar-btn"
             data-on={chatOpen}
             title="AI 会话（读写全书 · 写逐条确认 · 可撤销）"
             aria-label="AI 会话"
@@ -1004,7 +1068,7 @@ export function WorkspacePage({ user }: { user: User }) {
           </button>
           <button
             onClick={() => { setInspectorOpen((v) => !v); if (!inspectorOpen) setChatOpen(false); }}
-            className="icon-btn"
+            className="topbar-btn"
             data-on={inspectorOpen}
             title="装配快照"
             aria-label="装配快照"
@@ -1013,13 +1077,14 @@ export function WorkspacePage({ user }: { user: User }) {
             <IconChart size={15} />
           </button>
           <span className="hidden text-sm text-ink-2 md:inline">{curWords.toLocaleString()}字</span>
-          <button className="icon-btn" title="设置" onClick={() => setSettingsOpen(true)}>
+          <button className="topbar-btn" title="设置" onClick={() => setSettingsOpen(true)}>
             <IconGear size={15} />
           </button>
           <button
             onClick={() => void save()}
             disabled={saving || activeCh == null}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="flex h-10 min-w-[84px] items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(30,50,40,0.3)" }}
           >
             <IconSave size={14} />
             {saving ? "保存中" : "保存"}
@@ -1090,35 +1155,47 @@ export function WorkspacePage({ user }: { user: User }) {
               </button>
             </div>
 
-            {/* 工具行（马良：纯图标 24×24，无文字） */}
+            {/* 工具行（马良实测：54×28 带短文字 / 11px / r5） */}
             <div className="flex items-center gap-1 px-3 pb-2">
               <button
-                className="tool-btn"
+                className="lbtn"
                 title={`排序：${chapterSortDesc ? "章号倒序" : "章号正序"}（点击切换）`}
                 onClick={() => setChapterSortDesc((v) => !v)}
               >
-                <IconSort size={14} />
+                <IconSort size={13} />
+                <span>排序</span>
               </button>
-              <button className="tool-btn" title="新建章节" onClick={() => void createNextChapter()}>
-                <IconPlus size={14} />
+              <button className="lbtn" title="新建章节（接在最后一章后）" onClick={() => void createNextChapter()}>
+                <IconPlus size={13} />
+                <span>新建</span>
               </button>
-              <button className="tool-btn" title="全书档案" onClick={() => setWholeArchiveOpen(true)}>
-                <IconDoc size={14} />
+              <button className="lbtn" title="全书档案" onClick={() => setWholeArchiveOpen(true)}>
+                <IconDoc size={13} />
+                <span>档案</span>
               </button>
               <button
-                className="tool-btn"
+                className="lbtn"
                 title="说明：文件即真源，章节存 chapters/第NN章.md；每次保存在章节目录留 .bak 版本，可在章节菜单「版本历史」恢复"
                 onClick={() => setMsg("说明：正文存 chapters/第NN章.md（文件是真源）；保存会自动留 .bak 版本，" +
                   "章节菜单「版本历史/恢复」可回滚；顶栏备份按钮可整书打包/恢复")}
               >
-                <IconInfo size={14} />
+                <IconInfo size={13} />
               </button>
-              <button className="tool-btn" title="删除当前章节" onClick={() => void deleteActiveChapter()}>
-                <IconTrash size={14} />
+              <button className="lbtn" title="删除当前章节" onClick={() => void deleteActiveChapter()}>
+                <IconTrash size={13} />
+                <span>删除</span>
               </button>
-              <span className="ml-auto shrink-0 whitespace-nowrap text-2xs text-ink-3">
-                {chapters.length}章 · {totalWords.toLocaleString()}字
-              </span>
+              <button
+                className="lbtn"
+                data-on={multiMode}
+                title="多章编辑：勾选多章后批量导出/删除"
+                onClick={() => {
+                  setMultiMode((v) => !v);
+                  setMultiSel(new Set());
+                }}
+              >
+                <span>多选</span>
+              </button>
             </div>
 
             {/* 列表区 */}
@@ -1246,8 +1323,8 @@ export function WorkspacePage({ user }: { user: User }) {
                 />
               ) : (
                 <>
-                  {/* 卷分组行（马良：▾ 第一卷  1章  ⋮） */}
-                  <div className="group flex w-full items-center gap-1.5 px-3 py-1.5">
+                  {/* 卷分组行（马良实测：228×38 / 16px） */}
+                  <div className="group flex h-[38px] w-full items-center gap-1.5 px-3">
                     <button
                       onClick={() => setVolOpen((v) => !v)}
                       className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -1256,7 +1333,7 @@ export function WorkspacePage({ user }: { user: User }) {
                         size={12}
                         className={"text-ink-3 transition-transform " + (volOpen ? "" : "-rotate-90")}
                       />
-                      <span className="text-[13px] font-medium text-ink">第一卷</span>
+                      <span className="text-[15px] font-medium tracking-[0.01em] text-ink">第一卷</span>
                       <span className="ml-auto text-2xs text-ink-3">{chapters.length}章</span>
                     </button>
                     <button
@@ -1272,22 +1349,48 @@ export function WorkspacePage({ user }: { user: User }) {
                     </button>
                   </div>
 
-                  {/* 章节行（马良：激活浅绿底 + 左竖条） */}
+                  {/* 章节行（马良实测：38.1 高 / 12px / 激活浅绿底 + 左竖条） */}
                   {volOpen && (
                     <ul className="pb-3">
                       {filteredChapters.map((c) => (
                         <li key={c.id} className="group">
                           <div
                             className={
-                              "flex w-full items-center gap-2 px-3 py-2 " +
-                              (activeCh === c.number && !showingCard ? "row-active" : "")
+                              "flex h-[38px] w-full items-center gap-2 px-3 " +
+                              (activeCh === c.number && !showingCard ? "row-active" : "") +
+                              (multiSel.has(c.number) ? " bg-line/30" : "")
                             }
                           >
+                            {multiMode && (
+                              <input
+                                type="checkbox"
+                                checked={multiSel.has(c.number)}
+                                onChange={() =>
+                                  setMultiSel((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(c.number)) next.delete(c.number);
+                                    else next.add(c.number);
+                                    return next;
+                                  })
+                                }
+                                aria-label={`选择第${c.number}章`}
+                                className="h-3.5 w-3.5 shrink-0 accent-[rgb(70,99,86)]"
+                              />
+                            )}
                             <button
-                              onClick={() => void openChapter(c.number)}
+                              onClick={() => {
+                                if (multiMode) {
+                                  setMultiSel((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(c.number)) next.delete(c.number);
+                                    else next.add(c.number);
+                                    return next;
+                                  });
+                                } else void openChapter(c.number);
+                              }}
                               className="flex min-w-0 flex-1 items-center gap-2 text-left"
                             >
-                              <span className="flex-1 truncate text-[13px] font-medium text-ink">
+                              <span className="flex-1 truncate text-[12px] font-medium text-ink">
                                 {c.title || `第${c.number}章`}
                               </span>
                               <span className="shrink-0 text-2xs text-ink-3">
@@ -1310,6 +1413,40 @@ export function WorkspacePage({ user }: { user: User }) {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {multiMode && (
+                    <div
+                      className="sticky bottom-0 z-10 mx-2 mb-2 flex items-center gap-1.5 rounded-lg px-2 py-1.5"
+                      style={{
+                        background: "rgb(250 247 241 / 0.96)",
+                        backdropFilter: "blur(12px)",
+                        WebkitBackdropFilter: "blur(12px)",
+                        boxShadow: "0 6px 20px rgba(51,52,56,0.14), inset 0 1px 0 rgba(255,255,255,0.9)",
+                      }}
+                    >
+                      <span className="text-2xs text-ink-2">已选 {multiSel.size}</span>
+                      <button
+                        className="lbtn !text-accent"
+                        disabled={!multiSel.size}
+                        onClick={() => void batchExport()}
+                      >
+                        导出选中
+                      </button>
+                      <button
+                        className="lbtn"
+                        style={{ color: "rgb(176 96 76)" }}
+                        disabled={!multiSel.size}
+                        onClick={() => void batchDelete()}
+                      >
+                        删除选中
+                      </button>
+                      <button
+                        className="ml-auto text-2xs text-ink-3 hover:text-ink"
+                        onClick={() => { setMultiMode(false); setMultiSel(new Set()); }}
+                      >
+                        退出多选
+                      </button>
+                    </div>
                   )}
                 </>
               )}
@@ -1375,7 +1512,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   {/* Aa 排版：改 CSS 变量（字号/行距/段距/字距/缩进/行宽上限），localStorage 记忆 */}
                   <button
                     onClick={() => setTypoOpen(true)}
-                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-2 hover:bg-line/60"
+                    className="abtn"
                     title="排版设置（字号 / 行距 / 段距 / 字距 / 首行缩进 / 行宽上限）"
                     aria-label="排版设置"
                   >
@@ -1385,7 +1522,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   <button
                     onClick={() => setStyleOpen(true)}
                     disabled={activeCh == null}
-                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-2 hover:bg-line/60 disabled:opacity-40"
+                    className="abtn"
                     title="文风检查（本章正文与文风基准比句长/短句/文白/对白/AI味）"
                   >
                     <IconSearch size={13} />
@@ -1399,7 +1536,7 @@ export function WorkspacePage({ user }: { user: User }) {
                       }
                     }}
                     disabled={activeCh == null}
-                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-2 hover:bg-line/60 disabled:opacity-40"
+                    className="abtn"
                     title="本章档案"
                   >
                     <IconDoc size={13} />
@@ -1408,7 +1545,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   <button
                     onClick={() => void runAiTextTask("deai")}
                     disabled={activeCh == null || genRunning}
-                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-2 hover:bg-line/60 disabled:opacity-40"
+                    className="abtn"
                     title="去AI味（只做减法，不改剧情）"
                   >
                     <IconSparkle size={13} />
@@ -1417,7 +1554,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   <button
                     onClick={openContinue}
                     disabled={activeCh == null}
-                    className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-accent hover:bg-active disabled:opacity-40"
+                    className="abtn !text-accent !font-medium"
                     title="光标级定向续写（6 意图 + 多候选，人工确认插入）"
                   >
                     <IconPen size={13} />
@@ -1459,6 +1596,63 @@ export function WorkspacePage({ user }: { user: User }) {
                       <IconClose size={11} />
                     </button>
                   </div>
+                </div>
+              )}
+
+              {/* 编辑提醒条（P2 标注层的落地版）：本地确定性统计，只提示不改文 */}
+              {notesOpen && (
+                <div className="reading-area mb-2 flex flex-wrap items-center gap-1.5 rounded-md bg-white/60 px-2.5 py-1.5 text-2xs text-ink-2">
+                  {(() => {
+                    const paras = text.replace(/\r\n/g, "\n").split(/\n+/).map((s) => s.trim()).filter(Boolean);
+                    const longParas = paras.filter((p) => p.replace(/\s/g, "").length > 300).length;
+                    const aiWords = ["不由得", "不禁", "仿佛", "宛若", "似乎", "微微", "淡淡", "缓缓", "静静", "轻轻", "一丝", "一抹", "深吸一口气", "嘴角勾起", "眼中闪过"];
+                    const hits = aiWords
+                      .map((w) => [w, (text.match(new RegExp(w, "g")) || []).length] as [string, number])
+                      .filter(([, n]) => n > 0)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 4);
+                    const clean = text.replace(/\s/g, "");
+                    const grams = new Map<string, number>();
+                    for (let i = 0; i + 4 <= clean.length; i++) {
+                      const g = clean.slice(i, i + 4);
+                      if (/[，。！？…；：、“”"'’‘（）《》]/.test(g)) continue;
+                      grams.set(g, (grams.get(g) || 0) + 1);
+                    }
+                    const rep = [...grams.entries()].filter(([, n]) => n >= 4).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                    return (
+                      <>
+                        <span className="text-ink-3">提醒</span>
+                        {longParas > 0 ? (
+                          <span className="rounded-full bg-[rgb(176_96_76/0.12)] px-2 py-0.5 text-[rgb(150_78_60)]">
+                            超长段 {longParas}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-active px-2 py-0.5 text-accent">段落长度正常</span>
+                        )}
+                        {hits.length > 0 && (
+                          <span className="rounded-full bg-[rgb(176_96_76/0.10)] px-2 py-0.5 text-[rgb(150_78_60)]">
+                            AI 味词 {hits.map(([w, n]) => `${w}×${n}`).join(" ")}
+                          </span>
+                        )}
+                        {rep.length > 0 && (
+                          <span className="rounded-full bg-[rgb(70_99_86/0.10)] px-2 py-0.5 text-accent">
+                            重复 4 字串 {rep.map(([g, n]) => `${g}×${n}`).join(" ")}
+                          </span>
+                        )}
+                        {!hits.length && !rep.length && longParas === 0 && <span>无异常</span>}
+                        <button
+                          className="ml-auto text-ink-3 hover:text-ink"
+                          onClick={() => setPolishTab("rhythm")}
+                          title="打开节奏分析（段长分布 / 句长 / 对白占比）"
+                        >
+                          看节奏 →
+                        </button>
+                        <button className="text-ink-3 hover:text-ink" onClick={() => setNotesOpen(false)} aria-label="关闭提醒">
+                          <IconClose size={11} />
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -1768,7 +1962,7 @@ export function WorkspacePage({ user }: { user: User }) {
             : "未选择章节"}
         </span>
         <button
-          className="flex items-center gap-0.5 hover:text-ink disabled:opacity-40"
+          className="bbtn"
           title="体检（用引擎判据检查当前章）"
           disabled={activeCh == null}
           onClick={() => void checkChapterGate()}
@@ -1778,9 +1972,9 @@ export function WorkspacePage({ user }: { user: User }) {
         {dirty && <span className="text-danger">未保存</span>}
 
         {/* 右段：阅读复核（导出整章）· 写作诊断（显示质检结果）· 总字数 */}
-        <span className="ml-auto flex items-center gap-3">
+        <span className="ml-auto flex items-center gap-2">
           <button
-            className="flex items-center gap-0.5 hover:text-ink disabled:opacity-40"
+            className="bbtn"
             title="阅读复核：导出当前章纯文本通读"
             disabled={activeCh == null}
             onClick={() => void exportActiveChapter()}
@@ -1788,7 +1982,7 @@ export function WorkspacePage({ user }: { user: User }) {
             阅读复核
           </button>
           <button
-            className="flex items-center gap-0.5 hover:text-ink disabled:opacity-40"
+            className="bbtn"
             title="写作诊断：查看上次生成/质检的结果"
             disabled={!genResult && !genRunning}
             onClick={() => setGenPanelOpen((v) => !v)}
@@ -1900,16 +2094,26 @@ export function WorkspacePage({ user }: { user: User }) {
       {toolsOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/10" onClick={() => setToolsOpen(false)}>
           <div
-            className="ph-glass w-[min(460px,calc(100vw-24px))] overflow-hidden"
+            className="w-[min(460px,calc(100vw-24px))] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-label="创作小工具"
+            style={{
+              // 马良实测：460×700 / r11 / bg rgb(250,247,241) / shadow 0 10px 36px rgba(51,52,56,.1)
+              height: "min(700px, 88vh)",
+              borderRadius: 11,
+              background: "rgb(250 247 241 / 0.94)",
+              backdropFilter: "blur(14px) saturate(1.1)",
+              WebkitBackdropFilter: "blur(14px) saturate(1.1)",
+              boxShadow:
+                "0 10px 36px rgba(51,52,56,0.10), inset 0 1px 0 rgba(255,255,255,0.9)",
+            }}
           >
             <div className="flex items-center border-b border-line/70 px-4 py-3">
               <h3 className="font-serif text-[15px] font-semibold text-ink">创作小工具</h3>
               <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setToolsOpen(false)} aria-label="关闭">✕</button>
             </div>
-            <div className="max-h-[min(640px,78vh)] overflow-y-auto p-2">
+            <div className="h-[calc(100%-53px)] overflow-y-auto p-2">
               {(
                 [
                   [
@@ -1932,6 +2136,9 @@ export function WorkspacePage({ user }: { user: User }) {
                         setChatOpen(true);
                       }],
                       ["全书体检", () => void checkChapterGate()],
+                      ["节奏分析", () => setPolishTab("rhythm")],
+                      ["投稿合规检查", () => setPolishTab("compliance")],
+                      ["一键网文排版", () => setPolishTab("format")],
                       ["悬念一览", () => { setMode("assets"); setAsset(null); }],
                     ],
                   ],
@@ -1943,11 +2150,6 @@ export function WorkspacePage({ user }: { user: User }) {
                       ["导出整书 Markdown", () => void exportWholeBook("md")],
                       ["导出整书纯文本", () => void exportWholeBook("txt")],
                       ["重新对账（文件↔索引）", () => void reindexBook()],
-                    ],
-                  ],
-                  [
-                    "系统",
-                    [
                       ["模型与 AI 设置", () => setSettingsOpen(true)],
                       ["用量统计", () => setUsageOpen(true)],
                     ],
@@ -1963,7 +2165,7 @@ export function WorkspacePage({ user }: { user: User }) {
                         setToolsOpen(false);
                         act();
                       }}
-                      className="block w-full rounded px-3 py-1.5 text-left text-xs text-ink-2 hover:bg-line/60"
+                      className="block w-full rounded px-3 py-1.5 text-left text-xs text-ink-2 transition-colors hover:bg-line/60"
                     >
                       {label}
                     </button>
@@ -1987,6 +2189,18 @@ export function WorkspacePage({ user }: { user: User }) {
         />
       )}
 
+      {/* 写作治理（P2）：排版 / 节奏 / 合规，纯本地计算，应用只改编辑区 */}
+      {polishTab && activeCh != null && (
+        <PolishPanel
+          tab={polishTab}
+          onTab={setPolishTab}
+          text={text}
+          title={stripChapterNo(curCh?.title) || ""}
+          onApply={(next) => setText(next)}
+          onClose={() => setPolishTab(null)}
+        />
+      )}
+
       {/* 章头 Aa 排版面板 */}
       {typoOpen && <TypographyPanel onClose={() => setTypoOpen(false)} />}
 
@@ -2006,8 +2220,8 @@ export function WorkspacePage({ user }: { user: User }) {
       )}
 
       {/* 顶栏「模式」下拉（马良实测 8 项）。
-          能真做的接真（全景沉浸/极简打字/收起底栏/展开底部分析/单章切换），
-          我方没有标注层，编辑提醒与微动效两项 disabled 并写明理由。 */}
+          能真做的接真（多章/单章/全景沉浸/极简打字/收起底栏/编辑提醒/展开底部分析），
+          只有「提醒微动效」保留 disabled：动效依赖标注层，单独做只是无意义的闪烁。 */}
       {modeMenu && (
         <>
           <div className="fixed inset-0 z-[68]" onClick={() => setModeMenu(null)} />
@@ -2020,13 +2234,13 @@ export function WorkspacePage({ user }: { user: User }) {
             <p className="ph-emboss px-2 pb-1 pt-1.5">写作模式</p>
             {(
               [
-                ["多章编辑", "目录里一次选多章批量处理", null, true],
+                ["多章编辑", "目录里一次选多章批量导出/删除", "multi", false],
                 ["单章切换", "回到单章写作", "switch-one", false],
                 ["全景沉浸", "只留正文，Esc 退出", "immersive", false],
                 ["极简打字", "收起左右栏，专心写", "focus", false],
                 ["收起整个底栏", "底栏让给正文", "hide-bottom", false],
-                ["编辑提醒 / 显示提醒与标注", "正文没有标注层，接不了", null, true],
-                ["提醒微动效", "依赖上一条的标注层", null, true],
+                ["编辑提醒 / 显示提醒与标注", "正文上方挂提醒条：超长段/重复词/AI味词", "notes", false],
+                ["提醒微动效", "依赖正文标注层，当前只提供提醒条", null, true],
                 ["展开底部分析", "打开写作诊断面板", "analysis", false],
               ] as [string, string, string | null, boolean][]
             ).map(([label, tip, act, disabled]) => (
@@ -2037,7 +2251,11 @@ export function WorkspacePage({ user }: { user: User }) {
                 title={disabled ? tip : undefined}
                 onClick={() => {
                   if (disabled || !act) return;
-                  if (act === "switch-one") {
+                  if (act === "multi") {
+                    setMultiMode(true);
+                    setMode("write");
+                    setVolOpen(true);
+                  } else if (act === "switch-one") {
                     setImmersive(false);
                     setMode("write");
                   } else if (act === "immersive") {
@@ -2046,6 +2264,8 @@ export function WorkspacePage({ user }: { user: User }) {
                     setMode(mode === "focus" ? "write" : "focus");
                   } else if (act === "hide-bottom") {
                     setBottomHidden((v) => !v);
+                  } else if (act === "notes") {
+                    setNotesOpen((v) => !v);
                   } else if (act === "analysis") {
                     setGenPanelOpen(true);
                   }
@@ -2056,11 +2276,15 @@ export function WorkspacePage({ user }: { user: User }) {
                 <span className="flex-1">{label}</span>
                 {disabled ? (
                   <span className="shrink-0 text-[10px] text-ink-3">未接入</span>
+                ) : act === "multi" && multiMode ? (
+                  <span className="text-accent">✓</span>
                 ) : act === "immersive" && immersive ? (
                   <span className="text-accent">✓</span>
                 ) : act === "focus" && mode === "focus" ? (
                   <span className="text-accent">✓</span>
                 ) : act === "hide-bottom" && bottomHidden ? (
+                  <span className="text-accent">✓</span>
+                ) : act === "notes" && notesOpen ? (
                   <span className="text-accent">✓</span>
                 ) : null}
               </button>

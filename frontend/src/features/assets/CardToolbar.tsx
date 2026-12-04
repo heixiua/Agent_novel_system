@@ -79,9 +79,9 @@ export function CardToolbar({
     zIndex: 86,
   };
 
-  // 操作行按钮：马良实测高 28（我方原来 25），字号 12（原来 11）
+  // 操作行按钮：马良实测「全是胶囊」——高 28、border-radius 999px、字号 12、padding 0 12（保存 0 16）
   const act =
-    "inline-flex h-7 items-center gap-1 rounded-md px-3 text-[12px] transition-colors hover:bg-line/50 disabled:opacity-40";
+    "inline-flex h-7 items-center gap-1 rounded-full px-3 text-[12px] transition-colors hover:bg-line/50 disabled:opacity-40";
 
   async function runAi() {
     if (!aiInput.trim() || aiBusy) return;
@@ -95,7 +95,7 @@ export function CardToolbar({
       <button
         onClick={(e) => openAt(e, "help")}
         title={helpTitle}
-        className="inline-flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-[12px] text-ink-3 transition-colors hover:bg-line/50"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[12px] text-ink-3 transition-colors hover:bg-line/50"
       >
         {helpLabel}
       </button>
@@ -130,7 +130,7 @@ export function CardToolbar({
         <button
           onClick={onSave}
           disabled={saving}
-          className="inline-flex h-7 items-center rounded-md px-3 text-[12px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="inline-flex h-7 items-center rounded-full px-4 text-[12px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
           style={{
             background: "rgb(52 84 71)",
             boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(30,50,40,0.3)",

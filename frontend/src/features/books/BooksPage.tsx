@@ -152,7 +152,13 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       )}
 
       {creating && (
-        <form onSubmit={create} className="mb-8 rounded-lg bg-sidebar p-5" noValidate>
+        <form
+          onSubmit={create}
+          className="mb-8 rounded-[14px] bg-white/65 p-5"
+          style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 8px rgba(51,52,56,0.06)" }}
+          noValidate
+        >
+          <p className="ph-emboss mb-3 text-[13px]">新建小说</p>
           <label className="mb-1 block text-sm text-ink-2" htmlFor="bname">
             小说标题
           </label>
@@ -196,7 +202,8 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             <li key={b.id} className="group relative">
               <Link
                 to={`/books/${b.id}`}
-                className="block rounded-lg bg-white px-5 py-4 transition-colors hover:bg-active"
+                className="block rounded-[14px] bg-white px-5 py-4 transition-all hover:-translate-y-[1px] hover:bg-active"
+                style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9), 0 1px 3px rgba(51,52,56,0.07)" }}
               >
                 <p className="pr-10 font-serif text-lg font-semibold">{b.name}</p>
                 <p className="mt-1 text-sm text-ink-3">
