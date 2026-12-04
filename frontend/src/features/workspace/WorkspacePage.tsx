@@ -48,6 +48,7 @@ import { StructureView } from "@/features/workspace/StructureView";
 import { TaskListView } from "@/features/workspace/TaskListView";
 import { TypographyPanel } from "@/features/workspace/TypographyPanel";
 import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
+import { GateHistoryPanel } from "@/features/workspace/GateHistoryPanel";
 import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
 
 /** 模式条（马良顶栏中段：纯图标，激活绿底） */
@@ -155,6 +156,8 @@ export function WorkspacePage({ user }: { user: User }) {
   // 章头 Aa 排版面板 / 文风检查面板（P0-4）
   const [typoOpen, setTypoOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  // AI 检测历史（P1-B：章节菜单 → evidence 全量记录）
+  const [gateHistoryOpen, setGateHistoryOpen] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
@@ -861,10 +864,15 @@ export function WorkspacePage({ user }: { user: User }) {
       onClick: () => { if (activeCh != null) void insertChapter(activeCh, "above"); } },
     { kind: "item", key: "add-below", label: "在此章下方添加", icon: IconPlus,
       onClick: () => { if (activeCh != null) void insertChapter(activeCh, "below"); } },
-    // 「章节基准对比」「AI检测历史」暂无数据源，按豆包审查 F-P1 先隐藏，不做假按钮
     { kind: "separator", key: "s4" },
     { kind: "item", key: "deai", label: "去AI味", icon: IconSparkle,
       onClick: () => void runAiTextTask("deai") },
+    // 「基准对比」接的是真判据：本章正文 vs 文风基准样本（engine style_guard 四项指纹）
+    { kind: "item", key: "style-check", label: "基准对比（文风）", icon: IconSearch,
+      onClick: () => { if (activeCh != null) setStyleOpen(true); } },
+    // 「AI 检测历史」数据源是书里真实的 evidence/*.json，全量列出
+    { kind: "item", key: "gate-history", label: "AI 检测历史", icon: IconList,
+      onClick: () => { if (activeCh != null) setGateHistoryOpen(true); } },
     { kind: "item", key: "export-txt", label: "导出本章 txt", icon: IconSave, badge: "免费",
       onClick: () => void exportActiveChapter() },
     { kind: "item", key: "versions", label: "版本历史 / 恢复", icon: IconDoc,
@@ -1975,6 +1983,11 @@ export function WorkspacePage({ user }: { user: User }) {
           liveText={text}
           onClose={() => setStyleOpen(false)}
         />
+      )}
+
+      {/* AI 检测历史（章节菜单 + 章头都能开） */}
+      {gateHistoryOpen && activeCh != null && (
+        <GateHistoryPanel bookId={bookId} chapter={activeCh} onClose={() => setGateHistoryOpen(false)} />
       )}
 
       {/* 顶栏「模式」下拉（马良实测：8 项开关，不是直接切视图）

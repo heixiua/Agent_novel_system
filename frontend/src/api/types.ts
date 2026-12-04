@@ -218,6 +218,26 @@ export type StyleCheckResult = {
   note?: string;
 };
 
+/** AI 检测历史（evidence 记录全量） */
+export type GateHistoryRecord = {
+  file: string;
+  mtime?: string;
+  ts?: string | null;
+  verdict?: string;
+  p0?: number;
+  p1?: number;
+  p2?: number;
+  model?: string;
+  error?: string;
+};
+
+export type GateHistory = {
+  ok: boolean;
+  chapter: number;
+  count: number;
+  records: GateHistoryRecord[];
+};
+
 /** 统一 AI 会话（借鉴马良 session：多次 run + 撤销 + 材料挂载） */
 export type ChatSession = {
   id: string;

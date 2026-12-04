@@ -217,6 +217,9 @@ export const api = {
       method: "POST",
       body: text == null ? {} : { text },
     }),
+  /** AI 检测历史：evidence/*第NN章*.json 全量（不是只取最新） */
+  gateHistory: (bookId: string, n: number) =>
+    request<import("./types").GateHistory>(`/books/${bookId}/chapters/${n}/gate-history`),
   listBackups: (bookId: string) =>
     request<{ ok: boolean; book: string; backups: { name: string; bytes: number; size_mb: number; mtime: string }[]; note: string }>(
       `/books/${bookId}/backups`,

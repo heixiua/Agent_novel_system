@@ -632,3 +632,43 @@ async def chapter_style_check(
         "thresholds": {"sent_mean": 4.0, "short_ratio": 0.15, "wenbai": 0.06, "dialogue_ratio": 0.18},
         "note": "机器只比文风指纹；剧情合理性、人物动机仍需人读。",
     }
+
+
+@router.get("/{book_id}/chapters/{number}/gate-history")
+async def chapter_gate_history(
+    book_id: str,
+    number: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """AI 检测历史：把 evidence/*第NN章*.json 全列出来（gate-status 只取最新，这里要全量）。
+
+    只读磁盘上真实存在的记录，没有就返回空列表 —— 不编造"上次检测通过"。
+    """
+    import json
+
+    book = await _own_book(book_id, user, session)
+    evd = Path(book.content_root) / "evidence"
+    rows: list[dict] = []
+    if evd.is_dir():
+        for f in evd.glob(f"*第{number:02d}章*.json"):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8-sig"))
+            except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+                rows.append({"file": f.name, "error": "文件读不了或不是合法 JSON"})
+                continue
+            tot = d.get("tot") or {}
+            rows.append(
+                {
+                    "file": f.name,
+                    "mtime": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
+                    "ts": d.get("ts"),
+                    "verdict": d.get("verdict") or "",
+                    "p0": int(tot.get("p0") or 0),
+                    "p1": int(d.get("effective_p1", tot.get("p1") or 0)),
+                    "p2": int(d.get("p2_gate", tot.get("p2") or 0)),
+                    "model": d.get("model") or "",
+                }
+            )
+    rows.sort(key=lambda r: r.get("mtime") or "", reverse=True)
+    return {"ok": True, "chapter": number, "count": len(rows), "records": rows}

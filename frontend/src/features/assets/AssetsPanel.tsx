@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { IconChevronDown, IconMore } from "@/components/icons";
+import { IconChevronDown, IconDoc, IconMore } from "@/components/icons";
 import type { Asset } from "@/api/types";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
 
@@ -428,6 +428,18 @@ function AssetRow({
       >
         <IconMore size={11} />
       </button>
+      {/* 只有角色行有「生成角色分享图」（马良 28×28）。我方没有图像生成能力：
+          按 DoD 做成 disabled + 明确理由，不做点了没反应的假按钮。 */}
+      {asset.kind === "character" && (
+        <button
+          className="tool-btn shrink-0 opacity-40"
+          title="生成角色分享图：当前未接入图像生成，接入后可按角色出分享图"
+          aria-label="生成角色分享图（暂未接入）"
+          disabled
+        >
+          <IconDoc size={11} />
+        </button>
+      )}
     </div>
   );
 }
