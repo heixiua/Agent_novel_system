@@ -83,6 +83,13 @@
   --row-h: clamp(38px, 0.45vw + 31.85px, 46px);  /* 目录行 */
   --gap: clamp(6px, 0.28vw + 2.2px, 9px);
 
+  /* —— 动效（2026-12-05 第一版：取自动效提示词库，只取语法不取皮肤） —— */
+  --dur-press: 120ms;
+  --dur-ui: 180ms;
+  --dur-panel: 280ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+
   /* —— 版面 —— */
   --topbar-h: clamp(56px, 0.60vw + 47.80px, 64px);
   --bottombar-h: clamp(32px, 0.40vw + 26.54px, 38px);
@@ -851,6 +858,50 @@ body[data-width-cap="1"] .reading-area {
   box-shadow: 1px 0 0 rgb(255 255 252 / 0.6);
 }
 
+/* 骨架落位（#51）：与真实书卡同高，只做纸色呼吸，不做渐变微光 */
+.book-skeleton {
+  pointer-events: none;
+  height: min(calc(clamp(140px, 8vw, 200px) + 8px), 200px);
+}
+.book-skeleton .book-spine {
+  opacity: 0.35;
+}
+.book-skeleton-col {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.skeleton-block {
+  display: block;
+  border-radius: var(--r-pill);
+  background: rgb(var(--socle));
+  animation: skeleton-breathe 1.5s ease-in-out infinite;
+}
+.book-skeleton .skel-overline {
+  width: 34%;
+  height: 9px;
+}
+.book-skeleton .skel-title {
+  width: 62%;
+  height: clamp(18px, 0.32vw + 13.6px, 23px);
+  margin-top: clamp(6px, 0.6vw, 10px);
+}
+.book-skeleton .skel-chip {
+  width: 52px;
+  height: 21px;
+  margin-top: 10px;
+}
+.book-skeleton .skel-meta {
+  width: 46%;
+  height: 10px;
+  margin-top: auto;
+}
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 0.38; }
+  50% { opacity: 0.72; }
+}
+
 .surface-card {
   background: rgb(var(--paper));
   border-radius: var(--r-md);
@@ -1192,6 +1243,11 @@ body[data-width-cap="1"] .reading-area {
   *::after {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.001ms !important;
   }
 }
 
@@ -1857,6 +1913,40 @@ body[data-width-cap="1"] .reading-area {
 .task-item.is-on:hover {
   box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.34);
 }
+
+/* 任务骨架（#51）：与 task-item 同高同内距 */
+.task-skeleton {
+  display: flex;
+  min-height: calc(var(--fs-ui) * 1.68 + 18px);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--paper) / 0.55);
+  box-shadow: inset 0 0 0 1px rgb(var(--line) / 0.6);
+}
+.task-skeleton .skel-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.task-skeleton .skel-status { width: 4.2em; height: 10px; flex-shrink: 0; }
+.task-skeleton .skel-kind { width: 30%; height: 12px; }
+.task-skeleton .skel-step { width: 44px; height: 10px; flex-shrink: 0; }
+.task-skeleton .skel-track { flex: 1; height: 4px; }
+.task-skeleton .skel-pct { width: 30px; height: 10px; flex-shrink: 0; }
+.task-skeleton .skel-time { width: 42px; height: 10px; flex-shrink: 0; }
+
+/* 列表交错（#13）：只在挂载时播一次，最多 8 项，之后不干扰阅读 */
+.task-list-stagger > li {
+  animation: row-in var(--dur-ui) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .task-dot {
   width: 7px;
   height: 7px;
@@ -2352,6 +2442,27 @@ body[data-width-cap="1"] .reading-area {
 
 .asset-card {
   background: rgb(var(--paper) / 0.98);
+}
+
+/* #06 共享元素展开：三张设定卡最大化/还原只动卡片组，根节点不做整页 crossfade */
+::view-transition-group(*) {
+  animation-duration: var(--dur-panel);
+  animation-timing-function: var(--ease-out);
+}
+/* 旧快照立刻退场；新卡片随 group 几何长大，避免两张卡叠影 */
+::view-transition-old(*) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(*) {
+  animation: none;
+  opacity: 1;
+}
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 .asset-card-head {
@@ -2850,6 +2961,12 @@ body[data-width-cap="1"] .reading-area {
   box-shadow: inset 0 0 0 1px rgb(var(--line));
   cursor: pointer;
   transition: box-shadow 0.15s ease, background 0.15s ease;
+  animation: cand-in var(--dur-ui) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+@keyframes cand-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .cand-card:hover {
   box-shadow: inset 0 0 0 1px rgb(var(--line-strong));

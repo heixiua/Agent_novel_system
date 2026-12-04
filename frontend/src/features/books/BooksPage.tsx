@@ -194,13 +194,23 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
         )}
 
         {loading ? (
-          <div className="flex items-center gap-2 py-16 text-ink-3">
-            <span className="loading-dots" aria-hidden>
-              <i />
-              <i />
-              <i />
-            </span>
-            正在读目录…
+          <div aria-busy="true">
+            <p className="sr-only" role="status">正在读目录…</p>
+            <ul className="books-grid">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <li key={i}>
+                  <div className="book-card book-tile book-skeleton" aria-hidden="true">
+                    <span className="book-spine self-stretch" />
+                    <div className="book-skeleton-col">
+                      <span className="skeleton-block skel-overline" />
+                      <span className="skeleton-block skel-title" />
+                      <span className="skeleton-block skel-chip" />
+                      <span className="skeleton-block skel-meta" />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : books.length === 0 ? (
           <div className="empty-plate flex flex-col items-center justify-center px-8 py-20 text-center">

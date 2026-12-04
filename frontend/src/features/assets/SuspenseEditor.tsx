@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import { IconDoc, IconSparkle } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
+import { toggleWithViewTransition } from "@/components/ui/viewTransition";
 import { CardFootActions, CardWindowButtons } from "./CardToolbar";
 import { CardToolbar } from "./CardToolbar";
 
@@ -53,6 +54,7 @@ export function SuspenseEditor({
 
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const w = 680;
     setOrigin({ x: Math.max(20, (window.innerWidth - w) / 2 - 30), y: 80 });
@@ -195,6 +197,7 @@ export function SuspenseEditor({
 
   return (
     <div
+      ref={cardRef}
       className="dlg asset-card fixed flex flex-col overflow-hidden"
       style={{
         left: maximized ? 24 : origin.x, top: maximized ? 24 : origin.y,
@@ -202,7 +205,8 @@ export function SuspenseEditor({
         maxHeight: maximized ? "calc(100vh - 48px)" : `calc(100vh - ${origin.y}px - 16px)`,
         height: maximized ? "calc(100vh - 48px)" : undefined,
         zIndex: 60,
-      }}
+        viewTransitionName: `asset-suspense-${asset?.id ?? "new"}`,
+      } as CSSProperties}
     >
       <EscToClose onClose={onClose} />
       {/* 顶栏（拖动区） */}
@@ -218,7 +222,7 @@ export function SuspenseEditor({
         <span className="dlg-sub">拖动 · 双击收起</span>
         <CardWindowButtons
           maximized={maximized}
-          onToggleMax={() => setMaximized((v) => !v)}
+          onToggleMax={() => toggleWithViewTransition(() => setMaximized((v) => !v), cardRef.current)}
           onMinimize={() => setCollapsed(true)}
           onClose={onClose}
         />

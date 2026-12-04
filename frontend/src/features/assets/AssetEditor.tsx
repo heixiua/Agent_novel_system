@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import { IconClose, IconDoc } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
+import { toggleWithViewTransition } from "@/components/ui/viewTransition";
 import { CardFootActions, CardToolbar, CardWindowButtons } from "./CardToolbar";
 import { ASSET_KINDS } from "./assetTypes";
 
@@ -239,7 +240,8 @@ export function AssetEditor({
         maxHeight: maximized ? "calc(100vh - 48px)" : `calc(100vh - ${pos.y}px - 16px)`,
         height: maximized ? "calc(100vh - 48px)" : undefined,
         zIndex: 60,
-      }}
+        viewTransitionName: `asset-setting-${asset?.id ?? "new"}`,
+      } as CSSProperties}
     >
       <EscToClose onClose={onClose} />
       {/* 顶栏（拖动区） */}
@@ -257,7 +259,7 @@ export function AssetEditor({
         <span className="dlg-sub">拖动 · 双击收起</span>
         <CardWindowButtons
           maximized={maximized}
-          onToggleMax={() => setMaximized((v) => !v)}
+          onToggleMax={() => toggleWithViewTransition(() => setMaximized((v) => !v), cardRef.current)}
           onMinimize={() => setCollapsed(true)}
           onClose={onClose}
         />

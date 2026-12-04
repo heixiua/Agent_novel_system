@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import type { Task } from "@/api/types";
 import { IconRefresh } from "@/components/icons";
@@ -108,14 +108,24 @@ export function TasksPanel() {
       )}
 
       {loading ? (
-        <p className="flex items-center gap-2 py-10 text-ink-3">
-          <span className="loading-dots" aria-hidden>
-            <i />
-            <i />
-            <i />
-          </span>
-          加载中…
-        </p>
+        <div aria-busy="true">
+          <p className="sr-only" role="status">加载中…</p>
+          <ul className="flex flex-col gap-1.5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <li key={i}>
+                <div className="task-skeleton" aria-hidden="true">
+                  <span className="skeleton-block skel-dot" />
+                  <span className="skeleton-block skel-status" />
+                  <span className="skeleton-block skel-kind" />
+                  <span className="skeleton-block skel-step" />
+                  <span className="skeleton-block skel-track" />
+                  <span className="skeleton-block skel-pct" />
+                  <span className="skeleton-block skel-time" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : tasks.length === 0 ? (
         <div className="empty-plate flex flex-col items-center px-8 py-16 text-center">
           <p className="empty-kicker">暂无任务</p>
@@ -126,9 +136,9 @@ export function TasksPanel() {
           </p>
         </div>
       ) : (
-        <ul className="flex flex-col gap-1.5">
-          {tasks.map((t) => (
-            <li key={t.id}>
+        <ul className="task-list-stagger flex flex-col gap-1.5">
+          {tasks.map((t, i) => (
+            <li key={t.id} style={{ "--i": Math.min(i, 8) } as CSSProperties}>
               <button
                 onClick={() => setSel(t.id)}
                 className={"task-item " + (sel === t.id ? "is-on" : "")}

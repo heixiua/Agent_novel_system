@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import type { ContinueCandidate, ContinueIntent } from "@/api/types";
 import { IconClose, IconMinus, IconPen, IconSparkle } from "@/components/icons";
@@ -48,6 +48,7 @@ export function ContinuePanel({
   const [pos, setPos] = useState(cursor); // 插入位置（可在面板里微调）
   const [candidates, setCandidates] = useState<ContinueCandidate[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
+  const [runSeq, setRunSeq] = useState(0);
   const [running, setRunning] = useState(false);
   const [err, setErr] = useState("");
   const [collapsed, setCollapsed] = useState(false);
@@ -100,6 +101,7 @@ export function ContinuePanel({
       }
       setCandidates(r.candidates);
       setPicked(r.candidates[0]?.id ?? null);
+      setRunSeq((v) => v + 1);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "生成异常");
     } finally {
@@ -220,10 +222,11 @@ export function ContinuePanel({
         {candidates.length > 0 && (
           <div className="space-y-2">
             <div className="text-xs text-ink-3">候选（人挑一个，确认后插入正文；未保存前不算落盘）</div>
-            {candidates.map((c) => (
+            {candidates.map((c, i) => (
               <label
-                key={c.id}
+                key={`${runSeq}-${c.id}`}
                 className={"cand-card" + (picked === c.id ? " is-on" : "")}
+                style={{ "--i": i } as CSSProperties}
               >
                 <div className="mb-1.5 flex items-center gap-2">
                   <input
