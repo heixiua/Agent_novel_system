@@ -7,7 +7,7 @@
  * - 开关只做二元状态，开启时亮指示灯（强调色只出现在这里）。
  * - 所有控件都保留原生可聚焦语义：button / role=slider，键盘可用。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 /* ---------------- 通电开关 ---------------- */
 
@@ -56,16 +56,52 @@ export function MechNumber({
   value,
   unit,
   width = 3,
+  roll = true,
 }: {
   value: number | string;
   unit?: string;
   width?: number;
+  /** 连续拖拽的旋钮读数关掉滚轮，避免数字追不上指针 */
+  roll?: boolean;
 }) {
   const text = typeof value === "number" ? String(Math.round(value * 100) / 100) : value;
+  const [shown, setShown] = useState(text);
+  const [tick, setTick] = useState(0);
+  const prev = useRef(text);
+
+  useEffect(() => {
+    if (prev.current === text) return;
+    prev.current = text;
+    setShown(text);
+    setTick((v) => v + 1);
+  }, [text]);
+
+  const animate = roll && tick > 0;
+  const chars = Array.from(shown);
   return (
-    <span className="ph-mech inline-flex items-baseline gap-1 text-[12px]">
-      <span style={{ minWidth: `${width}ch`, textAlign: "right" }}>{text}</span>
-      {unit ? <span className="text-[10px] text-[rgb(120,120,126)]">{unit}</span> : null}
+    <span
+      className="ph-mech inline-flex items-baseline gap-1 text-[12px]"
+      aria-label={unit ? `${text} ${unit}` : text}
+    >
+      <span
+        className="mech-roll"
+        style={{ minWidth: `${width}ch` }}
+        aria-hidden="true"
+      >
+        {chars.map((ch, i) => {
+          const digit = /\d/.test(ch);
+          return (
+            <span
+              key={`${tick}-${i}-${ch}`}
+              className={digit && animate ? "mech-roll-digit" : "mech-roll-sep"}
+              style={digit && animate ? ({ "--i": i } as CSSProperties) : undefined}
+            >
+              {ch}
+            </span>
+          );
+        })}
+      </span>
+      {unit ? <span className="text-[10px] text-[rgb(120,120,126)]" aria-hidden="true">{unit}</span> : null}
     </span>
   );
 }
@@ -227,7 +263,7 @@ export function Knob({
       {showLabel && (
         <div className="flex items-center gap-1">
           <span className={`text-[10px] ${active ? "text-[rgb(52,84,71)]" : "text-[rgb(120,120,126)]"}`}>{label}</span>
-          <MechNumber value={format ? format(value) : value} unit={unit} width={2} />
+          <MechNumber value={format ? format(value) : value} unit={unit} width={2} roll={false} />
         </div>
       )}
     </div>

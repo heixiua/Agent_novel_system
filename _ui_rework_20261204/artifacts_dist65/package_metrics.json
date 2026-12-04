@@ -1,0 +1,27 @@
+{
+  "built_at": "2026-12-05 02:13:40",
+  "frontend_build": {
+    "css_bytes": 80388,
+    "js": "index-DYgceMaM.js",
+    "css": "index-SnXyxrBO.css",
+    "js_bytes": 509098
+  },
+  "dist65": {
+    "files": 506,
+    "exe_bytes": 14980153,
+    "bytes": 76923953.0,
+    "path": "_poc_exe\\dist65\\MoAn"
+  },
+  "setup": {
+    "sha256": "CE2AC3B8A4B999FC183EE66E67D959D34CEBF3AA27B4873D6D34D70C2F7C54EB",
+    "bytes": 32316469,
+    "path": "_poc_exe\\MoAn-Setup-0.1.0.exe"
+  },
+  "smoke": {
+    "installed_files": 507,
+    "login_status": 200,
+    "install_exit": 0,
+    "uninstall_exit": 0,
+    "install_dir_left": false
+  }
+}

@@ -120,7 +120,9 @@ export function WorkspacePage({ user }: { user: User }) {
     () => typeof localStorage !== "undefined" && localStorage.getItem("novel.wordtip.closed") === "1",
   );
   const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [savePhase, setSavePhase] = useState<"idle" | "saving" | "saved">("idle");
+  const saving = savePhase === "saving";
+  const saveTimer = useRef<number | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
@@ -206,8 +208,27 @@ export function WorkspacePage({ user }: { user: User }) {
     // 设置面板改完会派发 moan:prefs，这里跟着重读（单一真源在 localStorage）
     return onPrefsChange(() => setPrefs(readPrefs()));
   }, []);
-  const leftMin = vw < 1100 ? 180 : 196;
-  // 左栏随屏长：1440 → 320（马良真值），1920 → 340，2560 → 380。
+  function clearSaveTimer() {
+    if (saveTimer.current != null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+  }
+
+  // 已保存只做 1.4s 到达反馈；再次输入/切章立即回 idle
+  useEffect(() => {
+    if (savePhase === "saved" && dirty) {
+      clearSaveTimer();
+      setSavePhase("idle");
+    }
+  }, [dirty, savePhase]);
+  useEffect(() => {
+    clearSaveTimer();
+    setSavePhase("idle");
+  }, [activeCh]);
+  useEffect(() => () => clearSaveTimer(), []);
+
+  const leftMin = vw < 1100 ? 180 : 196;  // 左栏随屏长：1440 → 320（马良真值），1920 → 340，2560 → 380。
   // 上限放开到 400，否则 27" 上拖不动（原来 min(360,...) 把上限焊死）。
   const leftMax = Math.round(Math.min(400, Math.max(240, vw * 0.32)));
   const [leftWidth, setLeftWidth] = useState(() => {
@@ -522,7 +543,8 @@ export function WorkspacePage({ user }: { user: User }) {
 
   async function save() {
     if (activeCh == null) return;
-    setSaving(true);
+    clearSaveTimer();
+    setSavePhase("saving");
     setMsg("");
     try {
       // 乐观锁：带上加载时那一版的 md5，服务端发现已变会返回 409 而不是静默覆盖
@@ -533,10 +555,14 @@ export function WorkspacePage({ user }: { user: User }) {
       clearLocalDraft(activeCh);
       const ch = await api.listChapters(bookId);
       setChapters(ch.chapters);
+      setSavePhase("saved");
+      saveTimer.current = window.setTimeout(() => {
+        setSavePhase("idle");
+        saveTimer.current = null;
+      }, 1400);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存失败");
-    } finally {
-      setSaving(false);
+      setSavePhase("idle");
     }
   }
 
@@ -1083,10 +1109,13 @@ export function WorkspacePage({ user }: { user: User }) {
           <button
             onClick={() => void save()}
             disabled={saving || activeCh == null}
-            className="btn-primary ml-1 min-w-[88px]"
+            data-phase={savePhase}
+            className="btn-primary ml-1 w-[104px]"
           >
             <IconSave size={15} />
-            {saving ? "保存中" : "保存"}
+            <span aria-live="polite">
+              {savePhase === "saving" ? "保存中" : savePhase === "saved" ? "已保存" : "保存"}
+            </span>
           </button>
         </div>
       </header>

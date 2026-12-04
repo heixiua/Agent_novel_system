@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import type { Asset, AssetRelation } from "@/api/types";
 
@@ -22,6 +22,9 @@ export function AssetCard({
   onChanged: () => void;
 }) {
   const [tab, setTab] = useState<"detail" | "relations">("detail");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [underline, setUnderline] = useState({ x: 0, w: 0 });
+  const [tabsReady, setTabsReady] = useState(false);
   const [text, setText] = useState("");
   const [summary, setSummary] = useState(asset.summary);
   const [hidden, setHidden] = useState(asset.hidden_from_ai);
@@ -35,6 +38,15 @@ export function AssetCard({
   const [allAssets, setAllAssets] = useState<Asset[]>([]);
   const [newTo, setNewTo] = useState("");
   const [newLabel, setNewLabel] = useState("");
+
+  // #32 双弹簧下划线：先量 active tab，再交给 CSS 做 220/380ms 两层追赶
+  useLayoutEffect(() => {
+    const root = tabsRef.current;
+    const el = root?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+    if (!root || !el) return;
+    setUnderline({ x: el.offsetLeft, w: el.offsetWidth });
+    setTabsReady(true);
+  }, [tab, relations.length]);
 
   // 自动识别（LLM 抽取 → 人眼确认 → 落库）
   const [extracting, setExtracting] = useState(false);
@@ -202,7 +214,13 @@ export function AssetCard({
 
       {/* tab 行 */}
       <div className="shrink-0 px-6">
-        <div className="flex gap-5 text-sm">
+        <div
+          ref={tabsRef}
+          className="asset-tabs flex gap-5 text-sm"
+          role="tablist"
+          data-ready={tabsReady}
+          style={{ "--tab-x": `${underline.x}px`, "--tab-w": `${underline.w}px` } as CSSProperties}
+        >
           {(
             [
               ["detail", "详情"],
@@ -211,16 +229,18 @@ export function AssetCard({
           ).map(([k, label]) => (
             <button
               key={k}
+              role="tab"
+              aria-selected={tab === k}
               onClick={() => setTab(k)}
-              className={
-                tab === k
-                  ? "border-b-2 border-accent pb-1 font-semibold text-ink"
-                  : "border-b-2 border-transparent pb-1 text-ink-3 hover:text-ink"
-              }
+              data-tab={k}
+              data-on={tab === k}
+              className="asset-tab"
             >
               {label}
             </button>
           ))}
+          <span className="asset-tab-ink-soft" aria-hidden="true" />
+          <span className="asset-tab-ink" aria-hidden="true" />
         </div>
       </div>
 

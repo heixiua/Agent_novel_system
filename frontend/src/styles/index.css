@@ -1108,6 +1108,34 @@ body[data-width-cap="1"] .reading-area {
     inset 0 -1px 0 rgb(255 255 252 / 0.7);
 }
 
+/* #12 滚动码表：数字逐位落下，等宽锁住宽度 */
+.mech-roll {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  overflow: hidden;
+  line-height: 1.15;
+  vertical-align: baseline;
+}
+.mech-roll-digit,
+.mech-roll-sep {
+  display: inline-block;
+  flex: none;
+}
+.mech-roll-digit {
+  width: 1ch;
+  text-align: center;
+  animation: mech-roll-in var(--dur-ui) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.mech-roll-sep {
+  width: auto;
+}
+@keyframes mech-roll-in {
+  from { opacity: 0; transform: translateY(0.7em); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* 旋钮盘面 */
 .ph-knob {
   position: relative;
@@ -2444,6 +2472,57 @@ body[data-width-cap="1"] .reading-area {
   background: rgb(var(--paper) / 0.98);
 }
 
+/* #32 双弹簧下划线：前沿 220ms 硬、后沿 380ms 软，只动 transform/width */
+.asset-tabs {
+  position: relative;
+}
+.asset-tab {
+  position: relative;
+  padding: 0 0 8px;
+  border: 0;
+  background: none;
+  color: rgb(var(--ink-3));
+  cursor: pointer;
+}
+.asset-tab:hover {
+  color: rgb(var(--ink));
+}
+.asset-tab[data-on="true"] {
+  color: rgb(var(--ink));
+  font-weight: 600;
+}
+.asset-tab-ink,
+.asset-tab-ink-soft {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--tab-w, 0px);
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  transform: translateX(var(--tab-x, 0px));
+}
+.asset-tab-ink {
+  z-index: 2;
+  background: rgb(var(--accent));
+}
+.asset-tab-ink-soft {
+  z-index: 1;
+  background: rgb(var(--accent) / 0.24);
+}
+.asset-tabs[data-ready="true"] .asset-tab-ink,
+.asset-editor-tabs[data-ready="true"] .asset-tab-ink {
+  transition:
+    transform 220ms cubic-bezier(.2, .8, .2, 1),
+    width 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.asset-tabs[data-ready="true"] .asset-tab-ink-soft,
+.asset-editor-tabs[data-ready="true"] .asset-tab-ink-soft {
+  transition:
+    transform 380ms var(--ease-out),
+    width 380ms var(--ease-out);
+}
+
 /* #06 共享元素展开：三张设定卡最大化/还原只动卡片组，根节点不做整页 crossfade */
 ::view-transition-group(*) {
   animation-duration: var(--dur-panel);
@@ -2511,19 +2590,27 @@ body[data-width-cap="1"] .reading-area {
 }
 
 .tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 100%;
   padding: 0 6px;
   font-size: var(--fs-ui);
   color: rgb(var(--ink-3));
-  transition: color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.15s ease;
 }
 .tab:hover { color: rgb(var(--ink)); }
 .tab.is-on {
   color: rgb(var(--ink));
-  box-shadow: inset 0 -2px 0 rgb(var(--accent));
   font-weight: 500;
+}
+/* #32 设定卡 tab：前沿 220ms 硬、后沿 380ms 软，单条下划线滑动 */
+.asset-editor-tabs {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 8px;
 }
 .tab:focus-visible {
   outline: 2px solid rgb(var(--accent) / 0.5);

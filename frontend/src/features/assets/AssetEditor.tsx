@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import { IconClose, IconDoc } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
@@ -64,6 +64,9 @@ export function AssetEditor({
   const [tags, setTags] = useState<string[]>(asset?.tags ?? []);
   const [attrs, setAttrs] = useState<{ k: string; v: string }[]>(asset?.attributes ?? []);
   const [tab, setTab] = useState<"detail" | "relation">("detail");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tabInk, setTabInk] = useState({ x: 0, w: 0 });
+  const [tabsReady, setTabsReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -80,6 +83,14 @@ export function AssetEditor({
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = tabsRef.current;
+    const el = root?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+    if (!root || !el) return;
+    setTabInk({ x: el.offsetLeft, w: el.offsetWidth });
+    setTabsReady(true);
+  }, [tab]);
 
   // 初始居中
   useEffect(() => {
@@ -273,21 +284,32 @@ export function AssetEditor({
 
       {/* tab + 操作同行 */}
       <div className="dlg-toolbar">
-        {(
-          [
-            ["detail", "详情"],
-            ["relation", "关系"],
-          ] as ["detail" | "relation", string][]
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            onClick={() => setTab(k)}
-            className={"tab" + (tab === k ? " is-on" : "")}
-            aria-pressed={tab === k}
-          >
-            {label}
-          </button>
-        ))}
+        <div
+          ref={tabsRef}
+          className="asset-editor-tabs"
+          data-ready={tabsReady}
+          style={{ "--tab-x": `${tabInk.x}px`, "--tab-w": `${tabInk.w}px` } as CSSProperties}
+        >
+          {(
+            [
+              ["detail", "详情"],
+              ["relation", "关系"],
+            ] as ["detail" | "relation", string][]
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={"tab" + (tab === k ? " is-on" : "")}
+              data-tab={k}
+              data-on={tab === k}
+              aria-pressed={tab === k}
+            >
+              {label}
+            </button>
+          ))}
+          <span className="asset-tab-ink-soft" aria-hidden="true" />
+          <span className="asset-tab-ink" aria-hidden="true" />
+        </div>
         <CardToolbar
           helpLabel="?"
           helpTitle="设定卡怎么填"

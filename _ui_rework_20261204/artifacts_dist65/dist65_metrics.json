@@ -1,0 +1,342 @@
+{
+  "base": "http://127.0.0.1:8803",
+  "when": "2026-12-04T18:12:31.147Z",
+  "viewports": {
+    "1366x768": {
+      "console": [],
+      "loginOk": true,
+      "save": {
+        "before": {
+          "text": "保存",
+          "w": 104,
+          "phase": "idle",
+          "disabled": false
+        },
+        "mid": {
+          "text": "保存中",
+          "w": 104,
+          "phase": "saving",
+          "disabled": true
+        },
+        "done": {
+          "text": "已保存",
+          "w": 104,
+          "phase": "saved",
+          "disabled": false
+        },
+        "idle": {
+          "text": "保存",
+          "w": 104,
+          "phase": "idle",
+          "disabled": false
+        }
+      },
+      "tabs": {
+        "before": {
+          "buttons": [
+            {
+              "text": "详情",
+              "on": "true",
+              "x": 0,
+              "w": 37
+            },
+            {
+              "text": "关系",
+              "on": "false",
+              "x": 45,
+              "w": 37
+            }
+          ],
+          "ink": {
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "width": "37px",
+            "duration": "0.22s, 0.22s"
+          },
+          "soft": {
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "width": "37px",
+            "duration": "0.38s, 0.38s"
+          }
+        },
+        "mid": {
+          "buttons": [
+            {
+              "text": "详情",
+              "on": "false",
+              "x": 0,
+              "w": 37
+            },
+            {
+              "text": "关系",
+              "on": "true",
+              "x": 45,
+              "w": 37
+            }
+          ],
+          "ink": {
+            "transform": "matrix(1, 0, 0, 1, 40.2901, 0)",
+            "width": "37px",
+            "duration": "0.22s, 0.22s"
+          },
+          "soft": {
+            "transform": "matrix(1, 0, 0, 1, 33.4444, 0)",
+            "width": "37px",
+            "duration": "0.38s, 0.38s"
+          }
+        },
+        "after": {
+          "buttons": [
+            {
+              "text": "详情",
+              "on": "false",
+              "x": 0,
+              "w": 37
+            },
+            {
+              "text": "关系",
+              "on": "true",
+              "x": 45,
+              "w": 37
+            }
+          ],
+          "ink": {
+            "transform": "matrix(1, 0, 0, 1, 45, 0)",
+            "width": "37px",
+            "duration": "0.22s, 0.22s"
+          },
+          "soft": {
+            "transform": "matrix(1, 0, 0, 1, 45, 0)",
+            "width": "37px",
+            "duration": "0.38s, 0.38s"
+          }
+        }
+      },
+      "mech": {
+        "beforeText": "3\n8\n4",
+        "mid": {
+          "text": "386",
+          "digits": [
+            {
+              "text": "3",
+              "delay": "0s",
+              "duration": "0.18s",
+              "name": "mech-roll-in",
+              "transform": "matrix(1, 0, 0, 1, 0, 1.36251)",
+              "opacity": "0.837796"
+            },
+            {
+              "text": "8",
+              "delay": "0.045s",
+              "duration": "0.18s",
+              "name": "mech-roll-in",
+              "transform": "matrix(1, 0, 0, 1, 0, 6.42712)",
+              "opacity": "0.234867"
+            },
+            {
+              "text": "6",
+              "delay": "0.09s",
+              "duration": "0.18s",
+              "name": "mech-roll-in",
+              "transform": "matrix(1, 0, 0, 1, 0, 8.4)",
+              "opacity": "0"
+            }
+          ]
+        },
+        "after": {
+          "text": "386",
+          "digits": [
+            {
+              "text": "3",
+              "opacity": "1",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)"
+            },
+            {
+              "text": "8",
+              "opacity": "1",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)"
+            },
+            {
+              "text": "6",
+              "opacity": "1",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)"
+            }
+          ]
+        },
+        "restored": "3\n8\n4"
+      },
+      "layout": {
+        "sw": 1366,
+        "cw": 1366,
+        "topbar": 56
+      }
+    },
+    "2560x1440": {
+      "console": [],
+      "loginOk": true,
+      "save": {
+        "before": {
+          "text": "保存",
+          "w": 104,
+          "phase": "idle",
+          "disabled": false
+        },
+        "mid": {
+          "text": "保存中",
+          "w": 104,
+          "phase": "saving",
+          "disabled": true
+        },
+        "done": {
+          "text": "已保存",
+          "w": 104,
+          "phase": "saved",
+          "disabled": false
+        },
+        "idle": {
+          "text": "保存",
+          "w": 104,
+          "phase": "idle",
+          "disabled": false
+        }
+      },
+      "tabs": {
+        "before": {
+          "buttons": [
+            {
+              "text": "详情",
+              "on": "true",
+              "x": 0,
+              "w": 40
+            },
+            {
+              "text": "关系",
+              "on": "false",
+              "x": 48,
+              "w": 40
+            }
+          ],
+          "ink": {
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "width": "40px",
+            "duration": "0.22s, 0.22s"
+          },
+          "soft": {
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "width": "40px",
+            "duration": "0.38s, 0.38s"
+          }
+        },
+        "mid": {
+          "buttons": [
+            {
+              "text": "详情",
+              "on": "false",
+              "x": 0,
+              "w": 40
+            },
+            {
+              "text": "关系",
+              "on": "true",
+              "x": 48,
+              "w": 40
+            }
+          ],
+          "ink": {
+            "transform": "matrix(1, 0, 0, 1, 42.2944, 0)",
+            "width": "40px",
+            "duration": "0.22s, 0.22s"
+          },
+          "soft": {
+            "transform": "matrix(1, 0, 0, 1, 33.3942, 0)",
+            "width": "40px",
+            "duration": "0.38s, 0.38s"
+          }
+        },
+        "after": {
+          "buttons": [
+            {
+              "text": "详情",
+              "on": "false",
+              "x": 0,
+              "w": 40
+            },
+            {
+              "text": "关系",
+              "on": "true",
+              "x": 48,
+              "w": 40
+            }
+          ],
+          "ink": {
+            "transform": "matrix(1, 0, 0, 1, 48, 0)",
+            "width": "40px",
+            "duration": "0.22s, 0.22s"
+          },
+          "soft": {
+            "transform": "matrix(1, 0, 0, 1, 48, 0)",
+            "width": "40px",
+            "duration": "0.38s, 0.38s"
+          }
+        }
+      },
+      "mech": {
+        "beforeText": "3\n8\n4",
+        "mid": {
+          "text": "386",
+          "digits": [
+            {
+              "text": "3",
+              "delay": "0s",
+              "duration": "0.18s",
+              "name": "mech-roll-in",
+              "transform": "matrix(1, 0, 0, 1, 0, 0.921937)",
+              "opacity": "0.890246"
+            },
+            {
+              "text": "8",
+              "delay": "0.045s",
+              "duration": "0.18s",
+              "name": "mech-roll-in",
+              "transform": "matrix(1, 0, 0, 1, 0, 4.72575)",
+              "opacity": "0.437411"
+            },
+            {
+              "text": "6",
+              "delay": "0.09s",
+              "duration": "0.18s",
+              "name": "mech-roll-in",
+              "transform": "matrix(1, 0, 0, 1, 0, 8.4)",
+              "opacity": "0"
+            }
+          ]
+        },
+        "after": {
+          "text": "386",
+          "digits": [
+            {
+              "text": "3",
+              "opacity": "1",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)"
+            },
+            {
+              "text": "8",
+              "opacity": "1",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)"
+            },
+            {
+              "text": "6",
+              "opacity": "1",
+              "transform": "matrix(1, 0, 0, 1, 0, 0)"
+            }
+          ]
+        },
+        "restored": "3\n8\n4"
+      },
+      "layout": {
+        "sw": 2560,
+        "cw": 2560,
+        "topbar": 63
+      }
+    }
+  }
+}

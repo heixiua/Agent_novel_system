@@ -1,0 +1,160 @@
+{
+  "save": {
+    "before": {
+      "text": "保存",
+      "w": 104,
+      "phase": "idle"
+    },
+    "mid": {
+      "text": "保存中",
+      "w": 104,
+      "phase": "saving",
+      "disabled": true
+    },
+    "done": {
+      "text": "已保存",
+      "w": 104,
+      "phase": "saved",
+      "disabled": false
+    },
+    "idle": {
+      "text": "保存",
+      "w": 104,
+      "phase": "idle"
+    }
+  },
+  "tabs": {
+    "before": {
+      "buttons": [
+        {
+          "text": "详情",
+          "on": "true",
+          "x": 0,
+          "w": 37
+        },
+        {
+          "text": "关系",
+          "on": "false",
+          "x": 45,
+          "w": 37
+        }
+      ],
+      "ink": {
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "width": "37px",
+        "duration": "0.22s, 0.22s"
+      },
+      "soft": {
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "width": "37px",
+        "duration": "0.38s, 0.38s"
+      }
+    },
+    "mid": {
+      "buttons": [
+        {
+          "text": "详情",
+          "on": "false",
+          "x": 0,
+          "w": 37
+        },
+        {
+          "text": "关系",
+          "on": "true",
+          "x": 45,
+          "w": 37
+        }
+      ],
+      "ink": {
+        "transform": "matrix(1, 0, 0, 1, 40.2874, 0)",
+        "width": "37px",
+        "duration": "0.22s, 0.22s"
+      },
+      "soft": {
+        "transform": "matrix(1, 0, 0, 1, 32.3976, 0)",
+        "width": "37px",
+        "duration": "0.38s, 0.38s"
+      }
+    },
+    "after": {
+      "buttons": [
+        {
+          "text": "详情",
+          "on": "false",
+          "x": 0,
+          "w": 37
+        },
+        {
+          "text": "关系",
+          "on": "true",
+          "x": 45,
+          "w": 37
+        }
+      ],
+      "ink": {
+        "transform": "matrix(1, 0, 0, 1, 45, 0)",
+        "width": "37px",
+        "duration": "0.22s, 0.22s"
+      },
+      "soft": {
+        "transform": "matrix(1, 0, 0, 1, 45, 0)",
+        "width": "37px",
+        "duration": "0.38s, 0.38s"
+      }
+    }
+  },
+  "mech": {
+    "beforeText": "3\n8\n4",
+    "mid": {
+      "text": "386",
+      "digits": [
+        {
+          "text": "3",
+          "delay": "0s",
+          "duration": "0.18s",
+          "name": "mech-roll-in",
+          "transform": "matrix(1, 0, 0, 1, 0, 0.919903)",
+          "opacity": "0.890488"
+        },
+        {
+          "text": "8",
+          "delay": "0.045s",
+          "duration": "0.18s",
+          "name": "mech-roll-in",
+          "transform": "matrix(1, 0, 0, 1, 0, 4.71726)",
+          "opacity": "0.438421"
+        },
+        {
+          "text": "6",
+          "delay": "0.09s",
+          "duration": "0.18s",
+          "name": "mech-roll-in",
+          "transform": "matrix(1, 0, 0, 1, 0, 8.4)",
+          "opacity": "0"
+        }
+      ]
+    },
+    "after": {
+      "text": "386",
+      "digits": [
+        {
+          "text": "3",
+          "opacity": "1",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)"
+        },
+        {
+          "text": "8",
+          "opacity": "1",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)"
+        },
+        {
+          "text": "6",
+          "opacity": "1",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)"
+        }
+      ]
+    },
+    "restored": "3\n8\n4"
+  },
+  "console": []
+}

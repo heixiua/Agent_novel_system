@@ -1,0 +1,37 @@
+import { chromium } from "file:///D:/AI%20agent%20cache/dsh/profiles/desktop/node_modules/playwright/index.mjs";
+import fs from "node:fs";
+const BASE = "http://127.0.0.1:5173";
+const OUT = "D:/AI sandbox/dsh-sandbox/Replicate_anything/_ui_rework_20261204/artifacts_motion";
+const BOOK = "444467f261844d1d813d25e9b101c52b";
+const browser = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe" });
+const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: "reduce" });
+const page = await ctx.newPage();
+const logs = [];
+page.on("console", (m) => { if (["error", "warning"].includes(m.type())) logs.push(`${m.type()}: ${m.text()}`); });
+await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+const ins = page.locator("input");
+await ins.nth(0).fill("admin"); await ins.nth(1).fill("Review#20261204");
+await page.locator('button[type="submit"]').first().click(); await page.waitForTimeout(900);
+await page.goto(`${BASE}/books/${BOOK}`, { waitUntil: "networkidle" }); await page.waitForTimeout(1400);
+await page.locator(".chapter-row").first().click(); await page.waitForTimeout(1000);
+await page.locator('.sidebar-tab:has-text("设定")').click(); await page.waitForTimeout(600);
+await page.locator('.asset-row-main', { hasText: "雾港灯塔设定" }).click(); await page.waitForTimeout(500);
+await page.locator(".asset-editor-tabs .tab").nth(1).click(); await page.waitForTimeout(30);
+const tabs = await page.evaluate(() => {
+  const ink = document.querySelector(".asset-editor-tabs .asset-tab-ink");
+  const soft = document.querySelector(".asset-editor-tabs .asset-tab-ink-soft");
+  return { ink: ink ? getComputedStyle(ink).transitionDuration : null, soft: soft ? getComputedStyle(soft).transitionDuration : null, x: ink ? getComputedStyle(ink).transform : null };
+});
+await page.locator('.asset-card .tool-btn[title*="关闭"]').first().click(); await page.waitForTimeout(200);
+const ta = page.locator("textarea").first();
+const original = await ta.inputValue();
+await ta.fill(original + "，灯"); await page.waitForTimeout(30);
+const mech = await page.evaluate(() => {
+  const d = document.querySelector(".topbar-mech .mech-roll-digit");
+  return d ? { duration: getComputedStyle(d).animationDuration, delay: getComputedStyle(d).animationDelay, name: getComputedStyle(d).animationName, opacity: getComputedStyle(d).opacity, transform: getComputedStyle(d).transform } : null;
+});
+await ta.fill(original); await page.waitForTimeout(300);
+const report = { reduced: true, tabs, mech, console: logs };
+fs.writeFileSync(`${OUT}/reduced_batch2.json`, JSON.stringify(report, null, 2), "utf8");
+console.log(JSON.stringify(report, null, 2));
+await ctx.close(); await browser.close();
