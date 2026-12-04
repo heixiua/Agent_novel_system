@@ -81,7 +81,7 @@ export function AssetEditor({
 
   // 初始居中
   useEffect(() => {
-    const w = 760;
+    const w = 680;
     setPos({ x: Math.max(20, (window.innerWidth - w) / 2), y: 90 });
   }, []);
 
@@ -238,8 +238,8 @@ export function AssetEditor({
       style={{
         left: maximized ? 24 : pos.x,
         top: maximized ? 24 : pos.y,
-        width: maximized ? "calc(100vw - 48px)" : 760,
-        maxHeight: maximized ? "calc(100vh - 48px)" : 774,
+        width: maximized ? "calc(100vw - 48px)" : 680,
+        maxHeight: maximized ? "calc(100vh - 48px)" : 771,
         height: maximized ? "calc(100vh - 48px)" : undefined,
         background: "rgb(255 254 252)",
         borderRadius: 12,
@@ -384,16 +384,16 @@ export function AssetEditor({
               />
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setAliases([...aliases, ""])}
-                  className="rounded border border-dashed px-2 py-0.5 text-2xs text-ink-3"
-                  style={{ borderColor: "rgb(214 210 202)" }}
+                  className="ph-btn px-2 py-0.5 text-2xs text-[rgb(108,109,114)]"
                 >
                   + 别名
                 </button>
                 <button
+                  type="button"
                   onClick={() => setTags([...tags, ""])}
-                  className="rounded border border-dashed px-2 py-0.5 text-2xs text-ink-3"
-                  style={{ borderColor: "rgb(214 210 202)" }}
+                  className="ph-btn px-2 py-0.5 text-2xs text-[rgb(108,109,114)]"
                 >
                   + 标签
                 </button>
@@ -484,9 +484,9 @@ export function AssetEditor({
                   </div>
                 ))}
                 <button
+                  type="button"
                   onClick={() => setAttrs([...attrs, { k: "", v: "" }])}
-                  className="self-start rounded border border-dashed px-3 py-1 text-2xs text-ink-3 hover:bg-line/40"
-                  style={{ borderColor: "rgb(214 210 202)" }}
+                  className="ph-btn self-start px-3 py-1 text-2xs text-[rgb(108,109,114)]"
                 >
                   + 新增属性
                 </button>
@@ -563,8 +563,13 @@ function Toggle({
 }) {
   return (
     <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      data-on={on}
       onClick={() => onChange(!on)}
-      className="flex w-full items-start gap-3 text-left"
+      className="ph-pwr flex w-full items-start gap-3 rounded-lg px-1 py-1 text-left transition-colors hover:bg-black/[0.02]"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-xs" style={{ color: "rgb(51 52 56)" }}>
@@ -572,14 +577,11 @@ function Toggle({
         </span>
         <span className="block text-2xs text-ink-3">{desc}</span>
       </span>
-      <span
-        className="mt-0.5 flex h-4 w-8 shrink-0 items-center rounded-full p-0.5 transition-colors"
-        style={{ background: on ? "rgb(52 84 71)" : "rgb(214 210 202)" }}
-      >
-        <span
-          className="h-3 w-3 rounded-full bg-white transition-transform"
-          style={{ transform: on ? "translateX(16px)" : "translateX(0)" }}
-        />
+      <span className="mt-0.5 flex shrink-0 items-center gap-2">
+        <span className="ph-pwr-led" aria-hidden />
+        <span className="ph-pwr-track">
+          <span className="ph-pwr-knob" />
+        </span>
       </span>
     </button>
   );

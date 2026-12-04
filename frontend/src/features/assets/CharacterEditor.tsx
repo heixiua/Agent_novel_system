@@ -58,7 +58,7 @@ export function CharacterEditor({
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   useEffect(() => {
-    setOrigin({ x: Math.max(20, (window.innerWidth - 760) / 2 - 30), y: 70 });
+    setOrigin({ x: Math.max(20, (window.innerWidth - 680) / 2), y: 70 });
   }, []);
   useEffect(() => {
     const move = (e: MouseEvent) => {
@@ -191,8 +191,8 @@ export function CharacterEditor({
       className="fixed flex flex-col overflow-hidden"
       style={{
         left: maximized ? 24 : origin.x, top: maximized ? 24 : origin.y,
-        width: maximized ? "calc(100vw - 48px)" : 760,
-        maxHeight: maximized ? "calc(100vh - 48px)" : "90vh",
+        width: maximized ? "calc(100vw - 48px)" : 680,
+        maxHeight: maximized ? "calc(100vh - 48px)" : 771,
         height: maximized ? "calc(100vh - 48px)" : undefined,
         background: "rgb(255 254 252)", borderRadius: 12,
         border: "1px solid rgba(51,52,56,.14)", boxShadow: "0 16px 48px rgba(51,52,56,.18)", zIndex: 60,

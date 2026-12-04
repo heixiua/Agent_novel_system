@@ -203,7 +203,8 @@ export function WorkspacePage({ user }: { user: User }) {
       try { return Number(localStorage.getItem("moan:leftWidth")) || 0; } catch { return 0; }
     })();
     if (saved > 0) return Math.max(168, Math.min(360, saved));
-    return Math.round(Math.min(320, Math.max(196, window.innerWidth * 0.19)));
+    // 马良左栏固定 320；窄屏按比例收，1440 下取 320
+    return window.innerWidth >= 1360 ? 320 : Math.round(Math.max(196, window.innerWidth * 0.19));
   });
   const leftDrag = useRef(false);
   useEffect(() => {
@@ -224,6 +225,17 @@ export function WorkspacePage({ user }: { user: User }) {
   // 右栏（AI 会话 / 装配快照）：宽屏占位，窄屏改浮层，不挤正文
   const rightWidth = Math.round(Math.max(260, Math.min(360, vw * 0.21)));
   const rightAsOverlay = vw < 1180;
+
+  // 全景沉浸（马良「模式 → 全景沉浸」）：只留正文，Esc 退出
+  const [immersive, setImmersive] = useState(false);
+  useEffect(() => {
+    if (!immersive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setImmersive(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersive]);
 
   // 真实生成状态
   const [genRunning, setGenRunning] = useState(false);
@@ -884,7 +896,8 @@ export function WorkspacePage({ user }: { user: User }) {
 
 
   return (
-    <div className="flex h-full flex-col bg-bg">
+    <div className="flex h-full flex-col bg-bg" data-immersive={immersive ? "1" : undefined}>
+      {immersive && <span className="wb-exit-hint">全景沉浸 · Esc 退出</span>}
       {/* ========== 顶栏 56px（马良：左作品名 / 中图标模式条 / 右状态） ========== */}
       <header className="flex h-topbar shrink-0 items-center gap-2 border-b border-line px-4">
         {/* 左段 */}
@@ -956,6 +969,10 @@ export function WorkspacePage({ user }: { user: User }) {
                 className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-sm transition-colors"
                 style={{
                   height: 34,
+                  // 宽度按马良实测（82/110/82/112/82/82）；不写死会被内容压窄，
+                  // 之前实测只有 66/92/66/83/66/66，一列按钮参差不齐。
+                  minWidth: m.w,
+                  fontSize: 14,
                   background: on ? "rgb(var(--active))" : "transparent",
                   color: on ? "rgb(var(--accent))" : "rgb(92 93 97)",
                   fontWeight: on ? 500 : 400,
@@ -1013,7 +1030,7 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* ========== 中间：左栏 + 内容区（relative：窄屏右栏浮层用） ========== */}
       <div className="relative flex min-h-0 flex-1">
         {mode !== "focus" && (
-          <aside className="relative flex shrink-0 flex-col border-r border-line bg-sidebar" style={{ width: leftWidth }}>
+          <aside className="wb-aside relative flex shrink-0 flex-col border-r border-line bg-sidebar" style={{ width: leftWidth }}>
             {/* 右边缘拖拽条：调整左栏宽度 */}
             <div
               className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize hover:bg-accent/60"
@@ -1883,16 +1900,16 @@ export function WorkspacePage({ user }: { user: User }) {
       {toolsOpen && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/10" onClick={() => setToolsOpen(false)}>
           <div
-            className="w-[min(440px,calc(100vw-24px))] overflow-hidden rounded-lg border border-line bg-paper shadow-xl"
+            className="ph-glass w-[min(460px,calc(100vw-24px))] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-label="创作小工具"
           >
-            <div className="flex items-center border-b border-line px-4 py-3">
+            <div className="flex items-center border-b border-line/70 px-4 py-3">
               <h3 className="font-serif text-[15px] font-semibold text-ink">创作小工具</h3>
               <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setToolsOpen(false)} aria-label="关闭">✕</button>
             </div>
-            <div className="max-h-[70vh] overflow-y-auto p-2">
+            <div className="max-h-[min(640px,78vh)] overflow-y-auto p-2">
               {(
                 [
                   [
@@ -1938,9 +1955,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 ] as [string, [string, () => void][]][]
               ).map(([group, items]) => (
                 <section key={group} className="mb-1">
-                  <p className="px-3 pb-1 pt-2 text-2xs" style={{ color: "rgb(108 109 114)" }}>
-                    {group}
-                  </p>
+                  <p key={group} className="ph-emboss px-3 pb-1 pt-2">{group}</p>
                   {items.map(([label, act]) => (
                     <button
                       key={label}
@@ -1990,42 +2005,66 @@ export function WorkspacePage({ user }: { user: User }) {
         <GateHistoryPanel bookId={bookId} chapter={activeCh} onClose={() => setGateHistoryOpen(false)} />
       )}
 
-      {/* 顶栏「模式」下拉（马良实测：8 项开关，不是直接切视图）
-          只摆我方真能生效的项，没做的能力不出现。 */}
+      {/* 顶栏「模式」下拉（马良实测 8 项）。
+          能真做的接真（全景沉浸/极简打字/收起底栏/展开底部分析/单章切换），
+          我方没有标注层，编辑提醒与微动效两项 disabled 并写明理由。 */}
       {modeMenu && (
         <>
           <div className="fixed inset-0 z-[68]" onClick={() => setModeMenu(null)} />
           <div
-            className="fixed z-[70] w-[220px] rounded-lg border border-line bg-paper p-1 shadow-xl"
-            style={{ left: Math.min(modeMenu.x, window.innerWidth - 236), top: modeMenu.y }}
+            className="ph-glass fixed z-[70] w-[224px] p-1"
+            style={{ left: Math.min(modeMenu.x, window.innerWidth - 240), top: modeMenu.y }}
             role="menu"
             aria-label="模式"
           >
-            <p className="px-2 pb-1 pt-1 text-2xs" style={{ color: "rgb(108 109 114)" }}>
-              写作模式
-            </p>
-            <button
-              role="menuitem"
-              onClick={() => {
-                setMode("focus");
-                setModeMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-ink-2 hover:bg-line/60"
-            >
-              极简打字
-              {mode === "focus" && <span className="ml-auto text-accent">✓</span>}
-            </button>
-            <button
-              role="menuitem"
-              onClick={() => {
-                setBottomHidden((v) => !v);
-                setModeMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-ink-2 hover:bg-line/60"
-            >
-              收起整个底栏
-              {bottomHidden && <span className="ml-auto text-accent">✓</span>}
-            </button>
+            <p className="ph-emboss px-2 pb-1 pt-1.5">写作模式</p>
+            {(
+              [
+                ["多章编辑", "目录里一次选多章批量处理", null, true],
+                ["单章切换", "回到单章写作", "switch-one", false],
+                ["全景沉浸", "只留正文，Esc 退出", "immersive", false],
+                ["极简打字", "收起左右栏，专心写", "focus", false],
+                ["收起整个底栏", "底栏让给正文", "hide-bottom", false],
+                ["编辑提醒 / 显示提醒与标注", "正文没有标注层，接不了", null, true],
+                ["提醒微动效", "依赖上一条的标注层", null, true],
+                ["展开底部分析", "打开写作诊断面板", "analysis", false],
+              ] as [string, string, string | null, boolean][]
+            ).map(([label, tip, act, disabled]) => (
+              <button
+                key={label}
+                role="menuitem"
+                disabled={disabled}
+                title={disabled ? tip : undefined}
+                onClick={() => {
+                  if (disabled || !act) return;
+                  if (act === "switch-one") {
+                    setImmersive(false);
+                    setMode("write");
+                  } else if (act === "immersive") {
+                    setImmersive(true);
+                  } else if (act === "focus") {
+                    setMode(mode === "focus" ? "write" : "focus");
+                  } else if (act === "hide-bottom") {
+                    setBottomHidden((v) => !v);
+                  } else if (act === "analysis") {
+                    setGenPanelOpen(true);
+                  }
+                  setModeMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-ink-2 transition-colors hover:bg-black/[0.04] disabled:cursor-default disabled:opacity-45"
+              >
+                <span className="flex-1">{label}</span>
+                {disabled ? (
+                  <span className="shrink-0 text-[10px] text-ink-3">未接入</span>
+                ) : act === "immersive" && immersive ? (
+                  <span className="text-accent">✓</span>
+                ) : act === "focus" && mode === "focus" ? (
+                  <span className="text-accent">✓</span>
+                ) : act === "hide-bottom" && bottomHidden ? (
+                  <span className="text-accent">✓</span>
+                ) : null}
+              </button>
+            ))}
           </div>
         </>
       )}

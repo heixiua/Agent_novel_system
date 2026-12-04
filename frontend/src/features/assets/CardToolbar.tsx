@@ -68,12 +68,20 @@ export function CardToolbar({
     position: "fixed",
     left: pop?.x ?? 0,
     top: pop?.y ?? 0,
-    background: "rgb(255 254 252)",
-    border: "1px solid rgb(229 226 219)",
-    borderRadius: 8,
-    boxShadow: "0 12px 32px rgba(51,52,56,0.14)",
+    // 玻璃小窗：马良这三个弹窗是纯白底 + 细边，我方改半透明玻璃，
+    // 尺寸照旧（帮助 288 / 交接 242 / AI 320），只换材质。
+    background: "rgb(252 250 244 / 0.9)",
+    backdropFilter: "blur(18px) saturate(1.25)",
+    WebkitBackdropFilter: "blur(18px) saturate(1.25)",
+    borderRadius: 12,
+    boxShadow:
+      "0 20px 46px -14px rgba(58,48,34,0.30), 0 2px 6px rgba(58,48,34,0.10), inset 0 1px 0 rgba(255,255,255,0.95)",
     zIndex: 86,
   };
+
+  // 操作行按钮：马良实测高 28（我方原来 25），字号 12（原来 11）
+  const act =
+    "inline-flex h-7 items-center gap-1 rounded-md px-3 text-[12px] transition-colors hover:bg-line/50 disabled:opacity-40";
 
   async function runAi() {
     if (!aiInput.trim() || aiBusy) return;
@@ -83,11 +91,11 @@ export function CardToolbar({
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-1 items-center gap-1.5">
       <button
         onClick={(e) => openAt(e, "help")}
         title={helpTitle}
-        className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50"
+        className="inline-flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-[12px] text-ink-3 transition-colors hover:bg-line/50"
       >
         {helpLabel}
       </button>
@@ -95,35 +103,38 @@ export function CardToolbar({
         onClick={(e) => openAt(e, "handoff")}
         disabled={!onHandoff}
         title={onHandoff ? "把当前卡片交给右侧 AI 会话继续写" : "右侧会话不可用"}
-        className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50 disabled:opacity-40"
+        className={`${act} text-ink-2`}
       >
-        <IconGear size={11} />
+        <IconGear size={12} />
         交给助手
       </button>
       <button
         onClick={(e) => openAt(e, "ai")}
         disabled={aiBusy || saving}
-        className="flex items-center gap-1 rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50 disabled:opacity-40"
+        className={`${act} text-ink-2`}
       >
-        <IconSparkle size={11} />
+        <IconSparkle size={12} />
         {aiBusy ? "补全中…" : "AI 智能补全"}
       </button>
       <button
         onClick={(e) => openAt(e, "gate")}
         title={`${imageLabel}（订阅功能）`}
-        className="rounded px-2 py-1 text-2xs text-ink-2 hover:bg-line/50"
+        className={`${act} text-ink-2`}
       >
         {imageLabel}
       </button>
       <div className="ml-auto flex items-center gap-1.5">
-        <button onClick={onClose} className="rounded px-2 py-1 text-2xs text-ink-3 hover:bg-line/50">
+        <button onClick={onClose} className={`${act} text-ink-3`}>
           取消
         </button>
         <button
           onClick={onSave}
           disabled={saving}
-          className="rounded px-3 py-1 text-2xs text-white hover:opacity-90 disabled:opacity-40"
-          style={{ background: "rgb(52 84 71)" }}
+          className="inline-flex h-7 items-center rounded-md px-3 text-[12px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          style={{
+            background: "rgb(52 84 71)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(30,50,40,0.3)",
+          }}
         >
           {saving ? "保存中" : "保存更改"}
         </button>

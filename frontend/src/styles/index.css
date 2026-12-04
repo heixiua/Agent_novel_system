@@ -177,6 +177,222 @@ body[data-width-cap="1"] .reading-area {
   opacity: 0.9;
 }
 
+/* ============================================================
+   物理感层（2026-12-04 新增）
+   原则：底座同色系靠明暗塑形，不用 border + shadow 双层描边；
+        玻璃只给浮层（菜单/弹出面板），不进正文；
+        强调色只出现在「通电 / 激活 / 生长」三处。
+   ============================================================ */
+:root {
+  /* 拟物面：与纸底同族，比 --bg 暗半档 */
+  --socle: 241 237 228;
+  --socle-hi: 255 254 250;
+  --socle-lo: 211 203 189;
+  --accent-2: 70 99 86;       /* 马良公开页主色 rgb(70,99,86) */
+  --led: 128 205 162;         /* 指示灯绿 */
+  --glass: 253 251 246;
+}
+
+/* —— 凸起钮：顶栏工具、面板里的次级动作 —— */
+.ph-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  background: rgb(var(--socle));
+  box-shadow:
+    1.5px 1.5px 3px rgb(var(--socle-lo) / 0.55),
+    -1.5px -1.5px 3px rgb(var(--socle-hi) / 0.95);
+  transition: box-shadow 0.14s ease, transform 0.14s ease, background 0.14s ease;
+}
+.ph-btn:hover {
+  background: rgb(var(--socle-hi) / 0.9);
+}
+.ph-btn:active {
+  transform: translateY(0.5px);
+  box-shadow:
+    inset 1.5px 1.5px 4px rgb(var(--socle-lo) / 0.7),
+    inset -1px -1px 2px rgb(var(--socle-hi) / 0.8);
+}
+.ph-btn[data-on="true"] {
+  background: rgb(var(--accent));
+  color: #fff;
+  box-shadow:
+    inset 1px 1px 3px rgb(0 0 0 / 0.22),
+    0 1px 2px rgb(var(--accent) / 0.35);
+}
+.ph-btn:disabled {
+  color: rgb(var(--ink-3) / 0.55);
+  box-shadow:
+    inset 1px 1px 2px rgb(var(--socle-lo) / 0.45),
+    1px 1px 2px rgb(var(--socle-hi) / 0.6);
+  background: rgb(var(--socle) / 0.6);
+}
+
+/* —— 玻璃面：下拉菜单、浮层面板 —— */
+.ph-glass {
+  background: rgb(var(--glass) / 0.82);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border-radius: 14px;
+  box-shadow:
+    0 18px 44px -14px rgb(58 48 34 / 0.26),
+    0 2px 6px rgb(58 48 34 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.95);
+}
+
+/* —— 凹槽底座：承载一组工具钮，视觉上是"挖出来的一条槽" —— */
+.ph-rail {
+  background: rgb(var(--socle));
+  border-radius: 12px;
+  box-shadow:
+    inset 1.5px 1.5px 4px rgb(var(--socle-lo) / 0.6),
+    inset -1.5px -1.5px 4px rgb(var(--socle-hi) / 0.85);
+}
+
+/* —— 通电开关 —— */
+.ph-pwr {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.ph-pwr-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: rgb(226 220 207);
+  box-shadow:
+    inset 1px 2px 4px rgb(150 140 120 / 0.55),
+    inset -1px -1px 2px rgb(255 255 250 / 0.55);
+  transition: background 0.22s ease, box-shadow 0.22s ease;
+}
+.ph-pwr[data-on="true"] .ph-pwr-track {
+  background: rgb(64 104 84);
+  box-shadow:
+    inset 1px 2px 5px rgb(16 34 26 / 0.5),
+    0 0 0 1px rgb(64 104 84 / 0.22);
+}
+.ph-pwr-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fffef9 0%, #ece6d9 100%);
+  box-shadow:
+    0 1px 2px rgb(40 34 24 / 0.35),
+    inset 0 1px 0 #fff;
+  transition: transform 0.22s cubic-bezier(0.5, 1.55, 0.4, 1);
+}
+.ph-pwr[data-on="true"] .ph-pwr-knob {
+  transform: translateX(16px);
+}
+.ph-pwr-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(199 192 178);
+  box-shadow: inset 0 1px 1px rgb(90 80 60 / 0.5);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.ph-pwr[data-on="true"] .ph-pwr-led {
+  background: rgb(var(--led));
+  box-shadow: 0 0 6px 1px rgb(var(--led) / 0.7);
+}
+
+/* —— 机械数字：字数、行宽、刻度读数 —— */
+.ph-mech {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  letter-spacing: 0.06em;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgb(238 233 222);
+  color: rgb(var(--ink));
+  box-shadow:
+    inset 0 1px 2px rgb(150 140 120 / 0.35),
+    inset 0 -1px 0 rgb(255 255 252 / 0.7);
+}
+
+/* —— 旋钮盘面（刻度与指针在 SVG 里画） —— */
+.ph-knob {
+  position: relative;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fffdf6 0%, #f0eade 48%, #ded6c5 100%);
+  box-shadow:
+    0 2px 5px rgb(120 108 88 / 0.32),
+    inset 0 -1px 2px rgb(255 255 252 / 0.75),
+    inset 0 2px 3px rgb(255 255 255 / 0.9);
+  cursor: grab;
+  touch-action: none;
+}
+.ph-knob:active {
+  cursor: grabbing;
+}
+.ph-knob:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 3px;
+}
+
+/* —— 抽拉卡片：grid-rows 0fr↔1fr，内容不被裁断 —— */
+.ph-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.26s cubic-bezier(0.4, 0.9, 0.3, 1);
+}
+.ph-drawer[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.ph-drawer > * {
+  overflow: hidden;
+}
+/* 卡片抬起的 hover（抬 1px + 阴影加深，不位移内容） */
+.ph-lift {
+  transition: box-shadow 0.18s ease, transform 0.18s ease, background 0.18s ease;
+}
+.ph-lift:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 6px 14px -6px rgb(58 48 34 / 0.22),
+    0 1px 2px rgb(58 48 34 / 0.06);
+}
+
+/* —— 压印小标题：刻进纸里的分组标题 —— */
+.ph-emboss {
+  color: rgb(var(--ink-3));
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.85);
+}
+
+/* —— 全景沉浸：只留正文（顶栏/左栏/底栏全收），Esc 退出 —— */
+[data-immersive="1"] > header,
+[data-immersive="1"] > footer,
+[data-immersive="1"] .wb-aside {
+  display: none !important;
+}
+[data-immersive="1"] + .wb-exit-hint,
+.wb-exit-hint {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  z-index: 90;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  color: rgb(108 109 114);
+  background: rgb(252 250 244 / 0.9);
+  box-shadow:
+    0 6px 18px -6px rgb(58 48 34 / 0.24),
+    inset 0 1px 0 rgb(255 255 255 / 0.95);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
 /* 滚动条：细，不抢戏 */
 ::-webkit-scrollbar {
   width: 10px;

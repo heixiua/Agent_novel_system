@@ -84,10 +84,14 @@ export function ContextMenu({
         top: y,
         width: 190,
         padding: 4,
-        background: "rgb(250,247,241)",
-        borderRadius: 9,
-        border: "1px solid rgba(51,52,56,0.14)",
-        boxShadow: "0 8px 24px rgba(51,52,56,0.13)",
+        // 玻璃浮层：尺寸沿用马良实测（190/180×34/12px），材质换成半透明+背景模糊。
+        // 去掉 1px 描边，改用内高光 + 外投影塑形，避免边框和阴影重叠成双层线。
+        background: "rgb(252 250 244 / 0.86)",
+        backdropFilter: "blur(18px) saturate(1.25)",
+        WebkitBackdropFilter: "blur(18px) saturate(1.25)",
+        borderRadius: 10,
+        boxShadow:
+          "0 16px 40px -12px rgba(58,48,34,0.30), 0 2px 6px rgba(58,48,34,0.10), inset 0 1px 0 rgba(255,255,255,0.95)",
         zIndex: 50,
       }}
     >

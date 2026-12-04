@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Knob, MechNumber, PowrSwitch } from "@/components/Physical";
 import {
   DEFAULT_PREFS,
   FONTS,
@@ -15,6 +16,10 @@ import {
  *
  * 三组：排版 / 显示 / 保存。全部落到 editorPrefs 的单一真源，
  * 改完立刻生效（CSS 变量 + 底栏条件渲染 + 自动保存定时器读的就是这份）。
+ *
+ * 2026-12-04 视觉升级：排版 8 项由滑杆换成旋钮（拖上/滚轮/方向键都能调，
+ * 读数走机械数字），显示与保存的开关换成通电开关。理由是这些值本身是
+ * 「连续刻度」，旋钮比滑杆更符合"在调一台机器"的手感，也省纵向空间。
  */
 
 function Row({ label, value, children }: { label: string; value?: string; children: React.ReactNode }) {
@@ -27,72 +32,35 @@ function Row({ label, value, children }: { label: string; value?: string; childr
   );
 }
 
-function Range({
+/** 字体/字重这类三选一：凹槽里三个凸起键，选中的通电下沉 */
+function Segmented({
   label,
+  options,
   value,
-  min,
-  max,
-  step,
-  suffix,
   onChange,
 }: {
   label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  suffix: (v: number) => string;
-  onChange: (v: number) => void;
+  options: { key: string; label: string }[];
+  value: string;
+  onChange: (k: string) => void;
 }) {
   return (
-    <Row label={label} value={suffix(value)}>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[rgb(52,84,71)]"
-        aria-label={label}
-      />
-    </Row>
-  );
-}
-
-function Switch({
-  label,
-  on,
-  onChange,
-  hint,
-}: {
-  label: string;
-  on: boolean;
-  onChange: (v: boolean) => void;
-  hint?: string;
-}) {
-  return (
-    <div className="flex items-start gap-3 py-1.5">
-      <span className="w-[70px] shrink-0 pt-0.5 text-xs text-ink-2">{label}</span>
-      <span className="flex-1">
-        <button
-          role="switch"
-          aria-checked={on}
-          aria-label={label}
-          onClick={() => onChange(!on)}
-          className="inline-flex h-[20px] w-[34px] items-center rounded-full border transition-colors"
-          style={{
-            background: on ? "rgb(var(--accent))" : "rgb(var(--line))",
-            borderColor: on ? "rgb(var(--accent))" : "rgb(var(--line))",
-          }}
-        >
-          <span
-            className="ml-[2px] inline-block h-[14px] w-[14px] rounded-full bg-paper transition-transform"
-            style={{ transform: on ? "translateX(14px)" : "none" }}
-          />
-        </button>
-        {hint && <span className="pl-2 text-2xs text-ink-3">{hint}</span>}
-      </span>
+    <div className="flex items-center gap-3 py-1.5">
+      <span className="w-[70px] shrink-0 text-xs text-ink-2">{label}</span>
+      <div className="ph-rail flex flex-1 gap-1 p-1" role="group" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.key}
+            type="button"
+            aria-pressed={value === o.key}
+            data-on={value === o.key}
+            onClick={() => onChange(o.key)}
+            className="ph-btn flex-1 py-1 text-[11px] text-ink-2"
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -100,9 +68,7 @@ function Switch({
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="pt-1">
-      <p className="pb-0.5 text-2xs font-medium" style={{ color: "rgb(108 109 114)" }}>
-        {title}
-      </p>
+      <p className="ph-emboss pb-1 font-medium">{title}</p>
       {children}
     </section>
   );
@@ -133,11 +99,11 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
     <>
       <div className="fixed inset-0 z-[68]" onClick={onClose} />
       <div
-        className="fixed right-4 top-[64px] z-[70] w-[340px] rounded-lg border border-line bg-paper p-3 shadow-xl"
+        className="ph-glass fixed right-4 top-[64px] z-[70] w-[348px] p-3"
         role="dialog"
         aria-label="编辑器设置"
       >
-        <div className="flex items-center pb-1">
+        <div className="flex items-center pb-1.5">
           <h3 className="font-serif text-[14px] font-semibold text-ink">编辑器设置</h3>
           <button
             className="ml-auto rounded px-1.5 text-xs text-ink-3 hover:text-ink"
@@ -153,132 +119,144 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        <div className="max-h-[70vh] overflow-y-auto pr-0.5">
+        <div className="max-h-[72vh] overflow-y-auto pr-0.5">
           <Group title="排版">
-            <Row label="字体">
-              <select
-                value={t.font}
-                onChange={(e) => patchTypo({ font: e.target.value })}
-                className="w-full rounded border border-line bg-input px-2 py-1 text-xs text-ink"
-                aria-label="字体"
-              >
-                {FONTS.map((f) => (
-                  <option key={f.key} value={f.key}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </Row>
-            <Row label="字重">
-              <select
-                value={t.weight}
-                onChange={(e) => patchTypo({ weight: Number(e.target.value) })}
-                className="w-full rounded border border-line bg-input px-2 py-1 text-xs text-ink"
-                aria-label="字重"
-              >
-                <option value={400}>正常 400</option>
-                <option value={500}>中黑 500</option>
-                <option value={600}>加粗 600</option>
-              </select>
-            </Row>
-            <Range
-              label="字号"
-              value={t.size}
-              min={0}
-              max={28}
-              step={1}
-              suffix={(v) => (v > 0 ? `${v}px` : "自适应")}
-              onChange={(v) => patchTypo({ size: v })}
+            <Segmented
+              label="字体"
+              value={t.font}
+              options={FONTS.map((f) => ({
+                key: f.key,
+                // 分段键只放短名（衬线/楷体/黑体），全名进 title
+                label: f.label.split(/[（(]/)[0],
+              }))}
+              onChange={(k) => patchTypo({ font: k })}
             />
-            <Range
-              label="行间距"
-              value={t.line}
-              min={1.4}
-              max={2.6}
-              step={0.1}
-              suffix={(v) => `${v.toFixed(1)}x`}
-              onChange={(v) => patchTypo({ line: v })}
+            <Segmented
+              label="字重"
+              value={String(t.weight)}
+              options={[
+                { key: "400", label: "正常" },
+                { key: "500", label: "中黑" },
+                { key: "600", label: "加粗" },
+              ]}
+              onChange={(k) => patchTypo({ weight: Number(k) })}
             />
-            <Range
-              label="字符间距"
-              value={t.letter}
-              min={-0.5}
-              max={3}
-              step={0.5}
-              suffix={(v) => (v === 0 ? "标准" : `${v}px`)}
-              onChange={(v) => patchTypo({ letter: v })}
-            />
-            <Range
-              label="段落间距"
-              value={t.para}
-              min={0}
-              max={40}
-              step={2}
-              suffix={(v) => `${v}px`}
-              onChange={(v) => patchTypo({ para: v })}
-            />
-            <Range
-              label="缩进大小"
-              value={t.indent}
-              min={0}
-              max={3}
-              step={0.5}
-              suffix={(v) => `${v}em`}
-              onChange={(v) => patchTypo({ indent: v })}
-            />
-            <Range
-              label="最大行宽"
-              value={t.cap}
-              min={0}
-              max={1800}
-              step={100}
-              suffix={(v) => (v > 0 ? `${v}px` : "铺满")}
-              onChange={(v) => patchTypo({ cap: v })}
-            />
-            <Range
-              label="水平边距"
-              value={t.padH}
-              min={0}
-              max={160}
-              step={4}
-              suffix={(v) => (v > 0 ? `${v}px` : "默认")}
-              onChange={(v) => patchTypo({ padH: v })}
-            />
-            <Range
-              label="垂直边距"
-              value={t.padV}
-              min={0}
-              max={64}
-              step={2}
-              suffix={(v) => `${v}px`}
-              onChange={(v) => patchTypo({ padV: v })}
-            />
+
+            <div className="ph-rail mt-1 grid grid-cols-3 gap-y-3 px-1 py-3">
+              <Knob
+                label="字号"
+                value={t.size}
+                min={0}
+                max={28}
+                step={1}
+                unit={t.size > 0 ? "px" : ""}
+                format={(v) => (v > 0 ? String(v) : "自动")}
+                // 0 = 跟随屏幕；1–11px 没有意义（会把正文缩成蚂蚁），拖到这区间直接抬到 12
+                onChange={(v) => patchTypo({ size: v > 0 && v < 12 ? 12 : v })}
+              />
+              <Knob
+                label="行间距"
+                value={t.line}
+                min={1.4}
+                max={2.6}
+                step={0.1}
+                unit="x"
+                format={(v) => v.toFixed(1)}
+                onChange={(v) => patchTypo({ line: v })}
+              />
+              <Knob
+                label="字符间距"
+                value={t.letter}
+                min={-0.5}
+                max={3}
+                step={0.5}
+                unit={t.letter === 0 ? "" : "px"}
+                format={(v) => (v === 0 ? "标准" : String(v))}
+                onChange={(v) => patchTypo({ letter: v })}
+              />
+              <Knob
+                label="段落间距"
+                value={t.para}
+                min={0}
+                max={40}
+                step={2}
+                unit="px"
+                onChange={(v) => patchTypo({ para: v })}
+              />
+              <Knob
+                label="缩进"
+                value={t.indent}
+                min={0}
+                max={3}
+                step={0.5}
+                unit="em"
+                format={(v) => v.toFixed(1)}
+                onChange={(v) => patchTypo({ indent: v })}
+              />
+              <Knob
+                label="行宽上限"
+                value={t.cap}
+                min={0}
+                max={1800}
+                step={100}
+                unit={t.cap > 0 ? "px" : ""}
+                format={(v) => (v > 0 ? String(v) : "铺满")}
+                onChange={(v) => patchTypo({ cap: v })}
+              />
+              <Knob
+                label="水平边距"
+                value={t.padH}
+                min={0}
+                max={160}
+                step={4}
+                unit={t.padH > 0 ? "px" : ""}
+                format={(v) => (v > 0 ? String(v) : "默认")}
+                onChange={(v) => patchTypo({ padH: v })}
+              />
+              <Knob
+                label="垂直边距"
+                value={t.padV}
+                min={0}
+                max={64}
+                step={2}
+                unit="px"
+                onChange={(v) => patchTypo({ padV: v })}
+              />
+              <div className="flex flex-col items-center justify-center gap-1 text-center">
+                <MechNumber value={t.size > 0 ? t.size : "自"} unit={t.size > 0 ? "px" : ""} width={2} />
+                <span className="text-[10px] leading-tight text-ink-3">当前生效字号</span>
+              </div>
+            </div>
           </Group>
 
           <Group title="显示">
-            <Switch label="底部状态栏" on={p.view.showBottom} onChange={(v) => patchView({ showBottom: v })} />
-            <Switch label="显示字数" on={p.view.showWords} onChange={(v) => patchView({ showWords: v })} />
-            <Switch
+            <PowrSwitch
+              label="底部状态栏"
+              on={p.view.showBottom}
+              onChange={(v) => patchView({ showBottom: v })}
+            />
+            <PowrSwitch label="显示字数" on={p.view.showWords} onChange={(v) => patchView({ showWords: v })} />
+            <PowrSwitch
               label="超字数提醒"
+              hint="超过 3000 字时的提示条"
               on={p.view.showWordTip}
               onChange={(v) => patchView({ showWordTip: v })}
-              hint="超过 3000 字时的提示条"
             />
           </Group>
 
           <Group title="保存">
-            <Switch
+            <PowrSwitch
               label="自动保存"
+              hint="正文改过才计时"
               on={p.save.auto}
               onChange={(v) => patchSave({ auto: v })}
-              hint="正文改过才计时"
             />
             <Row label="保存间隔">
               <select
                 value={p.save.minutes}
                 onChange={(e) => patchSave({ minutes: Number(e.target.value) })}
                 disabled={!p.save.auto}
-                className="w-full rounded border border-line bg-input px-2 py-1 text-xs text-ink disabled:opacity-50"
+                className="w-full rounded-md bg-input px-2 py-1 text-xs text-ink shadow-[inset_0_1px_2px_rgb(150_140_120/0.25)] disabled:opacity-50"
                 aria-label="保存间隔"
               >
                 <option value={1}>1 分钟</option>

@@ -51,7 +51,7 @@ export function SuspenseEditor({
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   useEffect(() => {
-    const w = 760;
+    const w = 680;
     setOrigin({ x: Math.max(20, (window.innerWidth - w) / 2 - 30), y: 80 });
   }, []);
   useEffect(() => {
@@ -180,7 +180,7 @@ export function SuspenseEditor({
       className="fixed flex flex-col overflow-hidden"
       style={{
         left: maximized ? 24 : origin.x, top: maximized ? 24 : origin.y,
-        width: maximized ? "calc(100vw - 48px)" : 760,
+        width: maximized ? "calc(100vw - 48px)" : 680,
         maxHeight: maximized ? "calc(100vh - 48px)" : "86vh",
         height: maximized ? "calc(100vh - 48px)" : undefined,
         background: "rgb(255 254 252)", borderRadius: 12,
