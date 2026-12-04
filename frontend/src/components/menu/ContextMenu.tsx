@@ -64,7 +64,7 @@ export function ContextMenu({
     const r = el.getBoundingClientRect();
     let nx = x;
     let ny = y;
-    if (r.right > window.innerWidth - 8) nx = Math.max(8, x - 190);
+    if (r.right > window.innerWidth - 8) nx = Math.max(8, x - el.offsetWidth);
     if (r.bottom > window.innerHeight - 8) ny = Math.max(8, window.innerHeight - r.height - 8);
     if (nx !== x || ny !== y) {
       el.style.left = `${nx}px`;
@@ -78,28 +78,15 @@ export function ContextMenu({
     <div
       ref={ref}
       role="menu"
-      style={{
-        position: "fixed",
-        left: x,
-        top: y,
-        width: 190,
-        padding: 4,
-        // 玻璃浮层：尺寸沿用马良实测（190/180×34/12px），材质换成半透明+背景模糊。
-        // 去掉 1px 描边，改用内高光 + 外投影塑形，避免边框和阴影重叠成双层线。
-        background: "rgb(252 250 244 / 0.86)",
-        backdropFilter: "blur(18px) saturate(1.25)",
-        WebkitBackdropFilter: "blur(18px) saturate(1.25)",
-        borderRadius: 10,
-        boxShadow:
-          "0 16px 40px -12px rgba(58,48,34,0.30), 0 2px 6px rgba(58,48,34,0.10), inset 0 1px 0 rgba(255,255,255,0.95)",
-        zIndex: 50,
-      }}
+      className="ctx-menu"
+      // 只留定位；宽度/材质/字号由 .ctx-menu 统一吃 token（大屏跟着密度曲线走）
+      style={{ position: "fixed", left: x, top: y, zIndex: 50 }}
     >
       {items.map((it) =>
         it.kind === "separator" ? (
           <div
             key={it.key}
-            style={{ height: 1, margin: "4px 6px", background: "rgba(51,52,56,0.10)" }}
+            className="ctx-menu-sep"
           />
         ) : (
           <button
@@ -110,22 +97,8 @@ export function ContextMenu({
               it.onClick();
               onClose();
             }}
-            className="flex w-full items-center gap-2 text-left disabled:opacity-40"
-            style={{
-              width: 180,
-              height: 34,
-              padding: "6px 8px",
-              fontSize: 12,
-              color: it.danger ? "rgb(164,67,80)" : "rgb(51,52,56)",
-              borderRadius: 6,
-              background: "transparent",
-            }}
-            onMouseEnter={(e) => {
-              if (!it.disabled) e.currentTarget.style.background = "rgba(51,52,56,0.06)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-            }}
+            className="ctx-menu-item"
+            data-danger={it.danger ? "1" : undefined}
           >
             {it.icon && (
               <span style={{ width: 14, display: "inline-flex", justifyContent: "center", opacity: 0.75 }}>
@@ -134,12 +107,7 @@ export function ContextMenu({
             )}
             <span className="flex-1 truncate">{it.label}</span>
             {it.badge && (
-              <span
-                className="shrink-0 rounded px-1"
-                style={{ fontSize: 10, color: "rgb(122,123,128)", background: "rgba(51,52,56,0.07)" }}
-              >
-                {it.badge}
-              </span>
+              <span className="ctx-badge">{it.badge}</span>
             )}
           </button>
         ),

@@ -1,0 +1,15 @@
+import { chromium } from "file:///D:/AI%20agent%20cache/dsh/profiles/desktop/node_modules/playwright/index.mjs";
+const b = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe" });
+const p = await (await b.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
+await p.goto("http://127.0.0.1:5173/login", { waitUntil: "networkidle" });
+await p.locator("input").nth(0).fill("admin");
+await p.locator("input").nth(1).fill("Review#20261204");
+await p.locator('button[type=submit]').first().click();
+await p.waitForTimeout(1500);
+await p.goto("http://127.0.0.1:5173/books/444467f261844d1d813d25e9b101c52b", { waitUntil: "networkidle" });
+await p.waitForTimeout(2000);
+console.log("URL", p.url());
+console.log("HAS chap-head", await p.locator(".chap-head").count());
+console.log("HEADERS", await p.evaluate(() => [...document.querySelectorAll("header")].map(h => ({ cls: h.className, txt: h.innerText.slice(0,40) }))));
+await p.screenshot({ path: "artifacts/debug_ws.png" });
+await b.close();

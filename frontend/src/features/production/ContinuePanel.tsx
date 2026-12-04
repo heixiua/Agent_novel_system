@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import type { ContinueCandidate, ContinueIntent } from "@/api/types";
 import { IconClose, IconSparkle } from "@/components/icons";
+import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
  * 光标级定向续写悬浮面板（借鉴 AI-Novel + 马良创作交接）
@@ -141,9 +142,10 @@ export function ContinuePanel({
       }}
     >
       {/* 顶栏（拖动区） */}
+      <EscToClose onClose={onClose} />
       <div
-        className="flex shrink-0 items-center gap-2 px-4 py-2.5"
-        style={{ borderBottom: "1px solid rgb(238 236 230)", cursor: "grab" }}
+        className="dlg-head shrink-0"
+        style={{ cursor: "grab" }}
         onMouseDown={(e) => {
           drag.current = { dx: e.clientX - origin.x, dy: e.clientY - origin.y };
           document.body.style.cursor = "grabbing";
@@ -151,13 +153,13 @@ export function ContinuePanel({
         onDoubleClick={() => setCollapsed(true)}
       >
         <IconSparkle size={15} />
-        <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>
+        <span className="dlg-title">
           定向续写 · 第 {chapter} 章
         </span>
-        <span className="text-2xs text-ink-3">拖动 · 双击收起</span>
+        <span className="dlg-sub">拖动 · 双击收起</span>
         <div className="ml-auto flex items-center gap-1">
           <button className="tool-btn" title="最小化" onClick={() => setCollapsed(true)}>
-            －
+            <span className="minimize-bar" aria-hidden />
           </button>
           <button className="tool-btn" title="关闭" onClick={onClose}>
             <IconClose size={14} />
@@ -166,7 +168,7 @@ export function ContinuePanel({
       </div>
 
       {/* 正文（唯一滚动区） */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
         {/* 意图胶囊 */}
         <div className="mb-1 text-xs font-medium text-ink">续写意图</div>
         <div className="mb-3 flex flex-wrap gap-1.5">
@@ -200,7 +202,7 @@ export function ContinuePanel({
               className="ml-1 w-20 rounded border border-line bg-transparent px-1.5 py-0.5 text-ink"
             />
           </label>
-          <span className="text-2xs text-ink-3">正文共 {text.length} 字 · 前 {before.length} / 后 {after.length}</span>
+          <span className="dlg-sub">正文共 {text.length} 字 · 前 {before.length} / 后 {after.length}</span>
         </div>
         <input
           value={instruction}

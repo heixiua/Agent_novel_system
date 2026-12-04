@@ -208,14 +208,14 @@ function Group({
       onToggle={onToggle}
       className="mb-1"
       head={
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="text-[13px] font-medium text-ink">{label}</span>
-          <span className="text-2xs text-ink-3">{count}</span>
-          {readOnly && <span className="text-2xs text-ink-3">只读</span>}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="doc-group-title">{label}</span>
+          <span className="asset-count">{count}</span>
+          {readOnly && <span className="doc-ro">只读</span>}
         </span>
       }
     >
-      {empty && <p className="px-2 py-1 text-2xs text-ink-3">{empty}</p>}
+      {empty && <p className="doc-empty">{empty}</p>}
       {children}
     </DrawerCard>
   );
@@ -236,14 +236,14 @@ function SubGroup({
 }) {
   return (
     <div>
-      <div className="group flex items-center gap-1 px-2 py-1 pl-4">
-        <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+      <div className="asset-subgroup">
+        <button onClick={onToggle} className="flex w-full min-w-0 items-center gap-1.5 text-left">
           <IconChevronDown
             size={11}
-            className={"text-ink-3 transition-transform " + (open ? "" : "-rotate-90")}
+            className={"shrink-0 text-ink-3 transition-transform " + (open ? "" : "-rotate-90")}
           />
-          <span className="text-xs text-ink">{label}</span>
-          <span className="text-2xs text-ink-3">{count}</span>
+          <span className="asset-subgroup-label">{label}</span>
+          <span className="asset-count">{count}</span>
         </button>
       </div>
       {open && <div>{children}</div>}
@@ -265,19 +265,19 @@ function Leaf({
   onMenu?: (e: React.MouseEvent) => void;
 }) {
   return (
-    <div className="group flex items-center gap-1.5 px-2 py-1 pl-7 hover:bg-line/40">
+    <div className="asset-row group">
       <button
         onClick={onClick}
-        className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-        style={{ color: muted ? "rgb(108 109 114)" : "rgb(51 52 56)" }}
+        className="asset-row-main"
+        data-muted={muted ? "1" : undefined}
       >
         <IconDoc size={12} className="shrink-0 text-ink-3" />
-        <span className="truncate text-xs">{name}</span>
+        <span className="asset-row-name">{name}</span>
       </button>
-      {badge && <span className="shrink-0 text-2xs text-ink-3">{badge}</span>}
+      {badge && <span className="asset-row-kind">{badge}</span>}
       {onMenu && (
         <button
-          className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"
+          className="tool-btn shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           title="操作"
           onClick={onMenu}
         >

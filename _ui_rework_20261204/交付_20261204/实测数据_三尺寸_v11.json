@@ -1,0 +1,2301 @@
+{
+  "label": "v11",
+  "when": "2026-12-04T14:02:08.679Z",
+  "viewports": {
+    "1366": {
+      "vp": {
+        "w": 1366,
+        "h": 768
+      },
+      "pages": {
+        "login": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "78.125px",
+            "fontSize": "12.5px",
+            "w": 336,
+            "h": 78
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 336,
+            "h": 36
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "12.5px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 336,
+            "h": 36
+          },
+          "bodyFont": "12.5px",
+          "formBox": {
+            "w": 400,
+            "h": 413,
+            "maxWidth": "none"
+          }
+        },
+        "books": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "62.5px",
+            "fontSize": "12.5px",
+            "w": 1286,
+            "h": 63
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 106,
+            "h": 36
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "12.5px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 62,
+            "h": 32
+          },
+          "dialog": null,
+          "field": null,
+          "bodyFont": "12.5px"
+        },
+        "newbook": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "62.5px",
+            "fontSize": "12.5px",
+            "w": 1286,
+            "h": 63
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 106,
+            "h": 36
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "12.5px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 62,
+            "h": 32
+          },
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "520px",
+            "height": "313.312px",
+            "borderRadius": "18px",
+            "w": 520,
+            "h": 313
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "12.5px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 484,
+            "h": 36
+          },
+          "bodyFont": "12.5px",
+          "form": {
+            "w": 520,
+            "h": 313,
+            "radius": "18px",
+            "bg": "rgba(254, 252, 247, 0.97)",
+            "shadow": "rgba(58, 48, 34, 0.32) 0px 24px 60px -24px, rgba(58, 48, 34, 0.07) 0px 2px 6px 0px, rgba(255, 255, 255, 0.95) 0px 1px 0px 0px inset"
+          }
+        },
+        "workspace": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "56px",
+            "fontSize": "12.5px",
+            "w": 1366,
+            "h": 56
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.0024px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 40
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "40px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 40,
+            "h": 40
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "320px",
+            "fontSize": "12.5px",
+            "w": 320,
+            "h": 680
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "12.5px",
+            "height": "28px",
+            "w": 73,
+            "h": 28
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "w": 32,
+            "h": 32
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "11.506px",
+            "height": "28px",
+            "w": 52,
+            "h": 28
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12px",
+            "height": "28px",
+            "w": 53,
+            "h": 28
+          },
+          "prose": {
+            "fontSize": "16px",
+            "lineHeight": "30.4px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1046,
+            "h": 581,
+            "pad": "10px 35.516px 10px 40.98px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 36
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "12.5px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 255,
+            "h": 36
+          },
+          "bodyFont": "12.5px"
+        },
+        "chapter": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "56px",
+            "fontSize": "12.5px",
+            "w": 1366,
+            "h": 56
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.0024px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 40
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "40px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 40,
+            "h": 40
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "320px",
+            "fontSize": "12.5px",
+            "w": 320,
+            "h": 680
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "12.5px",
+            "height": "28px",
+            "w": 73,
+            "h": 28
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "w": 32,
+            "h": 32
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "11.506px",
+            "height": "28px",
+            "w": 52,
+            "h": 28
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12px",
+            "height": "28px",
+            "w": 53,
+            "h": 28
+          },
+          "prose": {
+            "fontSize": "16px",
+            "lineHeight": "30.4px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1046,
+            "h": 581,
+            "pad": "10px 35.516px 10px 40.98px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 36
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "12.5px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 255,
+            "h": 36
+          },
+          "bodyFont": "12.5px"
+        },
+        "aa": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "56px",
+            "fontSize": "12.5px",
+            "w": 1366,
+            "h": 56
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.0024px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 40
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "40px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 40,
+            "h": 40
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "320px",
+            "fontSize": "12.5px",
+            "w": 320,
+            "h": 680
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "12.5px",
+            "height": "28px",
+            "w": 73,
+            "h": 28
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "w": 32,
+            "h": 32
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "11.506px",
+            "height": "28px",
+            "w": 52,
+            "h": 28
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12px",
+            "height": "28px",
+            "w": 53,
+            "h": 28
+          },
+          "prose": {
+            "fontSize": "16px",
+            "lineHeight": "30.4px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1046,
+            "h": 581,
+            "pad": "10px 35.516px 10px 40.98px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 36
+          },
+          "ghostBtn": null,
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "348px",
+            "height": "688px",
+            "borderRadius": "18px",
+            "w": 348,
+            "h": 688
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "12.5px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 255,
+            "h": 36
+          },
+          "bodyFont": "12.5px",
+          "panel": {
+            "w": 348,
+            "h": 688,
+            "radius": "18px",
+            "cls": "ph-glass fixed right-[clamp(8px,1vw,20px)] z-[70] flex flex-col p-3.5"
+          },
+          "knobs": {
+            "count": 8,
+            "rects": [
+              {
+                "x": 1028,
+                "y": 243,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1183,
+                "y": 243,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1028,
+                "y": 313,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1183,
+                "y": 313,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1028,
+                "y": 383,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1183,
+                "y": 383,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1028,
+                "y": 453,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1183,
+                "y": 453,
+                "w": 54,
+                "h": 54
+              }
+            ]
+          }
+        },
+        "modeMenu": {
+          "w": 224,
+          "h": 309,
+          "radius": "14px",
+          "items": 8,
+          "itemH": 34,
+          "fontSize": "12.5px"
+        },
+        "tools": {
+          "w": 520,
+          "h": 669,
+          "radius": "18px",
+          "items": 17
+        },
+        "settings": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "56px",
+            "fontSize": "12.5px",
+            "w": 1366,
+            "h": 56
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.0024px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 40
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "40px",
+            "height": "40px",
+            "borderRadius": "7px",
+            "w": 40,
+            "h": 40
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "320px",
+            "fontSize": "12.5px",
+            "w": 320,
+            "h": 680
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "12.5px",
+            "height": "28px",
+            "w": 73,
+            "h": 28
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "w": 32,
+            "h": 32
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "11.506px",
+            "height": "28px",
+            "w": 52,
+            "h": 28
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12px",
+            "height": "28px",
+            "w": 53,
+            "h": 28
+          },
+          "prose": {
+            "fontSize": "16px",
+            "lineHeight": "30.4px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1046,
+            "h": 581,
+            "pad": "10px 35.516px 10px 40.98px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 36
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "12.5px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 59,
+            "h": 32
+          },
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "600px",
+            "height": "684px",
+            "borderRadius": "18px",
+            "w": 600,
+            "h": 684
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "12.5px",
+            "height": "36px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 255,
+            "h": 36
+          },
+          "bodyFont": "12.5px",
+          "dlg": {
+            "w": 600,
+            "h": 684,
+            "radius": "18px",
+            "bg": "rgba(254, 252, 247, 0.97)",
+            "btnCount": 4
+          }
+        },
+        "chMenu": {
+          "w": 190,
+          "h": 443,
+          "radius": "7px",
+          "blur": "blur(18px) saturate(1.25)",
+          "n": 11,
+          "itemH": 37,
+          "itemFont": "12.5px"
+        },
+        "assetCard": null,
+        "tasks": {
+          "scroll": {
+            "scrollWidth": 1366,
+            "clientWidth": 1366,
+            "scrollHeight": 768,
+            "clientHeight": 768
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "62.5px",
+            "fontSize": "12.5px",
+            "w": 1160,
+            "h": 63
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": null,
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "12.5px",
+            "height": "32px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 74,
+            "h": 32
+          },
+          "dialog": null,
+          "field": null,
+          "bodyFont": "12.5px"
+        }
+      },
+      "consoleErrors": [],
+      "loginOk": true,
+      "focusRing": {
+        "tag": "INPUT",
+        "cls": "search-field w-full",
+        "paddingLeft": "32px",
+        "outline": "rgb(51, 52, 56) none 3px",
+        "borderColor": "rgba(52, 84, 71, 0.55)",
+        "boxShadow": "rgba(72, 60, 44, 0.08) 0px 1px 2px 0px inset, rgba(52, 84, 71, 0.13) 0px 0px 0px 3px",
+        "iconRight": 36,
+        "textLeft": 44
+      },
+      "escChecks": [
+        {
+          "vp": "1366x768",
+          "panel": "编辑器设置",
+          "opened": 2,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1366x768",
+          "panel": "menu",
+          "opened": 2,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1366x768",
+          "panel": "创作小工具",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1366x768",
+          "panel": "设置",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1366x768",
+          "panel": "menu",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        }
+      ],
+      "finalScroll": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366
+      }
+    },
+    "1920": {
+      "vp": {
+        "w": 1920,
+        "h": 1080
+      },
+      "pages": {
+        "login": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "83.0938px",
+            "fontSize": "13.33px",
+            "w": 336,
+            "h": 83
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 336,
+            "h": 38
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "13.33px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 336,
+            "h": 38
+          },
+          "bodyFont": "13.33px",
+          "formBox": {
+            "w": 400,
+            "h": 426,
+            "maxWidth": "none"
+          }
+        },
+        "books": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "66.1719px",
+            "fontSize": "13.33px",
+            "w": 1480,
+            "h": 66
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 109,
+            "h": 38
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "13.33px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 64,
+            "h": 33
+          },
+          "dialog": null,
+          "field": null,
+          "bodyFont": "13.33px"
+        },
+        "newbook": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "66.1719px",
+            "fontSize": "13.33px",
+            "w": 1480,
+            "h": 66
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 109,
+            "h": 38
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "13.33px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 64,
+            "h": 33
+          },
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "520px",
+            "height": "321.062px",
+            "borderRadius": "18px",
+            "w": 520,
+            "h": 321
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "13.33px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 484,
+            "h": 38
+          },
+          "bodyFont": "13.33px",
+          "form": {
+            "w": 520,
+            "h": 321,
+            "radius": "18px",
+            "bg": "rgba(254, 252, 247, 0.97)",
+            "shadow": "rgba(58, 48, 34, 0.32) 0px 24px 60px -24px, rgba(58, 48, 34, 0.07) 0px 2px 6px 0px, rgba(255, 255, 255, 0.95) 0px 1px 0px 0px inset"
+          }
+        },
+        "workspace": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "59.3125px",
+            "fontSize": "13.33px",
+            "w": 1920,
+            "h": 59
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.778px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 43
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "43.3125px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 43,
+            "h": 43
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "340px",
+            "fontSize": "13.33px",
+            "w": 340,
+            "h": 986
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "13.33px",
+            "height": "29.2031px",
+            "w": 78,
+            "h": 29
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12.716px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "w": 33,
+            "h": 33
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.06px",
+            "height": "29.2031px",
+            "w": 53,
+            "h": 29
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12.716px",
+            "height": "29.2031px",
+            "w": 54,
+            "h": 29
+          },
+          "prose": {
+            "fontSize": "18.064px",
+            "lineHeight": "34.3216px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1580,
+            "h": 865,
+            "pad": "10px 49.92px 10px 57.6px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 38
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "13.33px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 274,
+            "h": 38
+          },
+          "bodyFont": "13.33px"
+        },
+        "chapter": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "59.3125px",
+            "fontSize": "13.33px",
+            "w": 1920,
+            "h": 59
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.778px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 43
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "43.3125px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 43,
+            "h": 43
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "340px",
+            "fontSize": "13.33px",
+            "w": 340,
+            "h": 986
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "13.33px",
+            "height": "29.2031px",
+            "w": 78,
+            "h": 29
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12.716px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "w": 33,
+            "h": 33
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.06px",
+            "height": "29.2031px",
+            "w": 53,
+            "h": 29
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12.716px",
+            "height": "29.2031px",
+            "w": 54,
+            "h": 29
+          },
+          "prose": {
+            "fontSize": "18.064px",
+            "lineHeight": "34.3216px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1580,
+            "h": 865,
+            "pad": "10px 49.92px 10px 57.6px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 38
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "13.33px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 274,
+            "h": 38
+          },
+          "bodyFont": "13.33px"
+        },
+        "aa": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "59.3125px",
+            "fontSize": "13.33px",
+            "w": 1920,
+            "h": 59
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.778px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 43
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "43.3125px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 43,
+            "h": 43
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "340px",
+            "fontSize": "13.33px",
+            "w": 340,
+            "h": 986
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "13.33px",
+            "height": "29.2031px",
+            "w": 78,
+            "h": 29
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12.716px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "w": 33,
+            "h": 33
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.06px",
+            "height": "29.2031px",
+            "w": 53,
+            "h": 29
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12.716px",
+            "height": "29.2031px",
+            "w": 54,
+            "h": 29
+          },
+          "prose": {
+            "fontSize": "18.064px",
+            "lineHeight": "34.3216px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1580,
+            "h": 865,
+            "pad": "10px 49.92px 10px 57.6px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 38
+          },
+          "ghostBtn": null,
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "403.188px",
+            "height": "844px",
+            "borderRadius": "18px",
+            "w": 403,
+            "h": 844
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "13.33px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 274,
+            "h": 38
+          },
+          "bodyFont": "13.33px",
+          "panel": {
+            "w": 403,
+            "h": 844,
+            "radius": "18px",
+            "cls": "ph-glass fixed right-[clamp(8px,1vw,20px)] z-[70] flex flex-col p-3.5"
+          },
+          "knobs": {
+            "count": 8,
+            "rects": [
+              {
+                "x": 1522,
+                "y": 251,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1704,
+                "y": 251,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1522,
+                "y": 321,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1704,
+                "y": 321,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1522,
+                "y": 391,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1704,
+                "y": 391,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1522,
+                "y": 461,
+                "w": 54,
+                "h": 54
+              },
+              {
+                "x": 1704,
+                "y": 461,
+                "w": 54,
+                "h": 54
+              }
+            ]
+          }
+        },
+        "modeMenu": {
+          "w": 268,
+          "h": 310,
+          "radius": "14px",
+          "items": 8,
+          "itemH": 34,
+          "fontSize": "13.33px"
+        },
+        "tools": {
+          "w": 520,
+          "h": 680,
+          "radius": "18px",
+          "items": 17
+        },
+        "settings": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "59.3125px",
+            "fontSize": "13.33px",
+            "w": 1920,
+            "h": 59
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "14.778px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 43
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "43.3125px",
+            "height": "43.3125px",
+            "borderRadius": "7px",
+            "w": 43,
+            "h": 43
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "340px",
+            "fontSize": "13.33px",
+            "w": 340,
+            "h": 986
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "13.33px",
+            "height": "29.2031px",
+            "w": 78,
+            "h": 29
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "12.716px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "w": 33,
+            "h": 33
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.06px",
+            "height": "29.2031px",
+            "w": 53,
+            "h": 29
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "12.716px",
+            "height": "29.2031px",
+            "w": 54,
+            "h": 29
+          },
+          "prose": {
+            "fontSize": "18.064px",
+            "lineHeight": "34.3216px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 1580,
+            "h": 865,
+            "pad": "10px 49.92px 10px 57.6px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "13.83px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 38
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "13.33px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 61,
+            "h": 33
+          },
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "600px",
+            "height": "708.938px",
+            "borderRadius": "18px",
+            "w": 600,
+            "h": 709
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "13.33px",
+            "height": "37.6562px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 274,
+            "h": 38
+          },
+          "bodyFont": "13.33px",
+          "dlg": {
+            "w": 600,
+            "h": 709,
+            "radius": "18px",
+            "bg": "rgba(254, 252, 247, 0.97)",
+            "btnCount": 4
+          }
+        },
+        "chMenu": {
+          "w": 211,
+          "h": 453,
+          "radius": "7px",
+          "blur": "blur(18px) saturate(1.25)",
+          "n": 11,
+          "itemH": 38,
+          "itemFont": "13.33px"
+        },
+        "assetCard": null,
+        "tasks": {
+          "scroll": {
+            "scrollWidth": 1920,
+            "clientWidth": 1920,
+            "scrollHeight": 1080,
+            "clientHeight": 1080
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "66.1719px",
+            "fontSize": "13.33px",
+            "w": 1160,
+            "h": 66
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": null,
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "13.33px",
+            "height": "33.375px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 77,
+            "h": 33
+          },
+          "dialog": null,
+          "field": null,
+          "bodyFont": "13.33px"
+        }
+      },
+      "consoleErrors": [],
+      "loginOk": true,
+      "focusRing": {
+        "tag": "INPUT",
+        "cls": "search-field w-full",
+        "paddingLeft": "32px",
+        "outline": "rgb(51, 52, 56) none 3px",
+        "borderColor": "rgba(52, 84, 71, 0.55)",
+        "boxShadow": "rgba(72, 60, 44, 0.08) 0px 1px 2px 0px inset, rgba(52, 84, 71, 0.13) 0px 0px 0px 3px",
+        "iconRight": 36,
+        "textLeft": 44
+      },
+      "escChecks": [
+        {
+          "vp": "1920x1080",
+          "panel": "编辑器设置",
+          "opened": 2,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1920x1080",
+          "panel": "menu",
+          "opened": 2,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1920x1080",
+          "panel": "创作小工具",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1920x1080",
+          "panel": "设置",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "1920x1080",
+          "panel": "menu",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        }
+      ],
+      "finalScroll": {
+        "scrollWidth": 1920,
+        "clientWidth": 1920
+      }
+    },
+    "2560": {
+      "vp": {
+        "w": 2560,
+        "h": 1440
+      },
+      "pages": {
+        "login": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "88.2188px",
+            "fontSize": "14px",
+            "w": 336,
+            "h": 88
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 336,
+            "h": 40
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "14px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 336,
+            "h": 40
+          },
+          "bodyFont": "14px",
+          "formBox": {
+            "w": 400,
+            "h": 440,
+            "maxWidth": "none"
+          }
+        },
+        "books": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "70.1094px",
+            "fontSize": "14px",
+            "w": 1480,
+            "h": 70
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 113,
+            "h": 40
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "14px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 66,
+            "h": 35
+          },
+          "dialog": null,
+          "field": null,
+          "bodyFont": "14px"
+        },
+        "newbook": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "70.1094px",
+            "fontSize": "14px",
+            "w": 1480,
+            "h": 70
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 113,
+            "h": 40
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "14px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 66,
+            "h": 35
+          },
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "520px",
+            "height": "329.047px",
+            "borderRadius": "18px",
+            "w": 520,
+            "h": 329
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "14px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 484,
+            "h": 40
+          },
+          "bodyFont": "14px",
+          "form": {
+            "w": 520,
+            "h": 329,
+            "radius": "18px",
+            "bg": "rgba(254, 252, 247, 0.97)",
+            "shadow": "rgba(58, 48, 34, 0.32) 0px 24px 60px -24px, rgba(58, 48, 34, 0.07) 0px 2px 6px 0px, rgba(255, 255, 255, 0.95) 0px 1px 0px 0px inset"
+          }
+        },
+        "workspace": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "63.1562px",
+            "fontSize": "14px",
+            "w": 2560,
+            "h": 63
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "15.674px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 47
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "47.1562px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 47,
+            "h": 47
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "380px",
+            "fontSize": "14px",
+            "w": 380,
+            "h": 1340
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "14px",
+            "height": "30.6094px",
+            "w": 88,
+            "h": 31
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "13.5px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "w": 34,
+            "h": 35
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.5px",
+            "height": "30.6094px",
+            "w": 54,
+            "h": 31
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "13.5px",
+            "height": "30.6094px",
+            "w": 56,
+            "h": 31
+          },
+          "prose": {
+            "fontSize": "20.752px",
+            "lineHeight": "39.4288px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 2180,
+            "h": 1209,
+            "pad": "10px 64px 10px 72px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 40
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "14px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 312,
+            "h": 40
+          },
+          "bodyFont": "14px"
+        },
+        "chapter": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "63.1562px",
+            "fontSize": "14px",
+            "w": 2560,
+            "h": 63
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "15.674px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 47
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "47.1562px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 47,
+            "h": 47
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "380px",
+            "fontSize": "14px",
+            "w": 380,
+            "h": 1340
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "14px",
+            "height": "30.6094px",
+            "w": 88,
+            "h": 31
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "13.5px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "w": 34,
+            "h": 35
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.5px",
+            "height": "30.6094px",
+            "w": 54,
+            "h": 31
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "13.5px",
+            "height": "30.6094px",
+            "w": 56,
+            "h": 31
+          },
+          "prose": {
+            "fontSize": "20.752px",
+            "lineHeight": "39.4288px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 2180,
+            "h": 1209,
+            "pad": "10px 64px 10px 72px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 40
+          },
+          "ghostBtn": null,
+          "dialog": null,
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "14px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 312,
+            "h": 40
+          },
+          "bodyFont": "14px"
+        },
+        "aa": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "63.1562px",
+            "fontSize": "14px",
+            "w": 2560,
+            "h": 63
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "15.674px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 47
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "47.1562px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 47,
+            "h": 47
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "380px",
+            "fontSize": "14px",
+            "w": 380,
+            "h": 1340
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "14px",
+            "height": "30.6094px",
+            "w": 88,
+            "h": 31
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "13.5px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "w": 34,
+            "h": 35
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.5px",
+            "height": "30.6094px",
+            "w": 54,
+            "h": 31
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "13.5px",
+            "height": "30.6094px",
+            "w": 56,
+            "h": 31
+          },
+          "prose": {
+            "fontSize": "20.752px",
+            "lineHeight": "39.4288px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 2180,
+            "h": 1209,
+            "pad": "10px 64px 10px 72px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 40
+          },
+          "ghostBtn": null,
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "404px",
+            "height": "903.812px",
+            "borderRadius": "18px",
+            "w": 404,
+            "h": 904
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "14px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 312,
+            "h": 40
+          },
+          "bodyFont": "14px",
+          "panel": {
+            "w": 404,
+            "h": 904,
+            "radius": "18px",
+            "cls": "ph-glass fixed right-[clamp(8px,1vw,20px)] z-[70] flex flex-col p-3.5"
+          },
+          "knobs": {
+            "count": 8,
+            "rects": [
+              {
+                "x": 2160,
+                "y": 260,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2343,
+                "y": 260,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2160,
+                "y": 336,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2343,
+                "y": 336,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2160,
+                "y": 412,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2343,
+                "y": 412,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2160,
+                "y": 488,
+                "w": 60,
+                "h": 60
+              },
+              {
+                "x": 2343,
+                "y": 488,
+                "w": 60,
+                "h": 60
+              }
+            ]
+          }
+        },
+        "modeMenu": {
+          "w": 268,
+          "h": 311,
+          "radius": "14px",
+          "items": 8,
+          "itemH": 34,
+          "fontSize": "14px"
+        },
+        "tools": {
+          "w": 520,
+          "h": 680,
+          "radius": "18px",
+          "items": 17
+        },
+        "settings": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "63.1562px",
+            "fontSize": "14px",
+            "w": 2560,
+            "h": 63
+          },
+          "modeBtn": {
+            "sel": ".mode-pill",
+            "fontSize": "15.674px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 82,
+            "h": 47
+          },
+          "topbarBtn": {
+            "sel": ".topbar-btn",
+            "width": "47.1562px",
+            "height": "47.1562px",
+            "borderRadius": "7px",
+            "w": 47,
+            "h": 47
+          },
+          "aside": {
+            "sel": ".wb-aside",
+            "width": "380px",
+            "fontSize": "14px",
+            "w": 380,
+            "h": 1340
+          },
+          "sidebarTab": {
+            "sel": ".sidebar-tab",
+            "fontSize": "14px",
+            "height": "30.6094px",
+            "w": 88,
+            "h": 31
+          },
+          "abtn": {
+            "sel": ".abtn",
+            "fontSize": "13.5px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "w": 34,
+            "h": 35
+          },
+          "bbtn": {
+            "sel": ".bbtn",
+            "fontSize": "12.5px",
+            "height": "30.6094px",
+            "w": 54,
+            "h": 31
+          },
+          "lbtn": {
+            "sel": ".lbtn",
+            "fontSize": "13.5px",
+            "height": "30.6094px",
+            "w": 56,
+            "h": 31
+          },
+          "prose": {
+            "fontSize": "20.752px",
+            "lineHeight": "39.4288px",
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "0px",
+            "radius": "0px",
+            "w": 2180,
+            "h": 1209,
+            "pad": "10px 64px 10px 72px"
+          },
+          "primaryBtn": {
+            "sel": ".btn-primary",
+            "fontSize": "14.79px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(52, 84, 71)",
+            "w": 88,
+            "h": 40
+          },
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "14px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 63,
+            "h": 35
+          },
+          "dialog": {
+            "sel": "[role=\"dialog\"]",
+            "width": "600px",
+            "height": "727.141px",
+            "borderRadius": "18px",
+            "w": 600,
+            "h": 727
+          },
+          "field": {
+            "sel": ".moan-ui input:not([type=checkbox])",
+            "fontSize": "14px",
+            "height": "39.5781px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgb(254, 252, 247)",
+            "w": 312,
+            "h": 40
+          },
+          "bodyFont": "14px",
+          "dlg": {
+            "w": 600,
+            "h": 727,
+            "radius": "18px",
+            "bg": "rgba(254, 252, 247, 0.97)",
+            "btnCount": 4
+          }
+        },
+        "chMenu": {
+          "w": 232,
+          "h": 453,
+          "radius": "7px",
+          "blur": "blur(18px) saturate(1.25)",
+          "n": 11,
+          "itemH": 38,
+          "itemFont": "14px"
+        },
+        "assetCard": null,
+        "tasks": {
+          "scroll": {
+            "scrollWidth": 2560,
+            "clientWidth": 2560,
+            "scrollHeight": 1440,
+            "clientHeight": 1440
+          },
+          "topbar": {
+            "sel": "header",
+            "height": "70.1094px",
+            "fontSize": "14px",
+            "w": 1160,
+            "h": 70
+          },
+          "modeBtn": null,
+          "topbarBtn": null,
+          "aside": null,
+          "sidebarTab": null,
+          "abtn": null,
+          "bbtn": null,
+          "lbtn": null,
+          "prose": null,
+          "primaryBtn": null,
+          "ghostBtn": {
+            "sel": ".btn-ghost",
+            "fontSize": "14px",
+            "height": "34.9844px",
+            "borderRadius": "7px",
+            "backgroundColor": "rgba(254, 252, 247, 0.9)",
+            "w": 80,
+            "h": 35
+          },
+          "dialog": null,
+          "field": null,
+          "bodyFont": "14px"
+        }
+      },
+      "consoleErrors": [],
+      "loginOk": true,
+      "focusRing": {
+        "tag": "INPUT",
+        "cls": "search-field w-full",
+        "paddingLeft": "32px",
+        "outline": "rgb(51, 52, 56) none 3px",
+        "borderColor": "rgba(52, 84, 71, 0.55)",
+        "boxShadow": "rgba(72, 60, 44, 0.08) 0px 1px 2px 0px inset, rgba(52, 84, 71, 0.13) 0px 0px 0px 3px",
+        "iconRight": 36,
+        "textLeft": 44
+      },
+      "escChecks": [
+        {
+          "vp": "2560x1440",
+          "panel": "编辑器设置",
+          "opened": 2,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "2560x1440",
+          "panel": "menu",
+          "opened": 2,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "2560x1440",
+          "panel": "创作小工具",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "2560x1440",
+          "panel": "设置",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        },
+        {
+          "vp": "2560x1440",
+          "panel": "menu",
+          "opened": 1,
+          "afterEsc": 0,
+          "after": 0,
+          "escWorked": true
+        }
+      ],
+      "finalScroll": {
+        "scrollWidth": 2560,
+        "clientWidth": 2560
+      }
+    }
+  }
+}

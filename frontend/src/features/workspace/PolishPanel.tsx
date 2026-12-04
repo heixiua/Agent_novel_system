@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { EscToClose } from "@/components/ui/EscToClose";
+import { IconClose } from "@/components/icons";
 /**
  * 写作治理面板（P2 落实）：一键网文排版 / 节奏分析 / 投稿合规。
  *
@@ -196,39 +198,33 @@ export function PolishPanel({
   ];
 
   return (
-    <div className="fixed inset-0 z-[62] flex items-center justify-center bg-ink/15" onClick={onClose}>
+    <div className="scrim z-[62] flex items-center justify-center p-3" onClick={onClose}>
       <div
-        className="flex w-[min(560px,calc(100vw-24px))] flex-col overflow-hidden"
+        className="dlg flex w-[min(600px,calc(100vw-24px))] flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="写作治理"
-        style={{
-          maxHeight: "min(660px,86vh)",
-          borderRadius: "14px 14px 6px 6px",
-          background: "rgb(250 247 241 / 0.96)",
-          backdropFilter: "blur(16px)",
-          WebkitBackdropFilter: "blur(16px)",
-          boxShadow: "0 18px 48px rgba(51,52,56,0.14), inset 0 1px 0 rgba(255,255,255,0.9)",
-        }}
+        style={{ maxHeight: "min(680px,86vh)" }}
       >
-        <div className="flex items-center gap-1 px-4 pt-3">
-          <h3 className="mr-2 font-serif text-[15px] font-semibold text-ink">写作治理</h3>
+        <EscToClose onClose={onClose} />
+        <div className="dlg-head flex-wrap">
+          <h3 className="dlg-title mr-1">写作治理</h3>
           {tabs.map(([k, label]) => (
             <button
               key={k}
               onClick={() => { onTab(k); setApplied(false); }}
-              className={
-                "rounded-full px-3 py-1 text-[12px] transition-colors " +
-                (tab === k ? "bg-active font-medium text-accent" : "text-ink-2 hover:bg-line/60")
-              }
+              className={"chip" + (tab === k ? " is-on" : "")}
+              aria-pressed={tab === k}
             >
               {label}
             </button>
           ))}
-          <button className="ml-auto text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">✕</button>
+          <button className="tool-btn ml-auto" onClick={onClose} aria-label="关闭">
+            <IconClose size={15} />
+          </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3">
+        <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
           {tab === "format" && (
             <div className="space-y-3">
               <p className="text-xs leading-relaxed text-ink-2">
@@ -255,7 +251,7 @@ export function PolishPanel({
                 >
                   {applied ? "已应用到编辑区" : "应用到编辑区"}
                 </button>
-                <span className="text-2xs text-ink-3">应用只改编辑区，不写文件</span>
+                <span className="dlg-sub">应用只改编辑区，不写文件</span>
               </div>
             </div>
           )}
@@ -273,7 +269,7 @@ export function PolishPanel({
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-md bg-white/55 px-2 py-2" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)" }}>
                     <div className="text-[15px] font-semibold text-ink">{v}</div>
-                    <div className="text-2xs text-ink-3">{k}</div>
+                    <div className="dlg-sub">{k}</div>
                   </div>
                 ))}
               </div>
@@ -291,7 +287,7 @@ export function PolishPanel({
                       }}
                     />
                   ))}
-                  {!rhythm.paraLens.length && <span className="text-2xs text-ink-3">（空）</span>}
+                  {!rhythm.paraLens.length && <span className="dlg-sub">（空）</span>}
                 </div>
               </div>
               <ul className="space-y-1">

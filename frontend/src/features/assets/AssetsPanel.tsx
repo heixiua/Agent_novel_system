@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { IconChevronDown, IconDoc, IconMore } from "@/components/icons";
+import { IconCheck, IconChevronDown, IconDoc, IconInfo, IconList, IconMore, IconSearch } from "@/components/icons";
 import type { Asset } from "@/api/types";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
 
@@ -116,37 +116,33 @@ export function AssetsPanel({
             onClick={() => setFilter((f) => ({ ...f, [key]: !f[key] }))}
             title={`筛选${label}`}
             data-on={filter[key]}
-            className="rounded px-1.5 py-0.5 text-2xs"
-            style={
-              filter[key]
-                ? { background: "rgb(220 232 224)", color: "rgb(52 84 71)" }
-                : { color: "rgb(108 109 114)" }
-            }
+            className="chip"
+            aria-pressed={filter[key]}
           >
             {label} {count}
           </button>
         ))}
         <div className="ml-auto flex items-center gap-0.5">
-          <button className="tool-btn" title="资料区怎么用" onClick={() => setHelp((v) => !v)}>
-            ?
+          <button className="tool-btn" title="资料区怎么用" aria-label="资料区怎么用" onClick={() => setHelp((v) => !v)}>
+            <IconInfo size={14} />
           </button>
           <button
             className="tool-btn"
             title={multi ? "退出多选" : "多选模式"}
             data-on={multi}
-            style={multi ? { background: "rgb(220 232 224)", color: "rgb(52 84 71)" } : undefined}
             onClick={() => (multi ? exitMulti() : setMulti(true))}
+            aria-label="多选模式"
           >
-            ☑
+            <IconCheck size={14} />
           </button>
           <button
             className="tool-btn"
             title="切换为紧凑视图"
             data-on={compact}
-            style={compact ? { background: "rgb(220 232 224)", color: "rgb(52 84 71)" } : undefined}
             onClick={() => setCompact((v) => !v)}
+            aria-label="紧凑视图"
           >
-            ◫
+            <IconList size={14} />
           </button>
         </div>
       </div>
@@ -172,12 +168,16 @@ export function AssetsPanel({
 
       {/* 搜索 */}
       <div className="shrink-0 px-3 pb-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索设定..."
-          className="w-full rounded-md bg-input px-3 py-1.5 text-sm text-ink outline-none placeholder:text-ink-3 focus:ring-1 focus:ring-accent/40"
-        />
+        <div className="relative">
+          <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="搜索设定…"
+            aria-label="搜索设定"
+            className="search-field w-full"
+          />
+        </div>
       </div>
 
       {/* 分组列表 */}
@@ -197,7 +197,7 @@ export function AssetsPanel({
 
           return (
             <div key={k.key} className="mb-0.5">
-              <div className="group flex items-center gap-1 px-2 py-1.5">
+              <div className="group asset-group">
                 <button
                   onClick={() => toggle(k.key)}
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -206,10 +206,8 @@ export function AssetsPanel({
                     size={12}
                     className={"text-ink-3 transition-transform " + (isOpen ? "" : "-rotate-90")}
                   />
-                  <span className="text-[13px] font-medium" style={{ color: "rgb(51 52 56)" }}>
-                    {k.label}
-                  </span>
-                  <span className="text-2xs text-ink-3">{total}</span>
+                  <span className="asset-group-title">{k.label}</span>
+                  <span className="asset-count">{total}</span>
                 </button>
                 <button
                   className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"
@@ -237,7 +235,7 @@ export function AssetsPanel({
                   {childLists.map((c) =>
                     c.list.length === 0 ? null : (
                       <div key={c.key}>
-                        <p className="px-2 py-1 pl-6 text-2xs text-ink-3">
+                        <p className="asset-subgroup">
                           {c.label} {c.list.length}
                         </p>
                         {c.list.map((a) => (
@@ -369,8 +367,8 @@ function MenuItem({
     <button
       onClick={onClick}
       disabled={disabled}
-      className="block w-full px-3 py-1.5 text-left text-xs hover:bg-line/40 disabled:opacity-40"
-      style={{ color: danger ? "rgb(164 67 80)" : "rgb(51 52 56)" }}
+      className="menu-item"
+      data-danger={danger ? "true" : undefined}
     >
       {label}
     </button>
@@ -397,7 +395,7 @@ function AssetRow({
   compact?: boolean;
 }) {
   return (
-    <div className={"group flex items-center gap-1.5 pr-2 " + (indent ? "pl-9" : "pl-6")}>
+    <div className={"group asset-row " + (indent ? "asset-row-indent" : "")}>
       {multi && (
         <input
           type="checkbox"
@@ -410,14 +408,11 @@ function AssetRow({
       <button
         onClick={onClick}
         className={
-          "flex min-w-0 flex-1 items-center gap-2 text-left " + (compact ? "py-0" : "py-1") + (active ? " row-active" : "")
+          "asset-row-main " + (compact ? "is-compact " : "") + (active ? "row-active" : "")
         }
-        style={{ color: "rgb(51 52 56)" }}
       >
-        <span className="min-w-0 flex-1 truncate text-xs">{asset.name}</span>
-        <span className="shrink-0 text-2xs" style={{ color: "rgb(108 109 114)" }}>
-          {kindLabel(asset.kind)}
-        </span>
+        <span className="asset-row-name">{asset.name}</span>
+        <span className="asset-row-kind">{kindLabel(asset.kind)}</span>
       </button>
       <button
         className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"

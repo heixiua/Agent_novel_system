@@ -1,0 +1,13 @@
+import { chromium } from "file:///D:/AI%20agent%20cache/dsh/profiles/desktop/node_modules/playwright/index.mjs";
+const b = await chromium.launch({ headless: true, executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe" });
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+p.on("console", m => console.log("CONSOLE", m.type(), m.text()));
+await p.goto("http://127.0.0.1:5173/login", { waitUntil: "networkidle" });
+await p.locator("input").nth(0).fill("admin");
+await p.locator("input").nth(1).fill("Review#20261204");
+await p.locator('button[type=submit]').first().click();
+await p.waitForTimeout(2000);
+console.log("URL", p.url());
+await p.screenshot({ path: "artifacts/debug_login.png" });
+console.log("BODY", (await p.locator("body").innerText()).slice(0, 500));
+await b.close();

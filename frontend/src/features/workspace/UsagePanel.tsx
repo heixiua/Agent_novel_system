@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api } from "@/api/client";
 
+import { EscToClose } from "@/components/ui/EscToClose";
+import { IconClose } from "@/components/icons";
 type Summary = Awaited<ReturnType<typeof api.usageSummary>>;
 type Quota = Awaited<ReturnType<typeof api.usageQuota>>;
 type UserRow = Awaited<ReturnType<typeof api.usageUsers>>["users"][number];
@@ -89,22 +91,23 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
   const pct = quota && quota.limit_tokens ? Math.min(100, (quota.used_tokens / quota.limit_tokens) * 100) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/10" onClick={onClose}>
+    <div className="scrim z-50 flex items-center justify-center p-3" onClick={onClose}>
       <div
         className="flex max-h-[82dvh] w-[min(680px,calc(100vw-24px))] flex-col overflow-hidden dlg"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="用量统计"
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
-          <h3 className="font-serif text-[15px] font-semibold text-ink">用量统计</h3>
-          <span className="text-2xs text-ink-3">服务端账本 · 近 30 天</span>
-          <button className="ml-auto text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">
-            ✕
+        <EscToClose onClose={onClose} />
+        <div className="dlg-head">
+          <h3 className="dlg-title">用量统计</h3>
+          <span className="dlg-sub">服务端账本 · 近 30 天</span>
+          <button className="tool-btn ml-auto" onClick={onClose} aria-label="关闭">
+            <IconClose size={15} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="dlg-body">
           {loading ? (
             <p className="text-xs text-ink-3">读取中…</p>
           ) : (
@@ -113,9 +116,9 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
               <div className="rounded border border-line px-3 py-2">
                 <div className="flex items-baseline gap-2">
                   <span className="text-xs text-ink-2">本月已用</span>
-                  <span className="text-2xs text-ink-3">自然月</span>
+                  <span className="dlg-sub">自然月</span>
                   <span className="font-mono text-lg text-ink">{fmt(quota?.used_tokens ?? 0)}</span>
-                  <span className="text-2xs text-ink-3">
+                  <span className="dlg-sub">
                     {quota?.limit_tokens ? `/ ${fmt(quota.limit_tokens)} tokens` : "tokens（未设额度，不限制）"}
                   </span>
                   {quota?.exceeded && <span className="ml-auto text-2xs text-danger">已超额</span>}
@@ -139,7 +142,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
                   { label: "降级次数", v: summary?.total.degraded ?? 0 },
                 ].map((c) => (
                   <div key={c.label} className="rounded border border-line px-3 py-2">
-                    <p className="text-2xs text-ink-3">{c.label}</p>
+                    <p className="dlg-sub">{c.label}</p>
                     <p className="font-mono text-base text-ink">{fmt(c.v)}</p>
                   </div>
                 ))}
@@ -148,7 +151,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
               {/* 按天 */}
               <h4 className="mt-4 mb-1 text-xs font-medium text-ink-2">每日用量</h4>
               {days.length === 0 ? (
-                <p className="text-2xs text-ink-3">还没有调用记录。</p>
+                <p className="dlg-sub">还没有调用记录。</p>
               ) : (
                 <div className="flex h-16 items-end gap-1">
                   {days.map((d) => (
@@ -165,7 +168,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
               {/* 按模型 */}
               <h4 className="mt-4 mb-1 text-xs font-medium text-ink-2">按模型</h4>
               {models.length === 0 ? (
-                <p className="text-2xs text-ink-3">还没有调用记录。</p>
+                <p className="dlg-sub">还没有调用记录。</p>
               ) : (
                 <table className="w-full text-2xs">
                   <thead>
@@ -203,7 +206,7 @@ export function UsagePanel({ onClose }: { onClose: () => void }) {
                           {u.display_name || u.username}
                           {u.is_admin && <span className="ml-1 text-2xs text-ink-3">管理员</span>}
                         </span>
-                        <span className="text-2xs text-ink-3">本月 {fmt(u.used_tokens)}</span>
+                        <span className="dlg-sub">本月 {fmt(u.used_tokens)}</span>
                         <input
                           value={draft[u.id] ?? String(u.quota_tokens)}
                           onChange={(e) => setDraft((p) => ({ ...p, [u.id]: e.target.value }))}

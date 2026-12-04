@@ -2,6 +2,8 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import type { StyleCheckFingerprint, StyleCheckResult } from "@/api/types";
 
+import { EscToClose } from "@/components/ui/EscToClose";
+import { IconClose } from "@/components/icons";
 /**
  * 文风检查面板（P0-4）。
  *
@@ -61,13 +63,14 @@ export function StyleCheckPanel({
         role="dialog"
         aria-label="文风检查"
       >
-        <div className="flex items-center pb-2">
-          <h3 className="font-serif text-[14px] font-semibold text-ink">文风检查</h3>
-          <span className="ml-2 text-2xs text-ink-3">
+        <EscToClose onClose={onClose} />
+        <div className="dlg-head !min-h-0 !pb-2 !shadow-none">
+          <h3 className="dlg-title">文风检查</h3>
+          <span className="dlg-sub ml-2">
             第 {chapter} 章 {liveText?.trim() ? "· 查编辑区" : "· 查已保存正文"}
           </span>
-          <button className="ml-auto text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">
-            ✕
+          <button className="tool-btn ml-auto" onClick={onClose} aria-label="关闭">
+            <IconClose size={15} />
           </button>
         </div>
 
@@ -127,7 +130,7 @@ export function StyleCheckPanel({
                   <li key={idx} className="rounded border border-line px-2 py-1">
                     <p className="text-2xs font-medium text-danger">{i.kind}</p>
                     <p className="text-2xs text-ink-2">{i.detail}</p>
-                    {i.hint && <p className="text-2xs text-ink-3">→ {i.hint}</p>}
+                    {i.hint && <p className="dlg-sub">→ {i.hint}</p>}
                   </li>
                 ))}
               </ul>

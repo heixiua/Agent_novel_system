@@ -18,24 +18,32 @@ export default {
         ink: {
           DEFAULT: "rgb(51 52 56)", // 马良主字色
           "2": "rgb(92 93 97)",
-          "3": "rgb(108 109 114)",
+          "3": "rgb(122 123 128)",
+          "4": "rgb(152 150 143)",
         },
+        well: "rgb(245 242 235)",
         line: "rgb(229 226 219)",
+        "line-strong": "rgb(211 205 193)",
         accent: "rgb(52 84 71)", // 马良强调绿
+        "accent-soft": "rgb(220 232 224)",
         danger: "rgb(164 67 80)", // 马良危险色
       },
       fontSize: {
-        "2xs": ["11px", "1.5"],
-        xs: ["12px", "1.6"],
-        sm: ["13px", "1.6"],
-        base: ["15px", "1.7"],
-        lg: ["16px", "1.9"],
-        xl: ["24px", "1.35"],
+        // 字号跟视口走（与 styles/index.css 的 --fs-* 同一条曲线）：
+        // 1440 保持原几何，1920 起放大，2560 上 chrome 主字号到 14。
+        "2xs": ["clamp(11.5px, 0.10vw + 10.14px, 12.5px)", "1.5"],
+        xs: ["clamp(12px, 0.13vw + 10.22px, 13.5px)", "1.62"],
+        sm: ["clamp(12.5px, 0.15vw + 10.45px, 14px)", "1.66"],
+        base: ["clamp(13.5px, 0.16vw + 11.31px, 15px)", "1.7"],
+        lg: ["clamp(15px, 0.20vw + 12.27px, 17px)", "1.7"],
+        xl: ["clamp(17px, 0.28vw + 13.18px, 21px)", "1.35"],
+        "2xl": ["clamp(22px, 0.45vw + 15.85px, 30px)", "1.3"],
+        "3xl": ["clamp(26px, 0.60vw + 18.30px, 36px)", "1.22"],
       },
       spacing: {
-        topbar: "56px",
-        bottombar: "32px",
-        leftcol: "320px",
+        topbar: "var(--topbar-h)",
+        bottombar: "var(--bottombar-h)",
+        leftcol: "var(--left-w)",
       },
       maxWidth: {
         reading: "1500px", // 马良实测 min(1500px, 100%)

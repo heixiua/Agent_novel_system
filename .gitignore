@@ -80,3 +80,13 @@ _e2e_tmp/*.png
 _review_*/
 _poc_exe/verify44/
 _ui_*_check/
+
+# UI 重构过程产物：截图体积大，不入库；脚本与实测 json 入库
+_ui_rework_20261204/artifacts/
+_ui_rework_20261204/交付_20261204/截图/
+
+# 隔离运行目录（含 jwt_secret / 初始密码 / 书稿副本，绝不入库）
+_ui_rework_20261204/localappdata*/
+_ui_rework_20261204/**/jwt_secret
+_ui_rework_20261204/**/首次登录密码.txt
+_ui_rework_20261204/交付_20261204/*.png

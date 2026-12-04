@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import { IconClose, IconGear } from "@/components/icons";
+import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
  * 设置面板（借鉴马良/Nove：不同身份 agent 用不同模型）
@@ -162,55 +163,62 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
+    <>
+    <div className="scrim z-[59]" onClick={onClose} />
     <div
       className="dlg fixed flex flex-col overflow-hidden"
+      role="dialog"
+      aria-label="设置"
       style={{
-        left: Math.max(12, (window.innerWidth - Math.min(560, window.innerWidth - 24)) / 2),
-        top: 70, width: "min(560px, calc(100vw - 24px))", maxHeight: "82dvh",
+        left: Math.max(12, (window.innerWidth - Math.min(600, window.innerWidth - 24)) / 2),
+        top: "calc(var(--topbar-h) + 12px)",
+        width: "min(600px, calc(100vw - 24px))",
+        maxHeight: "calc(100dvh - var(--topbar-h) - 28px)",
         zIndex: 60,
       }}
     >
-      <div className="flex shrink-0 items-center gap-2 px-4 py-2.5" style={{ borderBottom: "1px solid rgb(238 236 230)" }}>
-        <IconGear size={15} />
-        <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>设置</span>
-        <span className="text-2xs text-ink-3">不同身份的 agent 可以使用不同模型</span>
-        <button className="tool-btn ml-auto" title="关闭" onClick={onClose}><IconClose size={14} /></button>
+      <EscToClose onClose={onClose} />
+      <div className="dlg-head">
+        <IconGear size={16} className="shrink-0 text-ink-3" />
+        <h3 className="dlg-title">设置</h3>
+        <span className="dlg-sub">不同身份的 agent 可以用不同模型</span>
+        <button className="tool-btn ml-auto" title="关闭" onClick={onClose}><IconClose size={15} /></button>
       </div>
 
-      {err && <p className="px-4 pt-2 text-2xs text-danger">{err}</p>}
-      {msg && <p className="px-4 pt-2 text-2xs text-accent">{msg}</p>}
+      {err && <p className="px-5 pt-2 text-2xs text-danger" role="alert">{err}</p>}
+      {msg && <p className="px-5 pt-2 text-2xs text-accent">{msg}</p>}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="dlg-body px-5 py-4">
         {!catalog ? (
-          <p className="text-xs text-ink-3">加载中…</p>
+          <p className="flex items-center gap-2 text-xs text-ink-3">
+            <span className="loading-dots" aria-hidden><i /><i /><i /></span>
+            加载中…
+          </p>
         ) : (
           <>
-            <p className="mb-3 text-xs font-medium text-ink">模型分配</p>
+            <p className="ph-emboss mb-2">模型分配</p>
+            {/* 表头：角色 / 模型 / 温度。原来温度是挤在角色名下面的 48px 小框，
+                5 个角色各一个，看起来像一串坏掉的输入框。 */}
+            <div className="model-grid mb-1">
+              <span>角色</span>
+              <span>模型</span>
+              <span className="text-right">温度</span>
+            </div>
             {Object.entries(catalog.roles).map(([role, label]) => {
               const key = `model.${role}`;
               const isWeb = (values[key] ?? "") !== "" && catalog.groups?.find((g) => g.id === "web_gateway")
                 ?.models.some((m) => m.model === values[key]);
               return (
-                <div key={role} className="mb-3 flex items-center gap-3">
-                  <div className="w-[150px] shrink-0">
-                    <div className="text-xs text-ink">{label}</div>
-                    <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-2xs text-ink-3">
-                      <span>温度</span>
-                      <input
-                        type="number" min={0} max={2} step={0.1}
-                        value={values[`temp.${role}`] ?? (catalog.role_temperature?.[role] ?? "")}
-                        onChange={(e) => setValues((v) => ({ ...v, [`temp.${role}`]: e.target.value }))}
-                        disabled={isWeb}
-                        title={isWeb ? "网页版不支持自定义温度" : "0–2，留空用默认"}
-                        className="w-14 rounded border border-line bg-white px-1 py-0.5 text-2xs text-ink disabled:bg-line/30 disabled:text-ink-3"
-                      />
-                      {isWeb && <span className="text-[10px] text-ink-3" title="网页版不支持自定义温度">·网页版</span>}
-                    </div>
+                <div key={role} className="model-grid model-row">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs text-ink">{label}</div>
+                    {isWeb && <div className="text-2xs text-ink-3">网页版</div>}
                   </div>
                   <select
                     value={values[key] ?? ""}
                     onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
-                    className="min-w-0 flex-1 rounded-md border border-line bg-white px-2 py-1.5 text-xs text-ink"
+                    aria-label={`${label} 使用的模型`}
+                    className="min-w-0"
                   >
                     <option value="">默认（降级链首档）</option>
                     {(catalog.groups?.length
@@ -224,62 +232,71 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                       </optgroup>
                     ))}
                   </select>
+                  <input
+                    type="number" min={0} max={2} step={0.1}
+                    value={values[`temp.${role}`] ?? (catalog.role_temperature?.[role] ?? "")}
+                    onChange={(e) => setValues((v) => ({ ...v, [`temp.${role}`]: e.target.value }))}
+                    disabled={isWeb}
+                    title={isWeb ? "网页版不支持自定义温度" : "0–2，留空用默认"}
+                    aria-label={`${label} 温度`}
+                    className="field-xs w-full text-center"
+                  />
                 </div>
               );
             })}
-            <div className="mt-4 text-2xs text-ink-3">
+            <div className="mt-2 text-2xs text-ink-3">
               降级链：{catalog.fallback_chain.join(" → ") || "未配置"}
             </div>
 
             {/* 自定义模型（上线必备：用户自己加供应商/模型） */}
             <div className="mt-5 border-t border-line pt-4">
               <div className="mb-2 flex items-center gap-2">
-                <p className="text-xs font-medium text-ink">自定义模型</p>
-                <span className="text-2xs text-ink-3">{customModels.length} 个</span>
+                <p className="ph-emboss">自定义模型</p>
+                <span className="text-2xs text-ink-4">{customModels.length} 个</span>
                 <button
                   onClick={() => setAddingModel((v) => !v)}
-                  className="ml-auto rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                  className="btn-ghost ml-auto h-7 px-2.5 text-2xs"
                 >
                   {addingModel ? "取消" : "+ 添加"}
                 </button>
               </div>
 
               {addingModel && (
-                <div className="mb-2 space-y-1.5 rounded-md border border-line p-2">
-                  <div className="flex gap-1.5">
+                <div className="mb-2 space-y-2 rounded-[7px] bg-well/60 p-2.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <input placeholder="供应商（如 mygw）" value={newModel.provider}
                       onChange={(e) => setNewModel((v) => ({ ...v, provider: e.target.value }))}
-                      className="min-w-0 flex-1 rounded border border-line px-1.5 py-1 text-2xs" />
+                      className="field-xs w-full" />
                     <input placeholder="模型 ID（如 gpt-4o）" value={newModel.model}
                       onChange={(e) => setNewModel((v) => ({ ...v, model: e.target.value }))}
-                      className="min-w-0 flex-1 rounded border border-line px-1.5 py-1 text-2xs" />
+                      className="field-xs w-full" />
                   </div>
                   <input placeholder="显示名（可选）" value={newModel.label}
                     onChange={(e) => setNewModel((v) => ({ ...v, label: e.target.value }))}
-                    className="w-full rounded border border-line px-1.5 py-1 text-2xs" />
+                    className="field-xs w-full" />
                   <input placeholder="Base URL（如 https://api.x.com/v1）" value={newModel.base_url}
                     onChange={(e) => setNewModel((v) => ({ ...v, base_url: e.target.value }))}
-                    className="w-full rounded border border-line px-1.5 py-1 text-2xs" />
+                    className="field-xs w-full" />
                   <input placeholder="API Key" type="password" value={newModel.api_key}
                     onChange={(e) => setNewModel((v) => ({ ...v, api_key: e.target.value }))}
-                    className="w-full rounded border border-line px-1.5 py-1 text-2xs" />
+                    className="field-xs w-full" />
                   <button onClick={() => void addCustomModel()}
-                    className="w-full rounded bg-accent px-2 py-1 text-2xs text-white hover:opacity-90">
+                    className="btn-primary h-8 w-full text-2xs">
                     保存
                   </button>
                 </div>
               )}
 
               {customModels.length === 0 ? (
-                <p className="text-2xs text-ink-3">还没有自定义模型。加一个就能在上面的模型分配里选到。</p>
+                <p className="text-2xs leading-relaxed text-ink-3">还没有自定义模型。加一个就能在上面的模型分配里选到。</p>
               ) : (
                 <div className="space-y-1">
                   {customModels.map((it) => (
                     <div key={`${it.provider}-${it.model}`}
-                      className="flex items-center gap-2 rounded border border-line px-2 py-1">
+                      className="flex items-center gap-2 rounded-[7px] bg-paper/70 px-2.5 py-1.5 shadow-[inset_0_0_0_1px_rgb(229_226_219/0.8)]">
                       <span className="min-w-0 flex-1 truncate text-2xs text-ink">
                         {it.label || it.model}
-                        <span className="ml-1 text-ink-3">({it.provider})</span>
+                        <span className="ml-1 text-ink-4">({it.provider})</span>
                       </span>
                       <button onClick={() => void removeCustomModel(it.provider, it.model)}
                         className="shrink-0 text-2xs text-ink-3 hover:text-danger">删除</button>
@@ -290,11 +307,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             </div>
 
             {/* AI 通道（我方 UI：每个平台一张卡，自己决定怎么展示） */}
-            <div className="mt-6 border-t border-line pt-4">
+            <div className="mt-5 border-t border-line pt-4">
               <div className="mb-1 flex items-baseline gap-2">
-                <p className="text-xs font-medium text-ink">AI 通道</p>
+                <p className="ph-emboss">AI 通道</p>
                 {gateway?.health && (
-                  <span className="text-2xs text-ink-3">
+                  <span className="text-2xs text-ink-4">
                     v{gateway.health.version} · 就绪 {gateway.health.accounts_available ?? 0} 个账号
                   </span>
                 )}
@@ -306,10 +323,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               {!gateway ? (
                 <p className="text-2xs text-ink-3">查询中…</p>
               ) : !gateway.enabled ? (
-                <div
-                  className="rounded-md px-3 py-2 text-2xs leading-relaxed"
-                  style={{ background: "rgb(247 246 242)", color: "rgb(110 104 92)" }}
-                >
+                <div className="rounded-[7px] bg-well/70 px-3 py-2 text-2xs leading-relaxed text-ink-2">
                   未启用。{gateway.hint}
                 </div>
               ) : gateway.channels.length === 0 ? (
@@ -317,10 +331,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               ) : (
                 <div className="space-y-1.5">
                   {gateway.channels.map((ch) => (
-                    <div
-                      key={ch.id}
-                      className="flex items-center gap-3 rounded-md border border-line px-3 py-2"
-                    >
+                    <div key={ch.id} className="list-row py-2">
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ background: ch.ready > 0 ? "rgb(52 84 71)" : "rgb(200 197 190)" }}
@@ -332,7 +343,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                             {ch.ready > 0 ? `${ch.ready} 个可用` : ch.accounts > 0 ? "未就绪" : "未添加"}
                           </span>
                         </div>
-                        {ch.note && <div className="text-2xs text-ink-3">{ch.note}</div>}
+                        {ch.note && <div className="text-2xs text-ink-4">{ch.note}</div>}
                       </div>
                       <button
                         onClick={() => {
@@ -340,7 +351,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                           else void channelSetKey(ch);
                         }}
                         disabled={!!webBusy}
-                        className="shrink-0 rounded border border-line px-2.5 py-1 text-2xs text-ink-2 hover:bg-line/50 disabled:opacity-40"
+                        className="btn-ghost h-7 shrink-0 px-2.5 text-2xs"
                       >
                         {webBusy === `login-${ch.id}` || webBusy === `key-${ch.id}`
                           ? "处理中…"
@@ -355,14 +366,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-2.5">
-        <button onClick={onClose} className="rounded px-3 py-1.5 text-xs text-ink-2 hover:bg-line/60">取消</button>
-        <button onClick={() => void save()} disabled={saving}
-          className="rounded-md px-4 py-1.5 text-xs text-white disabled:opacity-40"
-          style={{ background: "rgb(52 84 71)" }}>
+      <div className="dlg-foot">
+        <button onClick={onClose} className="btn-quiet">取消</button>
+        <button onClick={() => void save()} disabled={saving} className="btn-primary min-w-[104px]">
           {saving ? "保存中" : "保存设置"}
         </button>
       </div>
     </div>
+    </>
   );
 }
+

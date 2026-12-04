@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Knob, MechNumber, PowrSwitch } from "@/components/Physical";
+import { EscToClose } from "@/components/ui/EscToClose";
 import {
   DEFAULT_PREFS,
   FONTS,
@@ -12,27 +13,43 @@ import {
 } from "@/features/workspace/editorPrefs";
 
 /**
- * 编辑器设置面板（P1：马良 9 分类里的「编辑器设置」那一页）。
+ * 编辑器设置面板（马良 9 分类里的「编辑器设置」）。
  *
- * 三组：排版 / 显示 / 保存。全部落到 editorPrefs 的单一真源，
- * 改完立刻生效（CSS 变量 + 底栏条件渲染 + 自动保存定时器读的就是这份）。
+ * 三组：排版 / 显示 / 保存。全部落到 editorPrefs 单一真源，改完立刻生效。
  *
- * 2026-12-04 视觉升级：排版 8 项由滑杆换成旋钮（拖上/滚轮/方向键都能调，
- * 读数走机械数字），显示与保存的开关换成通电开关。理由是这些值本身是
- * 「连续刻度」，旋钮比滑杆更符合"在调一台机器"的手感，也省纵向空间。
+ * 2026-12-04 二次调整（实测驱动）：
+ * 1. 面板 348 → clamp(348, 21vw, 404)。348 宽塞 3 列旋钮时，
+ *    「行间距 / 字符间距」的读数和标签在 2560 上互相压字（截图可见），
+ *    所以 8 个旋钮改成 2 列 × 4 行，每格改成「旋钮 + 标签/读数」横排。
+ * 2. 顶部标题行加 Esc 关闭；原来只能点遮罩关。
+ * 3. 段落间距/缩进等的单位从标签里拆到读数里，标签只留中文。
  */
 
-function Row({ label, value, children }: { label: string; value?: string; children: React.ReactNode }) {
+/** 一格旋钮：左边盘面，右边标签 + 机械读数（读数右对齐，不再压字） */
+const KNOB_SIZE = typeof window !== "undefined" && window.innerWidth >= 2400 ? 60 : 54;
+
+function KnobCell({
+  label,
+  hint,
+  value,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  value?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <label className="flex items-center gap-3 py-1.5">
-      <span className="w-[70px] shrink-0 text-xs text-ink-2">{label}</span>
-      <span className="flex-1">{children}</span>
-      {value !== undefined && <span className="w-[56px] shrink-0 text-right text-2xs text-ink-3">{value}</span>}
-    </label>
+    <div className="flex items-center gap-3 py-2" title={hint}>
+      {children}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-xs leading-none text-ink-2">{label}</span>
+        <span className="flex items-baseline">{value}</span>
+      </div>
+    </div>
   );
 }
 
-/** 字体/字重这类三选一：凹槽里三个凸起键，选中的通电下沉 */
 function Segmented({
   label,
   options,
@@ -46,8 +63,8 @@ function Segmented({
 }) {
   return (
     <div className="flex items-center gap-3 py-1.5">
-      <span className="w-[70px] shrink-0 text-xs text-ink-2">{label}</span>
-      <div className="ph-rail flex flex-1 gap-1 p-1" role="group" aria-label={label}>
+      <span className="w-[52px] shrink-0 text-xs text-ink-2">{label}</span>
+      <div className="seg flex-1" role="group" aria-label={label}>
         {options.map((o) => (
           <button
             key={o.key}
@@ -55,7 +72,6 @@ function Segmented({
             aria-pressed={value === o.key}
             data-on={value === o.key}
             onClick={() => onChange(o.key)}
-            className="ph-btn flex-1 py-1 text-[11px] text-ink-2"
           >
             {o.label}
           </button>
@@ -67,8 +83,8 @@ function Segmented({
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="pt-1">
-      <p className="ph-emboss pb-1 font-medium">{title}</p>
+    <section className="pt-2">
+      <p className="ph-emboss pb-0.5">{title}</p>
       {children}
     </section>
   );
@@ -99,14 +115,21 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
     <>
       <div className="fixed inset-0 z-[68]" onClick={onClose} />
       <div
-        className="ph-glass fixed right-4 top-[64px] z-[70] w-[348px] p-3"
+        className="ph-glass fixed right-[clamp(8px,1vw,20px)] z-[70] flex flex-col p-3.5"
         role="dialog"
         aria-label="编辑器设置"
+        style={{
+          width: "clamp(348px, 21vw, 404px)",
+          top: "calc(var(--topbar-h) + 8px)",
+          maxHeight: "calc(100dvh - var(--topbar-h) - 24px)",
+        }}
       >
-        <div className="flex items-center pb-1.5">
-          <h3 className="font-serif text-[14px] font-semibold text-ink">编辑器设置</h3>
+        <EscToClose onClose={onClose} />
+
+        <div className="flex items-center gap-1 pb-2">
+          <h3 className="dlg-title">编辑器设置</h3>
           <button
-            className="ml-auto rounded px-1.5 text-xs text-ink-3 hover:text-ink"
+            className="btn-quiet ml-auto"
             onClick={() => {
               setP(DEFAULT_PREFS);
               writePrefs(DEFAULT_PREFS);
@@ -114,19 +137,18 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
           >
             恢复默认
           </button>
-          <button className="ml-2 text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">
+          <button className="tool-btn" onClick={onClose} aria-label="关闭">
             ✕
           </button>
         </div>
 
-        <div className="max-h-[72vh] overflow-y-auto pr-0.5">
+        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           <Group title="排版">
             <Segmented
               label="字体"
               value={t.font}
               options={FONTS.map((f) => ({
                 key: f.key,
-                // 分段键只放短名（衬线/楷体/黑体），全名进 title
                 label: f.label.split(/[（(]/)[0],
               }))}
               onChange={(k) => patchTypo({ font: k })}
@@ -142,90 +164,138 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
               onChange={(k) => patchTypo({ weight: Number(k) })}
             />
 
-            <div className="ph-rail mt-1 grid grid-cols-3 gap-y-3 px-1 py-3">
-              <Knob
+            {/* 8 个旋钮：2 列 × 4 行。旋钮 54，读数在右，密度够但不压字。 */}
+            <div className="ph-rail mt-2 grid grid-cols-2 gap-x-3 px-2.5 py-1">
+              <KnobCell
                 label="字号"
-                value={t.size}
-                min={0}
-                max={28}
-                step={1}
-                unit={t.size > 0 ? "px" : ""}
-                format={(v) => (v > 0 ? String(v) : "自动")}
-                // 0 = 跟随屏幕；1–11px 没有意义（会把正文缩成蚂蚁），拖到这区间直接抬到 12
-                onChange={(v) => patchTypo({ size: v > 0 && v < 12 ? 12 : v })}
-              />
-              <Knob
+                hint="0 = 跟随屏幕；正文默认 20.75px"
+                value={
+                  <span className="ph-mech text-xs">
+                    {t.size > 0 ? `${t.size} px` : "自动"}
+                  </span>
+                }
+              >
+                <Knob
+                  label="字号"
+                  value={t.size}
+                  min={0}
+                  max={28}
+                  step={1}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ size: v > 0 && v < 12 ? 12 : v })}
+                />
+              </KnobCell>
+
+              <KnobCell
                 label="行间距"
-                value={t.line}
-                min={1.4}
-                max={2.6}
-                step={0.1}
-                unit="x"
-                format={(v) => v.toFixed(1)}
-                onChange={(v) => patchTypo({ line: v })}
-              />
-              <Knob
+                value={<span className="ph-mech text-xs">{t.line.toFixed(1)}×</span>}
+              >
+                <Knob
+                  label="行间距"
+                  value={t.line}
+                  min={1.4}
+                  max={2.6}
+                  step={0.1}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ line: v })}
+                />
+              </KnobCell>
+
+              <KnobCell
                 label="字符间距"
-                value={t.letter}
-                min={-0.5}
-                max={3}
-                step={0.5}
-                unit={t.letter === 0 ? "" : "px"}
-                format={(v) => (v === 0 ? "标准" : String(v))}
-                onChange={(v) => patchTypo({ letter: v })}
-              />
-              <Knob
+                value={
+                  <span className="ph-mech text-xs">
+                    {t.letter === 0 ? "标准" : `${t.letter} px`}
+                  </span>
+                }
+              >
+                <Knob
+                  label="字符间距"
+                  value={t.letter}
+                  min={-0.5}
+                  max={3}
+                  step={0.5}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ letter: v })}
+                />
+              </KnobCell>
+
+              <KnobCell
                 label="段落间距"
-                value={t.para}
-                min={0}
-                max={40}
-                step={2}
-                unit="px"
-                onChange={(v) => patchTypo({ para: v })}
-              />
-              <Knob
-                label="缩进"
-                value={t.indent}
-                min={0}
-                max={3}
-                step={0.5}
-                unit="em"
-                format={(v) => v.toFixed(1)}
-                onChange={(v) => patchTypo({ indent: v })}
-              />
-              <Knob
-                label="行宽上限"
-                value={t.cap}
-                min={0}
-                max={1800}
-                step={100}
-                unit={t.cap > 0 ? "px" : ""}
-                format={(v) => (v > 0 ? String(v) : "铺满")}
-                onChange={(v) => patchTypo({ cap: v })}
-              />
-              <Knob
-                label="水平边距"
-                value={t.padH}
-                min={0}
-                max={160}
-                step={4}
-                unit={t.padH > 0 ? "px" : ""}
-                format={(v) => (v > 0 ? String(v) : "默认")}
-                onChange={(v) => patchTypo({ padH: v })}
-              />
-              <Knob
-                label="垂直边距"
-                value={t.padV}
-                min={0}
-                max={64}
-                step={2}
-                unit="px"
-                onChange={(v) => patchTypo({ padV: v })}
-              />
-              <div className="flex flex-col items-center justify-center gap-1 text-center">
-                <MechNumber value={t.size > 0 ? t.size : "自"} unit={t.size > 0 ? "px" : ""} width={2} />
-                <span className="text-[10px] leading-tight text-ink-3">当前生效字号</span>
-              </div>
+                value={<span className="ph-mech text-xs">{t.para} px</span>}
+              >
+                <Knob
+                  label="段落间距"
+                  value={t.para}
+                  min={0}
+                  max={40}
+                  step={2}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ para: v })}
+                />
+              </KnobCell>
+
+              <KnobCell label="首行缩进" value={<span className="ph-mech text-xs">{t.indent.toFixed(1)} em</span>}>
+                <Knob
+                  label="首行缩进"
+                  value={t.indent}
+                  min={0}
+                  max={3}
+                  step={0.5}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ indent: v })}
+                />
+              </KnobCell>
+
+              <KnobCell label="行宽上限" value={<span className="ph-mech text-xs">{t.cap > 0 ? `${t.cap} px` : "铺满"}</span>}>
+                <Knob
+                  label="行宽上限"
+                  value={t.cap}
+                  min={0}
+                  max={1800}
+                  step={100}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ cap: v })}
+                />
+              </KnobCell>
+
+              <KnobCell label="水平边距" value={<span className="ph-mech text-xs">{t.padH > 0 ? `${t.padH} px` : "默认"}</span>}>
+                <Knob
+                  label="水平边距"
+                  value={t.padH}
+                  min={0}
+                  max={160}
+                  step={4}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ padH: v })}
+                />
+              </KnobCell>
+
+              <KnobCell label="垂直边距" value={<span className="ph-mech text-xs">{t.padV} px</span>}>
+                <Knob
+                  label="垂直边距"
+                  value={t.padV}
+                  min={0}
+                  max={64}
+                  step={2}
+                  size={KNOB_SIZE}
+                  showLabel={false}
+                  onChange={(v) => patchTypo({ padV: v })}
+                />
+              </KnobCell>
+            </div>
+
+            {/* 生效读数：一行，别占一格旋钮 */}
+            <div className="mt-1.5 flex items-center justify-between rounded-[7px] px-1 py-1">
+              <span className="text-2xs text-ink-3">当前生效字号</span>
+              <MechNumber value={t.size > 0 ? t.size : "自动"} unit={t.size > 0 ? "px" : ""} width={4} />
             </div>
           </Group>
 
@@ -251,12 +321,13 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
               on={p.save.auto}
               onChange={(v) => patchSave({ auto: v })}
             />
-            <Row label="保存间隔">
+            <div className="flex items-center gap-3 py-1.5">
+              <span className="w-[52px] shrink-0 text-xs text-ink-2">间隔</span>
               <select
                 value={p.save.minutes}
                 onChange={(e) => patchSave({ minutes: Number(e.target.value) })}
                 disabled={!p.save.auto}
-                className="w-full rounded-md bg-input px-2 py-1 text-xs text-ink shadow-[inset_0_1px_2px_rgb(150_140_120/0.25)] disabled:opacity-50"
+                className="flex-1"
                 aria-label="保存间隔"
               >
                 <option value={1}>1 分钟</option>
@@ -264,13 +335,13 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
                 <option value={5}>5 分钟</option>
                 <option value={10}>10 分钟</option>
               </select>
-            </Row>
-            <p className="pt-0.5 text-2xs text-ink-3">
+            </div>
+            <p className="pb-1 pt-0.5 text-2xs leading-relaxed text-ink-3">
               自动保存仍走乐观锁：文件被别人改过会提示冲突，不会静默覆盖。
             </p>
           </Group>
 
-          <p className="pt-2 text-2xs text-ink-3">
+          <p className="pb-1 pt-2 text-2xs leading-relaxed text-ink-3">
             默认铺满中间栏、字号跟随屏幕。行号 / 当前行高亮 / Vim 模式我方编辑器不支持，不摆。
           </p>
         </div>
@@ -278,3 +349,4 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
     </>
   );
 }
+

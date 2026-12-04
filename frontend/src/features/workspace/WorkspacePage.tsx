@@ -27,6 +27,7 @@ import {
 } from "@/components/icons";
 import { ContextMenu, type MenuItem } from "@/components/menu/ContextMenu";
 import { GlassButton, MechNumber } from "@/components/Physical";
+import { EscToClose } from "@/components/ui/EscToClose";
 import { WholeArchivePanel } from "@/features/archive/WholeArchivePanel";
 import { AssetCard } from "@/features/assets/AssetCard";
 import { AssetEditor } from "@/features/assets/AssetEditor";
@@ -206,13 +207,17 @@ export function WorkspacePage({ user }: { user: User }) {
     return onPrefsChange(() => setPrefs(readPrefs()));
   }, []);
   const leftMin = vw < 1100 ? 180 : 196;
-  const leftMax = Math.round(Math.min(360, Math.max(240, vw * 0.3)));
+  // 左栏随屏长：1440 → 320（马良真值），1920 → 340，2560 → 380。
+  // 上限放开到 400，否则 27" 上拖不动（原来 min(360,...) 把上限焊死）。
+  const leftMax = Math.round(Math.min(400, Math.max(240, vw * 0.32)));
   const [leftWidth, setLeftWidth] = useState(() => {
     const saved = (() => {
       try { return Number(localStorage.getItem("moan:leftWidth")) || 0; } catch { return 0; }
     })();
-    if (saved > 0) return Math.max(168, Math.min(360, saved));
-    // 马良左栏固定 320；窄屏按比例收，1440 下取 320
+    if (saved > 0) return Math.max(168, Math.min(400, saved));
+    // 马良左栏固定 320；窄屏按比例收；大屏自然长到 340/380。
+    if (window.innerWidth >= 2400) return 380;
+    if (window.innerWidth >= 1700) return 340;
     return window.innerWidth >= 1360 ? 320 : Math.round(Math.max(196, window.innerWidth * 0.19));
   });
   const leftDrag = useRef(false);
@@ -962,21 +967,23 @@ export function WorkspacePage({ user }: { user: User }) {
   return (
     <div className="flex h-full flex-col bg-bg" data-immersive={immersive ? "1" : undefined}>
       {immersive && <span className="wb-exit-hint">全景沉浸 · Esc 退出</span>}
-      {/* ========== 顶栏 56px（马良：左作品名 / 中图标模式条 / 右状态） ========== */}
-      <header className="wb-topbar flex h-topbar shrink-0 items-center gap-2 border-b border-line px-4">
-        {/* 左段 */}
+      {/* ========== 顶栏（马良：左作品名 / 中模式条 / 右状态） ========== */}
+      <header className="wb-topbar flex h-topbar shrink-0 items-center gap-2 px-3 lg:px-4">
+        {/* 左段：作品名（衬线，像书脊上的字） */}
         <Link
           to="/"
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[15px] font-medium text-ink hover:bg-line/50"
+          className="group flex min-w-0 items-center gap-1.5 rounded-[7px] px-2 py-1 text-ink transition-colors hover:bg-line/40"
         >
-          {book?.name ?? "…"}
-          <IconChevronDown size={14} className="text-ink-3" />
+          <span className="max-w-[16em] truncate font-serif text-[clamp(15px,0.2vw+12.3px,18px)] font-semibold tracking-[0.02em]">
+            {book?.name ?? "…"}
+          </span>
+          <IconChevronDown size={14} className="shrink-0 text-ink-3 transition-transform group-hover:translate-y-[1px]" />
         </Link>
         <button className="topbar-btn" title="设置" onClick={() => setSettingsOpen(true)}>
-          <IconGear size={15} />
+          <IconGear size={16} />
         </button>
         <button className="topbar-btn" title="备份 / 恢复（整书）" onClick={() => void showBookBackups()}>
-          <IconSave size={15} />
+          <IconSave size={16} />
         </button>
         <button
           className="topbar-btn"
@@ -1030,13 +1037,12 @@ export function WorkspacePage({ user }: { user: User }) {
                   if (m.key !== "outline") setOutline(null);
                   if (m.key !== "assets") setAsset(null);
                 }}
-                className="mode-pill px-2.5 text-sm"
+                className="mode-pill px-3"
                 style={{
-                  height: 40,
+                  height: "calc(var(--topbar-h) - 16px)",
                   // 宽度按马良实测（82/110/82/112/82/82）；不写死会被内容压窄，
                   // 之前实测只有 66/92/66/83/66/66，一列按钮参差不齐。
                   minWidth: m.w,
-                  fontSize: 14,
                 }}
                 data-on={on}
                 aria-label={m.label}
@@ -1070,18 +1076,16 @@ export function WorkspacePage({ user }: { user: User }) {
           >
             <IconChart size={15} />
           </GlassButton>
-          <span className="topbar-mech hidden md:inline-flex">
+          <span className="topbar-mech mr-1 hidden items-center gap-1.5 md:inline-flex" title="本章字数">
+            <span className="text-2xs tracking-[0.12em] text-ink-4">本章</span>
             <MechNumber value={curWords} unit="字" width={4} />
           </span>
-          <GlassButton className="topbar-btn" title="设置" onClick={() => setSettingsOpen(true)}>
-            <IconGear size={15} />
-          </GlassButton>
           <button
             onClick={() => void save()}
             disabled={saving || activeCh == null}
-            className="btn-primary flex h-10 min-w-[84px] items-center justify-center gap-1.5 px-3 text-sm text-white disabled:opacity-40"
+            className="btn-primary ml-1 min-w-[88px]"
           >
-            <IconSave size={14} />
+            <IconSave size={15} />
             {saving ? "保存中" : "保存"}
           </button>
         </div>
@@ -1111,12 +1115,10 @@ export function WorkspacePage({ user }: { user: User }) {
                   key={k}
                   onClick={() => setMode(k)}
                   title={label}
-                  className={
-                    "sidebar-tab flex h-7 flex-1 items-center justify-center gap-1 whitespace-nowrap text-[14px] leading-none"
-                  }
+                  className="sidebar-tab flex-1 gap-1.5 whitespace-nowrap"
                   data-on={mode === k}
                 >
-                  <Ico size={14} />
+                  <Ico size={15} />
                   {/* 左栏被拖窄时只留图标，避免「设/定」竖排 */}
                   <span className={leftWidth < 230 ? "hidden" : ""}>{label}</span>
                 </button>
@@ -1126,17 +1128,19 @@ export function WorkspacePage({ user }: { user: User }) {
             {/* 搜索行 + 绿色加号 */}
             <div className="flex items-center gap-2 px-3 py-2.5">
               <div className="relative flex-1">
-                <IconSearch size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+                <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
                 <input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="搜索章节..."
-                  className="w-full rounded-md bg-input py-1.5 pl-8 pr-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:ring-1 focus:ring-accent/40"
+                  placeholder="搜索章节…"
+                  aria-label="搜索章节"
+                  className="search-field w-full"
                 />
               </div>
               <button
                 className="plus-btn"
                 title={mode === "assets" ? "新建（设定/角色/悬念）" : "新建"}
+                aria-label={mode === "assets" ? "新建设定" : "新建章节"}
                 onClick={(e) => {
                   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                   if (mode === "assets") {
@@ -1150,8 +1154,8 @@ export function WorkspacePage({ user }: { user: User }) {
               </button>
             </div>
 
-            {/* 工具行（马良实测：54×28 带短文字 / 11px / r5） */}
-            <div className="flex items-center gap-1 px-3 pb-2">
+            {/* 工具行（马良实测：54×28 带短文字）——高频三项带字，低频三项只留图标 */}
+            <div className="flex items-center gap-1 px-3 pb-2.5">
               <button
                 className="lbtn"
                 title={`排序：${chapterSortDesc ? "章号倒序" : "章号正序"}（点击切换）`}
@@ -1168,28 +1172,35 @@ export function WorkspacePage({ user }: { user: User }) {
                 <IconDoc size={13} />
                 <span>档案</span>
               </button>
+              <span className="mx-0.5 h-4 w-px shrink-0 bg-line" aria-hidden />
               <button
-                className="lbtn"
-                title="说明：文件即真源，章节存 chapters/第NN章.md；每次保存在章节目录留 .bak 版本，可在章节菜单「版本历史」恢复"
+                className="tool-btn"
+                title="说明：文件即真源，章节存 chapters/第NN章.md；保存会留 .bak 版本，可在章节菜单「版本历史」恢复"
+                aria-label="存储说明"
                 onClick={() => setMsg("说明：正文存 chapters/第NN章.md（文件是真源）；保存会自动留 .bak 版本，" +
                   "章节菜单「版本历史/恢复」可回滚；顶栏备份按钮可整书打包/恢复")}
               >
-                <IconInfo size={13} />
-              </button>
-              <button className="lbtn" title="删除当前章节" onClick={() => void deleteActiveChapter()}>
-                <IconTrash size={13} />
-                <span>删除</span>
+                <IconInfo size={14} />
               </button>
               <button
-                className="lbtn"
+                className="tool-btn hover:!text-danger"
+                title="删除当前章节"
+                aria-label="删除当前章节"
+                onClick={() => void deleteActiveChapter()}
+              >
+                <IconTrash size={14} />
+              </button>
+              <button
+                className="tool-btn"
                 data-on={multiMode}
                 title="多章编辑：勾选多章后批量导出/删除"
+                aria-label="多章编辑"
                 onClick={() => {
                   setMultiMode((v) => !v);
                   setMultiSel(new Set());
                 }}
               >
-                <span>多选</span>
+                <IconCheck size={14} />
               </button>
             </div>
 
@@ -1319,28 +1330,29 @@ export function WorkspacePage({ user }: { user: User }) {
               ) : (
                 <>
                   {/* 卷分组行（马良实测：228×38 / 16px） */}
-                  <div className="group flex h-[38px] w-full items-center gap-1.5 px-3">
+                  <div className="group volume-row mt-1">
                     <button
                       onClick={() => setVolOpen((v) => !v)}
                       className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                      aria-expanded={volOpen}
                     >
                       <IconChevronDown
-                        size={12}
+                        size={13}
                         className={"text-ink-3 transition-transform " + (volOpen ? "" : "-rotate-90")}
                       />
-                      <span className="text-[15px] font-medium tracking-[0.01em] text-ink">第一卷</span>
-                      <span className="ml-auto text-2xs text-ink-3">{chapters.length}章</span>
+                      <span className="volume-title">第一卷</span>
+                      <span className="ml-auto text-2xs mono-num text-ink-4">{chapters.length} 章</span>
                     </button>
                     <button
                       onClick={(e) => {
                         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                         setMenu({ kind: "vol", x: r.left, y: r.bottom + 2 });
                       }}
-                      className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"
+                      className="tool-btn shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       aria-label="卷操作：第一卷"
                       title="卷操作"
                     >
-                      <IconMore size={12} />
+                      <IconMore size={13} />
                     </button>
                   </div>
 
@@ -1351,7 +1363,7 @@ export function WorkspacePage({ user }: { user: User }) {
                         <li key={c.id} className="group">
                           <div
                             className={
-                              "flex h-[38px] w-full items-center gap-2 px-3 " +
+                              "chapter-row " +
                               (activeCh === c.number && !showingCard ? "row-active" : "") +
                               (multiSel.has(c.number) ? " bg-line/30" : "")
                             }
@@ -1385,11 +1397,14 @@ export function WorkspacePage({ user }: { user: User }) {
                               }}
                               className="flex min-w-0 flex-1 items-center gap-2 text-left"
                             >
-                              <span className="flex-1 truncate text-[12px] font-medium text-ink">
-                                {c.title || `第${c.number}章`}
+                              <span className="shrink-0 text-2xs mono-num text-ink-4">
+                                {String(c.number).padStart(2, "0")}
                               </span>
-                              <span className="shrink-0 text-2xs text-ink-3">
-                                {(c.number === activeCh ? curWords : c.word_count).toLocaleString()}字
+                              <span className="chapter-title flex-1 truncate">
+                                {stripChapterNo(c.title) || "未命名"}
+                              </span>
+                              <span className="chapter-words shrink-0 mono-num">
+                                {(c.number === activeCh ? curWords : c.word_count).toLocaleString()}
                               </span>
                               <GateBadge gate={gateStatus.get(c.number) ?? null} />
                             </button>
@@ -1398,11 +1413,11 @@ export function WorkspacePage({ user }: { user: User }) {
                                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                                 setMenu({ kind: "ch", x: r.left, y: r.bottom + 2, ch: c.number });
                               }}
-                              className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"
+                              className="tool-btn shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                               aria-label={`章节操作：第${c.number}章`}
                               title="章节操作"
                             >
-                              <IconMore size={12} />
+                              <IconMore size={13} />
                             </button>
                           </div>
                         </li>
@@ -1493,26 +1508,39 @@ export function WorkspacePage({ user }: { user: User }) {
             />
           ) : (
             <>
-              {/* 正文头（马良：大号灰章号 + 24px 章名 + 右侧图标文字按钮） */}
-              <div className="reading-area flex flex-wrap items-end gap-x-3 gap-y-1 pb-4 pt-6">
-                <span className="text-xl font-normal text-ink-3">
-                  {activeCh != null ? String(activeCh).padStart(2, "0") : "--"}
-                </span>
-                <h1 className="min-w-0 truncate whitespace-nowrap font-serif text-xl font-semibold text-ink">
-                  {activeCh != null
-                    ? stripChapterNo(curCh?.title) || "未命名"
-                    : "未选择章节"}
-                </h1>
-                <div className="ml-auto flex flex-wrap items-center justify-end gap-1 pb-1">
-                  {/* Aa 排版：改 CSS 变量（字号/行距/段距/字距/缩进/行宽上限），localStorage 记忆 */}
-                  <button
-                    onClick={() => setTypoOpen(true)}
-                    className="abtn"
-                    title="排版设置（字号 / 行距 / 段距 / 字距 / 首行缩进 / 行宽上限）"
-                    aria-label="排版设置"
-                  >
-                    <span className="font-serif text-[13px] font-semibold">Aa</span>
-                  </button>
+              {/* 正文头（马良：大号灰章号 + 章名 + 右侧图标文字按钮）
+                  两行：上行「章号 + 章名」同一基线，下行「卷/字数/保存态 + 动作条」 */}
+              <header className="chap-head reading-area">
+                <div className="chap-line">
+                  <span className="chap-no shrink-0" aria-hidden>
+                    {activeCh != null ? String(activeCh).padStart(2, "0") : "--"}
+                  </span>
+                  <h1 className="chap-title">
+                    {activeCh != null
+                      ? stripChapterNo(curCh?.title) || "未命名"
+                      : "未选择章节"}
+                  </h1>
+                </div>
+                <div className="chap-rail">
+                  <p className="chap-meta">
+                    <span>第一卷</span>
+                    <span aria-hidden>·</span>
+                    <span className="mono-num">{(activeCh != null ? curWords : 0).toLocaleString()} 字</span>
+                    <span aria-hidden>·</span>
+                    <span className={dirty ? "text-[rgb(150_108_52)]" : ""}>
+                      {dirty ? "有未保存修改" : saving ? "保存中…" : "已保存"}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {/* Aa 排版：改 CSS 变量（字号/行距/段距/字距/缩进/行宽上限），localStorage 记忆 */}
+                    <button
+                      onClick={() => setTypoOpen(true)}
+                      className="abtn"
+                      title="排版设置（字号 / 行距 / 段距 / 字距 / 首行缩进 / 行宽上限）"
+                      aria-label="排版设置"
+                    >
+                      <span className="font-serif text-[1.05em] font-semibold leading-none">Aa</span>
+                    </button>
                   {/* 文风检查：本章 vs 文风基准样本（engine style_guard 判据） */}
                   <button
                     onClick={() => setStyleOpen(true)}
@@ -1568,8 +1596,9 @@ export function WorkspacePage({ user }: { user: User }) {
                   >
                     <IconMore size={14} />
                   </button>
+                  </div>
                 </div>
-              </div>
+              </header>
 
               {/* 超字数提示条（权威规格：超 3000 字提醒；淡底 + info SVG + 不再提醒） */}
               {prefs.view.showWordTip && curWords > 3000 && !wordTipClosed && (
@@ -1945,16 +1974,23 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* ========== 底栏 32px（规格：马良目录侧栏拆解.md 底部状态栏）
           三段：左(头像/工具) | 中(章节状态·体检) | 右(阅读复核·写作诊断·总字数) ========== */}
       <footer
-        className={`${bottomHidden || !prefs.view.showBottom ? "hidden" : "flex"} h-bottombar shrink-0 items-center gap-3 border-t border-line px-4 text-2xs text-ink-2`}
+        className={`${bottomHidden || !prefs.view.showBottom ? "hidden" : "flex"} statusbar shrink-0`}
       >
         <span className="text-ink-3">{user.display_name || user.username}</span>
-        <span className="text-line">|</span>
+        <span className="h-3 w-px bg-line" aria-hidden />
         {/* 中段：状态点 + 章节信息 + 体检 */}
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" />
-          {activeCh != null
-            ? `第${activeCh}章 ${stripChapterNo(curCh?.title)} ${curWords.toLocaleString()}字`
-            : "未选择章节"}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+          <span className="truncate">
+            {activeCh != null
+              ? `第${activeCh}章 ${stripChapterNo(curCh?.title)}`
+              : "未选择章节"}
+          </span>
+          {activeCh != null && (
+            <span className="mono-num shrink-0 text-ink-4">
+              {curWords.toLocaleString()} 字
+            </span>
+          )}
         </span>
         <button
           className="bbtn"
@@ -1962,7 +1998,7 @@ export function WorkspacePage({ user }: { user: User }) {
           disabled={activeCh == null}
           onClick={() => void checkChapterGate()}
         >
-          <span>⚠</span>体检
+          <IconSearch size={11} />体检
         </button>
         {dirty && <span className="text-danger">未保存</span>}
 
@@ -1985,14 +2021,14 @@ export function WorkspacePage({ user }: { user: User }) {
             <IconCheck size={11} />
             写作诊断 {genResult ? (genResult.pass ? "通过" : "未通过") : 0}
           </button>
-          <span className="flex items-center gap-1">
-            ▤
-            <IconChevronDown size={11} className="text-ink-3" />
+          <span className="flex items-center gap-1 text-ink-4">
+            <IconDoc size={11} />
+            <IconChevronDown size={11} />
           </span>
           {prefs.view.showWords && (
             <span className="flex items-center gap-1">
-              总字数: <MechNumber value={totalWords} unit="字" width={5} />
-              <IconChevronDown size={11} className="text-ink-3" />
+              总字数 <MechNumber value={totalWords} unit="字" width={5} />
+              <IconChevronDown size={11} className="text-ink-4" />
             </span>
           )}
         </span>
@@ -2087,28 +2123,23 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* 工具面板：照马良「创作小工具」三分组（资料与规划 / 质量与检测 / 安全与备份）
           只放我方真有动作的项：没有的能力不摆出来，不做死按钮。 */}
       {toolsOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/10" onClick={() => setToolsOpen(false)}>
+        <div className="scrim z-40 flex items-center justify-center p-3" onClick={() => setToolsOpen(false)}>
           <div
-            className="w-[min(460px,calc(100vw-24px))] overflow-hidden"
+            className="dlg flex w-[min(520px,calc(100vw-24px))] flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-label="创作小工具"
-            style={{
-              // 马良实测：460×700 / r11 / bg rgb(250,247,241) / shadow 0 10px 36px rgba(51,52,56,.1)
-              height: "min(700px, 88vh)",
-              borderRadius: 11,
-              background: "rgb(250 247 241 / 0.94)",
-              backdropFilter: "blur(14px) saturate(1.1)",
-              WebkitBackdropFilter: "blur(14px) saturate(1.1)",
-              boxShadow:
-                "0 10px 36px rgba(51,52,56,0.10), inset 0 1px 0 rgba(255,255,255,0.9)",
-            }}
+            style={{ maxHeight: "min(680px, 88vh)" }}
           >
-            <div className="flex items-center border-b border-line/70 px-4 py-3">
-              <h3 className="font-serif text-[15px] font-semibold text-ink">创作小工具</h3>
-              <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setToolsOpen(false)} aria-label="关闭">✕</button>
+            <EscToClose onClose={() => setToolsOpen(false)} />
+            <div className="dlg-head">
+              <h3 className="dlg-title">创作小工具</h3>
+              <span className="dlg-sub">全部在本地执行</span>
+              <button className="tool-btn ml-auto" onClick={() => setToolsOpen(false)} aria-label="关闭">
+                <IconClose size={15} />
+              </button>
             </div>
-            <div className="h-[calc(100%-53px)] overflow-y-auto p-2">
+            <div className="dlg-body tool-sheet min-h-0 flex-1 overflow-y-auto p-2">
               {(
                 [
                   [
@@ -2151,8 +2182,8 @@ export function WorkspacePage({ user }: { user: User }) {
                   ],
                 ] as [string, [string, () => void][]][]
               ).map(([group, items]) => (
-                <section key={group} className="mb-1">
-                  <p key={group} className="ph-emboss px-3 pb-1 pt-2">{group}</p>
+                <section key={group} className="mb-2 last:mb-0">
+                  <p className="tool-group">{group}</p>
                   {items.map(([label, act]) => (
                     <button
                       key={label}
@@ -2160,7 +2191,7 @@ export function WorkspacePage({ user }: { user: User }) {
                         setToolsOpen(false);
                         act();
                       }}
-                      className="block w-full rounded px-3 py-1.5 text-left text-xs text-ink-2 transition-colors hover:bg-line/60"
+                      className="menu-item tool-item"
                     >
                       {label}
                     </button>
@@ -2221,12 +2252,13 @@ export function WorkspacePage({ user }: { user: User }) {
         <>
           <div className="fixed inset-0 z-[68]" onClick={() => setModeMenu(null)} />
           <div
-            className="ph-glass fixed z-[70] w-[224px] p-1"
-            style={{ left: Math.min(modeMenu.x, window.innerWidth - 240), top: modeMenu.y }}
+            className="menu-pop fixed z-[70] w-[clamp(224px,16vw,268px)] py-1.5"
+            style={{ left: Math.min(modeMenu.x, window.innerWidth - 280), top: modeMenu.y }}
             role="menu"
             aria-label="模式"
           >
-            <p className="ph-emboss px-2 pb-1 pt-1.5">写作模式</p>
+            <EscToClose onClose={() => setModeMenu(null)} />
+            <p className="ph-emboss px-2.5 pb-1 pt-1">写作模式</p>
             {(
               [
                 ["多章编辑", "目录里一次选多章批量导出/删除", "multi", false],
@@ -2266,7 +2298,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   }
                   setModeMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-ink-2 transition-colors hover:bg-black/[0.04] disabled:cursor-default disabled:opacity-45"
+                className="menu-item"
               >
                 <span className="flex-1">{label}</span>
                 {disabled ? (

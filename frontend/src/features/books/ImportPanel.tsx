@@ -8,6 +8,8 @@ import { useRef, useState } from "react";
 
 import { api } from "@/api/client";
 
+import { EscToClose } from "@/components/ui/EscToClose";
+import { IconClose } from "@/components/icons";
 type Preview = {
   mode: "heading" | "length";
   note: string;
@@ -88,22 +90,23 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/10" onClick={onClose}>
+    <div className="scrim z-50 flex items-center justify-center p-3" onClick={onClose}>
       <div
         className="flex max-h-[84dvh] w-[min(660px,calc(100vw-24px))] flex-col overflow-hidden dlg"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="导入旧稿"
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
-          <h3 className="font-serif text-[15px] font-semibold text-ink">导入旧稿</h3>
-          <span className="text-2xs text-ink-3">txt / md，自动拆章</span>
-          <button className="ml-auto text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">
-            ✕
+        <EscToClose onClose={onClose} />
+        <div className="dlg-head">
+          <h3 className="dlg-title">导入旧稿</h3>
+          <span className="dlg-sub">txt / md，自动拆章</span>
+          <button className="tool-btn ml-auto" onClick={onClose} aria-label="关闭">
+            <IconClose size={15} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="dlg-body">
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => inputRef.current?.click()}
@@ -111,7 +114,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
             >
               选择文件
             </button>
-            <span className="truncate text-2xs text-ink-3">
+            <span className="dlg-sub truncate">
               {file ? `${file.name} · ${fmtSize(file.size)}` : "还没有选文件"}
             </span>
             <input
@@ -183,7 +186,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
               <p className="text-xs text-ink">
                 将拆成 <span className="font-mono">{preview.count}</span> 章，共{" "}
                 <span className="font-mono">{preview.total_chars.toLocaleString()}</span> 字
-                <span className="ml-2 text-2xs text-ink-3">{preview.note}</span>
+                <span className="dlg-sub ml-2">{preview.note}</span>
               </p>
               <ul className="mt-2 max-h-56 overflow-y-auto">
                 {preview.chapters.map((c) => (
@@ -211,7 +214,7 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
         )}
 
         <div className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2">
-          <span className="text-2xs text-ink-3">导入只写新书，不会动已有内容</span>
+          <span className="dlg-sub">导入只写新书，不会动已有内容</span>
           <button
             disabled={busy === "import" || !preview}
             onClick={() => void doImport()}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { Task } from "@/api/types";
+import { IconRefresh } from "@/components/icons";
 
 /** 任务步骤顺序（对齐 ainovel-cli 的 step 级 checkpoint） */
 const STEPS = ["plan", "draft", "check", "commit"];
@@ -19,7 +20,17 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "取消",
 };
 
-/** 任务面板：列表 + 选中任务的 step 进度与事件流 */
+function fmtTime(s: string | null): string {
+  if (!s) return "—";
+  return s.replace("T", " ").slice(5, 16);
+}
+
+/**
+ * 任务面板（运行记录页 + 工作台「任务」模式共用）。
+ *
+ * 视觉：一行一个任务条（状态点 + 类型 + 进度条 + 时间），点开看 step 链与事件。
+ * 原来的 ❖ 字符当图标、裸文本当进度，现在换成点/条/等宽数字。
+ */
 export function TasksPanel() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [sel, setSel] = useState<string | null>(null);
@@ -78,95 +89,107 @@ export function TasksPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center gap-3 px-6 py-3">
-        <h2 className="font-serif text-lg font-semibold">任务</h2>
-        <span className="text-xs text-ink-3">{tasks.length} 条</span>
-        <button onClick={() => void load()} className="ml-auto text-sm text-ink-3 hover:text-ink">
+    <div className="flex flex-col">
+      <div className="books-bar !mt-0">
+        <div className="flex items-baseline gap-2.5">
+          <h2 className="books-bar-title">任务</h2>
+          <span className="books-count mono-num">{tasks.length} 条</span>
+        </div>
+        <button onClick={() => void load()} className="btn-ghost">
+          <IconRefresh size={14} />
           刷新
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-10">
-        {err && <p className="mb-3 text-sm text-danger">{err}</p>}
-        {loading && <p className="text-sm text-ink-3">加载中…</p>}
-        {!loading && tasks.length === 0 && (
-          <p className="text-sm text-ink-3">还没有任务。生成草稿时会自动建任务。</p>
-        )}
+      {err && (
+        <p className="mb-3 rounded-[7px] bg-[rgb(246_232_233)] px-3 py-2 text-sm text-danger" role="alert">
+          {err}
+        </p>
+      )}
 
-        <ul className="mb-6">
+      {loading ? (
+        <p className="flex items-center gap-2 py-10 text-ink-3">
+          <span className="loading-dots" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+          加载中…
+        </p>
+      ) : tasks.length === 0 ? (
+        <div className="empty-plate flex flex-col items-center px-8 py-16 text-center">
+          <p className="empty-kicker">暂无任务</p>
+          <p className="mt-2 font-serif text-lg text-ink">这里会记录每一次生成</p>
+          <p className="mt-2 max-w-[32em] text-sm leading-relaxed text-ink-3">
+            整章生成、润色、体检都会建一条任务，按构思 → 写稿 → 校验 → 提交四步留 checkpoint，
+            失败可以重试，进行中可以取消。
+          </p>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
           {tasks.map((t) => (
             <li key={t.id}>
               <button
                 onClick={() => setSel(t.id)}
-                className={
-                  "flex w-full items-baseline gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors " +
-                  (sel === t.id ? "bg-active font-semibold text-ink" : "text-ink-2 hover:bg-line/60")
-                }
+                className={"task-item " + (sel === t.id ? "is-on" : "")}
               >
-                <span className="text-xs text-ink-3">{STATUS_LABEL[t.status] ?? t.status}</span>
-                <span className="flex-1 truncate">{t.kind}</span>
-                <span className="text-xs text-ink-3">{t.progress}%</span>
+                <span className={"task-dot status-" + t.status} aria-hidden />
+                <span className="task-status">{STATUS_LABEL[t.status] ?? t.status}</span>
+                <span className="task-kind">{t.kind}</span>
+                <span className="task-step">{t.step || "—"}</span>
+                <span className="task-bar" aria-hidden>
+                  <span style={{ width: `${Math.max(2, Math.min(100, t.progress))}%` }} />
+                </span>
+                <span className="task-pct mono-num">{t.progress}%</span>
+                <span className="task-time mono-num">{fmtTime(t.created_at)}</span>
               </button>
             </li>
           ))}
         </ul>
+      )}
 
-        {detail && (
-          <section>
-            <h3 className="mb-3 flex items-center gap-2 font-serif text-base font-semibold text-ink">
-              <span className="text-xs text-ink-3">❖</span>步骤进度
-            </h3>
-            {/* step 级 checkpoint 可视化 */}
-            <ol className="mb-6 flex items-center gap-2">
-              {STEPS.map((s, i) => {
-                const st = stepState(detail.task, s);
-                return (
-                  <li key={s} className="flex items-center gap-2">
-                    <span
-                      className={
-                        "rounded-full px-3 py-1 text-xs " +
-                        (st === "done"
-                          ? "bg-active text-accent"
-                          : st === "current"
-                            ? "bg-ink text-white"
-                            : "bg-line/60 text-ink-3")
-                      }
-                    >
-                      {STEP_LABEL[s]}
-                    </span>
-                    {i < STEPS.length - 1 && <span className="text-xs text-ink-3">→</span>}
-                  </li>
-                );
-              })}
-            </ol>
+      {detail && (
+        <section className="mt-6">
+          <p className="ph-emboss mb-3">步骤进度</p>
+          <ol className="step-chain">
+            {STEPS.map((s, i) => {
+              const st = stepState(detail.task, s);
+              return (
+                <li key={s} className="flex items-center gap-2">
+                  <span className="step-node" data-state={st}>
+                    <span className="step-mark" aria-hidden />
+                    {STEP_LABEL[s]}
+                  </span>
+                  {i < STEPS.length - 1 && <span className="step-line" aria-hidden />}
+                </li>
+              );
+            })}
+          </ol>
 
-            {detail.task.error && (
-              <p className="mb-4 rounded-md bg-line/60 px-3 py-2 text-sm text-danger">{detail.task.error}</p>
-            )}
+          {detail.task.error && (
+            <p className="mb-4 rounded-[7px] bg-[rgb(246_232_233)] px-3 py-2 text-sm leading-relaxed text-danger">
+              {detail.task.error}
+            </p>
+          )}
 
-            <h3 className="mb-2 flex items-center gap-2 font-serif text-base font-semibold text-ink">
-              <span className="text-xs text-ink-3">❖</span>事件
-            </h3>
-            <ul className="space-y-1">
-              {detail.events.length === 0 && <li className="text-sm text-ink-3">（无）</li>}
+          <p className="ph-emboss mb-2 mt-5">事件</p>
+          {detail.events.length === 0 ? (
+            <p className="text-sm text-ink-3">（无）</p>
+          ) : (
+            <ul className="event-list">
               {detail.events.map((e, i) => (
-                <li key={i} className="text-sm text-ink-2">
-                  <span className="mr-2 text-xs text-ink-3">{e.at.slice(11, 19)}</span>
-                  {e.message}
+                <li key={i}>
+                  <span className="event-time mono-num">{e.at.slice(11, 19)}</span>
+                  <span className="event-msg">{e.message}</span>
                 </li>
               ))}
             </ul>
+          )}
 
-            <h3 className="mb-2 mt-6 flex items-center gap-2 font-serif text-base font-semibold text-ink">
-              <span className="text-xs text-ink-3">❖</span>checkpoint
-            </h3>
-            <pre className="overflow-x-auto whitespace-pre-wrap text-xs text-ink-2">
-              {JSON.stringify(detail.task.checkpoint, null, 2)}
-            </pre>
-          </section>
-        )}
-      </div>
+          <p className="ph-emboss mb-2 mt-5">checkpoint</p>
+          <pre className="code-well">{JSON.stringify(detail.task.checkpoint, null, 2)}</pre>
+        </section>
+      )}
     </div>
   );
 }

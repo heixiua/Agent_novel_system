@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 
+import { EscToClose } from "@/components/ui/EscToClose";
+import { IconClose } from "@/components/icons";
 type Backup = { name: string; size_mb: number; mtime: string };
 
 type Props = {
@@ -73,22 +75,23 @@ export function BackupPanel({ bookId, bookName, onClose, onRestored, onExport }:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/10" onClick={onClose}>
+    <div className="scrim z-50 flex items-center justify-center p-3" onClick={onClose}>
       <div
         className="flex max-h-[82dvh] w-[min(620px,calc(100vw-24px))] flex-col overflow-hidden dlg"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="备份与恢复"
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
-          <h3 className="font-serif text-[15px] font-semibold text-ink">备份 / 恢复</h3>
-          <span className="truncate text-2xs text-ink-3">《{bookName}》</span>
-          <button className="ml-auto text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">
-            ✕
+        <EscToClose onClose={onClose} />
+        <div className="dlg-head">
+          <h3 className="dlg-title">备份 / 恢复</h3>
+          <span className="dlg-sub truncate">《{bookName}》</span>
+          <button className="tool-btn ml-auto" onClick={onClose} aria-label="关闭">
+            <IconClose size={15} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="dlg-body">
           {loading ? (
             <p className="text-xs text-ink-3">读取中…</p>
           ) : items.length === 0 ? (

@@ -84,6 +84,7 @@ export function Knob({
   size = 58,
   onChange,
   format,
+  showLabel = true,
 }: {
   value: number;
   min: number;
@@ -94,6 +95,8 @@ export function Knob({
   size?: number;
   onChange: (v: number) => void;
   format?: (v: number) => string;
+  /** 面板里改成「旋钮 + 右侧标签」横排时置 false，避免标签重复 */
+  showLabel?: boolean;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ y: number; v: number } | null>(null);
@@ -162,7 +165,7 @@ export function Knob({
   const end = start + ratio * SWEEP;
 
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className={showLabel ? "flex flex-col items-center gap-1" : "flex items-center"}>
       <div
         ref={ref}
         role="slider"
@@ -221,10 +224,12 @@ export function Knob({
           <circle cx={c} cy={c} r="3.2" fill="rgb(70 99 86 / 0.85)" />
         </svg>
       </div>
-      <div className="flex items-center gap-1">
-        <span className={`text-[10px] ${active ? "text-[rgb(52,84,71)]" : "text-[rgb(120,120,126)]"}`}>{label}</span>
-        <MechNumber value={format ? format(value) : value} unit={unit} width={2} />
-      </div>
+      {showLabel && (
+        <div className="flex items-center gap-1">
+          <span className={`text-[10px] ${active ? "text-[rgb(52,84,71)]" : "text-[rgb(120,120,126)]"}`}>{label}</span>
+          <MechNumber value={format ? format(value) : value} unit={unit} width={2} />
+        </div>
+      )}
     </div>
   );
 }
@@ -245,25 +250,19 @@ export function DrawerCard({
   className?: string;
 }) {
   return (
-    <div className={`ph-lift rounded-xl bg-[rgb(255_253_247/0.6)] ${className}`}>
+    <div className={`doc-drawer ${className}`}>
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+        className="doc-drawer-head"
       >
         <span className="min-w-0 flex-1">{head}</span>
-        <span
-          aria-hidden
-          className="shrink-0 text-[10px] text-[rgb(140,140,146)] transition-transform duration-200"
-          style={{ transform: open ? "rotate(90deg)" : "none" }}
-        >
-          ▶
-        </span>
+        <span aria-hidden className="doc-caret" data-open={open} />
       </button>
-      <div className="ph-drawer" data-open={open}>
+      <div className="doc-drawer-body" data-open={open}>
         <div>
-          <div className="px-3 pb-3">{children}</div>
+          <div>{children}</div>
         </div>
       </div>
     </div>

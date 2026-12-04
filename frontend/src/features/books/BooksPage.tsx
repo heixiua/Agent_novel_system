@@ -3,9 +3,38 @@ import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import type { Book, User } from "@/api/types";
 import { ImportPanel } from "@/features/books/ImportPanel";
+import { IconClose, IconPlus, IconTrash } from "@/components/icons";
 
 type TrashItem = { slug: string; name: string; genre: string; deleted_at: string | null; bytes: number };
 
+/** 阶段名：后端存的是英文枚举，界面上给人看 */
+const PHASE_LABEL: Record<string, string> = {
+  drafting: "起草中",
+  outlining: "搭纲中",
+  revising: "修订中",
+  done: "已完结",
+};
+
+function when(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return iso.slice(0, 16).replace("T", " ");
+  const diff = Date.now() - t.getTime();
+  const day = 86400000;
+  if (diff < 60000) return "刚刚";
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
+  if (diff < day) return `${Math.floor(diff / 3600000)} 小时前`;
+  if (diff < day * 7) return `${Math.floor(diff / day)} 天前`;
+  return `${t.getMonth() + 1} 月 ${t.getDate()} 日`;
+}
+
+/**
+ * 书架（2026-12-04 视觉重构）
+ *
+ * 结构没动：列出书 → 点进工作台 / 新建 / 导入旧稿 / 回收站 / 运行记录 / 退出。
+ * 变化：报头 + 书库网格（书卡有厚度、书脊、题材与阶段标签、最近编辑），
+ * 新建表单从「横贯全屏的一条输入框」收成 520px 的弹层。
+ */
 export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
@@ -13,9 +42,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [genre, setGenre] = useState("");
-  // 审查 P2（#13）：空书名点创建原来毫无反馈
   const [formErr, setFormErr] = useState("");
-  // 审查 P2（#6）：删除 + 回收站
   const [confirmDel, setConfirmDel] = useState("");
   const [trashOpen, setTrashOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -38,6 +65,16 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   useEffect(() => {
     void load();
   }, []);
+
+  // 新建弹层：Esc 关闭
+  useEffect(() => {
+    if (!creating) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCreating(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [creating]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -96,53 +133,278 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   }
 
   return (
-    <div className="books-shell mx-auto h-full max-w-[1180px] overflow-auto px-8 py-10">
-      <header className="mb-10 flex items-baseline justify-between">
-        <div className="flex items-center gap-3">
-          <span className="brand-seal" aria-hidden>墨</span>
-          <div>
-            <h1 className="font-serif text-2xl font-semibold tracking-wide">墨案</h1>
-            <p className="text-sm text-ink-3">
-              {user.display_name || user.username} · 小说列表
-            </p>
+    <div className="books-shell books-page h-full overflow-auto">
+      <div className="mx-auto w-full max-w-[1560px] px-6 pb-24 pt-6 sm:px-10">
+        {/* 报头：印章 + 刊名 + 用户；右侧是资料级动作 */}
+        <header className="masthead">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="brand-seal" aria-hidden>
+              墨
+            </span>
+            <div className="min-w-0">
+              <h1 className="masthead-title">墨案</h1>
+              <p className="masthead-sub">
+                {user.display_name || user.username} · 书库工作台
+              </p>
+            </div>
+          </div>
+          <nav className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                setTrashOpen((v) => !v);
+                if (!trashOpen) void loadTrash();
+              }}
+              className="btn-ghost"
+              data-on={trashOpen}
+            >
+              回收站{trash.length ? `（${trash.length}）` : ""}
+            </button>
+            <Link to="/tasks" className="btn-ghost">
+              运行记录
+            </Link>
+            <button onClick={onLogout} className="btn-quiet">
+              退出
+            </button>
+          </nav>
+        </header>
+
+        {/* 书库标题行 */}
+        <div className="books-bar">
+          <div className="flex items-baseline gap-2.5">
+            <h2 className="books-bar-title">我的小说</h2>
+            <span className="books-count mono-num">
+              {loading ? "…" : `${books.length} 本`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setImportOpen(true)} className="btn-ghost">
+              导入旧稿
+            </button>
+            <button onClick={() => setCreating(true)} className="btn-primary">
+              <IconPlus size={15} />
+              新建小说
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setTrashOpen((v) => !v);
-              if (!trashOpen) void loadTrash();
-            }}
-            className="btn-ghost px-3 py-1.5 text-sm"
-          >
-            回收站{trash.length ? `（${trash.length}）` : ""}
-          </button>
-          <Link to="/tasks" className="btn-ghost px-3 py-1.5 text-sm">
-            运行记录
-          </Link>
-          <button onClick={onLogout} className="btn-ghost px-3 py-1.5 text-sm">
-            退出
-          </button>
-        </div>
-      </header>
 
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">我的小说</h2>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setImportOpen(true)}
-            className="btn-ghost px-4 py-2 text-sm"
-          >
-            导入旧稿
-          </button>
-          <button
-            onClick={() => setCreating((v) => !v)}
-            className="btn-primary px-4 py-2 text-sm"
-          >
-            {creating ? "取消" : "新建小说"}
-          </button>
-        </div>
+        {err && (
+          <p className="mb-4 rounded-[7px] bg-[rgb(246_232_233)] px-3 py-2 text-sm text-danger" role="alert">
+            {err}
+          </p>
+        )}
+
+        {loading ? (
+          <div className="flex items-center gap-2 py-16 text-ink-3">
+            <span className="loading-dots" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+            正在读目录…
+          </div>
+        ) : books.length === 0 ? (
+          <div className="empty-plate flex flex-col items-center justify-center px-8 py-20 text-center">
+            <p className="empty-kicker">空书库</p>
+            <p className="mt-2 font-serif text-xl text-ink">还没有书。第一本从一个名字开始。</p>
+            <p className="mt-2 max-w-[36em] text-sm leading-relaxed text-ink-3">
+              建好后会得到 chapters / outlines / canon 三个目录：正文、章纲、设定各归各的，
+              全部是可读可改的 Markdown 文件。
+            </p>
+            <button onClick={() => setCreating(true)} className="btn-primary mt-6">
+              新建第一本
+            </button>
+          </div>
+        ) : (
+          <ul className="books-grid">
+            {books.map((b) => (
+              <li key={b.id} className="group relative">
+                <Link to={`/books/${b.id}`} className="book-card book-tile">
+                  <span className="book-spine self-stretch" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="book-overline">{b.genre || "未设题材"}</p>
+                    <p className="book-title">{b.name}</p>
+                    <div className="book-tags">
+                      <span className="chip">{PHASE_LABEL[b.phase] || b.phase || "起草中"}</span>
+                    </div>
+                    <p className="book-meta">
+                      最近编辑 <b className="mono-num">{when(b.updated_at)}</b>
+                    </p>
+                  </div>
+                </Link>
+
+                {confirmDel === b.id ? (
+                  <div className="absolute right-3 top-3 flex items-center gap-1 rounded-[7px] bg-paper px-1.5 py-1 shadow-[var(--sh-float)]">
+                    <span className="px-1 text-2xs text-danger">确认删除？</span>
+                    <button
+                      disabled={busy === b.id}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void remove(b);
+                      }}
+                      className="rounded px-1.5 py-0.5 text-2xs font-medium text-danger hover:bg-danger/10 disabled:opacity-50"
+                    >
+                      删除
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setConfirmDel("");
+                      }}
+                      className="rounded px-1.5 py-0.5 text-2xs text-ink-3 hover:bg-line/60"
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setConfirmDel(b.id);
+                    }}
+                    title="删除（可在回收站恢复）"
+                    aria-label={`删除《${b.name}》`}
+                    className="tool-btn absolute right-3 top-3 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                  >
+                    <IconTrash size={14} />
+                  </button>
+                )}
+              </li>
+            ))}
+            {/* 空位留一个「新建」格：书少时右侧不至于整片空白，也是一个真入口 */}
+            <li>
+              <button onClick={() => setCreating(true)} className="book-tile book-tile-new">
+                <span className="book-new-plus" aria-hidden>
+                  <IconPlus size={18} />
+                </span>
+                <span className="min-w-0">
+                  <span className="book-overline">继续写</span>
+                  <span className="book-title block">新建一本</span>
+                  <span className="book-meta block">标题 · 题材，建好即可开写</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+        )}
+
+        {/* 回收站 */}
+        {trashOpen && (
+          <section className="mt-12">
+            <div className="books-bar">
+              <h2 className="books-bar-title">回收站</h2>
+              <button className="btn-quiet" onClick={() => setTrashOpen(false)}>
+                收起
+              </button>
+            </div>
+            {trash.length === 0 ? (
+              <p className="empty-plate px-6 py-8 text-center text-sm text-ink-3">
+                回收站是空的。删掉的书会先放这里，随时可以恢复。
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {trash.map((t) => (
+                  <li key={t.slug} className="list-row">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-serif text-base font-medium">{t.name}</p>
+                      <p className="text-2xs text-ink-3">
+                        {t.genre || "未设题材"} · 删除于{" "}
+                        {t.deleted_at ? t.deleted_at.replace("T", " ").slice(0, 16) : "未知"} ·{" "}
+                        {(t.bytes / 1024).toFixed(0)} KB
+                      </p>
+                    </div>
+                    <button
+                      disabled={busy === t.slug}
+                      onClick={() => void restore(t.slug)}
+                      className="btn-ghost shrink-0"
+                    >
+                      恢复
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
+
+      {/* 版权页：把页面收住，别让书架下面空成一张白纸 */}
+      <footer className="books-colophon">
+        <span className="books-colophon-mark">墨案</span>
+        <span>本地优先 · 书稿以 Markdown 存在本机</span>
+        <span className="books-colophon-sep" aria-hidden />
+        <span>暖米白纸面 · 衬线正文 · 墨绿点校</span>
+      </footer>
+
+      {/* 新建小说：520px 弹层（原来是横贯全屏的一条表单） */}
+      {creating && (
+        <div className="scrim z-50 grid place-items-center p-4" onClick={() => setCreating(false)}>
+          <form
+            onSubmit={create}
+            onClick={(e) => e.stopPropagation()}
+            className="dlg flex w-[min(520px,100%)] flex-col"
+            role="dialog"
+            aria-label="新建小说"
+            noValidate
+          >
+            <div className="dlg-head">
+              <h3 className="dlg-title">新建小说</h3>
+              <span className="dlg-sub">建好即可开写，目录自动生成</span>
+              <button
+                type="button"
+                className="tool-btn ml-auto"
+                onClick={() => setCreating(false)}
+                aria-label="关闭"
+              >
+                <IconClose size={15} />
+              </button>
+            </div>
+
+            <div className="dlg-body">
+              <label className="field-label" htmlFor="bname">
+                小说标题
+              </label>
+              <input
+                id="bname"
+                value={name}
+                autoFocus
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (formErr) setFormErr("");
+                }}
+                placeholder="给作品起个名字"
+                className="w-full"
+              />
+              {formErr && (
+                <p className="mt-2 text-xs text-danger" role="alert">
+                  {formErr}
+                </p>
+              )}
+
+              <label className="field-label mt-4" htmlFor="bgenre">
+                题材（可选）
+              </label>
+              <input
+                id="bgenre"
+                value={genre}
+                onChange={(e) => setGenre(e.target.value)}
+                placeholder="如 历史穿越 / 武侠 / 都市"
+                className="w-full"
+              />
+              <p className="mt-3 text-2xs leading-relaxed text-ink-3">
+                题材只影响默认标签与提示词，不限制写法。之后可以在设置里改。
+              </p>
+            </div>
+
+            <div className="dlg-foot">
+              <button type="button" className="btn-quiet" onClick={() => setCreating(false)}>
+                取消
+              </button>
+              <button type="submit" className="btn-primary">
+                创建并进入
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {importOpen && (
         <ImportPanel
@@ -152,129 +414,6 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             void load();
           }}
         />
-      )}
-
-      {creating && (
-        <form
-          onSubmit={create}
-          className="surface-card mb-8 p-5"
-          noValidate
-        >
-          <p className="ph-emboss mb-3 text-[13px]">新建小说</p>
-          <label className="mb-1 block text-sm text-ink-2" htmlFor="bname">
-            小说标题
-          </label>
-          <input
-            id="bname"
-            value={name}
-            onChange={(e) => { setName(e.target.value); if (formErr) setFormErr(""); }}
-            placeholder="给作品起个名字"
-            className="mb-1 w-full rounded-md border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
-          />
-          {formErr && <p className="mb-2 text-xs text-danger" role="alert">{formErr}</p>}
-          <label className="mb-1 mt-2 block text-sm text-ink-2" htmlFor="bgenre">
-            题材（可选）
-          </label>
-          <input
-            id="bgenre"
-            value={genre}
-            onChange={(e) => setGenre(e.target.value)}
-            placeholder="如 历史穿越 / 武侠"
-            className="mb-4 w-full rounded-md border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
-          />
-          <button type="submit" className="btn-primary px-5 py-2 text-sm">
-            创建
-          </button>
-        </form>
-      )}
-
-      {err && (
-        <p className="mb-4 text-sm text-danger" role="alert">
-          {err}
-        </p>
-      )}
-
-      {loading ? (
-        <p className="text-ink-3">加载中…</p>
-      ) : books.length === 0 ? (
-        <p className="empty-plate px-6 py-10 text-ink-3">还没有小说。点「新建小说」开始。</p>
-      ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {books.map((b) => (
-            <li key={b.id} className="group relative">
-              <Link
-                to={`/books/${b.id}`}
-                className="book-card ph-lift block px-5 py-4"
-              >
-                <div className="flex gap-3">
-                  <span className="book-spine mt-1 self-stretch" aria-hidden />
-                  <div className="min-w-0">
-                    <p className="pr-8 font-serif text-lg font-semibold">{b.name}</p>
-                    <p className="mt-1 text-sm text-ink-3">
-                      {b.genre || "未设题材"} · {b.phase}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-              {confirmDel === b.id ? (
-                <div className="absolute right-3 top-3 flex items-center gap-1 rounded bg-paper/95 px-1 py-0.5 shadow">
-                  <span className="text-2xs text-danger">确认删除？</span>
-                  <button
-                    disabled={busy === b.id}
-                    onClick={(e) => { e.preventDefault(); void remove(b); }}
-                    className="rounded px-1.5 py-0.5 text-2xs text-danger hover:bg-danger/10 disabled:opacity-50"
-                  >
-                    删除
-                  </button>
-                  <button
-                    onClick={(e) => { e.preventDefault(); setConfirmDel(""); }}
-                    className="rounded px-1.5 py-0.5 text-2xs text-ink-3 hover:bg-line/60"
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={(e) => { e.preventDefault(); setConfirmDel(b.id); }}
-                  title="删除（可在回收站恢复）"
-                  className="absolute right-3 top-3 rounded px-1.5 py-0.5 text-2xs text-ink-3 opacity-0 transition-opacity hover:bg-line/60 hover:text-danger group-hover:opacity-100"
-                >
-                  删除
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {trashOpen && (
-        <section className="mt-10 border-t border-line pt-6">
-          <h2 className="mb-3 text-lg font-semibold">回收站</h2>
-          {trash.length === 0 ? (
-            <p className="text-sm text-ink-3">回收站是空的。删掉的书会先放这里，随时可以恢复。</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {trash.map((t) => (
-                <li key={t.slug} className="flex items-center gap-3 rounded-md bg-white px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{t.name}</p>
-                    <p className="text-2xs text-ink-3">
-                      {t.genre || "未设题材"} · 删除于 {t.deleted_at ? t.deleted_at.replace("T", " ").slice(0, 16) : "未知"} ·{" "}
-                      {(t.bytes / 1024).toFixed(0)} KB
-                    </p>
-                  </div>
-                  <button
-                    disabled={busy === t.slug}
-                    onClick={() => void restore(t.slug)}
-                    className="ml-auto shrink-0 rounded border border-line px-3 py-1 text-xs text-ink-2 hover:bg-line/50 disabled:opacity-50"
-                  >
-                    恢复
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       )}
     </div>
   );

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { GateHistory } from "@/api/types";
 
+import { EscToClose } from "@/components/ui/EscToClose";
+import { IconClose } from "@/components/icons";
 /**
  * AI 检测历史（P1-B 章节菜单里那一项）。
  *
@@ -37,24 +39,25 @@ export function GateHistoryPanel({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/10"
+      className="scrim z-[70] flex items-center justify-center p-3"
       onClick={onClose}
       role="dialog"
       aria-label="AI 检测历史"
     >
+        <EscToClose onClose={onClose} />
       <div
         className="w-[min(560px,calc(100vw-24px))] overflow-hidden dlg"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center border-b border-line px-4 py-3">
-          <h3 className="font-serif text-[15px] font-semibold text-ink">AI 检测历史</h3>
-          <span className="ml-2 text-2xs text-ink-3">第 {chapter} 章</span>
-          <button className="ml-auto text-ink-3 hover:text-ink" onClick={onClose} aria-label="关闭">
-            ✕
+        <div className="dlg-head">
+          <h3 className="dlg-title">AI 检测历史</h3>
+          <span className="dlg-sub ml-2">第 {chapter} 章</span>
+          <button className="tool-btn ml-auto" onClick={onClose} aria-label="关闭">
+            <IconClose size={15} />
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-3">
+        <div className="dlg-body !max-h-[62vh]">
           {err && <p className="text-xs text-danger">{err}</p>}
           {!d && !err && <p className="text-xs text-ink-3">读取中…</p>}
           {d && d.count === 0 && (
