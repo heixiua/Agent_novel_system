@@ -1854,6 +1854,9 @@ body[data-width-cap="1"] .reading-area {
   background: rgb(var(--accent-row));
   box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.22);
 }
+.task-item.is-on:hover {
+  box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.34);
+}
 .task-dot {
   width: 7px;
   height: 7px;
@@ -2871,3 +2874,39 @@ body[data-width-cap="1"] .reading-area {
   width: 100%;
 }
 .act-btn:hover { background: rgb(var(--line) / 0.7); }
+
+/* ============================================================================
+   十八、焦点压过 hover（补漏，2026-12-05）
+   上一节只把 input 的 :focus 抬到 0,7,1，但 :hover:not(:disabled) 是 0,8,1，
+   鼠标停在输入框上时 border-color 永远停在 hover 的 line-strong——
+   改密弹窗实测 border 仍是 rgb(211,205,193)，焦点环只有 box-shadow。
+   这里补同权重且顺序在后的 :focus:not(:disabled)，让焦点态完整生效。
+   ========================================================================= */
+.moan-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus:not(:disabled) {
+  outline: none;
+  border-color: rgb(var(--accent) / 0.55);
+  box-shadow:
+    inset 0 1px 2px rgb(72 60 44 / 0.08),
+    0 0 0 3px rgb(var(--accent) / 0.13);
+}
+.moan-ui textarea:not(.prose-read):focus:not(:disabled) {
+  outline: none;
+  border-color: rgb(var(--accent) / 0.55);
+  box-shadow:
+    inset 0 1px 2px rgb(72 60 44 / 0.08),
+    0 0 0 3px rgb(var(--accent) / 0.13);
+}
+.moan-ui select:focus:not(:disabled) {
+  outline: none;
+  border-color: rgb(var(--accent) / 0.55);
+  box-shadow:
+    inset 0 1px 2px rgb(72 60 44 / 0.08),
+    0 0 0 3px rgb(var(--accent) / 0.13);
+}
+.field:focus:not(:disabled) {
+  outline: none;
+  border-color: rgb(var(--accent) / 0.55);
+  box-shadow:
+    inset 0 1px 2px rgb(72 60 44 / 0.08),
+    0 0 0 3px rgb(var(--accent) / 0.13);
+}

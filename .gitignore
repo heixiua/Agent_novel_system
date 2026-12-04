@@ -96,3 +96,7 @@ _ui_rework_20261204/artifacts2/
 _ui_rework_20261204/install_test/
 _ui_rework_20261204/交付_20261204/截图_第二轮/
 _poc_exe/_old/
+# 第三轮验收过程产物（截图/安装测试目录/隔离数据不入库，脚本与 metrics 入库）
+_ui_rework_20261204/artifacts3/
+_ui_rework_20261204/install_test*/
+_ui_rework_20261204/交付_20261204/截图_第三轮/
