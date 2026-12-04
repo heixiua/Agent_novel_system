@@ -1,0 +1,100 @@
+{
+  "base": "http://127.0.0.1:8805",
+  "when": "2026-12-04T18:29:56.672Z",
+  "viewports": {
+    "1366x768": {
+      "console": [],
+      "loginOk": true,
+      "press": {
+        "transform": "matrix(0.96, 0, 0, 0.96, 0, 1)",
+        "duration": "0.14s, 0.14s, 0.09s",
+        "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+      },
+      "release": {
+        "transform": "matrix(0.989734, 0, 0, 0.989734, 0, 0.256661)",
+        "duration": "0.14s, 0.14s, 0.3s",
+        "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+      },
+      "success": {
+        "phase": "saved",
+        "text": "已保存",
+        "hasCheck": true,
+        "animation": "save-check-in",
+        "duration": "0.3s"
+      },
+      "menu": {
+        "animationName": "pop-in",
+        "duration": "0.16s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.901008",
+        "transform": "matrix(0.998515, 0, 0, 0.998515, 0, -0.395969)"
+      },
+      "menuEsc": 0,
+      "scrim": {
+        "animationName": "veil-in",
+        "duration": "0.14s",
+        "opacity": "0.519082"
+      },
+      "toolsEsc": 0,
+      "ctx": {
+        "animationName": "pop-in",
+        "duration": "0.16s",
+        "opacity": "0.875923",
+        "transform": "matrix(0.998139, 0, 0, 0.998139, 0, -0.496306)"
+      },
+      "ctxEsc": 0,
+      "layout": {
+        "sw": 1366,
+        "cw": 1366,
+        "topbar": 56
+      }
+    },
+    "2560x1440": {
+      "console": [],
+      "loginOk": true,
+      "press": {
+        "transform": "matrix(0.96, 0, 0, 0.96, 0, 1)",
+        "duration": "0.14s, 0.14s, 0.09s",
+        "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+      },
+      "release": {
+        "transform": "matrix(0.988095, 0, 0, 0.988095, 0, 0.297626)",
+        "duration": "0.14s, 0.14s, 0.3s",
+        "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+      },
+      "success": {
+        "phase": "saved",
+        "text": "已保存",
+        "hasCheck": true,
+        "animation": "save-check-in",
+        "duration": "0.3s"
+      },
+      "menu": {
+        "animationName": "pop-in",
+        "duration": "0.16s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "opacity": "0.795734",
+        "transform": "matrix(0.996936, 0, 0, 0.996936, 0, -0.817064)"
+      },
+      "menuEsc": 0,
+      "scrim": {
+        "animationName": "veil-in",
+        "duration": "0.14s",
+        "opacity": "0.473472"
+      },
+      "toolsEsc": 0,
+      "ctx": {
+        "animationName": "pop-in",
+        "duration": "0.16s",
+        "opacity": "0.810246",
+        "transform": "matrix(0.997154, 0, 0, 0.997154, 0, -0.759017)"
+      },
+      "ctxEsc": 0,
+      "layout": {
+        "sw": 2560,
+        "cw": 2560,
+        "topbar": 63
+      }
+    }
+  }
+}

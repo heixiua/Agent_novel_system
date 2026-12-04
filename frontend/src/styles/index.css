@@ -261,13 +261,14 @@ body[data-width-cap="1"] .reading-area {
     inset 0 -1px 0 rgb(0 0 0 / 0.16),
     0 1px 2px rgb(30 50 40 / 0.24),
     0 10px 22px -16px rgb(52 84 71 / 0.55);
-  transition: background-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease, transform 300ms cubic-bezier(.34, 1.56, .64, 1);
 }
 .btn-primary:hover {
   background: rgb(var(--accent-2));
 }
 .btn-primary:active {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(0.96);
+  transition-duration: 0.14s, 0.14s, 90ms;
   box-shadow:
     inset 0 2px 5px rgb(0 0 0 / 0.26),
     0 1px 1px rgb(30 50 40 / 0.18);
@@ -298,14 +299,15 @@ body[data-width-cap="1"] .reading-area {
     inset 0 1px 0 rgb(255 255 255 / 0.9),
     0 1px 2px rgb(72 60 44 / 0.10),
     0 6px 14px -12px rgb(72 60 44 / 0.35);
-  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 300ms cubic-bezier(.34, 1.56, .64, 1);
 }
 .btn-ghost:hover {
   background: rgb(var(--socle-hi));
   color: rgb(var(--ink));
 }
 .btn-ghost:active {
-  transform: translateY(0.5px);
+  transform: translateY(0.5px) scale(0.96);
+  transition-duration: 0.14s, 0.14s, 0.14s, 90ms;
   box-shadow: var(--sh-sink);
 }
 .btn-ghost:disabled {
@@ -313,6 +315,16 @@ body[data-width-cap="1"] .reading-area {
   box-shadow: var(--sh-sink);
   background: rgb(var(--socle) / 0.55);
   cursor: not-allowed;
+}
+
+/* #19 保存成功形变：对勾从 0.55 弹到 1，文字仍由 #17 状态机控制 */
+@keyframes save-check-in {
+  0% { opacity: 0; transform: scale(0.55); }
+  60% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.save-check {
+  animation: save-check-in 300ms cubic-bezier(.34, 1.56, .64, 1) both;
 }
 
 /* 危险按钮：只在「确认删除」这类二次确认里出现 */
@@ -1200,6 +1212,23 @@ body[data-width-cap="1"] .reading-area {
 }
 .moan-ui button:active:not(:disabled) {
   /* 只有明确带底色的按钮才下沉，纯文字按钮不动 */
+}
+/* #01 主/次按钮的松手回弹必须压过上面的全局 .moan-ui button 过渡 */
+.moan-ui .btn-primary {
+  transition-property: background-color, box-shadow, transform;
+  transition-duration: 0.14s, 0.14s, 300ms;
+  transition-timing-function: ease, ease, cubic-bezier(.34, 1.56, .64, 1);
+}
+.moan-ui .btn-primary:active {
+  transition-duration: 0.14s, 0.14s, 90ms;
+}
+.moan-ui .btn-ghost {
+  transition-property: background-color, color, box-shadow, transform;
+  transition-duration: 0.14s, 0.14s, 0.14s, 300ms;
+  transition-timing-function: ease, ease, ease, cubic-bezier(.34, 1.56, .64, 1);
+}
+.moan-ui .btn-ghost:active {
+  transition-duration: 0.14s, 0.14s, 0.14s, 90ms;
 }
 .moan-ui button:focus-visible,
 .moan-ui a:focus-visible,
@@ -2667,6 +2696,26 @@ body[data-width-cap="1"] .reading-area {
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: var(--sh-float), inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+
+/* #18 悬浮菜单展开：从锚点左上角轻落，不整块闪现；关闭仍即时，不拖住操作 */
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes veil-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.menu-pop,
+.moan-ui .ctx-menu,
+.card-pop {
+  transform-origin: top left;
+  animation: pop-in 160ms var(--ease-out);
+}
+.scrim,
+.card-pop-veil {
+  animation: veil-in 140ms ease-out;
 }
 .card-pop-menu { padding: 4px 0; }
 .card-pop-title {

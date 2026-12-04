@@ -1,0 +1,63 @@
+{
+  "press": {
+    "mid": {
+      "phase": "idle",
+      "transform": "matrix(0.96, 0, 0, 0.96, 0, 1)",
+      "duration": "0.14s, 0.14s, 0.09s",
+      "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+    },
+    "release": {
+      "phase": "saved",
+      "transform": "matrix(0.991222, 0, 0, 0.991222, 0, 0.219462)",
+      "duration": "0.14s, 0.14s, 0.3s",
+      "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+    },
+    "settled": {
+      "phase": "saved",
+      "transform": "none",
+      "duration": "0.14s, 0.14s, 0.3s",
+      "timing": "ease, ease, cubic-bezier(0.34, 1.56, 0.64, 1)"
+    }
+  },
+  "menu": {
+    "mid": {
+      "animationName": "pop-in",
+      "animationDuration": "0.16s",
+      "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "transform": "matrix(0.996936, 0, 0, 0.996936, 0, -0.81703)",
+      "opacity": "0.795742"
+    },
+    "after": {
+      "animationName": "pop-in",
+      "transform": "none",
+      "opacity": "1"
+    },
+    "scrim": {
+      "animationName": "veil-in",
+      "animationDuration": "0.14s",
+      "opacity": "0.518645"
+    },
+    "ctx": {
+      "animationName": "pop-in",
+      "animationDuration": "0.16s",
+      "transform": "matrix(0.998142, 0, 0, 0.998142, 0, -0.495544)",
+      "opacity": "0.876114"
+    },
+    "ctxEsc": 0
+  },
+  "success": {
+    "saved": {
+      "phase": "saved",
+      "text": "已保存",
+      "hasCheck": true,
+      "checkAnimation": "save-check-in",
+      "checkDuration": "0.3s"
+    },
+    "idle": {
+      "phase": "idle",
+      "text": "保存",
+      "hasCheck": false
+    }
+  },
+  "console": []
+}

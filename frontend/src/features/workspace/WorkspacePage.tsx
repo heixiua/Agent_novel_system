@@ -1112,7 +1112,7 @@ export function WorkspacePage({ user }: { user: User }) {
             data-phase={savePhase}
             className="btn-primary ml-1 w-[104px]"
           >
-            <IconSave size={15} />
+            {savePhase === "saved" ? <IconCheck size={15} className="save-check" /> : <IconSave size={15} />}
             <span aria-live="polite">
               {savePhase === "saving" ? "保存中" : savePhase === "saved" ? "已保存" : "保存"}
             </span>
@@ -2286,7 +2286,7 @@ export function WorkspacePage({ user }: { user: User }) {
             role="menu"
             aria-label="模式"
           >
-            <EscToClose onClose={() => setModeMenu(null)} />
+            <EscToClose onClose={() => setModeMenu(null)} selfSelector=".menu-pop" />
             <p className="ph-emboss px-2.5 pb-1 pt-1">写作模式</p>
             {(
               [
