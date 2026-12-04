@@ -239,13 +239,12 @@ export function PolishPanel({
                   字数 {formatted.text.replace(/\s/g, "").length}
                 </span>
               </div>
-              <div className="max-h-[300px] overflow-y-auto whitespace-pre-wrap rounded-md bg-white/60 p-3 font-serif text-[13px] leading-[1.9] text-ink">
+              <div className="stat-well max-h-[300px] overflow-y-auto whitespace-pre-wrap p-3 font-serif text-[13px] leading-[1.9] text-ink">
                 {formatted.text || "（空）"}
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  className="h-7 rounded-full px-4 text-[12px] text-white disabled:opacity-40"
-                  style={{ background: "rgb(52 84 71)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.18)" }}
+                  className="btn-primary"
                   disabled={applied || formatted.changes === 0}
                   onClick={() => { onApply(formatted.text); setApplied(true); }}
                 >
@@ -267,7 +266,7 @@ export function PolishPanel({
                   ["短句占比", `${(rhythm.shortRatio * 100).toFixed(0)}%`],
                   ["对白行占比", `${(rhythm.dialogueRatio * 100).toFixed(0)}%`],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-md bg-white/55 px-2 py-2" style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)" }}>
+                  <div key={k} className="stat-cell">
                     <div className="text-[15px] font-semibold text-ink">{v}</div>
                     <div className="dlg-sub">{k}</div>
                   </div>
@@ -275,7 +274,7 @@ export function PolishPanel({
               </div>
               <div>
                 <p className="mb-1 text-2xs text-ink-3">段落长度分布（前 24 段，上限 400 字）</p>
-                <div className="flex h-[76px] items-end gap-[3px] rounded-md bg-white/45 px-2 pb-1 pt-2">
+                <div className="stat-chart">
                   {rhythm.paraLens.slice(0, 24).map((n, i) => (
                     <div
                       key={i}
@@ -283,7 +282,7 @@ export function PolishPanel({
                       className="flex-1 rounded-t-[2px]"
                       style={{
                         height: `${Math.max(3, Math.min(100, (n / 400) * 100))}%`,
-                        background: n > 300 ? "rgb(176 96 76 / 0.65)" : "rgb(70 99 86 / 0.55)",
+                        background: n > 300 ? "rgb(var(--danger) / 0.72)" : "rgb(var(--accent) / 0.5)",
                       }}
                     />
                   ))}

@@ -2341,3 +2341,533 @@ body[data-width-cap="1"] .reading-area {
   margin-top: auto;
   padding-bottom: 26px;
 }
+
+/* ============================================================================
+   十七、设定卡 / 强制改密：把 dlg 三段式真正落到三张卡与门禁弹窗
+   —— 头 52 / 工具行 46 / 身滚动 / 脚 52；卡内弹窗走 .card-pop，不再写死颜色。
+   ========================================================================= */
+
+.asset-card {
+  background: rgb(var(--paper) / 0.98);
+}
+
+.asset-card-head {
+  cursor: grab;
+  user-select: none;
+}
+.asset-card-head:active { cursor: grabbing; }
+
+.asset-win-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.dlg-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 0 18px;
+  box-shadow: inset 0 -1px 0 rgb(var(--line) / 0.9);
+}
+.dlg-toolbar-quiet {
+  min-height: 34px;
+  padding: 0 18px;
+  background: rgb(var(--well) / 0.62);
+}
+.dlg-toolbar-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tab-chip {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--well));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-2));
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 6px;
+  font-size: var(--fs-ui);
+  color: rgb(var(--ink-3));
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+.tab:hover { color: rgb(var(--ink)); }
+.tab.is-on {
+  color: rgb(var(--ink));
+  box-shadow: inset 0 -2px 0 rgb(var(--accent));
+  font-weight: 500;
+}
+.tab:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.5);
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+
+/* 操作行按钮：胶囊，28 高 */
+.act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-2));
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.act-btn:hover { background: rgb(var(--line) / 0.55); color: rgb(var(--ink)); }
+.act-btn:active { background: rgb(var(--line) / 0.85); }
+.act-btn:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.55);
+  outline-offset: 2px;
+}
+.act-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  background: transparent;
+}
+.act-btn-round {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.act-busy {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-4));
+}
+
+/* 卡内小窗（帮助 / 交接 / AI / 付费门） */
+.card-pop-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+}
+.card-pop {
+  position: fixed;
+  z-index: 86;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: rgb(var(--glass) / 0.94);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: var(--sh-float), inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+.card-pop-menu { padding: 4px 0; }
+.card-pop-title {
+  margin-bottom: 6px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: rgb(var(--ink));
+}
+.card-pop-line {
+  margin-bottom: 5px;
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+  color: rgb(var(--ink-2));
+}
+.card-pop-well {
+  margin: 6px 0 2px;
+  padding: 7px 9px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--well));
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+  color: rgb(var(--ink-2));
+}
+.card-pop-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.card-pop-model {
+  margin-right: auto;
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-3));
+}
+.card-pop-item {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  text-align: left;
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink));
+}
+.card-pop-item:hover { background: rgb(var(--line) / 0.5); }
+.card-pop-item:focus-visible {
+  outline: none;
+  background: rgb(var(--line) / 0.5);
+  box-shadow: inset 2px 0 0 rgb(var(--accent));
+}
+.card-pop-note {
+  margin-top: 4px;
+  padding: 6px 12px;
+  box-shadow: inset 0 1px 0 rgb(var(--line));
+  font-size: var(--fs-meta);
+  line-height: 1.55;
+  color: rgb(var(--ink-3));
+}
+
+.link-btn {
+  font-size: var(--fs-meta);
+  color: rgb(var(--accent));
+}
+.link-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
+.link-btn-mute { margin-left: auto; color: rgb(var(--ink-3)); }
+.link-btn:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.5);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.btn-sm {
+  height: 26px;
+  padding: 0 12px;
+  font-size: var(--fs-meta);
+}
+
+/* 收起后的小条 */
+.asset-collapsed {
+  position: fixed;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: 240px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--paper));
+  box-shadow: var(--sh-raise), inset 0 0 0 1px rgb(var(--line));
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-2));
+  transition: box-shadow 0.16s ease, color 0.16s ease;
+}
+.asset-collapsed:hover {
+  color: rgb(var(--ink));
+  box-shadow: var(--sh-float), inset 0 0 0 1px rgb(var(--line));
+}
+.asset-collapsed:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.55);
+  outline-offset: 2px;
+}
+.asset-collapsed-hint {
+  flex-shrink: 0;
+  padding-left: 6px;
+  box-shadow: inset 1px 0 0 rgb(var(--line));
+  color: rgb(var(--ink-4));
+}
+
+/* 卡内小节标题 */
+.asset-section-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgb(var(--ink-2));
+}
+.sec-tick {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: rgb(var(--accent) / 0.75);
+}
+
+/* 强制改密：与全站弹层同语法 */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+}
+.veil-solid {
+  background: rgb(var(--scrim) / 0.3);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.chpw-dlg {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 40px));
+  max-height: calc(100vh - 48px);
+}
+.chpw-fields {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.chpw-path {
+  margin-top: 10px;
+  word-break: break-all;
+}
+.dlg-lead {
+  font-size: var(--fs-ui);
+  line-height: 1.7;
+  color: rgb(var(--ink-2));
+}
+.dlg-err {
+  margin-top: 10px;
+  font-size: var(--fs-meta);
+  color: rgb(var(--danger));
+}
+.dlg-note {
+  margin-top: 10px;
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+  color: rgb(var(--ink-3));
+}
+.dlg-foot-note {
+  margin-right: auto;
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-4));
+}
+/* 设定卡内部：名称 / 详述 / 简述 / 别名标签 / 只读说明 */
+.asset-name-input {
+  width: 100%;
+  padding: 2px 0 4px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-family: var(--prose-font);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: rgb(var(--ink));
+  outline: none;
+  box-shadow: inset 0 -1px 0 transparent;
+  transition: box-shadow 0.16s ease;
+}
+.asset-name-input:hover { box-shadow: inset 0 -1px 0 rgb(var(--line)); }
+.asset-name-input:focus { box-shadow: inset 0 -1px 0 rgb(var(--accent) / 0.6); }
+.asset-name-input::placeholder { color: rgb(var(--ink-4)); font-weight: 500; }
+
+.asset-prose-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgb(var(--well) / 0.5);
+  font-family: var(--prose-font);
+  font-size: var(--fs-ui);
+  line-height: 1.85;
+  color: rgb(var(--ink));
+  outline: none;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+.asset-prose-input:hover { background: rgb(var(--well) / 0.8); }
+.asset-prose-input:focus {
+  background: rgb(var(--paper));
+  box-shadow: 0 0 0 1px rgb(var(--accent) / 0.35), 0 0 0 3px rgb(var(--accent) / 0.1);
+}
+.asset-prose-input::placeholder { color: rgb(var(--ink-4)); }
+
+.asset-line-input {
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-ui);
+  color: rgb(var(--ink));
+  outline: none;
+  box-shadow: inset 0 -1px 0 rgb(var(--line));
+  transition: box-shadow 0.16s ease;
+}
+.asset-line-input:hover { box-shadow: inset 0 -1px 0 rgb(var(--ink-4) / 0.5); }
+.asset-line-input:focus { box-shadow: inset 0 -2px 0 rgb(var(--accent) / 0.6); }
+.asset-line-input::placeholder { color: rgb(var(--ink-4)); }
+
+.asset-readonly {
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--well));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font-size: var(--fs-meta);
+  line-height: 1.7;
+  color: rgb(var(--ink-2));
+}
+
+.chip-select {
+  padding: 3px 11px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgb(var(--well));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-2));
+  outline: none;
+  cursor: pointer;
+}
+.chip-select:hover { background: rgb(var(--line) / 0.5); color: rgb(var(--ink)); }
+.chip-select:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.5);
+  outline-offset: 2px;
+}
+.chip-add {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-3));
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.chip-add:hover { background: rgb(var(--line) / 0.55); color: rgb(var(--ink)); }
+.chip-add:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.5);
+  outline-offset: 1px;
+}
+/* 设定卡内的「无框写作区」要把全局输入层压回去（同第十五节：抬特异性，不用 !important） */
+.moan-ui .asset-card input.asset-name-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]) {
+  height: auto;
+  padding: 2px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: inset 0 -1px 0 transparent;
+  text-align: center;
+  font-family: var(--prose-font);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: rgb(var(--ink));
+}
+.moan-ui .asset-card input.asset-name-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover:not(:disabled) {
+  box-shadow: inset 0 -1px 0 rgb(var(--line));
+}
+.moan-ui .asset-card input.asset-name-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus {
+  border: 0;
+  box-shadow: inset 0 -1px 0 rgb(var(--accent) / 0.6);
+}
+
+.moan-ui .asset-card textarea.asset-prose-input {
+  height: auto;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background-color: rgb(var(--well) / 0.5);
+  box-shadow: none;
+  font-family: var(--prose-font);
+  font-size: var(--fs-ui);
+  line-height: 1.85;
+  color: rgb(var(--ink));
+}
+.moan-ui .asset-card textarea.asset-prose-input:hover {
+  background-color: rgb(var(--well) / 0.8);
+}
+.moan-ui .asset-card textarea.asset-prose-input:focus {
+  border: 0;
+  background-color: rgb(var(--paper));
+  box-shadow: 0 0 0 1px rgb(var(--accent) / 0.35), 0 0 0 3px rgb(var(--accent) / 0.1);
+}
+
+.moan-ui .asset-card input.asset-line-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]) {
+  height: auto;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: inset 0 -1px 0 rgb(var(--line));
+  font-size: var(--fs-ui);
+  color: rgb(var(--ink));
+}
+.moan-ui .asset-card input.asset-line-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover:not(:disabled) {
+  box-shadow: inset 0 -1px 0 rgb(var(--ink-4) / 0.5);
+}
+.moan-ui .asset-card input.asset-line-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus {
+  border: 0;
+  box-shadow: inset 0 -2px 0 rgb(var(--accent) / 0.6);
+}
+/* focus 必须压过 hover（hover 多了 :not(:disabled)，同级时靠后写） */
+.moan-ui .asset-card input.asset-name-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus:not(:disabled) {
+  border: 0;
+  box-shadow: inset 0 -2px 0 rgb(var(--accent) / 0.6);
+}
+.moan-ui .asset-card input.asset-line-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus:not(:disabled) {
+  border: 0;
+  box-shadow: inset 0 -2px 0 rgb(var(--accent) / 0.6);
+}
+.asset-card input[type="range"]:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.55);
+  outline-offset: 3px;
+}
+.asset-card input[type="range"]:focus {
+  outline: 2px solid rgb(var(--accent) / 0.55);
+  outline-offset: 3px;
+}
+/* 卡片体内的字段默认占满一行（尾部几个窄字段除外） */
+.asset-card .dlg-body .field:not(.w-auto):not(.w-16):not(.w-24):not(.w-14) {
+  width: 100%;
+}
+.asset-card .dlg-body textarea.field {
+  width: 100%;
+}
+/* 写作治理：读数格 / 直方图 / 预览区，不叠白卡和白描边 */
+.stat-cell {
+  padding: 9px 8px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--well) / 0.75);
+}
+.stat-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 76px;
+  padding: 8px 8px 4px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--well) / 0.55);
+}
+.stat-well {
+  border-radius: var(--r-sm);
+  background: rgb(var(--well) / 0.7);
+}
+/* 续写候选卡：单选态用左侧墨绿条，不用整卡描粗边 */
+.cand-card {
+  display: block;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: rgb(var(--paper));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+}
+.cand-card:hover {
+  box-shadow: inset 0 0 0 1px rgb(var(--line-strong));
+}
+.cand-card.is-on {
+  background: rgb(var(--accent) / 0.045);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.45), inset 3px 0 0 rgb(var(--accent));
+}
+/* 直方图：单段也别铺成一整条红块，柱宽封顶 */
+.stat-chart > div {
+  flex: 0 1 44px;
+  min-width: 6px;
+}
+.stat-chart {
+  justify-content: flex-start;
+}
+/* 任意弹层体内的字段都占满一行（不只设定卡） */
+.dlg .dlg-body .field:not(.w-auto):not(.w-16):not(.w-24):not(.w-14):not(.w-20) {
+  width: 100%;
+}
+.dlg .dlg-body textarea.field {
+  width: 100%;
+}
+.act-btn:hover { background: rgb(var(--line) / 0.7); }

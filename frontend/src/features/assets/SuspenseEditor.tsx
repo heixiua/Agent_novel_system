@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { IconClose, IconSparkle } from "@/components/icons";
+import { IconDoc, IconSparkle } from "@/components/icons";
+import { EscToClose } from "@/components/ui/EscToClose";
+import { CardFootActions, CardWindowButtons } from "./CardToolbar";
 import { CardToolbar } from "./CardToolbar";
 
 /**
@@ -45,6 +47,7 @@ export function SuspenseEditor({
   const [saving, setSaving] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -175,37 +178,54 @@ export function SuspenseEditor({
     } finally { setSaving(false); }
   }
 
+  if (collapsed) {
+    return (
+      <button
+        onClick={() => setCollapsed(false)}
+        className="asset-collapsed"
+        style={{ left: origin.x, top: origin.y }}
+        title="点击展开悬念卡"
+      >
+        <IconDoc size={13} />
+        <span className="truncate">{name || "新悬念"}</span>
+        <span className="asset-collapsed-hint">悬念</span>
+      </button>
+    );
+  }
+
   return (
     <div
-      className="fixed flex flex-col overflow-hidden"
+      className="dlg asset-card fixed flex flex-col overflow-hidden"
       style={{
         left: maximized ? 24 : origin.x, top: maximized ? 24 : origin.y,
-        width: maximized ? "calc(100vw - 48px)" : 680,
-        maxHeight: maximized ? "calc(100vh - 48px)" : "86vh",
+        width: maximized ? "calc(100vw - 48px)" : "min(680px, calc(100vw - 32px))",
+        maxHeight: maximized ? "calc(100vh - 48px)" : `calc(100vh - ${origin.y}px - 16px)`,
         height: maximized ? "calc(100vh - 48px)" : undefined,
-        background: "rgb(250 247 241)", borderRadius: "18px 18px 5px 5px",
-        boxShadow: "0 16px 16px rgba(51,52,56,.12)", zIndex: 60,
+        zIndex: 60,
       }}
     >
+      <EscToClose onClose={onClose} />
       {/* 顶栏（拖动区） */}
       <div
-        className="flex shrink-0 items-center gap-2 px-4 py-2.5"
-        style={{ borderBottom: "1px solid rgb(238 236 230)", cursor: "grab" }}
+        className="dlg-head asset-card-head"
         onMouseDown={(e) => { drag.current = { dx: e.clientX - origin.x, dy: e.clientY - origin.y }; document.body.style.cursor = "grabbing"; }}
+        onDoubleClick={() => setCollapsed(true)}
       >
         <IconSparkle size={15} />
-        <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>
+        <span className="dlg-title">
           {asset ? "编辑悬念" : "新建悬念"}
         </span>
-        <span className="text-2xs text-ink-3">拖动 · 双击收起</span>
-        <div className="ml-auto flex items-center gap-1">
-          <button className="tool-btn" title={maximized ? "还原窗口" : "最大化设定窗口"} onClick={() => setMaximized((v) => !v)}>⤢</button>
-          <button className="tool-btn" title="关闭" onClick={onClose}><IconClose size={14} /></button>
-        </div>
+        <span className="dlg-sub">拖动 · 双击收起</span>
+        <CardWindowButtons
+          maximized={maximized}
+          onToggleMax={() => setMaximized((v) => !v)}
+          onMinimize={() => setCollapsed(true)}
+          onClose={onClose}
+        />
       </div>
 
       {/* 操作行（照马良：悬念卡怎么填 / 交给助手 / AI智能补全 / 取消 / 保存更改） */}
-      <div className="flex shrink-0 items-center gap-2 px-4 py-2" style={{ borderBottom: "1px solid rgb(238 236 230)" }}>
+      <div className="dlg-toolbar">
         <CardToolbar
           helpLabel="悬念卡怎么填"
           helpTitle="悬念卡怎么填"
@@ -253,7 +273,7 @@ export function SuspenseEditor({
       {msg && <p className="px-4 pt-2 text-2xs text-accent">{msg}</p>}
       {err && <p className="px-4 pt-2 text-2xs text-danger">{err}</p>}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
         <input value={name} onChange={(e) => setName(e.target.value)}
           placeholder="悬念名"
           className="mb-4 w-full bg-transparent text-center text-xl font-semibold outline-none"
@@ -261,16 +281,16 @@ export function SuspenseEditor({
 
         {/* 悬念阶段 combobox */}
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">悬念阶段</label>
+          <label className="field-label">悬念阶段</label>
           <select value={stage} onChange={(e) => setStage(e.target.value)}
-            className="rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink">
+            className="field w-auto">
             {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
 
         {/* 悬念强度 slider */}
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">
+          <label className="field-label">
             悬念强度 <span className="text-ink-3">{intensity}/5</span>
           </label>
           <input type="range" min={1} max={5} step={1} value={intensity}
@@ -283,28 +303,35 @@ export function SuspenseEditor({
 
         {/* 悬念详述 */}
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">悬念详述</label>
+          <label className="field-label">悬念详述</label>
           <textarea value={detail} onChange={(e) => setDetail(e.target.value)}
             placeholder="双击输入对悬念的详细描述、作用以及未来可能的展开方向..."
-            className="min-h-[140px] w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-sm leading-relaxed text-ink outline-none placeholder:text-ink-3" />
+            className="field min-h-[140px] resize-y leading-relaxed" />
         </div>
 
         {/* 埋设 / 计划回收章节 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink">埋设章节</label>
+            <label className="field-label">埋设章节</label>
             <input type="number" min={1} value={planted} onChange={(e) => setPlanted(e.target.value)}
               placeholder="选择章节"
-              className="w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink" />
+              className="field" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink">计划回收章节</label>
+            <label className="field-label">计划回收章节</label>
             <input type="number" min={1} value={recover} onChange={(e) => setRecover(e.target.value)}
               placeholder="暂未安排回收章节"
-              className="w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink" />
+              className="field" />
           </div>
         </div>
       </div>
+
+      <CardFootActions
+        onClose={onClose}
+        onSave={() => void save()}
+        saving={saving}
+        hint="保存后写回 canon 与索引"
+      />
     </div>
   );
 }

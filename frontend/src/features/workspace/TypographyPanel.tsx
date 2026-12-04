@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IconClose } from "@/components/icons";
 import { Knob, MechNumber, PowrSwitch } from "@/components/Physical";
 import { EscToClose } from "@/components/ui/EscToClose";
 import {
@@ -138,7 +139,7 @@ export function TypographyPanel({ onClose }: { onClose: () => void }) {
             恢复默认
           </button>
           <button className="tool-btn" onClick={onClose} aria-label="关闭">
-            ✕
+            <IconClose size={14} />
           </button>
         </div>
 

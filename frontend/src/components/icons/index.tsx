@@ -158,3 +158,30 @@ export const IconClose = ({ size = 16, className }: P) => (
     <path d="M18 6 6 18M6 6l12 12" />
   </svg>
 );
+
+/** 窗口按钮：最小化成一条、最大化成一角、还原成两角 */
+export const IconMinus = ({ size = 14, className }: P) => (
+  <svg {...base(size, className)}>
+    <path d="M5 12h14" />
+  </svg>
+);
+
+export const IconMaximize = ({ size = 14, className }: P) => (
+  <svg {...base(size, className)}>
+    <path d="M9 4H4v5M15 20h5v-5M20 9V4h-5M4 15v5h5" />
+  </svg>
+);
+
+export const IconRestore = ({ size = 14, className }: P) => (
+  <svg {...base(size, className)}>
+    <path d="M9 9V4H4M15 15v5h5M20 9h-5V4M4 15h5v5" />
+  </svg>
+);
+
+export const IconLock = ({ size = 14, className }: P) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+    <rect x="4.5" y="10.5" width="15" height="9.5" rx="2.2" />
+    <path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9" />
+  </svg>
+);

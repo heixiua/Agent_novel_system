@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { IconClose, IconGear, IconSparkle } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { IconClose, IconGear, IconMaximize, IconMinus, IconRestore, IconSparkle } from "@/components/icons";
 
 /**
  * 设定 / 角色 / 悬念 三张卡共用的操作行（照马良点击响应实测 2026-12-04）
@@ -12,6 +13,7 @@ import { IconClose, IconGear, IconSparkle } from "@/components/icons";
  *   「插图 / 立绘」  → 图片管理是订阅专属 → 付费门
  *
  * 这里把三张卡的这套交互收在一处，避免三份实现漂移。
+ * 视觉一律走 .card-pop / .card-pop-* 语法，不在 JSX 里写死颜色。
  */
 export type HandoffItem = { label: string; prompt: string };
 
@@ -29,8 +31,6 @@ export function CardToolbar({
   imageLabel,
   gateText,
   onUpgrade,
-  onClose,
-  onSave,
   saving,
 }: {
   /** 帮助按钮文案：设定卡是 `?`，角色/悬念卡是「角色卡怎么填」 */
@@ -59,29 +59,20 @@ export function CardToolbar({
   const [aiInput, setAiInput] = useState("");
   const [helpMore, setHelpMore] = useState(false);
 
+  // 小窗自己吃 Esc：先关小窗，再让外层卡片关
+  useEffect(() => {
+    if (!pop) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPop(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pop]);
+
   function openAt(e: React.MouseEvent, type: "help" | "handoff" | "ai" | "gate") {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setPop({ type, x: r.left, y: r.bottom + 6 });
   }
-
-  const boxStyle: React.CSSProperties = {
-    position: "fixed",
-    left: pop?.x ?? 0,
-    top: pop?.y ?? 0,
-    // 玻璃小窗：马良这三个弹窗是纯白底 + 细边，我方改半透明玻璃，
-    // 尺寸照旧（帮助 288 / 交接 242 / AI 320），只换材质。
-    background: "rgb(252 250 244 / 0.9)",
-    backdropFilter: "blur(18px) saturate(1.25)",
-    WebkitBackdropFilter: "blur(18px) saturate(1.25)",
-    borderRadius: 12,
-    boxShadow:
-      "0 20px 46px -14px rgba(58,48,34,0.30), 0 2px 6px rgba(58,48,34,0.10), inset 0 1px 0 rgba(255,255,255,0.95)",
-    zIndex: 86,
-  };
-
-  // 操作行按钮：马良实测「全是胶囊」——高 28、border-radius 999px、字号 12、padding 0 12（保存 0 16）
-  const act =
-    "inline-flex h-7 items-center gap-1 rounded-full px-3 text-[12px] transition-colors hover:bg-line/50 disabled:opacity-40";
 
   async function runAi() {
     if (!aiInput.trim() || aiBusy) return;
@@ -90,12 +81,18 @@ export function CardToolbar({
     setPop(null);
   }
 
+  const popStyle = (w: number): React.CSSProperties => ({
+    left: pop?.x ?? 0,
+    top: pop?.y ?? 0,
+    width: w,
+  });
+
   return (
-    <div className="flex flex-1 items-center gap-1.5">
+    <div className="dlg-toolbar-main">
       <button
         onClick={(e) => openAt(e, "help")}
         title={helpTitle}
-        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[12px] text-ink-3 transition-colors hover:bg-line/50"
+        className={"act-btn" + (helpLabel.length <= 2 ? " act-btn-round" : "")}
       >
         {helpLabel}
       </button>
@@ -103,7 +100,7 @@ export function CardToolbar({
         onClick={(e) => openAt(e, "handoff")}
         disabled={!onHandoff}
         title={onHandoff ? "把当前卡片交给右侧 AI 会话继续写" : "右侧会话不可用"}
-        className={`${act} text-ink-2`}
+        className="act-btn"
       >
         <IconGear size={12} />
         交给助手
@@ -111,7 +108,7 @@ export function CardToolbar({
       <button
         onClick={(e) => openAt(e, "ai")}
         disabled={aiBusy || saving}
-        className={`${act} text-ink-2`}
+        className="act-btn"
       >
         <IconSparkle size={12} />
         {aiBusy ? "补全中…" : "AI 智能补全"}
@@ -119,58 +116,33 @@ export function CardToolbar({
       <button
         onClick={(e) => openAt(e, "gate")}
         title={`${imageLabel}（订阅功能）`}
-        className={`${act} text-ink-2`}
+        className="act-btn"
       >
         {imageLabel}
       </button>
-      <div className="ml-auto flex items-center gap-1.5">
-        <button onClick={onClose} className={`${act} text-ink-3`}>
-          取消
-        </button>
-        <button
-          onClick={onSave}
-          disabled={saving}
-          className="inline-flex h-7 items-center rounded-full px-4 text-[12px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-          style={{
-            background: "rgb(52 84 71)",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(30,50,40,0.3)",
-          }}
-        >
-          {saving ? "保存中" : "保存更改"}
-        </button>
-      </div>
+      <span className="act-busy">{saving ? "保存中…" : ""}</span>
 
-      {pop && (
+      {pop && createPortal(
         <>
-          <div className="fixed inset-0 z-[85]" onClick={() => setPop(null)} />
+          <div className="card-pop-veil" onClick={() => setPop(null)} />
           {pop.type === "help" && (
-            <div style={{ ...boxStyle, width: 288 }} className="px-3 py-2.5">
-              <p className="mb-1.5 text-xs font-medium" style={{ color: "rgb(51 52 56)" }}>
-                {helpTitle}
-              </p>
+            <div style={popStyle(288)} className="card-pop">
+              <p className="card-pop-title">{helpTitle}</p>
               {helpLines.map((l) => (
-                <p key={l} className="mb-1 text-2xs leading-relaxed" style={{ color: "rgb(92 93 97)" }}>
-                  {l}
-                </p>
+                <p key={l} className="card-pop-line">{l}</p>
               ))}
               {helpMore && (
-                <div
-                  className="mt-1.5 rounded px-2 py-1.5 text-2xs leading-relaxed"
-                  style={{ background: "rgb(245 242 236)", color: "rgb(92 93 97)" }}
-                >
+                <div className="card-pop-well">
                   名称与类型决定它属于哪一类；简述是装配给 AI 的那一两句；详述放长篇背景。
                   别名用于正文里换称呼时仍能对上；核心属性放稳定事实（年龄/势力/距离）；
                   不确定的、可能随剧情变化的，写在详述里，不要写成属性。
                 </div>
               )}
-              <div className="mt-1 flex items-center gap-3">
-                <button
-                  className="text-2xs text-accent"
-                  onClick={() => setHelpMore((v) => !v)}
-                >
+              <div className="card-pop-foot">
+                <button className="link-btn" onClick={() => setHelpMore((v) => !v)}>
                   {helpMore ? "收起字段说明" : "查看字段说明"}
                 </button>
-                <button className="ml-auto text-2xs text-ink-3" onClick={() => setPop(null)}>
+                <button className="link-btn link-btn-mute" onClick={() => setPop(null)}>
                   知道了
                 </button>
               </div>
@@ -178,7 +150,7 @@ export function CardToolbar({
           )}
 
           {pop.type === "handoff" && (
-            <div style={{ ...boxStyle, width: 242 }} className="py-1">
+            <div style={popStyle(242)} className="card-pop card-pop-menu">
               {handoffItems.map((it) => (
                 <button
                   key={it.label}
@@ -186,26 +158,19 @@ export function CardToolbar({
                     onHandoff?.(it.prompt);
                     setPop(null);
                   }}
-                  className="block w-full px-3 py-1.5 text-left text-xs hover:bg-line/40"
-                  style={{ color: "rgb(51 52 56)" }}
+                  className="card-pop-item"
                 >
                   {it.label}
                 </button>
               ))}
-              <p className="mt-1 border-t px-3 py-1.5 text-2xs leading-relaxed" style={{ borderColor: "rgb(238 236 230)", color: "rgb(108 109 114)" }}>
-                选择后先填入右侧助手，检查后再发送。
-              </p>
+              <p className="card-pop-note">选择后先填入右侧助手，检查后再发送。</p>
             </div>
           )}
 
           {pop.type === "ai" && (
-            <div style={{ ...boxStyle, width: 320 }} className="px-3 py-2.5">
-              <p className="text-xs font-medium" style={{ color: "rgb(51 52 56)" }}>
-                {aiTitle}
-              </p>
-              <p className="mb-1.5 text-2xs leading-relaxed" style={{ color: "rgb(108 109 114)" }}>
-                {aiHint}
-              </p>
+            <div style={popStyle(320)} className="card-pop">
+              <p className="card-pop-title">{aiTitle}</p>
+              <p className="card-pop-line">{aiHint}</p>
               <input
                 autoFocus
                 value={aiInput}
@@ -219,16 +184,14 @@ export function CardToolbar({
                   }
                 }}
                 placeholder="补全要求，如：补背景与使用限制"
-                className="w-full rounded px-2 py-1 text-xs outline-none"
-                style={{ background: "rgb(245 244 239)", color: "rgb(51 52 56)" }}
+                className="field field-xs"
               />
-              <div className="mt-1.5 flex items-center gap-2">
-                <span className="text-2xs text-ink-3">{aiModel || "默认模型"}</span>
+              <div className="card-pop-foot">
+                <span className="card-pop-model">{aiModel || "默认模型"}</span>
                 <button
                   onClick={() => void runAi()}
                   disabled={!aiInput.trim() || aiBusy}
-                  className="ml-auto rounded px-3 py-1 text-2xs text-white disabled:opacity-40"
-                  style={{ background: "rgb(52 84 71)" }}
+                  className="btn-primary btn-sm"
                 >
                   {aiBusy ? "生成中…" : "生成"}
                 </button>
@@ -237,11 +200,9 @@ export function CardToolbar({
           )}
 
           {pop.type === "gate" && (
-            <div style={{ ...boxStyle, width: 300 }} className="px-3 py-2.5">
-              <p className="mb-2 text-2xs leading-relaxed" style={{ color: "rgb(92 93 97)" }}>
-                {gateText}
-              </p>
-              <div className="flex items-center gap-2">
+            <div style={popStyle(300)} className="card-pop">
+              <p className="card-pop-line">{gateText}</p>
+              <div className="card-pop-foot">
                 <button
                   onClick={() => {
                     setPop(null);
@@ -249,19 +210,46 @@ export function CardToolbar({
                   }}
                   disabled={!onUpgrade}
                   title={onUpgrade ? "打开订阅入口" : "当前部署未配置订阅"}
-                  className="rounded px-2.5 py-1 text-2xs text-white disabled:opacity-40"
-                  style={{ background: "rgb(52 84 71)" }}
+                  className="btn-primary btn-sm"
                 >
                   立即升级订阅
                 </button>
-                <button onClick={() => setPop(null)} className="text-2xs text-ink-3">
+                <button onClick={() => setPop(null)} className="link-btn link-btn-mute">
                   知道了
                 </button>
               </div>
             </div>
           )}
-        </>
+        </>,
+        document.body,
       )}
+    </div>
+  );
+}
+
+/** 卡片底部动作：取消 / 保存（从操作行拆出来，三张卡统一走 dlg-foot） */
+export function CardFootActions({
+  onClose,
+  onSave,
+  saving,
+  saveLabel = "保存更改",
+  hint,
+}: {
+  onClose: () => void;
+  onSave: () => void;
+  saving: boolean;
+  saveLabel?: string;
+  hint?: string;
+}) {
+  return (
+    <div className="dlg-foot">
+      {hint && <span className="dlg-foot-note">{hint}</span>}
+      <button onClick={onClose} className="btn-ghost">
+        取消
+      </button>
+      <button onClick={onSave} disabled={saving} className="btn-primary">
+        {saving ? "保存中…" : saveLabel}
+      </button>
     </div>
   );
 }
@@ -279,16 +267,20 @@ export function CardWindowButtons({
   onClose: () => void;
 }) {
   return (
-    <div className="ml-auto flex items-center gap-1">
+    <div className="asset-win-btns" onMouseDown={(e) => e.stopPropagation()}>
       {onMinimize && (
-        <button className="tool-btn" title="最小化" onClick={onMinimize}>
-          －
+        <button className="tool-btn" title="最小化（收起成小条）" onClick={onMinimize}>
+          <IconMinus size={14} />
         </button>
       )}
-      <button className="tool-btn" title={maximized ? "还原窗口" : "最大化设定窗口"} onClick={onToggleMax}>
-        ⤢
+      <button
+        className="tool-btn"
+        title={maximized ? "还原窗口" : "最大化设定窗口"}
+        onClick={onToggleMax}
+      >
+        {maximized ? <IconRestore size={14} /> : <IconMaximize size={14} />}
       </button>
-      <button className="tool-btn" title="关闭" onClick={onClose}>
+      <button className="tool-btn" title="关闭（Esc）" onClick={onClose}>
         <IconClose size={14} />
       </button>
     </div>

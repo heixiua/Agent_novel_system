@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { IconClose } from "@/components/icons";
-import { CardToolbar } from "./CardToolbar";
+import { IconClose, IconDoc } from "@/components/icons";
+import { EscToClose } from "@/components/ui/EscToClose";
+import { CardFootActions, CardToolbar, CardWindowButtons } from "./CardToolbar";
 import { ASSET_KINDS } from "./assetTypes";
 
 /**
@@ -216,17 +217,13 @@ export function AssetEditor({
     return (
       <button
         onClick={() => setCollapsed(false)}
-        className="fixed rounded-md px-3 py-1.5 text-xs"
-        style={{
-          left: pos.x,
-          top: pos.y,
-          background: "rgb(250,247,241)",
-          border: "1px solid rgba(51,52,56,.14)",
-          boxShadow: "0 8px 24px rgba(51,52,56,.13)",
-          zIndex: 60,
-        }}
+        className="asset-collapsed"
+        style={{ left: pos.x, top: pos.y }}
+        title="点击展开设定卡"
       >
-        📄 {name || "新设定"}（点击展开）
+        <IconDoc size={13} />
+        <span className="truncate">{name || "新设定"}</span>
+        <span className="asset-collapsed-hint">设定</span>
       </button>
     );
   }
@@ -234,64 +231,46 @@ export function AssetEditor({
   return (
     <div
       ref={cardRef}
-      className="fixed flex flex-col overflow-hidden"
+      className="dlg asset-card fixed flex flex-col overflow-hidden"
       style={{
         left: maximized ? 24 : pos.x,
         top: maximized ? 24 : pos.y,
-        width: maximized ? "calc(100vw - 48px)" : 680,
-        maxHeight: maximized ? "calc(100vh - 48px)" : 771,
+        width: maximized ? "calc(100vw - 48px)" : "min(680px, calc(100vw - 32px))",
+        maxHeight: maximized ? "calc(100vh - 48px)" : `calc(100vh - ${pos.y}px - 16px)`,
         height: maximized ? "calc(100vh - 48px)" : undefined,
-        // 马良实测：bg rgb(250,247,241)、border-radius 18px 18px 5px 5px、shadow 0 16px rgba(51,52,56,.12)
-        background: "rgb(250 247 241)",
-        borderRadius: "18px 18px 5px 5px",
-        boxShadow: "0 16px 16px rgba(51,52,56,0.12)",
         zIndex: 60,
       }}
     >
+      <EscToClose onClose={onClose} />
       {/* 顶栏（拖动区） */}
       <div
-        className="flex shrink-0 items-center gap-2 px-4 py-2.5"
-        style={{ borderBottom: "1px solid rgb(238 236 230)", cursor: "grab" }}
+        className="dlg-head asset-card-head"
         onMouseDown={(e) => {
           drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
           document.body.style.cursor = "grabbing";
         }}
         onDoubleClick={() => setCollapsed(true)}
       >
-        <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>
+        <span className="dlg-title">
           {asset ? "编辑设定" : "新设定"}
         </span>
-        <span className="text-2xs text-ink-3">拖动 · 双击收起</span>
-        <div className="ml-auto flex items-center gap-1">
-          <button className="tool-btn" title="最小化" onClick={() => setCollapsed(true)}>
-            －
-          </button>
-          <button
-            className="tool-btn"
-            title={maximized ? "还原窗口" : "最大化设定窗口"}
-            onClick={() => setMaximized((v) => !v)}
-          >
-            ⤢
-          </button>
-          <button className="tool-btn" title="关闭" onClick={onClose}>
-            <IconClose size={14} />
-          </button>
-        </div>
+        <span className="dlg-sub">拖动 · 双击收起</span>
+        <CardWindowButtons
+          maximized={maximized}
+          onToggleMax={() => setMaximized((v) => !v)}
+          onMinimize={() => setCollapsed(true)}
+          onClose={onClose}
+        />
       </div>
 
       {/* 标签页行 */}
-      <div className="flex shrink-0 items-center gap-2 px-4 py-1.5" style={{ background: "rgb(250 249 245)" }}>
-        <span className="rounded px-2 py-0.5 text-2xs" style={{ background: "rgb(238 236 230)", color: "rgb(51 52 56)" }}>
-          {name || "新设定"}
-        </span>
-        <span className="text-2xs text-ink-3">拖放设定到此处添加标签页</span>
+      <div className="dlg-toolbar dlg-toolbar-quiet">
+        <span className="tab-chip">{name || "新设定"}</span>
+        <span className="dlg-sub">拖放设定到此处添加标签页</span>
       </div>
 
       {/* tab + 操作同行 */}
-      <div
-        className="flex shrink-0 items-center gap-3 px-4 py-2"
-        style={{ borderBottom: "1px solid rgb(238 236 230)" }}
-      >
+      <div className="dlg-toolbar">
         {(
           [
             ["detail", "详情"],
@@ -301,10 +280,8 @@ export function AssetEditor({
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={
-              "border-b-2 pb-0.5 text-xs transition-colors " +
-              (tab === k ? "border-accent font-medium text-accent" : "border-transparent text-ink-3")
-            }
+            className={"tab" + (tab === k ? " is-on" : "")}
+            aria-pressed={tab === k}
           >
             {label}
           </button>
@@ -357,7 +334,7 @@ export function AssetEditor({
       {err && <p className="px-4 pt-2 text-2xs text-danger">{err}</p>}
 
       {/* 主体 */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
         {tab === "detail" ? (
           <>
             {/* 类型 + 名称 */}
@@ -366,8 +343,7 @@ export function AssetEditor({
                 value={kind}
                 onChange={(e) => setKind(e.target.value)}
                 disabled={!!asset}
-                className="rounded-full px-3 py-0.5 text-2xs"
-                style={{ background: "rgb(238 236 230)", color: "rgb(92 93 97)", border: "none" }}
+                className="chip-select"
               >
                 {ASSET_KINDS.map((k) => (
                   <option key={k.key} value={k.key}>
@@ -379,21 +355,20 @@ export function AssetEditor({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="设定名"
-                className="w-full bg-transparent text-center text-xl font-semibold outline-none"
-                style={{ color: "rgb(51 52 56)" }}
+                className="asset-name-input"
               />
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setAliases([...aliases, ""])}
-                  className="ph-btn px-2 py-0.5 text-2xs text-[rgb(108,109,114)]"
+                  className="chip-add"
                 >
                   + 别名
                 </button>
                 <button
                   type="button"
                   onClick={() => setTags([...tags, ""])}
-                  className="ph-btn px-2 py-0.5 text-2xs text-[rgb(108,109,114)]"
+                  className="chip-add"
                 >
                   + 标签
                 </button>
@@ -403,8 +378,7 @@ export function AssetEditor({
                     value={a}
                     onChange={(e) => setAliases(aliases.map((x, j) => (j === i ? e.target.value : x)))}
                     placeholder="别名"
-                    className="w-16 rounded px-1.5 py-0.5 text-2xs outline-none"
-                    style={{ background: "rgb(245 244 239)" }}
+                    className="field-xs w-16"
                   />
                 ))}
                 {tags.map((t, i) => (
@@ -413,8 +387,7 @@ export function AssetEditor({
                     value={t}
                     onChange={(e) => setTags(tags.map((x, j) => (j === i ? e.target.value : x)))}
                     placeholder="标签"
-                    className="w-16 rounded px-1.5 py-0.5 text-2xs outline-none"
-                    style={{ background: "rgb(245 244 239)" }}
+                    className="field-xs w-16"
                   />
                 ))}
               </div>
@@ -424,8 +397,7 @@ export function AssetEditor({
             <Section title="设定详述">
               {readonlyDetail ? (
                 <div
-                  className="rounded px-3 py-2 text-2xs leading-relaxed"
-                  style={{ background: "rgb(248 247 243)", color: "rgb(92 93 97)" }}
+                  className="asset-readonly"
                 >
                   {readonlyNote || "该资产来自共享 canon 数据文件，正文只读。改「简述」即可影响 AI 装配。"}
                 </div>
@@ -434,8 +406,7 @@ export function AssetEditor({
                   value={detail}
                   onChange={(e) => setDetail(e.target.value)}
                   placeholder="双击这里输入大段的设定背景故事、外貌描写、来历等内容..."
-                  className="min-h-[160px] w-full resize-y bg-transparent text-sm leading-relaxed outline-none"
-                  style={{ color: "rgb(51 52 56)" }}
+                  className="asset-prose-input min-h-[160px] resize-y"
                 />
               )}
             </Section>
@@ -446,8 +417,7 @@ export function AssetEditor({
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder="一句话概述（装配给 AI 用）"
-                className="w-full bg-transparent text-sm outline-none"
-                style={{ color: "rgb(51 52 56)" }}
+                className="asset-line-input"
               />
             </Section>
 
@@ -462,8 +432,7 @@ export function AssetEditor({
                         setAttrs(attrs.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))
                       }
                       placeholder="属性名"
-                      className="w-24 rounded px-1.5 py-0.5 text-2xs outline-none"
-                      style={{ background: "rgb(245 244 239)" }}
+                      className="field-xs w-24"
                     />
                     <input
                       value={a.v}
@@ -471,8 +440,7 @@ export function AssetEditor({
                         setAttrs(attrs.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))
                       }
                       placeholder="值"
-                      className="min-w-0 flex-1 rounded px-1.5 py-0.5 text-2xs outline-none"
-                      style={{ background: "rgb(245 244 239)" }}
+                      className="field-xs min-w-0 flex-1"
                     />
                     <button
                       onClick={() => setAttrs(attrs.filter((_, j) => j !== i))}
@@ -486,7 +454,7 @@ export function AssetEditor({
                 <button
                   type="button"
                   onClick={() => setAttrs([...attrs, { k: "", v: "" }])}
-                  className="ph-btn self-start px-3 py-1 text-2xs text-[rgb(108,109,114)]"
+                  className="chip-add self-start"
                 >
                   + 新增属性
                 </button>
@@ -534,6 +502,13 @@ export function AssetEditor({
           </p>
         )}
       </div>
+
+      <CardFootActions
+        onClose={onClose}
+        onSave={() => void save()}
+        saving={saving}
+        hint="保存后写回 canon 与索引"
+      />
     </div>
   );
 }
@@ -541,8 +516,8 @@ export function AssetEditor({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-4">
-      <h3 className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium" style={{ color: "rgb(51 52 56)" }}>
-        <span className="text-2xs text-ink-3">❖</span>
+      <h3 className="asset-section-title">
+        <span className="sec-tick" aria-hidden />
         {title}
       </h3>
       {children}
@@ -572,7 +547,7 @@ function Toggle({
       className="ph-pwr flex w-full items-start gap-3 rounded-lg px-1 py-1 text-left transition-colors hover:bg-black/[0.02]"
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-xs" style={{ color: "rgb(51 52 56)" }}>
+        <span className="block text-xs text-ink">
           {label}
         </span>
         <span className="block text-2xs text-ink-3">{desc}</span>

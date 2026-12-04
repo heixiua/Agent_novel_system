@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { IconClose } from "@/components/icons";
-import { CardToolbar } from "./CardToolbar";
+import { IconDoc } from "@/components/icons";
+import { EscToClose } from "@/components/ui/EscToClose";
+import { CardFootActions, CardToolbar, CardWindowButtons } from "./CardToolbar";
 
 /**
  * 角色专用悬浮卡（照马良「新建角色」弹窗实测 2026-12-01）
@@ -52,6 +53,7 @@ export function CharacterEditor({
   const [saving, setSaving] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -186,34 +188,51 @@ export function CharacterEditor({
     } finally { setSaving(false); }
   }
 
+  if (collapsed) {
+    return (
+      <button
+        onClick={() => setCollapsed(false)}
+        className="asset-collapsed"
+        style={{ left: origin.x, top: origin.y }}
+        title="点击展开角色卡"
+      >
+        <IconDoc size={13} />
+        <span className="truncate">{name || "新角色"}</span>
+        <span className="asset-collapsed-hint">角色</span>
+      </button>
+    );
+  }
+
   return (
     <div
-      className="fixed flex flex-col overflow-hidden"
+      className="dlg asset-card fixed flex flex-col overflow-hidden"
       style={{
         left: maximized ? 24 : origin.x, top: maximized ? 24 : origin.y,
-        width: maximized ? "calc(100vw - 48px)" : 680,
-        maxHeight: maximized ? "calc(100vh - 48px)" : 771,
+        width: maximized ? "calc(100vw - 48px)" : `min(680px, calc(100vw - 32px))`,
+        maxHeight: maximized ? "calc(100vh - 48px)" : `calc(100vh - ${origin.y}px - 16px)`,
         height: maximized ? "calc(100vh - 48px)" : undefined,
-        background: "rgb(250 247 241)", borderRadius: "18px 18px 5px 5px",
-        boxShadow: "0 16px 16px rgba(51,52,56,.12)", zIndex: 60,
+        zIndex: 60,
       }}
     >
+      <EscToClose onClose={onClose} />
       <div
-        className="flex shrink-0 items-center gap-2 px-4 py-2.5"
-        style={{ borderBottom: "1px solid rgb(238 236 230)", cursor: "grab" }}
+        className="dlg-head asset-card-head"
         onMouseDown={(e) => { drag.current = { dx: e.clientX - origin.x, dy: e.clientY - origin.y }; document.body.style.cursor = "grabbing"; }}
+        onDoubleClick={() => setCollapsed(true)}
       >
-        <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>
+        <span className="dlg-title">
           {asset ? "编辑角色" : "新建角色"}
         </span>
-        <span className="text-2xs text-ink-3">拖动 · 双击收起</span>
-        <div className="ml-auto flex items-center gap-1">
-          <button className="tool-btn" title={maximized ? "还原窗口" : "最大化设定窗口"} onClick={() => setMaximized((v) => !v)}>⤢</button>
-          <button className="tool-btn" title="关闭" onClick={onClose}><IconClose size={14} /></button>
-        </div>
+        <span className="dlg-sub">拖动 · 双击收起</span>
+        <CardWindowButtons
+          maximized={maximized}
+          onToggleMax={() => setMaximized((v) => !v)}
+          onMinimize={() => setCollapsed(true)}
+          onClose={onClose}
+        />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 px-4 py-2" style={{ borderBottom: "1px solid rgb(238 236 230)" }}>
+      <div className="dlg-toolbar">
         <CardToolbar
           helpLabel="角色卡怎么填"
           helpTitle="角色卡怎么填"
@@ -266,39 +285,38 @@ export function CharacterEditor({
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
         <input value={name} onChange={(e) => setName(e.target.value)}
           placeholder="角色名"
-          className="mb-3 w-full bg-transparent text-center text-xl font-semibold outline-none"
-          style={{ color: "rgb(51 52 56)" }} />
+          className="asset-name-input mb-3" />
 
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">角色定位</label>
+          <label className="field-label">角色定位</label>
           <select value={role} onChange={(e) => setRole(e.target.value)} disabled={readonly}
-            className="rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink disabled:opacity-60">
+            className="field w-auto">
             {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
 
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">简要描述</label>
+          <label className="field-label">简要描述</label>
           <input value={brief} onChange={(e) => setBrief(e.target.value)} disabled={readonly}
             placeholder="一两句话的简短总结..."
-            className="w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink outline-none disabled:opacity-60" />
+            className="field" />
         </div>
 
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">外貌</label>
+          <label className="field-label">外貌</label>
           <textarea value={appearance} onChange={(e) => setAppearance(e.target.value)} disabled={readonly}
             placeholder="容貌、穿着、气质..."
-            className="min-h-[70px] w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-sm leading-relaxed text-ink outline-none disabled:opacity-60" />
+            className="field min-h-[74px] resize-y leading-relaxed" />
         </div>
 
         <div className="mb-4">
-          <label className="mb-1 block text-xs font-medium text-ink">身世经历</label>
+          <label className="field-label">身世经历</label>
           <textarea value={background} onChange={(e) => setBackground(e.target.value)} disabled={readonly}
             placeholder="身世、经历..."
-            className="min-h-[70px] w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-sm leading-relaxed text-ink outline-none disabled:opacity-60" />
+            className="field min-h-[74px] resize-y leading-relaxed" />
         </div>
 
         {MULTI_FIELDS.map((k) => (
@@ -306,28 +324,28 @@ export function CharacterEditor({
             <div className="mb-1 flex items-center gap-2">
               <label className="text-xs font-medium text-ink">{k}</label>
               <button disabled={readonly} onClick={() => setMulti((m) => ({ ...m, [k]: [...m[k], ""] }))}
-                className="rounded border border-dashed border-line px-1.5 text-2xs text-ink-3 disabled:opacity-40">
+                className="chip-add disabled:opacity-40">
                 + 新增
               </button>
             </div>
             {multi[k].map((v, i) => (
               <input key={i} value={v} onChange={(e) => setMultiItem(k, i, e.target.value)} disabled={readonly}
                 placeholder={`${k}${i + 1}`}
-                className="mb-1 w-full rounded-md border border-line bg-white px-2.5 py-1 text-xs text-ink outline-none disabled:opacity-60" />
+                className="field mb-1" />
             ))}
           </div>
         ))}
 
         <div className="mb-4 grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink">年龄</label>
+            <label className="field-label">年龄</label>
             <input value={age} onChange={(e) => setAge(e.target.value)} disabled={readonly}
-              placeholder="未定" className="w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink disabled:opacity-60" />
+              placeholder="未定" className="field" />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink">性别</label>
+            <label className="field-label">性别</label>
             <input value={gender} onChange={(e) => setGender(e.target.value)} disabled={readonly}
-              placeholder="未定" className="w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-xs text-ink disabled:opacity-60" />
+              placeholder="未定" className="field" />
           </div>
         </div>
 
@@ -338,10 +356,17 @@ export function CharacterEditor({
           <label className="flex items-center gap-1.5 text-xs text-ink-2">
             按卷渐进开放
             <input type="number" min={0} value={reveal} onChange={(e) => setReveal(Number(e.target.value) || 0)}
-              className="w-16 rounded border border-line bg-white px-1.5 py-0.5 text-xs text-ink" />
+              className="field w-16" />
           </label>
         </div>
       </div>
+
+      <CardFootActions
+        onClose={onClose}
+        onSave={() => void save()}
+        saving={saving}
+        hint={readonly ? "只读字段来自共享 characters.json" : "保存后写回 canon 与索引"}
+      />
     </div>
   );
 }

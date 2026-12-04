@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import type { ContinueCandidate, ContinueIntent } from "@/api/types";
-import { IconClose, IconSparkle } from "@/components/icons";
+import { IconClose, IconMinus, IconPen, IconSparkle } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
@@ -117,15 +117,13 @@ export function ContinuePanel({
     return (
       <button
         onClick={() => setCollapsed(false)}
-        className="dlg fixed rounded-md px-3 py-2 text-xs"
-        style={{
-          left: origin.x,
-          top: origin.y,
-          color: "rgb(51 52 56)",
-          zIndex: 60,
-        }}
+        className="asset-collapsed"
+        style={{ left: origin.x, top: origin.y }}
+        title="点击展开定向续写"
       >
-        ✎ 定向续写（点击展开）
+        <IconPen size={13} />
+        <span className="truncate">定向续写 · 第 {chapter} 章</span>
+        <span className="asset-collapsed-hint">续写</span>
       </button>
     );
   }
@@ -157,9 +155,9 @@ export function ContinuePanel({
           定向续写 · 第 {chapter} 章
         </span>
         <span className="dlg-sub">拖动 · 双击收起</span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="asset-win-btns">
           <button className="tool-btn" title="最小化" onClick={() => setCollapsed(true)}>
-            <span className="minimize-bar" aria-hidden />
+            <IconMinus size={14} />
           </button>
           <button className="tool-btn" title="关闭" onClick={onClose}>
             <IconClose size={14} />
@@ -170,19 +168,15 @@ export function ContinuePanel({
       {/* 正文（唯一滚动区） */}
       <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
         {/* 意图胶囊 */}
-        <div className="mb-1 text-xs font-medium text-ink">续写意图</div>
+        <div className="field-label">续写意图</div>
         <div className="mb-3 flex flex-wrap gap-1.5">
           {INTENTS.map((it) => (
             <button
               key={it.key}
               onClick={() => setIntent(it.key)}
               title={it.hint}
-              className="rounded-full px-3 py-1 text-xs transition-colors"
-              style={
-                intent === it.key
-                  ? { background: "rgb(220 232 224)", color: "rgb(52 84 71)", fontWeight: 600 }
-                  : { background: "rgb(244 243 239)", color: "rgb(92 93 97)" }
-              }
+              className={"chip" + (intent === it.key ? " is-on" : "")}
+              aria-pressed={intent === it.key}
             >
               {it.label}
             </button>
@@ -199,7 +193,7 @@ export function ContinuePanel({
               max={text.length}
               value={pos}
               onChange={(e) => setPos(Math.max(0, Math.min(text.length, Number(e.target.value) || 0)))}
-              className="ml-1 w-20 rounded border border-line bg-transparent px-1.5 py-0.5 text-ink"
+              className="field-xs ml-1 w-20"
             />
           </label>
           <span className="dlg-sub">正文共 {text.length} 字 · 前 {before.length} / 后 {after.length}</span>
@@ -208,14 +202,13 @@ export function ContinuePanel({
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
           placeholder="补充要求（可选，如：让顾阿绫插一句，压住沈砚的得意）"
-          className="mb-3 w-full rounded border border-line bg-transparent px-2.5 py-1.5 text-xs text-ink outline-none placeholder:text-ink-3"
+          className="field mb-3"
         />
 
         <button
           onClick={() => void generate()}
           disabled={running}
-          className="mb-3 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-          style={{ background: "rgb(52 84 71)" }}
+          className="btn-primary mb-3"
         >
           <IconSparkle size={13} />
           {running ? "生成中…" : `生成 ${INTENTS.find((i) => i.key === intent)?.label} 候选（2-3 个）`}
@@ -230,11 +223,7 @@ export function ContinuePanel({
             {candidates.map((c) => (
               <label
                 key={c.id}
-                className="block cursor-pointer rounded-md p-3"
-                style={{
-                  border: `1px solid ${picked === c.id ? "rgb(52 84 71)" : "rgba(51,52,56,.14)"}`,
-                  background: picked === c.id ? "rgb(246 250 247)" : "rgb(252 251 247)",
-                }}
+                className={"cand-card" + (picked === c.id ? " is-on" : "")}
               >
                 <div className="mb-1.5 flex items-center gap-2">
                   <input
@@ -256,17 +245,16 @@ export function ContinuePanel({
 
       {/* 底部操作条 */}
       <div
-        className="flex shrink-0 items-center justify-end gap-2 px-4 py-2.5"
-        style={{ borderTop: "1px solid rgb(238 236 230)" }}
+        className="dlg-foot"
       >
-        <button className="rounded px-3 py-1.5 text-xs text-ink-2 hover:bg-line/60" onClick={onClose}>
+        <span className="dlg-foot-note">插入只改编辑区，仍需手动保存</span>
+        <button className="btn-ghost" onClick={onClose}>
           取消
         </button>
         <button
           onClick={insertPicked}
           disabled={!picked || candidates.length === 0}
-          className="rounded-md px-4 py-1.5 text-xs font-medium text-white disabled:opacity-40"
-          style={{ background: "rgb(52 84 71)" }}
+          className="btn-primary"
           title="插入正文（仍需手动保存才会落盘）"
         >
           插入选中到正文
