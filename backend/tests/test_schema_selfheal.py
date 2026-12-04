@@ -10,10 +10,19 @@ import sqlite3
 
 from sqlalchemy import create_engine
 
-from lib.db import Base, _add_missing_columns
+# 注意：lib.db / lib.config 必须在 conftest 的 isolated_data_dir 设完环境变量后再 import。
+# 顶层 import 会让 settings 在收集阶段就固化到真实 data_dir（= 连上用户真实库，
+# 全量跑时 token fixture 直接 401"密码不正确"）。所以这里不在模块级导入。
+
+
+def _load():
+    from lib.db import Base, _add_missing_columns
+
+    return Base, _add_missing_columns
 
 
 def test_missing_columns_are_added(tmp_path):
+    Base, _add_missing_columns = _load()
     db = tmp_path / "old.db"
     con = sqlite3.connect(db)
     # 模拟 dist52 时期的 assets 表（没有 aliases / tags / attributes）
@@ -55,6 +64,7 @@ def test_missing_columns_are_added(tmp_path):
 
 
 def test_add_missing_columns_is_idempotent(tmp_path):
+    Base, _add_missing_columns = _load()
     db = tmp_path / "fresh.db"
     eng = create_engine(f"sqlite:///{db}")
     with eng.begin() as conn:

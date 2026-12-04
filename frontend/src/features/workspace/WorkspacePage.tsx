@@ -46,6 +46,8 @@ import { BackupPanel } from "@/features/workspace/BackupPanel";
 import { UsagePanel } from "@/features/workspace/UsagePanel";
 import { StructureView } from "@/features/workspace/StructureView";
 import { TaskListView } from "@/features/workspace/TaskListView";
+import { TypographyPanel, applySavedTypo } from "@/features/workspace/TypographyPanel";
+import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
 
 /** 模式条（马良顶栏中段：纯图标，激活绿底） */
 type Mode = "write" | "structure" | "tasks" | "tools" | "catalog" | "outline" | "assets" | "search" | "focus";
@@ -149,6 +151,9 @@ export function WorkspacePage({ user }: { user: User }) {
   // 顶栏「模式」下拉（马良实测是 8 项菜单，不是一个视图切换）
   const [modeMenu, setModeMenu] = useState<{ x: number; y: number } | null>(null);
   const [bottomHidden, setBottomHidden] = useState(false);
+  // 章头 Aa 排版面板 / 文风检查面板（P0-4）
+  const [typoOpen, setTypoOpen] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
@@ -178,6 +183,11 @@ export function WorkspacePage({ user }: { user: User }) {
     const onResize = () => setVw(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // 上次在 Aa 面板调的字号/行距等：进页面就复原（localStorage 里存着）
+  useEffect(() => {
+    applySavedTypo();
   }, []);
   const leftMin = vw < 1100 ? 180 : 196;
   const leftMax = Math.round(Math.min(360, Math.max(240, vw * 0.3)));
@@ -1320,7 +1330,25 @@ export function WorkspacePage({ user }: { user: User }) {
                     : "未选择章节"}
                 </h1>
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 pb-1">
-                  {/* 只保留有真实动作的按钮；Aa/基准对比/文风检查 暂无实现，按豆包"按钮审计"移除 */}
+                  {/* Aa 排版：改 CSS 变量（字号/行距/段距/字距/缩进/行宽上限），localStorage 记忆 */}
+                  <button
+                    onClick={() => setTypoOpen(true)}
+                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-2 hover:bg-line/60"
+                    title="排版设置（字号 / 行距 / 段距 / 字距 / 首行缩进 / 行宽上限）"
+                    aria-label="排版设置"
+                  >
+                    <span className="font-serif text-[13px] font-semibold">Aa</span>
+                  </button>
+                  {/* 文风检查：本章 vs 文风基准样本（engine style_guard 判据） */}
+                  <button
+                    onClick={() => setStyleOpen(true)}
+                    disabled={activeCh == null}
+                    className="flex items-center gap-1 rounded px-2 py-1 text-xs text-ink-2 hover:bg-line/60 disabled:opacity-40"
+                    title="文风检查（本章正文与文风基准比句长/短句/文白/对白/AI味）"
+                  >
+                    <IconSearch size={13} />
+                    文风检查
+                  </button>
                   <button
                     onClick={() => {
                       if (activeCh != null) {
@@ -1914,6 +1942,19 @@ export function WorkspacePage({ user }: { user: User }) {
           cursor={continueCursor}
           onInsert={insertContinue}
           onClose={() => setContinueOpen(false)}
+        />
+      )}
+
+      {/* 章头 Aa 排版面板 */}
+      {typoOpen && <TypographyPanel onClose={() => setTypoOpen(false)} />}
+
+      {/* 章头「文风检查」面板 */}
+      {styleOpen && activeCh != null && (
+        <StyleCheckPanel
+          bookId={bookId}
+          chapter={activeCh}
+          liveText={text}
+          onClose={() => setStyleOpen(false)}
         />
       )}
 

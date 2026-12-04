@@ -540,3 +540,95 @@ async def chapter_gate_status(
         "checked_at": best.get("ts"),
         "percent": 100,
     }
+
+
+class StyleCheckIn(BaseModel):
+    """可选传入编辑区未保存的正文；不给则读磁盘文件。"""
+
+    text: str | None = Field(default=None, description="编辑区当前内容（未保存也能查）")
+
+
+def _read_text_if_file(p: Path) -> str:
+    """容错读文本：不存在/读不了都返回空，不抛。"""
+    try:
+        return p.read_text(encoding="utf-8-sig") if p.is_file() else ""
+    except OSError:
+        return ""
+
+
+@router.post("/{book_id}/chapters/{number}/style-check")
+async def chapter_style_check(
+    book_id: str,
+    number: int,
+    body: StyleCheckIn | None = None,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """文风检查：本章正文 vs 文风基准样本（engine/gates/style_guard.py 的判据）。
+
+    - 基准来自 materials/style_fingerprint.json + canon/style_bind.json
+    - 比四项：中位句长 / 短句占比 / 文白度 / 对白占比，外加视角与 AI 味词
+    - 「返稿灌水（字数增加）」不报：基准样本和整章长度本来就不同，那条只在返稿场景有意义
+    - 基准缺失 / 闸门不可用 → available=False + 原因，绝不当成「通过」
+    """
+    book = await _own_book(book_id, user, session)
+    ch = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if ch is None:
+        raise HTTPException(status_code=404, detail="章节不存在")
+
+    root = Path(book.content_root)
+    if body is not None and body.text is not None and body.text.strip():
+        text, source = body.text, "editor"
+    else:
+        path = safe_join(root, ch.rel_path)
+        if not path.is_file():
+            raise HTTPException(status_code=409, detail=f"第 {number} 章正文文件缺失（{ch.rel_path}）")
+        text, source = path.read_text(encoding="utf-8", errors="replace"), "file"
+
+    if not text.strip():
+        return {"ok": True, "available": False, "reason": "本章还没有正文", "source": source}
+
+    baseline = "\n".join(
+        x
+        for x in (
+            _read_text_if_file(root / "materials" / "style_fingerprint.json"),
+            _read_text_if_file(root / "canon" / "style_bind.json"),
+        )
+        if x
+    ).strip()
+    if not baseline:
+        return {
+            "ok": True,
+            "available": False,
+            "reason": "这本书没有文风基准（materials/style_fingerprint.json 与 canon/style_bind.json 都为空），无法对比",
+            "source": source,
+            "chars": _count_words(text),
+        }
+
+    from server.services import gate_service
+
+    sg = gate_service.run_style_guard(baseline, text)
+    if not sg.get("ok"):
+        return {"ok": True, "available": False, "reason": str(sg.get("error") or "文风闸门不可用"), "source": source}
+
+    issues_raw, before_fp, after_fp = sg["result"]
+    # 和基准样本比长度没意义，只留文风四项 + 视角 + AI 味
+    issues = [i for i in issues_raw if "灌水" not in str(i.get("kind", ""))]
+
+    def pick(fp: dict) -> dict:
+        return {k: fp.get(k) for k in ("sent_mean", "short_ratio", "wenbai", "dialogue_ratio", "first_person", "ai_words", "cjk", "lines")}
+
+    return {
+        "ok": True,
+        "available": True,
+        "source": source,
+        "chars": _count_words(text),
+        "pass": not issues,
+        "issues": issues,
+        "before": pick(before_fp),
+        "after": pick(after_fp),
+        "thresholds": {"sent_mean": 4.0, "short_ratio": 0.15, "wenbai": 0.06, "dialogue_ratio": 0.18},
+        "note": "机器只比文风指纹；剧情合理性、人物动机仍需人读。",
+    }

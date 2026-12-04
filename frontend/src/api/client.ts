@@ -211,6 +211,12 @@ export const api = {
       `/books/${bookId}/ai/text-task`,
       { method: "POST", body: { kind, text, instruction } },
     ),
+  /** 文风检查：本章 vs 文风基准样本（engine style_guard 判据） */
+  styleCheck: (bookId: string, n: number, text?: string) =>
+    request<import("./types").StyleCheckResult>(`/books/${bookId}/chapters/${n}/style-check`, {
+      method: "POST",
+      body: text == null ? {} : { text },
+    }),
   listBackups: (bookId: string) =>
     request<{ ok: boolean; book: string; backups: { name: string; bytes: number; size_mb: number; mtime: string }[]; note: string }>(
       `/books/${bookId}/backups`,

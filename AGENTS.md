@@ -112,6 +112,8 @@
 | 只读 skill 的 playbook 摘要 | 3-6KB 摘要 vs 完整版 4400 行。UI 一直丑的直接原因 |
 | 卷弧卷纲把第一章写死了 | 换模型重写也没有变化——问题在设定层不在写作层 |
 | 清理时把产品标准当旧笔记删了 | `_好稿标准_B写手指令.md` 被批量删（它自称"唯一质量标准"，`context_assemble.py` 仍按文件名取路径）。判据：**报告/总结/交接/旧计划可删；标准、口径表、prompt 源、台账不在此列**，删前 grep 文件名是否被代码引用 |
+| 测试文件在模块级 `from lib.db import ...` | pytest 收集阶段就把 `settings.data_dir` 固化到真实目录，全量跑时悄悄连**用户真实库**（token fixture 401「密码不正确」，55 个用例全 error，差点污染用户书库）。规矩：测试模块**只许在函数/fixture 内** import `lib.*`；`conftest.isolated_data_dir` 已加断言，settings 不指向临时目录就整场红 |
+| 打包版不跑 alembic | `create_all` 只建表不加列。老库缺新列 → 该模块所有接口 500 → 前端 `Promise.all` 一挂全挂（表现为「0 章」+「第1章已存在」）。规矩：`init_db` 后必须跑 `_add_missing_columns` 幂等补列；前端初始化一律 `Promise.allSettled` |
 
 ---
 

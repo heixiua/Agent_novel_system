@@ -191,6 +191,33 @@ export type ChapterGateStatus = {
   percent: number;
 };
 
+/** 文风检查结果（本章 vs 文风基准样本） */
+export type StyleCheckFingerprint = {
+  sent_mean?: number;
+  short_ratio?: number;
+  wenbai?: number;
+  dialogue_ratio?: number;
+  first_person?: number;
+  ai_words?: number;
+  cjk?: number;
+  lines?: number;
+};
+
+export type StyleCheckResult = {
+  ok: boolean;
+  available: boolean;
+  /** 不可用时的原因（无基准 / 闸门挂了 / 正文为空），绝不当成通过 */
+  reason?: string;
+  source?: "file" | "editor";
+  chars?: number;
+  pass?: boolean;
+  issues?: { kind: string; detail: string; hint?: string }[];
+  before?: StyleCheckFingerprint;
+  after?: StyleCheckFingerprint;
+  thresholds?: { sent_mean: number; short_ratio: number; wenbai: number; dialogue_ratio: number };
+  note?: string;
+};
+
 /** 统一 AI 会话（借鉴马良 session：多次 run + 撤销 + 材料挂载） */
 export type ChatSession = {
   id: string;

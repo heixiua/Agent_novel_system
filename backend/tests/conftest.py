@@ -29,6 +29,15 @@ def isolated_data_dir(tmp_path_factory):
     # 关闭行为本身由 test_security::test_register_closed_by_default 单独验证。
     from lib.config import settings
 
+    # 硬闭环（2026-12-04 血案）：某个测试文件在模块级 `from lib.db import ...`
+    # 会让 settings 在收集阶段就把 data_dir 固化到真实目录，全量跑时悄悄连上
+    # 用户真实库（token fixture 直接 401「密码不正确」，55 个用例全 error）。
+    # 这里断言 settings 真的指向本次临时目录，宁可整场测试红，也不许连真实库。
+    assert str(settings.data_dir).startswith(str(d)), (
+        f"settings.data_dir 已被提前固化到 {settings.data_dir}，不是本次临时目录 {d}。"
+        f"检查是否有测试文件在模块级 import 了 lib.config / lib.db。"
+    )
+
     settings.allow_register = True
     yield d
 
