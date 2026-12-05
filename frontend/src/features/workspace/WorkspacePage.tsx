@@ -2003,8 +2003,15 @@ export function WorkspacePage({ user }: { user: User }) {
               {genPanelOpen && (
                 <div className="shrink-0 border-t border-line bg-sidebar px-6 py-3">
                   <div className="reading-area">
-                    <div className="mb-2 flex items-center gap-3">
-                      <span className="text-[13px] font-medium text-ink">
+                    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                      <span
+                        className="min-w-0 flex-1 truncate whitespace-nowrap text-[13px] font-medium text-ink"
+                        title={genRunning
+                          ? `第 ${genChapter ?? activeCh} 章 · 正在生成…`
+                          : genResult
+                            ? `第 ${genChapter ?? activeCh} 章生成完成（下面是草稿正文，未进正文）`
+                            : `整章生成${activeCh != null ? ` · 第 ${activeCh} 章` : ""}`}
+                      >
                         {genRunning
                           ? `第 ${genChapter ?? activeCh} 章 · 正在生成…`
                           : genResult
@@ -2012,23 +2019,37 @@ export function WorkspacePage({ user }: { user: User }) {
                             : `整章生成${activeCh != null ? ` · 第 ${activeCh} 章` : ""}`}
                       </span>
                       {genChapter != null && genChapter !== activeCh && (
-                        <span className="rounded bg-line/60 px-1.5 py-0.5 text-2xs text-ink-2">
+                        <span className="shrink-0 whitespace-nowrap rounded bg-line/60 px-1.5 py-0.5 text-2xs text-ink-2">
                           结果属于第 {genChapter} 章，不是当前章
                         </span>
                       )}
-                      <button
-                        onClick={() => void toggleDrafts()}
-                        className="ml-auto rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
-                        title="磁盘上的历史草稿，可重新采纳"
-                      >
-                        历史草稿{draftsOpen ? " ▲" : ""}
-                      </button>
+                      <div className="ml-auto flex shrink-0 items-center gap-2">
+                        <button
+                          onClick={() => void toggleDrafts()}
+                          className="whitespace-nowrap rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                          title="磁盘上的历史草稿，可重新采纳"
+                        >
+                          历史草稿{draftsOpen ? " ▲" : ""}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setGenPanelOpen(false);
+                            setGenResult(null);
+                            setGenFullText(null);
+                          }}
+                          className="shrink-0 text-ink-3 hover:text-ink"
+                          aria-label="关闭"
+                        >
+                          <IconClose size={14} />
+                        </button>
+                      </div>
+                      {/* 生成中：进度单独一行，避免默认窗口宽度下标题/按钮被挤成两行 */}
                       {genRunning && genProgress && (
-                        <>
-                          <span className="text-xs text-ink-3">
+                        <div className="flex w-full min-w-0 items-center gap-2">
+                          <span className="shrink-0 whitespace-nowrap text-xs text-ink-3">
                             {genProgress.step} · {genProgress.pct}%
                           </span>
-                          <div className="h-1 w-32 overflow-hidden rounded-full bg-line/60">
+                          <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-line/60">
                             <div
                               className="h-full rounded-full transition-[width]"
                               style={{ width: `${genProgress.pct}%`, background: "rgb(52 84 71)" }}
@@ -2038,21 +2059,21 @@ export function WorkspacePage({ user }: { user: User }) {
                             <button
                               onClick={() => void cancelGenerate()}
                               disabled={cancelRequested}
-                              className="rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50 disabled:opacity-50"
+                              className="shrink-0 whitespace-nowrap rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50 disabled:opacity-50"
                             >
                               {cancelRequested ? "取消中…" : "取消"}
                             </button>
                           )}
-                        </>
+                        </div>
                       )}
                       {genResult && (
-                        <>
-                          <span className="text-xs text-ink-3">
+                        <div className="flex w-full flex-wrap items-center gap-2">
+                          <span className="whitespace-nowrap text-xs text-ink-3">
                             {genResult.words} 字 · {genResult.model}
                           </span>
                           <span
                             className={
-                              "rounded px-1.5 py-0.5 text-2xs " +
+                              "whitespace-nowrap rounded px-1.5 py-0.5 text-2xs " +
                               (genResult.pass ? "bg-active text-accent" : "bg-line/60 text-danger")
                             }
                           >
@@ -2060,22 +2081,11 @@ export function WorkspacePage({ user }: { user: User }) {
                               ? "质检通过"
                               : `质检未通过（P1 ${genResult.p1 ?? "?"}）`}
                           </span>
-                          <span className="text-2xs text-ink-3">
+                          <span className="whitespace-nowrap text-2xs text-ink-3">
                             P2 {genResult.p2 ?? 0} 条
                           </span>
-                        </>
+                        </div>
                       )}
-                      <button
-                        onClick={() => {
-                          setGenPanelOpen(false);
-                          setGenResult(null);
-                          setGenFullText(null);
-                        }}
-                        className="ml-auto text-ink-3 hover:text-ink"
-                        aria-label="关闭"
-                      >
-                        <IconClose size={14} />
-                      </button>
                     </div>
 
                     {/* 历史草稿列表（刷新后仍能找回磁盘上的草稿） */}
