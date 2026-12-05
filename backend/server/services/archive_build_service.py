@@ -19,7 +19,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from server.services.canon_sync import parse_foreshadow_md
+from server.services.canon_sync import parse_foreshadow_md, parse_foreshadow_meta
 
 GENERATED_BY = "round5-deterministic-archive"
 
@@ -126,27 +126,13 @@ def _foreshadows(text: str) -> list[dict]:
     out: list[dict] = []
     for item in parse_foreshadow_md(text):
         fid, body = item["id"], item["body"]
-        chs = [int(x) for x in re.findall(r"第\s*(\d+)\s*章", body)]
-        planted = 0
-        pm = re.search(r"第\s*(\d+)\s*章\s*埋", body)
-        if pm:
-            planted = int(pm.group(1))
-        elif chs:
-            planted = chs[0]
-        recover = 0
-        rm = re.search(r"第\s*(\d+)\s*章[^，。；\n]{0,6}(?<!待)(?:回收|揭|解决|闭环)", body)
-        if not rm:
-            rm = re.search(r"(?<!待)(?:回收|揭|解决|闭环)[^。；\n]*?第\s*(\d+)\s*章", body)
-        if rm:
-            recover = int(rm.group(1))
-        sm = re.search(r"状态\s*[：:]\s*([^\s，,；;。]+)", body)
-        status = sm.group(1) if sm else ("已回收" if "回收" in body and "待回收" not in body else "待回收")
+        # 单一解析口径：卷/章/状态都在 canon_sync.parse_foreshadow_meta，
+        # 不在这里另写一套正则（否则档案卡与装配会再次分叉）。
+        meta = parse_foreshadow_meta(body)
         out.append({
             "id": fid,
             "content": body,
-            "planted_chapter": planted,
-            "planned_recover_chapter": recover,
-            "status": status,
+            **meta,
             # 为空正文行保留条目，不伪造成“全文”
             "empty": not bool(body),
         })

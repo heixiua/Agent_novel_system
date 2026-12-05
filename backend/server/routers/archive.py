@@ -43,9 +43,18 @@ async def rebuild_archive(
 ) -> dict:
     """整理全书档案：确定性提取正文 → 写 canon 五类档案（可重复刷新）。"""
     from server.services.archive_build_service import build_archive
+    from server.services.canon_sync import sync_assets
 
     book = await _own_book(book_id, user, session)
-    return build_archive(Path(book.content_root))
+    result = build_archive(Path(book.content_root))
+    # 档案文件变了，DB 索引必须同步；否则用户点“整理全书档案”后
+    # 设定视图的伏笔卡仍是旧状态（第五轮 A-3 的 UI 侧根因）。
+    try:
+        sync = await sync_assets(session, book)
+        result["assets_synced"] = sync
+    except Exception as e:
+        result["assets_synced"] = {"ok": False, "error": str(e)[:200]}
+    return result
 
 
 @router.get("/{book_id}/archive/whole")

@@ -26,6 +26,7 @@ from lib.db import get_session
 from lib.models import Book, Chapter, User
 from lib.path_safety import safe_join
 from server.auth import get_current_user
+from server.services.canon_sync import foreshadow_status_text, parse_foreshadow_meta
 
 router = APIRouter()
 
@@ -55,16 +56,64 @@ def _flat(v: object) -> str:
     return str(v).strip()
 
 
-def _part(label: str, source: str, text: str) -> dict:
-    """装配件：统一结构，明确 bytes/缺失/预览。"""
+def _part(label: str, source: str, text: str, optional: bool = False) -> dict:
+    """装配件：统一结构，明确 bytes/缺失/预览。
+
+    optional=True 的件（文风基准/口径表）新书可能没有，必须标“未配置”，
+    不能混进 required missing；有文件时照样计入 bytes。
+    """
+    empty = not text.strip()
     return {
         "label": label,
         "source": source,
         "bytes": len(text.encode("utf-8")),
-        "missing": not text.strip(),
+        "missing": empty and not optional,
+        "optional": optional,
+        "optional_missing": empty and optional,
         "preview": text[:280],
         "text": text,
     }
+
+
+def _md_sections(text: str) -> dict[str, str]:
+    """按 `## 标题` 切段，标题去尾部括号注释。"""
+    out: dict[str, str] = {}
+    cur = ""
+    buf: list[str] = []
+    for line in text.splitlines():
+        m = re.match(r"^##\s+(.+?)\s*$", line)
+        if m:
+            if cur:
+                out[cur] = "\n".join(buf).strip()
+            cur = re.sub(r"（[^）]*）$", "", m.group(1).strip())
+            buf = []
+        elif cur:
+            buf.append(line)
+    if cur:
+        out[cur] = "\n".join(buf).strip()
+    return out
+
+
+def _cast_descriptions(text: str) -> dict[str, str]:
+    """从 chapter_cast 表格取「角色 → 本章作用」，用于 characters.json 缺失时兜底。"""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        m = re.match(r"^\|\s*([^|]+?)\s*\|\s*[A-Z]\s*\|\s*([^|]*)\|", line)
+        if m:
+            nm = m.group(1).strip()
+            if nm and nm not in ("角色", "---"):
+                out[nm] = m.group(2).strip()
+    return out
+
+
+def _voice_from_description(desc: str) -> str:
+    """从角色卡里取“说话的规矩”；没有独立声纹字段时，至少给可追溯的人物口径。"""
+    if not desc.strip():
+        return ""
+    parts = [p.strip() for p in re.split(r"[。；;]", desc) if p.strip()]
+    strong = re.compile(r"说话|口音|语气|口头|抢话|下断语|沉默|不接|耳背|哼|戒备|笑|腔|骂")
+    hits = [p for p in parts if strong.search(p)]
+    return "；".join(hits[:3])[:260] if hits else desc.strip()[:180]
 
 
 async def _own_book(book_id: str, user: User, session: AsyncSession) -> Book:
@@ -92,9 +141,10 @@ async def assemble_context(
     parts.append(_part("章纲卡（写手指令）", f"outlines/02_章纲卡/第{number:02d}章.md", _read(card_path)))
 
     # ② 上一章状态（衔接）
+    prev = ""
+    prev_source = "canon/chapter_continuity.json"
     if number > 1:
         cont = _read(root / "canon" / "chapter_continuity.json")
-        prev = ""
         if cont:
             try:
                 data = json.loads(cont)
@@ -114,25 +164,29 @@ async def assemble_context(
                     prev = "\n".join(bits)
             except json.JSONDecodeError:
                 prev = ""
-        parts.append(_part("上一章状态（衔接）", "canon/chapter_continuity.json", prev))
-    else:
-        parts.append(_part("上一章状态（衔接）", "—", ""))
+        # 0→1 生成早期档案还没整理时，continuity 可能不存在；
+        # 退到上一章正文开头（真文本，不编摘要），保证“衔接”不是空的。
+        if not prev:
+            prev_md = _read(root / "chapters" / f"第{number - 1:02d}章.md")
+            if prev_md.strip():
+                head = re.sub(r"\s+", " ", prev_md).strip()[:600]
+                bits = [f"正文开头：{head}"]
+                pcast = _cast_descriptions(_read(root / "canon" / f"chapter_cast_第{number - 1:02d}章.md"))
+                if pcast:
+                    bits.append("出场：" + "、".join(pcast.keys()))
+                prev = "\n".join(bits)
+                prev_source = f"chapters/第{number - 1:02d}章.md（chapter_continuity.json 缺，正文兜底）"
+    parts.append(_part("上一章状态（衔接）", prev_source, prev, optional=(number == 1)))
 
     # ③ 出场人物声纹
-    # 注意：characters.json 结构为 {"characters": [{id, voice, syntax_ban, tier, ...}]}，用 id 而非 name
-    # 出场名单从 canon/chapter_cast_第NN章.md 的表格里提（| 角色 | 级别 | 预算 |）
+    # characters.json 是首选真源；0→1 书库可能只有 canon/角色.md 与 chapter_cast，
+    # 此时不能报“missing”，要从角色卡/本章作用里取可追溯的人物口径（不编 voice）。
     cast_path = root / "canon" / f"chapter_cast_第{number:02d}章.md"
+    cast_desc = _cast_descriptions(_read(cast_path))
+    cast_names: set[str] = set(cast_desc)
     chars_json = _read(root / "canon" / "characters.json")
     voices: list[str] = []
-    cast_names: set[str] = set()
-    cast_text = _read(cast_path)
-    if cast_text:
-        for line in cast_text.splitlines():
-            m = re.match(r"^\|\s*([^|]+?)\s*\|\s*[A-Z]\s*\|", line)
-            if m:
-                nm = m.group(1).strip()
-                if nm and nm not in ("角色", "---"):
-                    cast_names.add(nm)
+    voice_source = "canon/characters.json + canon/chapter_cast_第NN章.md"
     if chars_json:
         try:
             cdata = json.loads(chars_json)
@@ -150,39 +204,59 @@ async def assemble_context(
                     voices.append(f"{nm}：{voice}" + (f"（禁：{ban}）" if ban else ""))
         except json.JSONDecodeError:
             pass
-    parts.append(_part("出场人物声纹", "canon/characters.json + canon/chapter_cast_第NN章.md", "\n".join(voices)))
+    if not voices:
+        roles_text = _read(root / "canon" / "角色.md")
+        roles = _md_sections(roles_text)
+        names = list(cast_names) if cast_names else list(roles)
+        for nm in names:
+            desc = cast_desc.get(nm) or roles.get(nm) or ""
+            voice = _voice_from_description(desc)
+            if voice:
+                voices.append(f"{nm}：{voice}")
+        if voices:
+            voice_source = "canon/角色.md + canon/chapter_cast_第NN章.md（characters.json 缺失，声纹取角色卡）"
+    parts.append(_part("出场人物声纹", voice_source, "\n".join(voices)))
 
-    # ④ 文风指纹
+    # ④ 文风指纹（新书可未配置，标 optional，不混进 required missing）
     style = ""
     fp = _read(root / "materials" / "style_fingerprint.json")
     bind = _read(root / "canon" / "style_bind.json")
     if fp or bind:
         style = (fp + "\n" + bind).strip()
-    parts.append(_part("文风指纹", "materials/style_fingerprint.json + canon/style_bind.json", style))
+    parts.append(_part("文风指纹", "materials/style_fingerprint.json + canon/style_bind.json", style, optional=True))
 
-    # ⑤ 伏笔（本章相关）
+    # ⑤ 伏笔（本章相关；计划型按卷/章命中，至少带出未回收项）
     fore = ""
     fj = _read(root / "canon" / "foreshadow.json")
     if fj:
         try:
             items = json.loads(fj)
             arr = items.get("items") if isinstance(items, dict) else items
-            hit = []
+            exact: list[str] = []
+            pending: list[str] = []
             for it in arr or []:
-                p = it.get("planted_chapter") or 0
-                r = it.get("planned_recover_chapter") or 0
-                if (p and int(p) == number) or (r and int(r) == number):
-                    hit.append(f"{it.get('id', '')}：{it.get('content', '')[:60]}")
-            fore = "\n".join(hit)
+                content = re.sub(r"\*\*|__|`", "", str(it.get("content") or "")).strip()
+                meta = parse_foreshadow_meta(content)
+                pch = int(meta.get("planted_chapter") or 0)
+                rch = int(meta.get("planned_recover_chapter") or 0)
+                status = str(meta.get("status") or "待回收")
+                line = f"{it.get('id', '')}（{foreshadow_status_text(meta)}）：{content[:90]}"
+                if (pch and pch == number) or (rch and rch == number):
+                    exact.append(line)
+                elif status != "已回收":
+                    pending.append(line)
+            # 没有精确命中时，至少把未回收的伏笔带进上下文（第五轮 8 条全空）。
+            fore = "\n".join(exact or pending)
         except (json.JSONDecodeError, ValueError):
             fore = ""
     parts.append(_part("本章相关伏笔", "canon/foreshadow.json", fore))
 
-    # ⑥ 硬约束（口径表）
-    parts.append(_part("口径表（硬约束）", "canon/口径表.md", _read(root / "canon" / "口径表.md")))
+    # ⑥ 硬约束（口径表）——新书可未配置，标 optional
+    parts.append(_part("口径表（硬约束）", "canon/口径表.md", _read(root / "canon" / "口径表.md"), optional=True))
 
     total = sum(p["bytes"] for p in parts)
     missing = [p["label"] for p in parts if p["missing"]]
+    optional_missing = [p["label"] for p in parts if p.get("optional_missing")]
     over = [p["label"] for p in parts if p["bytes"] > budget]
 
     return {
@@ -193,6 +267,7 @@ async def assemble_context(
         "budget": budget,
         "within_budget": total <= budget,
         "missing": missing,
+        "optional_missing": optional_missing,
         "over_budget_parts": over,
     }
 

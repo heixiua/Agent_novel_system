@@ -110,6 +110,7 @@ export function WorkspacePage({ user }: { user: User }) {
   const { bookId = "" } = useParams();
   const [book, setBook] = useState<Book | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [baselineBusy, setBaselineBusy] = useState(false);
   /** 章节检测完成度：章号 → gate 状态（异步批量取，不阻塞首屏） */
   const [gateStatus, setGateStatus] = useState<Map<number, ChapterGateStatus>>(new Map());
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -588,6 +589,32 @@ export function WorkspacePage({ user }: { user: User }) {
     };
   }, [bookId]);
 
+  // B-1：外部 API `POST /chapters`（Agent/脚本）建章后，左侧列表必须自己出现，
+  // 不能等用户切书或手动刷新。轮询很轻（只读列表），窗口隐藏时停。
+  useEffect(() => {
+    let alive = true;
+    async function syncList() {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const r = await api.listChapters(bookId);
+        if (!alive) return;
+        setChapters((prev) => (JSON.stringify(prev) === JSON.stringify(r.chapters) ? prev : r.chapters));
+      } catch {
+        /* 网络抖动不打扰写作，下一轮再试 */
+      }
+    }
+    const timer = window.setInterval(() => void syncList(), 3000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void syncList();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [bookId]);
+
   /** 章节检测完成度：异步批量取每章 gate 状态，拿到再更新，不阻塞首屏 */
   useEffect(() => {
     let alive = true;
@@ -1004,6 +1031,25 @@ export function WorkspacePage({ user }: { user: User }) {
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "体检失败");
+    }
+  }
+
+  /** B-3：无文风基准时，允许用当前章正文一键建基准（有基准后文风项才真检） */
+  async function seedStyleBaseline() {
+    if (activeCh == null) {
+      setMsg("先选一章");
+      return;
+    }
+    if (baselineBusy) return;
+    setBaselineBusy(true);
+    setMsg("正在用本章建文风基准…");
+    try {
+      const r = await api.createStyleBaseline(bookId, activeCh, dirty ? text : undefined);
+      setMsg(`已用第 ${activeCh} 章建文风基准（${r.chars} 字）`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "建文风基准失败");
+    } finally {
+      setBaselineBusy(false);
     }
   }
 
@@ -2192,18 +2238,36 @@ export function WorkspacePage({ user }: { user: User }) {
                           };
                           const items = Array.isArray(pc.result) ? pc.result : [];
                           const p1 = items.filter((i) => String(i.level).toUpperCase() === "P1").length;
-                          const sg = (genResult.gates.results?.style_guard ?? {}) as { ok?: boolean };
-                          const wr = (genResult.gates.results?.word_range ?? {}) as { drift_count?: number };
+                          const sg = (genResult.gates.results?.style_guard ?? {}) as {
+                            ok?: boolean;
+                            skipped?: boolean;
+                            status?: string;
+                          };
+                          const wr = (genResult.gates.results?.word_range ?? {}) as {
+                            drift_count?: number;
+                            status?: string;
+                            available?: boolean;
+                          };
+                          const styleMissing = !sg.ok || sg.skipped === true || sg.status === "unavailable";
+                          const rangeMissing = wr.status === "unavailable" || wr.available === false;
                           return (
                             <>
                               <span className={p1 > 0 ? "text-danger" : "text-accent"}>
                                 正判据 {items.length} 条{p1 > 0 ? `（P1 ${p1}）` : ""}
                               </span>
-                              <span className={sg.ok ? "text-accent" : "text-ink-3"}>
-                                文风{sg.ok ? "已检" : "无基准"}
+                              <span className={styleMissing ? "text-ink-3" : "text-accent"}>
+                                文风{styleMissing ? "未配置" : "已检"}
                               </span>
-                              <span className={wr.drift_count ? "text-danger" : "text-accent"}>
-                                区间漂移 {wr.drift_count ?? 0}
+                              {styleMissing && activeCh != null && (
+                                <button
+                                  type="button"
+                                  onClick={() => void seedStyleBaseline()}
+                                  disabled={baselineBusy}
+                                  className="rounded px-1 py-0.5 text-2xs text-accent underline decoration-dotted hover:bg-accent/10"
+                                >{baselineBusy ? "建基准中…" : "用本章建基准"}</button>
+                              )}
+                              <span className={rangeMissing ? "text-ink-3" : wr.drift_count ? "text-danger" : "text-accent"}>
+                                {rangeMissing ? "区间未配置" : `区间漂移 ${wr.drift_count ?? 0}`}
                               </span>
                               {(genResult.gates.problems?.length ?? 0) > 0 && (
                                 <span className="text-danger">
@@ -2439,7 +2503,11 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {/* 全书档案弹窗（目录工具行：现状/随章变化/数值 3 tab） */}
       {wholeArchiveOpen && (
-        <WholeArchivePanel bookId={bookId} onClose={() => setWholeArchiveOpen(false)} />
+        <WholeArchivePanel
+          bookId={bookId}
+          onClose={() => setWholeArchiveOpen(false)}
+          onChanged={() => void reloadAssets()}
+        />
       )}
 
       {/* 设置面板（不同 agent 用不同模型） */}

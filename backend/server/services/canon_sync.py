@@ -118,6 +118,144 @@ def parse_foreshadow_md(text: str) -> list[dict]:
     return out
 
 
+_CN_NUM = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+           "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+
+def _num(s: str) -> int:
+    """解析 1 / 一 / 十二 / 二十三 这类卷号。"""
+    s = (s or "").strip()
+    if not s:
+        return 0
+    if s.isdigit():
+        return int(s)
+    if s in _CN_NUM:
+        return _CN_NUM[s]
+    if "十" in s:
+        left, _, right = s.partition("十")
+        tens = _CN_NUM.get(left, 1) if left else 1
+        ones = _CN_NUM.get(right, 0) if right else 0
+        return tens * 10 + ones
+    return 0
+
+
+def volume_label(n: int) -> str:
+    """卷号转中文（只用于 UI/提示，不参与计算）。"""
+    if 1 <= n <= 10:
+        return "一二三四五六七八九十"[n - 1]
+    if 11 <= n < 20:
+        return "十" + "一二三四五六七八九"[n - 11]
+    return str(n)
+
+
+def _volume_in(segment: str) -> int:
+    """从一段话里取卷号：优先“第N卷”，其次“卷N”。"""
+    m = re.search(r"第\s*([一二三四五六七八九十两\d]+)\s*卷", segment)
+    if not m:
+        m = re.search(r"卷\s*([一二三四五六七八九十两\d]+)", segment)
+    return _num(m.group(1)) if m else 0
+
+
+def parse_foreshadow_meta(body: str) -> dict:
+    """从一条伏笔正文提取计划字段，严格区分「计划」与「已发生」。
+
+    修复第五轮 P1：不能因为正文出现“回收”二字就判已回收。
+    - 只有“已回收/已揭/已解决/已闭环”等事实表述 **且能定位实际章** 才自动判已回收；
+    - “回收：卷三”“卷二末反转”是计划 → planned_recover_volume，状态计划回收；
+    - “埋设：卷一” → planted_volume=1，planted_chapter=0（不硬编章号）。
+    """
+    s = body or ""
+    planted_chapter = 0
+    planted_volume = 0
+    plant_seg = ""
+    pm = re.search(r"埋设?\s*[：:]\s*([^。；;\n]+)", s)
+    if pm:
+        plant_seg = pm.group(1)
+    else:
+        # “第1章埋”这类没有“埋设：”前缀的写法
+        pm2 = re.search(r"第\s*(\d+)\s*章[^。；;\n]{0,8}埋", s)
+        if pm2:
+            planted_chapter = int(pm2.group(1))
+    if plant_seg:
+        pch = re.search(r"第\s*(\d+)\s*章", plant_seg)
+        if pch:
+            planted_chapter = int(pch.group(1))
+        else:
+            planted_volume = _volume_in(plant_seg)
+
+    plan_seg = ""
+    pm = re.search(r"(?:回收|揭示|解决|闭环)\s*[：:]\s*([^。；;\n]+)", s)
+    if pm:
+        plan_seg = pm.group(1)
+    else:
+        pm = re.search(
+            r"(?:计划|预计|拟)\s*(?:在)?\s*(第?\s*[一二三四五六七八九十两\d]+\s*卷|第\s*\d+\s*章)[^。；;\n]*",
+            s,
+        )
+        if pm:
+            plan_seg = pm.group(0)
+    planned_volume = _volume_in(plan_seg) if plan_seg else 0
+    planned_chapter = 0
+    if plan_seg:
+        rch = re.search(r"第\s*(\d+)\s*章", plan_seg)
+        if rch:
+            planned_chapter = int(rch.group(1))
+    if not plan_seg:
+        # “第3章揭归属”这类没有“回收：”前缀的写法。
+        # 不能把“第1章埋，第3章揭”里的第一个章号当成回收章：中间不允许再出现“第N章”。
+        rch = re.search(
+            r"第\s*(\d+)\s*章(?:(?!第\s*\d+\s*章)[^。；;\n]){0,12}(?:回收|揭|解决|闭环)",
+            s,
+        )
+        if rch:
+            planned_chapter = int(rch.group(1))
+    # “第三卷回收”这类卷在前、动作在后的写法
+    if not planned_volume:
+        vm = re.search(r"第?\s*([一二三四五六七八九十两\d]+)\s*卷[^。；;\n]{0,12}(?:回收|揭|解决|闭环)", s)
+        if vm:
+            planned_volume = _num(vm.group(1))
+
+    factual = re.search(r"(已回收|已揭|已解决|已闭环|已揭示)", s)
+    status = ""
+    sm = re.search(r"状态\s*[：:]\s*([^\s，,；;。]+)", s)
+    if sm:
+        raw = sm.group(1)
+        if "计划" in raw:
+            status = "计划回收"
+        elif "已回收" in raw or "已揭" in raw or "已解决" in raw:
+            status = "已回收"
+        elif "待" in raw:
+            status = "待回收"
+    if not status:
+        if factual and (planned_chapter or re.search(r"第\s*\d+\s*章", s)):
+            status = "已回收"
+        elif plan_seg and (planned_volume or planned_chapter):
+            status = "计划回收"
+        else:
+            status = "待回收"
+
+    return {
+        "planted_chapter": planted_chapter,
+        "planted_volume": planted_volume,
+        "planned_recover_chapter": planned_chapter,
+        "planned_recover_volume": planned_volume,
+        "status": status,
+    }
+
+
+def foreshadow_status_text(meta: dict) -> str:
+    """给卡片/装配用的一行状态：例「状态：计划回收 · 计划卷三」。"""
+    st = meta.get("status") or "待回收"
+    vol = int(meta.get("planned_recover_volume") or 0)
+    ch = int(meta.get("planned_recover_chapter") or 0)
+    bits = [f"状态：{st}"]
+    if vol:
+        bits.append(f"计划卷{volume_label(vol)}")
+    elif ch:
+        bits.append(f"计划第{ch}章")
+    return " · ".join(bits)
+
+
 def _asset_row(book_id: str, kind: str, name: str, rel: str, summary: str, extra: dict | None = None) -> dict:
     return {
         "book_id": book_id,
@@ -200,7 +338,10 @@ def collect_from_canon(content_root: Path) -> list[dict]:
     json_items = [x for x in _items_of(data) if str(x.get("id") or x.get("name") or "").strip()]
     if md_fores and len(md_fores) >= len(json_items):
         for it in md_fores:
-            summary = it["body"] or "（正文为空）"
+            # 卡片必须显示与 foreshadow.json 一致的状态，不能只给原始正文
+            # （第五轮 8 张卡全部看起来像“已回收”的根因之一）。
+            meta = parse_foreshadow_meta(it["body"])
+            summary = f"{foreshadow_status_text(meta)}｜{it['body'] or '（正文为空）'}"
             rows.append(_asset_row("", "suspense", f"伏笔：{it['id']}",
                                    "canon/伏笔.md", summary))
     else:
@@ -208,7 +349,19 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             nm = str(it.get("id") or it.get("name") or "").strip()
             content = flat(it.get("content") or it.get("summary") or it.get("desc"))
             kind = flat(it.get("type") or it.get("kind"))
-            bits = [("类型：" + kind) if kind else "", content]
+            bits = []
+            meta = {
+                "status": flat(it.get("status")) or "待回收",
+                "planted_chapter": it.get("planted_chapter") or 0,
+                "planted_volume": it.get("planted_volume") or 0,
+                "planned_recover_chapter": it.get("planned_recover_chapter") or it.get("recover_chapter") or 0,
+                "planned_recover_volume": it.get("planned_recover_volume") or 0,
+            }
+            bits.append(foreshadow_status_text(meta))
+            if kind:
+                bits.append("类型：" + kind)
+            if content:
+                bits.append(content)
             planted = it.get("planted_chapter")
             recover = it.get("planned_recover_chapter") or it.get("recover_chapter")
             if planted:

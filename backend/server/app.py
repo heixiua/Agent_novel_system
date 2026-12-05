@@ -12,6 +12,7 @@ import json
 import logging
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,8 +31,39 @@ logging.basicConfig(
 log = logging.getLogger("novel.app")
 
 
+def _guard_test_data_dir() -> None:
+    """测试进程必须显式 DATA_DIR，且绝不能指向真实 %LOCALAPPDATA%\\MoAn。
+
+    第五轮事故：PIP 直启把真实库从 DA0937… 写成 ADA33F…。这里用代码级
+    拦截，不靠“跑测试的人记得”。非测试进程（正常单机版）不受影响。
+    """
+    test_mode = (
+        os.environ.get("MOAN_TEST", "").strip() == "1"
+        or bool(os.environ.get("PYTEST_CURRENT_TEST", "").strip())
+    )
+    if not test_mode:
+        return
+    raw = os.environ.get("DATA_DIR", "").strip()
+    if not raw:
+        raise RuntimeError(
+            "拒绝启动：测试进程必须显式设置 DATA_DIR（不能落默认 storage 或真实库）。"
+        )
+    real = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "MoAn"
+    try:
+        target = Path(raw).resolve()
+        real = real.resolve()
+    except OSError:
+        return
+    if target == real or real in target.parents:
+        raise RuntimeError(
+            f"拒绝启动：测试 DATA_DIR 指向真实库 {real}（{target}）。"
+            "请把 fixture 复制到 temp/ 后再跑；真实库零写入是硬约束。"
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _guard_test_data_dir()
     log.info("启动：env=%s data=%s", settings.env, settings.data_path)
     await init_db()
     factory = get_session_factory()

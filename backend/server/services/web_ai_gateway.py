@@ -92,6 +92,17 @@ def mount_api(app, prefix: str = "/api/ai-channels") -> bool:
 
         logger = logging.getLogger("webai2api")
         login_mgr = LoginManager(store, registry, logger)
+        # 上游 admin 的 /accounts/check-all 依赖 app.state.health_monitor；
+        # 我们只挂 JSON 路由时没人设它，第五轮点“检查”永远返回“健康检查未启动”。
+        # 这里只建 monitor，不启动周期线程；由 UI 手动触发时才真发请求。
+        try:
+            from webai2api.health import HealthMonitor  # type: ignore
+
+            monitor = HealthMonitor(store, logger)
+            app.state.health_monitor = monitor
+            _STATE["health_monitor"] = monitor
+        except Exception as e:
+            log.warning("健康检查器初始化失败（不影响通道挂载）：%s", e)
 
         # ① 管理接口：上游 router 自带 /admin/api 前缀，逐条剥掉
         admin_router = create_admin_router(store, registry, login_mgr, logger)
@@ -124,6 +135,26 @@ def is_mounted() -> bool:
     return bool(_STATE["mounted"])
 
 
+def _account_state(a: dict) -> tuple[str, str]:
+    """账号三态：未登录 / 已登录未验证 / 已验证可用。
+
+    有 cookie/token ≠ 可用：只有 health=ok 且真的检查过（checked_at>0）
+    才算已验证；expired 明确提示重登。
+    """
+    if not a.get("enabled"):
+        return "未登录", "账号已停用"
+    has_cred = bool(a.get("auth_token") or a.get("cookie"))
+    if not has_cred:
+        return "未登录", "没有登录凭证"
+    health = str(a.get("health") or "")
+    checked = float(a.get("checked_at") or 0)
+    if health == "ok" and checked > 0:
+        return "已验证可用", ""
+    if health == "expired":
+        return "未登录", "登录已失效，请重新登录"
+    return "已登录未验证", "凭证已保存，尚未探活"
+
+
 def gateway_health() -> dict:
     """读上游数据库拿账号/KEY 统计（不发 HTTP，避免单进程自请求死锁）。"""
     if not _STATE["mounted"]:
@@ -140,14 +171,17 @@ def gateway_health() -> dict:
 
         store = Store(db)
         accounts = store.list_accounts()
-        # "available" = 真正有凭证、能用的账号（不是仅仅 enabled）
-        n_ready = sum(1 for a in accounts if a.get("enabled")
-                      and (a.get("auth_token") or a.get("cookie")))
+        states = [_account_state(a) for a in accounts]
+        n_ready = sum(1 for s, _ in states if s == "已验证可用")
+        n_logged = sum(1 for a in accounts if a.get("enabled")
+                       and (a.get("auth_token") or a.get("cookie")))
         keys = store.list_keys() if hasattr(store, "list_keys") else []
         return {
             "status": "ok" if n_ready > 0 else "degraded",
             "version": __version__,
             "accounts_available": n_ready,
+            "accounts_logged_in": n_logged,
+            "accounts_unverified": max(0, n_logged - n_ready),
             "accounts_total": len(accounts),
             "keys_total": len(keys),
         }
@@ -156,7 +190,7 @@ def gateway_health() -> dict:
 
 
 def provider_cards() -> list[dict]:
-    """我方 UI 用的平台卡片：平台名 + 该平台账号数 + 是否需登录。
+    """我方 UI 用的平台卡片：平台名 + 该平台账号数 + 三态。
 
     这是给前端渲染用的**我方数据结构**，不是上游的面板数据。
     """
@@ -187,6 +221,19 @@ def provider_cards() -> list[dict]:
         out = []
         for pid, m in meta.items():
             accts = by_prov.get(pid, [])
+            pairs = [_account_state(a) for a in accts]
+            verified = sum(1 for s, _ in pairs if s == "已验证可用")
+            logged = sum(1 for a in accts if a.get("enabled")
+                         and (a.get("auth_token") or a.get("cookie")))
+            if verified:
+                state, why = "已验证可用", ""
+            elif logged:
+                state, why = "已登录未验证", "凭证已保存，尚未探活"
+            else:
+                state, why = "未登录", ""
+            expired = next((w for s, w in pairs if s == "未登录" and w), "")
+            if expired:
+                why = expired
             out.append({
                 "id": pid,
                 "label": m["label"],
@@ -194,11 +241,45 @@ def provider_cards() -> list[dict]:
                 "note": m.get("note", ""),
                 "accounts": len(accts),
                 "account_ids": [a.get("id") for a in accts if a.get("id")],
-                # 实际字段是 auth_token/cookie 的值（不是 has_token/has_cookie）
-                "ready": sum(1 for a in accts if a.get("enabled")
-                             and (a.get("auth_token") or a.get("cookie"))),
+                "ready": verified,
+                "logged_in": logged,
+                "unverified": max(0, logged - verified),
+                "state": state,
+                "why": why,
             })
         return out
     except Exception as e:
         log.warning("provider_cards 失败：%s", e)
         return []
+
+
+_MODEL_PROVIDER_PREFIX = (
+    ("deepseek", "deepseek"),
+    ("kimi", "kimi"),
+    ("qwen", "qwen"),
+    ("GLM", "chatglm"),
+    ("ct-", "cantrust"),
+)
+
+
+def provider_for_model(model: str) -> str:
+    m = str(model or "")
+    for prefix, pid in _MODEL_PROVIDER_PREFIX:
+        if m == prefix or m.startswith(prefix):
+            return pid
+    return ""
+
+
+def model_state(model: str) -> dict:
+    """网页模型的三态；readiness / 生成前检查共用，避免“有 cookie 就算 ready”。"""
+    pid = provider_for_model(model)
+    if not pid:
+        return {"ready": False, "state": "未登录", "why": "未知网页模型"}
+    card = next((c for c in provider_cards() if c.get("id") == pid), None)
+    if not card:
+        return {"ready": False, "state": "未登录", "why": "通道未挂载"}
+    return {
+        "ready": card.get("state") == "已验证可用" and int(card.get("ready") or 0) > 0,
+        "state": card.get("state") or "未登录",
+        "why": card.get("why") or "",
+    }

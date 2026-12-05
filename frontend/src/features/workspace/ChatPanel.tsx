@@ -475,23 +475,32 @@ export function ChatPanel({
       {/* 撤销记录：固定在输入区上方，不占消息流；动效 #75「文本展开」0fr→1fr / 箭头 180° */}
       {reverts.length > 0 && (
         <div className="shrink-0 border-t border-line bg-paper px-3 py-1.5">
-          <button
-            type="button"
-            onClick={toggleReverts}
-            aria-expanded={revertsOpen}
-            aria-controls="chat-revert-list"
-            className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-2xs text-ink-3 transition-colors hover:bg-line/40 hover:text-ink-2"
-            title={revertsOpen ? "收起改动记录" : "展开改动记录"}
-          >
-            <span className="font-medium">可撤销的改动</span>
-            <span className="rounded-full bg-line/70 px-1.5 py-0.5 text-2xs text-ink-2">{reverts.length}</span>
-            <svg
-              className={`ml-auto h-3 w-3 shrink-0 transition-transform duration-300 ${revertsOpen ? "rotate-180" : ""}`}
-              viewBox="0 0 16 16" fill="none" aria-hidden="true"
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleReverts}
+              aria-expanded={revertsOpen}
+              aria-controls="chat-revert-list"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left text-2xs text-ink-3 transition-colors hover:bg-line/40 hover:text-ink-2"
+              title={revertsOpen ? "收起改动记录" : "展开改动记录"}
             >
-              <path d="M3.5 6 8 10.5 12.5 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
+              <span className="font-medium">可撤销的改动</span>
+              <span className="rounded-full bg-line/70 px-1.5 py-0.5 text-2xs text-ink-2">{reverts.length}</span>
+              <svg
+                className={`ml-auto h-3 w-3 shrink-0 transition-transform duration-300 ${revertsOpen ? "rotate-180" : ""}`}
+                viewBox="0 0 16 16" fill="none" aria-hidden="true"
+              >
+                <path d="M3.5 6 8 10.5 12.5 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            {/* B-2：第一次点「撤销」就必须真的撤销；不能先展开记录再点第二次。 */}
+            <button
+              type="button"
+              onClick={() => void undo(reverts[0].id)}
+              aria-label="撤销最近一次改动"
+              className="shrink-0 rounded px-1.5 py-0.5 text-2xs text-danger hover:bg-danger/10"
+            >撤销最近一次</button>
+          </div>
           <div
             id="chat-revert-list"
             className="grid"

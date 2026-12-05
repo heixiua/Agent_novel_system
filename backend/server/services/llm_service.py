@@ -425,6 +425,83 @@ def workbuddy_accounts() -> int:
         return 0
 
 
+_AGNES_PROBE_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def _tier_secret(tier: dict, env: dict) -> str:
+    """取档位 Key：先看内存 api_key，再看 key_envs；绝不写日志。"""
+    if tier.get("api_key"):
+        return str(tier["api_key"])
+    for name in tier.get("keys") or []:
+        val = env.get(name) or ""
+        if val:
+            return str(val)
+    return ""
+
+
+def _agnes_chat_probe(base: str, key: str, model: str, timeout: float = 4.0) -> dict:
+    """Agnes 的 /models 有时不校验 Key（错误 Key 也 200），必须再打一次 1-token 聊天才算数。"""
+    import json
+    import urllib.error
+    import urllib.request
+
+    import time
+
+    url = base.rstrip("/") + "/chat/completions"
+    body = json.dumps({
+        "model": model or "agnes-3.0-flash",
+        "messages": [{"role": "user", "content": "ping"}],
+        "max_tokens": 1,
+        "stream": False,
+    }).encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Authorization", f"Bearer {key}")
+    req.add_header("Content-Type", "application/json")
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            r.read(256)
+        return {"status": "ok", "code": r.status, "detail": f"chat HTTP {r.status}",
+                "latency_ms": int((time.time() - t0) * 1000)}
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:200]
+        status = "auth" if e.code in (401, 403) else "http_error"
+        return {"status": status, "code": e.code, "detail": f"HTTP {e.code}: {detail}",
+                "latency_ms": int((time.time() - t0) * 1000)}
+    except Exception as e:  # noqa: BLE001
+        return {"status": "unreachable", "code": 0, "detail": f"{type(e).__name__}: {e}",
+                "latency_ms": int((time.time() - t0) * 1000)}
+
+
+def _probe_agnes(tier: dict, env: dict, timeout: float = 4.0) -> dict:
+    """Agnes 主档短探活；结果缓存 60s，避免每次打开设置都打网络。"""
+    import hashlib
+    import time
+
+    base = str(tier.get("base") or (env.get(tier.get("base_env", ""), "") if tier.get("base_env") else ""))
+    key = _tier_secret(tier, env)
+    if not base:
+        return {"status": "no_base", "detail": "缺 base_url"}
+    if not key:
+        return {"status": "missing_key", "detail": "缺密钥"}
+    digest = hashlib.sha256((base + "\0" + key).encode("utf-8", "ignore")).hexdigest()[:16]
+    now = time.time()
+    cached = _AGNES_PROBE_CACHE.get(digest)
+    if cached and now - cached[0] < 60:
+        return cached[1]
+    try:
+        from api_client import probe_openai_endpoint  # type: ignore
+
+        r = probe_openai_endpoint(base, key, timeout=timeout)
+    except Exception as e:  # noqa: BLE001
+        r = {"status": "unreachable", "detail": str(e)[:160]}
+    # /models 在 Agnes 上可能不校验 Key，不能只凭它判可用；用 1-token 聊天复核。
+    if r.get("status") == "ok":
+        r = _agnes_chat_probe(base, key, str(tier.get("model") or "agnes-3.0-flash"), timeout=timeout)
+    _AGNES_PROBE_CACHE[digest] = (now, r)
+    return r
+
+
 def _load_env() -> dict:
     try:
         from api_client import load_env  # type: ignore
@@ -444,7 +521,11 @@ def tier_available(tier: dict, env: dict) -> tuple[bool, str]:
             return False, "WorkBuddy 未授权：本机没有可用凭证"
         return True, ""
     if tier.get("special") == "web_gateway":
-        return True, ""
+        # cookie/token 存在 ≠ 可用；只有账号 health=ok（探活过）才算 ready。
+        from server.services.web_ai_gateway import model_state
+
+        st = model_state(tier.get("model", ""))
+        return bool(st.get("ready")), (st.get("why") or st.get("state") or "网页通道未验证")
     if tier.get("custom"):
         if not tier.get("base"):
             return False, "没有 base_url"
@@ -475,18 +556,45 @@ def model_ready(model: str, env: dict | None = None) -> tuple[bool, str]:
 
 
 async def generation_readiness(user_id: str, role: str = "writer") -> dict:
-    """生成前的模型可用性快照（P1-04）。
+    """生成前的模型可用性快照（P1-04 + 第六轮 R5-A1）。
 
-    - 用户为该 role 选了模型：只检查这个模型
-    - 没选：检查默认 API 链（Agnes → AMD；WorkBuddy 仅开启时）
-    返回 {ready, source, model, channels, hint}
+    - 网页通道：未登录 / 已登录未验证 / 已验证可用（cookie 存在不算可用）
+    - Agnes 主档：报 AGNES_API_KEY 是否缺失；有 Key 必须短探活成功才 ready
+    返回 {ready, source, model, channels, hint, agnes_key_present}
     """
     env = _load_env()
+    agnes_key_present = bool(env.get("AGNES_API_KEY"))
     model = await resolve_model_for_role(user_id, role)
     channels: list[dict] = []
+
+    def _state_from(ok: bool, why: str) -> str:
+        if ok:
+            return "已验证可用"
+        if "缺密钥" in why:
+            return "缺密钥"
+        if why in ("未登录", "已登录未验证", "已验证可用"):
+            return why
+        if "未登录" in why or "未挂载" in why or "没有登录" in why or "登录已失效" in why:
+            return "未登录"
+        if "已登录未验证" in why:
+            return "已登录未验证"
+        return "未验证"
+
     if model:
         ok, why = model_ready(model, env)
-        channels.append({"name": "自定义/指定模型", "model": model, "ready": ok, "why": why})
+        # 用户直接选 Agnes 时也要探活，不能只看 Key 存在
+        tiers = _tier_for_model(model) or []
+        state = _state_from(ok, why)
+        if ok and tiers and str(tiers[0].get("name", "")).lower().startswith("agnes"):
+            pr = _probe_agnes(tiers[0], env)
+            if pr.get("status") != "ok":
+                ok, why = False, f"Agnes 探活失败：{pr.get('detail') or pr.get('status')}"
+                state = "密钥无效" if pr.get("status") == "auth" else "已配置未验证"
+        channels.append({
+            "name": "自定义/指定模型", "model": model, "ready": ok,
+            "why": why, "state": state,
+            "key_env": "AGNES_API_KEY" if "agnes" in model.lower() else "",
+        })
         ready = ok
         source = "user_model"
     else:
@@ -499,15 +607,54 @@ async def generation_readiness(user_id: str, role: str = "writer") -> dict:
         ready = False
         for t in tiers:
             ok, why = tier_available(t, env)
-            channels.append({"name": t.get("name", ""), "model": t.get("model", ""),
-                             "ready": ok, "why": why})
+            state = _state_from(ok, why)
+            # 网页通道用三态（tier_available 已复用 model_state）
+            if t.get("special") == "web_gateway":
+                from server.services.web_ai_gateway import model_state
+
+                st = model_state(t.get("model", ""))
+                ok = bool(st.get("ready"))
+                state = str(st.get("state") or "未登录")
+                why = str(st.get("why") or ("" if ok else state))
+            # Agnes 主档：有 Key 必须短探活成功
+            if ok and str(t.get("name", "")).lower().startswith("agnes"):
+                pr = _probe_agnes(t, env)
+                if pr.get("status") != "ok":
+                    ok = False
+                    state = "已配置未验证" if pr.get("status") == "unreachable" else "密钥无效"
+                    why = f"Agnes 探活失败：{pr.get('detail') or pr.get('status')}"
+            channels.append({
+                "name": t.get("name", ""),
+                "model": t.get("model", ""),
+                "ready": ok,
+                "why": why,
+                "state": state,
+                "key_env": "AGNES_API_KEY" if str(t.get("name", "")).lower().startswith("agnes") else "",
+            })
             ready = ready or ok
         source = "default_chain"
-    hint = "" if ready else (
-        "还没有可用的模型通道。去 设置 → 模型配置 填自己的 BaseURL / 模型 / Key"
-        "（或本地 Ollama：http://127.0.0.1:11434/v1），保存后即可生成。"
-    )
-    return {"ready": ready, "source": source, "model": model, "channels": channels, "hint": hint}
+
+    if ready:
+        hint = ""
+    elif not agnes_key_present:
+        hint = (
+            "缺密钥：AGNES_API_KEY 未配置。Agnes 是主档；请在「设置 → 模型配置」"
+            "填自己的 BaseURL/Key（或运行环境注入 AGNES_API_KEY）后重试；网页通道只作 fallback。"
+        )
+    else:
+        hint = (
+            "Agnes 已配置 Key，但短探活未通过；请检查网络/Key 是否有效。"
+            "网页通道须先登录并完成探活（已登录未验证 ≠ 可用）。"
+        )
+    return {
+        "ready": ready,
+        "source": source,
+        "model": model,
+        "channels": channels,
+        "hint": hint,
+        "agnes_key_present": agnes_key_present,
+        "agnes_key_name": "AGNES_API_KEY",
+    }
 
 
 async def resolve_model_for_role(user_id: str, role: str) -> str:

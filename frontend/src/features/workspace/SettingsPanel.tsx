@@ -22,8 +22,10 @@ type Readiness = {
   ready: boolean;
   source: string;
   model: string;
-  channels: { name: string; model: string; ready: boolean; why: string }[];
+  channels: { name: string; model: string; ready: boolean; why: string; state?: string; key_env?: string }[];
   hint: string;
+  agnes_key_present?: boolean;
+  agnes_key_name?: string;
 };
 
 type CustomModel = {
@@ -50,6 +52,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [webBusy, setWebBusy] = useState("");  // AI 通道按钮的忙碌态
+  const [dataDir, setDataDir] = useState("");
   const aiChannelRef = useRef<HTMLDivElement>(null);
   const [focusChannel, setFocusChannel] = useState(false);
 
@@ -69,21 +72,30 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     enabled: boolean;
     hint?: string;
     api_base?: string;
-    health?: { status?: string; version?: string; accounts_available?: number; keys_total?: number };
-    channels: { id: string; label: string; need_login: boolean; note: string; accounts: number; account_ids?: string[]; ready: number }[];
+    health?: {
+      status?: string; version?: string; accounts_available?: number;
+      accounts_logged_in?: number; accounts_unverified?: number; keys_total?: number;
+    };
+    channels: {
+      id: string; label: string; need_login: boolean; note: string; accounts: number;
+      account_ids?: string[]; ready: number; logged_in?: number; unverified?: number;
+      state?: "未登录" | "已登录未验证" | "已验证可用"; why?: string;
+    }[];
   } | null>(null);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const [c, s, r] = await Promise.all([
+        const [c, s, r, h] = await Promise.all([
           api.getModelCatalog(), api.getSettings(), api.getModelReadiness().catch(() => null),
+          api.health().catch(() => null),
         ]);
         if (!alive) return;
         setCatalog(c);
         setValues(s.values ?? {});
         setReadiness(r);
+        setDataDir(h?.data_dir || "");
       } catch (e) {
         if (alive) setErr(e instanceof Error ? e.message : "加载设置失败");
       }
@@ -174,6 +186,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         if (st.state === "failed" || st.state === "timeout") throw new Error(`登录失败：${st.state}`);
       }
       if (!loggedIn) throw new Error("登录未完成（5 分钟未收到成功状态），请重新点登录");
+      // 登录成功只代表拿到 cookie，不等于可用；立刻做一次短探活，
+      // 失败就保持「已登录未验证」，并提示重登，绝不直接显示可用。
+      setMsg(`${ch.label}：登录成功，正在探活…`);
+      try {
+        const chk = await api.aiChannelCheckAll();
+        if (!chk.ok) setMsg(`${ch.label}：已登录未验证（${chk.error || "探活未通过"}）`);
+      } catch (e) {
+        setMsg(`${ch.label}：已登录未验证（${e instanceof Error ? e.message : "探活失败"}）`);
+      }
       const g = await api.aiChannels();
       setGateway(g);
     } catch (e) {
@@ -456,16 +477,29 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     <div key={ch.id} className="list-row py-2">
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
-                        style={{ background: ch.ready > 0 ? "rgb(52 84 71)" : "rgb(200 197 190)" }}
+                        style={{
+                          background: ch.state === "已验证可用"
+                            ? "rgb(52 84 71)"
+                            : ch.state === "已登录未验证"
+                              ? "rgb(176 132 58)"
+                              : "rgb(200 197 190)",
+                        }}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
                           <span className="text-xs text-ink">{ch.label}</span>
                           <span className="text-2xs text-ink-3">
-                            {ch.ready > 0 ? `${ch.ready} 个可用` : ch.accounts > 0 ? "未就绪" : "未添加"}
+                            {ch.state === "已验证可用"
+                              ? `${ch.ready} 个已验证可用`
+                              : ch.state === "已登录未验证"
+                                ? `${ch.logged_in || ch.accounts} 个已登录 · 未验证`
+                                : ch.accounts > 0 ? (ch.why || "未登录") : "未添加"}
                           </span>
                         </div>
                         {ch.note && <div className="text-2xs text-ink-4">{ch.note}</div>}
+                        {ch.why && ch.state !== "已验证可用" && (
+                          <div className="text-2xs" style={{ color: "rgb(140 92 46)" }}>{ch.why}</div>
+                        )}
                       </div>
                       <button
                         onClick={() => {
@@ -477,7 +511,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                       >
                         {webBusy === `login-${ch.id}` || webBusy === `key-${ch.id}`
                           ? "处理中…"
-                          : ch.need_login ? "登录" : "填 Key"}
+                          : ch.need_login
+                            ? (ch.state === "未登录" ? "登录" : "重新登录")
+                            : "填 Key"}
                       </button>
                     </div>
                   ))}
@@ -485,6 +521,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               )}
             </div>
           </>
+        )}
+        {dataDir && (
+          <p className="mt-4 truncate border-t border-line/60 pt-2 text-2xs text-ink-4" title={dataDir}>
+            数据目录：{dataDir}
+          </p>
         )}
       </div>
 

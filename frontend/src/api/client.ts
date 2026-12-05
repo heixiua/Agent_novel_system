@@ -134,7 +134,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 
 export const api = {
   // 健康
-  health: () => request<{ ok: boolean; env: string; version: string }>("/health"),
+  health: () => request<{ ok: boolean; env: string; version: string; data_dir?: string; data_dir_source?: string; test_mode?: boolean }>("/health"),
 
   // 鉴权
   login: (username: string, password: string) =>
@@ -506,6 +506,8 @@ export const api = {
         status?: string;
         version?: string;
         accounts_available?: number;
+        accounts_logged_in?: number;
+        accounts_unverified?: number;
         accounts_total?: number;
         keys_total?: number;
       };
@@ -517,6 +519,10 @@ export const api = {
         accounts: number;
         account_ids?: string[];
         ready: number;
+        logged_in?: number;
+        unverified?: number;
+        state?: "未登录" | "已登录未验证" | "已验证可用";
+        why?: string;
       }[];
     }>("/ai-channels-mine"),
   aiChannelConnect: (provider: string, label: string) =>
@@ -538,6 +544,11 @@ export const api = {
   aiChannelLoginState: (accountId: string) =>
     request<{ ok: boolean; state: string }>(
       `/ai-channels-mine/accounts/login-state?account_id=${encodeURIComponent(accountId)}`,
+    ),
+  aiChannelCheckAll: () =>
+    request<{ ok: boolean; results?: { id: string; status: string }[]; error?: string }>(
+      "/ai-channels-mine/accounts/check-all",
+      { method: "POST", body: {} },
     ),
   aiChannelSetKey: (provider: string, key: string, label: string) =>
     request<{ ok: boolean; account_id?: string; error?: string }>(

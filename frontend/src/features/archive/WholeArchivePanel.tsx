@@ -12,7 +12,7 @@ import { IconClose, IconDoc } from "@/components/icons";
  */
 type Row = { subject: string; tag: string; text: string; source: string };
 
-export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose: () => void }) {
+export function WholeArchivePanel({ bookId, onClose, onChanged }: { bookId: string; onClose: () => void; onChanged?: () => void }) {
   const [tabs, setTabs] = useState<Record<string, Row[]>>({});
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [sources, setSources] = useState<string[]>([]);
@@ -72,6 +72,9 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
       const r = await api.rebuildArchive(bookId);
       setMsg(`已整理：${r.chapters} 章 / ${r.characters} 角色 / ${r.foreshadows} 条伏笔`);
       setVersion((v) => v + 1);
+      // 档案文件 + DB 索引都变了：让工作台的资产卡/计数立即重读，
+      // 不能等用户关弹窗再手动刷新（第五轮 A-3 UI 侧漏点）。
+      onChanged?.();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "整理失败");
     } finally {

@@ -66,6 +66,19 @@ async def overview(user: User = Depends(get_current_user)) -> dict:
     }
 
 
+@router.post("/accounts/check-all")
+async def check_all(user: User = Depends(get_current_user)) -> dict:
+    """六轮 R5-A1：登录后短探活；只有 health=ok 才在 UI 显示可用。"""
+    _require()
+    monitor = G._STATE.get("health_monitor")
+    if monitor is None:
+        raise HTTPException(status_code=503, detail="健康检查未启动")
+    from starlette.concurrency import run_in_threadpool
+
+    results = await run_in_threadpool(monitor.check_all)
+    return {"ok": True, "results": results}
+
+
 @router.post("/login")
 async def admin_login(body: LoginIn, user: User = Depends(get_current_user)) -> dict:
     """拿上游管理 token（保留兼容；我方接口已有 JWT，通常不需要）。"""

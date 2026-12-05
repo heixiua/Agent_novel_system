@@ -12,11 +12,20 @@ router = APIRouter(tags=["health"])
 async def health() -> dict:
     # 审查 P3（#14）：原来报的是安装目录下的 library/（打包后不存在），
     # 真实书稿在 data_dir/<uid>/<slug>，这里改报数据目录本身。
+    import os
+
+    explicit = bool(os.environ.get("DATA_DIR", "").strip())
+    test_mode = (
+        os.environ.get("MOAN_TEST", "").strip() == "1"
+        or bool(os.environ.get("PYTEST_CURRENT_TEST", "").strip())
+    )
     return {
         "ok": True,
         "env": settings.env,
         "version": "0.1.0",
         "data_dir": str(settings.data_path),
+        "data_dir_source": "DATA_DIR" if explicit else "default",
+        "test_mode": test_mode,
         "books_root": str(settings.data_path),
         "books_root_exists": settings.data_path.is_dir(),
         "engine_dir": str(settings.engine_path),
