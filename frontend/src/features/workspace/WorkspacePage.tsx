@@ -127,6 +127,10 @@ export function WorkspacePage({ user }: { user: User }) {
   const saveTimer = useRef<number | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  /** 最近一次导出的绝对路径（界面给「打开所在文件夹」，P1-01） */
+  const [lastExport, setLastExport] = useState("");
+  /** 本地还有几章未保存草稿（强杀/崩溃后提示，P2-02） */
+  const [draftNotice, setDraftNotice] = useState(0);
   const [q, setQ] = useState("");
   /** 左栏搜索按当前视图分开：章节搜索不污染设定搜索 */
   const [assetQ, setAssetQ] = useState("");
@@ -488,6 +492,18 @@ export function WorkspacePage({ user }: { user: User }) {
         setActiveCh(first);
         // 与手动点章节走同一条路，本地草稿才会被提示恢复（审查 P2）
         await hydrateChapter(first);
+      }
+      // 内测 P2-02：上次强杀/崩溃留下的未保存草稿，进书就先告诉用户有几章，
+      // 不要等他点开那一章才弹 confirm（WebView 之前不持久，现在 private_mode=False 才留得住）
+      try {
+        const prefix = `moan:draft:${bookId}:`;
+        let n = 0;
+        for (let i = 0; i < localStorage.length; i++) {
+          if ((localStorage.key(i) || "").startsWith(prefix)) n += 1;
+        }
+        if (alive) setDraftNotice(n);
+      } catch {
+        /* 隐私模式读不到就跳过 */
       }
     })();
     return () => {
@@ -856,7 +872,8 @@ export function WorkspacePage({ user }: { user: User }) {
     return () => window.clearTimeout(timer);
   }, [prefs.save.auto, prefs.save.minutes, dirty, activeCh, text]);
 
-  /** 体检当前章：footer 与「工具 → 全书体检」共用同一套判据 */
+  /** 体检当前章：真跑机检并落 evidence（内测 P1-02）。
+   *  原来只读 gate-status，永远「尚未机检」；现在把编辑区正文一起送去检。 */
   async function checkChapterGate() {
     if (activeCh == null) {
       setMsg("先选一章再做体检");
@@ -864,11 +881,25 @@ export function WorkspacePage({ user }: { user: User }) {
     }
     try {
       setMsg("体检中…");
-      const r = await api.getChapterGateStatus(bookId, activeCh);
+      const r = await api.gateRun(bookId, activeCh, dirty ? text : undefined);
+      if (!r.available) {
+        setMsg(`没检出结果：${r.reason || "本章没有可检的正文"}`);
+        return;
+      }
+      const miss: string[] = [];
+      if (r.unavailable?.style) miss.push("无文风基准（文风项未检）");
+      if (r.unavailable?.word_range) miss.push("无数字区间配置（区间项未检）");
+      if (r.unavailable?.task_card) miss.push("无章纲卡（爽点落地未检）");
       setMsg(
-        `体检完成：${r.verdict || "无结论"} · P0 ${r.p0} / P1 ${r.p1} / P2 ${r.p2}` +
-          (r.checked_at ? ` · ${r.checked_at.slice(0, 19).replace("T", " ")}` : " · 尚未机检"),
+        `体检完成：${r.verdict} · P0 ${r.p0} / P1 ${r.p1} / P2 ${r.p2}` +
+          (miss.length ? ` · ${miss.join("；")}` : "") +
+          (r.evidence ? ` · 证据 ${r.evidence}` : ""),
       );
+      // 章节行的检测徽标读 gateStatus（落盘后刷新，⟳ 才会从 0% 变 100%）
+      const gate = await api.getChapterGateStatus(bookId, activeCh).catch(() => null);
+      if (gate) {
+        setGateStatus((prev) => new Map(prev).set(activeCh, gate));
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "体检失败");
     }
@@ -890,21 +921,16 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
-  /** 整书导出 md / txt（豆包审查 ⑦：原来只有后端，前端没入口） */
+  /** 整书导出 md / txt（P1-01：后端落盘到下载目录，不再走浏览器下载——WebView2 会静默丢弃） */
   async function exportWholeBook(fmt: "md" | "txt") {
     try {
       setMsg(`正在导出整书 ${fmt.toUpperCase()}…`);
-      const r = await api.exportBook(bookId, fmt);
-      const blob = new Blob([r.text], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = r.filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      setLastExport("");
+      const r = await api.exportBookToDisk(bookId, fmt);
       const miss = r.missing_files?.length
         ? `（注意：${r.missing_files.length} 章缺文件，导出不完整）` : "";
-      setMsg(`已导出 ${r.filename}：${r.chapters} 章 / ${r.words} 字${miss}`);
+      setLastExport(r.path);
+      setMsg(`已导出 ${r.chapters} 章 / ${r.words} 字 → ${r.path}${miss}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "整书导出失败");
     }
@@ -913,17 +939,22 @@ export function WorkspacePage({ user }: { user: User }) {
   async function exportActiveChapter() {
     if (activeCh == null) return;
     try {
-      const r = await api.exportChapter(bookId, activeCh);
-      const blob = new Blob([r.text], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = r.filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      setMsg(`已导出 ${r.filename}（${r.word_count} 字）`);
+      setLastExport("");
+      const r = await api.exportChapterToDisk(bookId, activeCh);
+      setLastExport(r.path);
+      setMsg(`已导出 ${r.filename}（${r.words} 字）→ ${r.path}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "导出失败");
+    }
+  }
+
+  /** 在资源管理器里定位刚导出的文件（打不开也不算失败，路径已经给用户了） */
+  async function revealLastExport() {
+    if (!lastExport) return;
+    try {
+      await api.revealPath(lastExport);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "打不开文件夹，请手动复制路径");
     }
   }
 
@@ -1116,6 +1147,15 @@ export function WorkspacePage({ user }: { user: User }) {
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {msg && <span className="max-w-[24ch] truncate text-xs text-accent" title={msg}>{msg}</span>}
           {err && <span className="max-w-[24ch] truncate text-xs text-danger" title={err}>{err}</span>}
+          {lastExport && (
+            <button
+              onClick={() => void revealLastExport()}
+              className="btn-quiet shrink-0"
+              title={lastExport}
+            >
+              打开所在文件夹
+            </button>
+          )}
           <GlassButton
             onClick={() => { setChatOpen((v) => !v); if (!chatOpen) setInspectorOpen(false); }}
             className="topbar-btn"
@@ -1701,6 +1741,26 @@ export function WorkspacePage({ user }: { user: User }) {
                   </div>
                 </div>
               </header>
+
+              {/* 未保存草稿提示（P2-02）：强杀/崩溃后进书先说明，别让用户以为稿子没了 */}
+              {draftNotice > 0 && (
+                <div className="reading-area shrink-0 pb-0">
+                  <div className="flex items-center gap-2 rounded-md bg-accent/10 px-3 py-1.5 text-[11px] text-ink-2">
+                    <IconInfo size={12} className="shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1">
+                      检测到 {draftNotice} 章有未保存的本地草稿（上次退出前写的）。点开对应章节会问你要不要恢复。
+                    </span>
+                    <button
+                      onClick={() => setDraftNotice(0)}
+                      className="flex shrink-0 items-center gap-0.5 rounded px-1 text-ink-3 transition-colors hover:bg-line/60 hover:text-ink"
+                      title="知道了"
+                    >
+                      知道了
+                      <IconClose size={11} />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* 超字数提示条（权威规格：超 3000 字提醒；淡底 + info SVG + 不再提醒） */}
               {prefs.view.showWordTip && curWords > 3000 && !wordTipClosed && (

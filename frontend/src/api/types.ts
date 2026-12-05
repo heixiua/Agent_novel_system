@@ -191,6 +191,27 @@ export type ChapterGateStatus = {
   percent: number;
 };
 
+/** 体检结果（真跑机检 + 落 evidence） */
+export type GateRunResult = {
+  ok: boolean;
+  available?: boolean;
+  reason?: string;
+  source?: "file" | "editor";
+  verdict?: string;
+  p0?: number;
+  p1?: number;
+  p2?: number;
+  checked_at?: string;
+  percent?: number;
+  issues?: { level: string; kind: string; detail: string; hint?: string; from?: string }[];
+  problems?: string[];
+  unavailable?: { style: boolean; word_range: boolean; task_card: boolean };
+  style_baseline?: string;
+  task_card?: string;
+  evidence?: string;
+  note?: string;
+};
+
 /** 文风检查结果（本章 vs 文风基准样本） */
 export type StyleCheckFingerprint = {
   sent_mean?: number;
@@ -216,6 +237,10 @@ export type StyleCheckResult = {
   after?: StyleCheckFingerprint;
   thresholds?: { sent_mean: number; short_ratio: number; wenbai: number; dialogue_ratio: number };
   note?: string;
+  /** 无基准时后端提示可以「用本章建基准」 */
+  can_seed_from_chapter?: boolean;
+  /** 实际用的基准文件（materials/正面样本.md 等） */
+  baseline?: string;
 };
 
 /** AI 检测历史（evidence 记录全量） */

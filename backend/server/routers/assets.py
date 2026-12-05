@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
 from lib.models import Asset, AssetRelation, Book, User
+from lib.timefmt import iso_utc
 from lib.path_safety import safe_join
 from server.auth import get_current_user
 
@@ -77,7 +78,7 @@ def _asset_dict(a: Asset) -> dict:
         "aliases": _loads_list(getattr(a, "aliases", "[]")),
         "tags": _loads_list(getattr(a, "tags", "[]")),
         "attributes": _loads_list(getattr(a, "attributes", "[]")),
-        "updated_at": a.updated_at.isoformat() if a.updated_at else None,
+        "updated_at": iso_utc(a.updated_at),
     }
 
 

@@ -206,6 +206,27 @@ export const api = {
     request<{ ok: boolean; filename: string; text: string; word_count: number }>(
       `/books/${bookId}/chapters/${n}/export`,
     ),
+  /** 导出本章 txt 到下载目录（后端真落盘，P1-01）；返回绝对路径 */
+  exportChapterToDisk: (bookId: string, n: number) =>
+    request<{ ok: boolean; path: string; filename: string; words: number; bytes: number }>(
+      `/books/${bookId}/chapters/${n}/export`,
+      { method: "POST" },
+    ),
+  /** 体检：真跑机检并落 evidence（P1-02） */
+  gateRun: (bookId: string, n: number, text?: string) =>
+    request<import("./types").GateRunResult>(`/books/${bookId}/chapters/${n}/gate-run`, {
+      method: "POST",
+      body: text == null ? {} : { text },
+    }),
+  /** 用本章正文建文风基准（P2-01） */
+  createStyleBaseline: (bookId: string, n: number, text?: string) =>
+    request<{ ok: boolean; source: string; chars: number; sample: string; note: string }>(
+      `/books/${bookId}/chapters/${n}/style-baseline`,
+      { method: "POST", body: text == null ? {} : { text } },
+    ),
+  /** 在资源管理器里定位导出文件（只允许导出目录内） */
+  revealPath: (path: string) =>
+    request<{ ok: boolean; path: string }>("/system/reveal", { method: "POST", body: { path } }),
   aiTextTask: (bookId: string, kind: "deai" | "title" | "custom", text: string, instruction = "") =>
     request<{ ok: boolean; kind: string; text: string; model?: string; tier?: string }>(
       `/books/${bookId}/ai/text-task`,
@@ -390,6 +411,12 @@ export const api = {
   exportBook: (bookId: string, fmt: "md" | "txt" = "md") =>
     request<{ ok: boolean; filename: string; text: string; chapters: number; words: number; missing_files: number[]; note: string }>(
       `/books/${bookId}/export?fmt=${fmt}`,
+    ),
+  /** 整书导出到下载目录（后端真落盘，P1-01） */
+  exportBookToDisk: (bookId: string, fmt: "md" | "txt" = "md") =>
+    request<{ ok: boolean; path: string; filename: string; chapters: number; words: number; missing_files: number[]; note: string }>(
+      `/books/${bookId}/export?fmt=${fmt}`,
+      { method: "POST" },
     ),
   reindexBook: (bookId: string) =>
     request<{ ok: boolean; added: unknown[]; fixed_md5: unknown[]; fixed_path: unknown[]; missing: number[]; note: string }>(

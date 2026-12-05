@@ -127,7 +127,12 @@ def main() -> None:
         "墨案 · 小说创作工作台", url, width=1280, height=800, min_size=(900, 600), js_api=api
     )
     api.bind(window)
-    webview.start()
+    # 内测 P2-06 / P2-02 的根因：pywebview 默认 private_mode=True，
+    # WebView2 每次启动都用新的临时数据目录 → localStorage 全丢：
+    #   · 登录 token 没了 → 每次启动都要重登
+    #   · 未保存正文的本地草稿没了 → 强杀后没法提示恢复
+    # 单机版必须固定 storage_path，让登录态和草稿跨启动保留。
+    webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))
     print("[v3] 退出")
 
 

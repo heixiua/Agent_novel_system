@@ -4,10 +4,10 @@
 !define APP_VERSION "0.1.0"
 !define APP_EXE "MoAn.exe"
 !define APP_ICON "moan.ico"
-; Default dist dir: dist68 (current build). Override: makensis /DDIST_DIR=distXX installer.nsi
+; Default dist dir: dist69 (current build). Override: makensis /DDIST_DIR=distXX installer.nsi
 ; Never default to dist61 again; old installers stay in _old.
 !ifndef DIST_DIR
-  !define DIST_DIR "dist68"
+  !define DIST_DIR "dist69"
 !endif
 !if /FileExists "${DIST_DIR}\MoAn\MoAn.exe"
 !else
@@ -32,6 +32,9 @@ UninstPage instfiles
 
 Section "Main"
   SetOutPath "$INSTDIR"
+  ; P2-07: on upgrade, stale frontend assets from the previous build stay behind.
+  ; Wipe only the bundled frontend dist; user data lives in %LOCALAPPDATA%\MoAn.
+  RMDir /r "$INSTDIR\_internal\frontend\dist"
   File /r "${DIST_DIR}\MoAn\*.*"
 
   CreateDirectory "$SMPROGRAMS\${APP_TITLE}"

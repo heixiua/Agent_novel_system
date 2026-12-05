@@ -577,46 +577,67 @@ def continue_at_cursor(
     if not r.get("ok"):
         return {"ok": False, "error": r.get("error") or "续写调用失败", "attempts": r.get("attempts", [])}
 
-    parsed = parse_json_loose((r.get("text") or "").strip())
-    if not isinstance(parsed, list):
+    candidates = _parse_candidates(r.get("text") or "", n)
+
+    # 内测 P3-02：模型常常只给 1 个候选，界面文案写「2-3 个」就对不上。
+    # 不足 2 个时补调一次（要求写法不同），合并去重；仍不足就如实返回 1 个并说明。
+    retried = False
+    if len(candidates) < 2:
+        retried = True
+        prompt2 = prompt + "\n\n（上一次只给出不足两个候选。请换**不同**的写法重给，" \
+                            f"严格返回 {n} 个 JSON 对象数组，content 各不重复。）"
+        r2 = _chat("writer", [{"role": "user", "content": prompt2}], max_tokens=3200, model=model)
+        if r2.get("ok"):
+            for c in _parse_candidates(r2.get("text") or "", n):
+                key = c["content"][:40]
+                if any(x["content"][:40] == key for x in candidates):
+                    continue
+                c["id"] = f"c{len(candidates) + 1}"
+                candidates.append(c)
+                if len(candidates) >= n:
+                    break
+
+    if not candidates:
         return {
             "ok": False,
-            "error": "模型未返回候选数组",
-            "raw": (r.get("text") or "")[:600],
-        }
-
-    candidates: list[dict[str, str]] = []
-    for item in parsed[:n]:
-        if not isinstance(item, dict):
-            continue
-        content = str(item.get("content") or "").strip()
-        if not content:
-            continue
-        candidates.append(
-            {
-                "id": f"c{len(candidates) + 1}",
-                "label": str(item.get("label") or f"候选{len(candidates) + 1}")[:40],
-                "content": content,
-                "rationale": str(item.get("rationale") or "")[:200],
-                "risk": str(item.get("risk") or "")[:200],
-            }
-        )
-
-    if len(candidates) < 2:  # 与 AI-Novel 一致：不足 2 个不算成功
-        return {
-            "ok": False,
-            "error": "AI 返回的合格候选不足 2 个，请重试",
+            "error": "模型没给出可用候选（返回的不是 JSON 数组或内容为空），请重试",
             "raw": (r.get("text") or "")[:600],
         }
 
     return {
         "ok": True,
         "intent": intent,
-        "candidates": candidates,
+        "candidates": candidates[:n],
         "model": r.get("model"),
-        "degraded": r.get("degraded", False),
-        "note": "候选未写入正文，需人工选择插入后再保存",
+        "degraded": r.get("degraded", False) or retried,
+        "note": ("候选未写入正文，需人工选择插入后再保存"
+                 if len(candidates) >= 2 else
+                 f"模型这次只给出 1 个可用候选（已自动补生成一次），可直接插入或再点一次生成"),
     }
+
+
+def _parse_candidates(raw: str, n: int) -> list[dict[str, str]]:
+    """把模型返回的 JSON 数组解析成候选列表（过滤空内容，最多 n 个）。"""
+    parsed = parse_json_loose((raw or "").strip())
+    if not isinstance(parsed, list):
+        return []
+    out: list[dict[str, str]] = []
+    for item in parsed[:n]:
+        if not isinstance(item, dict):
+            continue
+        content = str(item.get("content") or "").strip()
+        if not content:
+            continue
+        out.append(
+            {
+                "id": f"c{len(out) + 1}",
+                "label": str(item.get("label") or f"候选{len(out) + 1}")[:40],
+                "content": content,
+                "rationale": str(item.get("rationale") or "")[:200],
+                "risk": str(item.get("risk") or "")[:200],
+            }
+        )
+    return out
 
 
 def word_count(text: str) -> int:

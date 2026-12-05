@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
 from lib.models import Book, ChatMessage, ChatRevert, ChatSession, User
+from lib.timefmt import iso_utc
 from lib.path_safety import safe_join
 from server.auth import get_current_user
 from server.services import chat_service, llm_service
@@ -69,7 +70,7 @@ def _msg_out(m: ChatMessage) -> dict:
         "content": m.content,
         "run_id": m.run_id,
         "proposed": json.loads(m.proposed) if m.proposed and m.proposed != "{}" else [],
-        "created_at": m.created_at.isoformat() if m.created_at else None,
+        "created_at": iso_utc(m.created_at),
     }
 
 
@@ -94,8 +95,8 @@ async def list_sessions(
                 "model": s.model,
                 "persona": s.persona,
                 "materials": json.loads(s.materials) if s.materials else {},
-                "created_at": s.created_at.isoformat() if s.created_at else None,
-                "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+                "created_at": iso_utc(s.created_at),
+                "updated_at": iso_utc(s.updated_at),
             }
             for s in rows
         ],

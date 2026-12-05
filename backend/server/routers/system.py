@@ -5,12 +5,44 @@
 """
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 
 from lib.models import User
 from server.auth import get_current_user
 
 router = APIRouter(tags=["system"])
+
+
+class RevealIn(BaseModel):
+    path: str
+
+
+@router.post("/api/system/reveal")
+async def reveal_export(payload: RevealIn, user: User = Depends(get_current_user)) -> dict:
+    """在资源管理器里定位导出的文件（单机版才有；只允许导出目录内的路径）。
+
+    内测 P1-01 配套：导出改成后端落盘后，界面给「打开所在文件夹」，
+    用户不用自己记 %USERPROFILE%\\Downloads。
+    """
+    from lib.exports import download_dir
+
+    p = Path(payload.path)
+    try:
+        p = p.resolve()
+        base = download_dir().resolve()
+    except OSError as e:
+        raise HTTPException(400, f"路径不可用：{e}")
+    if not (p == base or p.is_relative_to(base)) or not p.exists():
+        raise HTTPException(403, "只能打开导出目录里的文件")
+    try:
+        subprocess.Popen(["explorer", "/select,", str(p)])
+    except OSError as e:
+        raise HTTPException(500, f"无法打开资源管理器：{e}")
+    return {"ok": True, "path": str(p)}
 
 
 def _require_admin(user: User) -> None:

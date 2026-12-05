@@ -52,6 +52,11 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
       setErr("先选一个 txt / md 文件");
       return;
     }
+    const ext = (file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+    if (![".txt", ".md", ".markdown", ".text"].includes(ext)) {
+      setErr(`只能导入 txt / md 纯文本（当前是 ${ext || "无扩展名"}）。Word 文档请先另存为 txt。`);
+      return;
+    }
     setBusy("preview");
     setErr("");
     setMsg("");
@@ -123,10 +128,20 @@ export function ImportPanel({ onClose, onImported }: { onClose: () => void; onIm
               accept=".txt,.md,text/plain,text/markdown"
               className="hidden"
               onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null);
+                const f = e.target.files?.[0] ?? null;
+                setFile(f);
                 setPreview(null);
                 setErr("");
                 setMsg("");
+                // accept 只是对话框过滤，用户能切「所有文件」选到 .docx；这里再挡一次
+                if (f) {
+                  const ext = (f.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+                  if (![".txt", ".md", ".markdown", ".text"].includes(ext)) {
+                    setFile(null);
+                    setErr(`「${f.name}」不是 txt / md。Word 文档请先另存为纯文本再导入。`);
+                    e.target.value = "";
+                  }
+                }
               }}
             />
           </div>

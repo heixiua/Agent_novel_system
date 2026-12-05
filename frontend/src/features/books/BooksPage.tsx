@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/api/client";
 import type { Book, User } from "@/api/types";
 import { ImportPanel } from "@/features/books/ImportPanel";
@@ -17,10 +17,15 @@ const PHASE_LABEL: Record<string, string> = {
 
 function when(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const t = new Date(iso);
+  // 内测 P2-03：后端存的是 UTC，旧数据序列化后没有 Z/偏移。
+  // JS 会把「2026-12-05T08:00:00」当本地时间，于是刚建的书显示「8 小时前」。
+  // 没有时区标记的一律按 UTC 解析（后端新数据已带 +00:00）。
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(iso);
+  const t = new Date(hasTz ? iso : `${iso}Z`);
   if (Number.isNaN(t.getTime())) return iso.slice(0, 16).replace("T", " ");
   const diff = Date.now() - t.getTime();
   const day = 86400000;
+  if (diff < 0) return "刚刚";
   if (diff < 60000) return "刚刚";
   if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
   if (diff < day) return `${Math.floor(diff / 3600000)} 小时前`;
@@ -36,6 +41,7 @@ function when(iso: string | null | undefined): string {
  * 新建表单从「横贯全屏的一条输入框」收成 520px 的弹层。
  */
 export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const navigate = useNavigate();
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -85,10 +91,15 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
     }
     setFormErr("");
     try {
-      await api.createBook(n, genre.trim());
+      const r = await api.createBook(n, genre.trim());
       setName("");
       setGenre("");
       setCreating(false);
+      // 内测 P2-05：按钮写「创建并进入」，就真的进工作台（原来是停在书架）。
+      if (r.book?.id) {
+        navigate(`/books/${r.book.id}`);
+        return;
+      }
       await load();
     } catch (e) {
       setFormErr(e instanceof Error ? e.message : "创建失败");

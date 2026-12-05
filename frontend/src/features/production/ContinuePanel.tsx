@@ -213,7 +213,11 @@ export function ContinuePanel({
           className="btn-primary mb-3"
         >
           <IconSparkle size={13} />
-          {running ? "生成中…" : `生成 ${INTENTS.find((i) => i.key === intent)?.label} 候选（2-3 个）`}
+          {running
+            ? "生成中…"
+            : candidates.length > 0
+              ? `再生成一批候选（已得 ${candidates.length} 个）`
+              : `生成 ${INTENTS.find((i) => i.key === intent)?.label} 候选（1-3 个）`}
         </button>
 
         {err && <div className="mb-3 rounded bg-danger/10 px-2.5 py-1.5 text-xs text-danger">{err}</div>}

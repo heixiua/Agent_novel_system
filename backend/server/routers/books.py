@@ -18,8 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.config import settings
 from lib.db import get_session
+from lib.exports import download_dir, write_text_file
 from lib.models import Book, Chapter, User
 from lib.path_safety import safe_join
+from lib.timefmt import iso_utc
 from server.auth import get_current_user
 from server.services import backup_service, import_service
 
@@ -54,8 +56,8 @@ def _book_dict(b: Book) -> dict:
         "phase": b.phase,
         "flow": b.flow,
         "content_root": b.content_root,
-        "created_at": b.created_at.isoformat() if b.created_at else None,
-        "updated_at": b.updated_at.isoformat() if b.updated_at else None,
+        "created_at": iso_utc(b.created_at),
+        "updated_at": iso_utc(b.updated_at),
     }
 
 
@@ -124,6 +126,23 @@ async def import_book(
     raw = await file.read()
     if len(raw) > 32 * 1024 * 1024:
         raise HTTPException(413, "文件超过 32MB，请先拆分")
+
+    # 内测 P3-03：文件选择器可以绕过 accept 选到 .docx，按 UTF-8 读会得到乱码。
+    # 扩展名白名单 + 二进制嗅探双保险，明确拒绝并告诉用户怎么办。
+    fname = (file.filename or "").strip()
+    ext = Path(fname).suffix.lower()
+    if ext and ext not in (".txt", ".md", ".markdown", ".text"):
+        raise HTTPException(
+            400,
+            f"只能导入 txt / md 纯文本（当前是 {ext}）。"
+            "Word 文档请先「另存为 → 纯文本(.txt)」再导入。",
+        )
+    if b"\x00" in raw[:8192]:
+        raise HTTPException(
+            400,
+            "这个文件看起来是二进制（Word/PDF/压缩包等），不是纯文本。"
+            "请先另存为 txt / md 再导入。",
+        )
 
     parsed = import_service.parse(raw, mode=mode, target_chars=max(500, min(20000, target_chars)))
     if not parsed.ok:
@@ -351,7 +370,35 @@ async def export_book(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """整书导出：把所有章节按序合并成单文件文本（md 带标题层级，txt 纯文本）。"""
+    """整书导出（只返回文本，由前端触发下载）。
+
+    注意：WebView2 里 `<a download>` 会被静默丢弃（内测 P1-01）。
+    产品界面走 `POST /{book_id}/export`，由后端把文件真写到下载目录。
+    """
+    body, meta = await _build_book_export(book_id, fmt, user, session)
+    return {"ok": True, "text": body, "bytes": len(body.encode("utf-8")), **meta}
+
+
+@router.post("/{book_id}/export")
+async def export_book_to_disk(
+    book_id: str,
+    fmt: str = "md",
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """整书导出**落盘**：写进系统下载目录，返回绝对路径（内测 P1-01 修复）。"""
+    body, meta = await _build_book_export(book_id, fmt, user, session)
+    book = await _own_book(book_id, user, session)
+    try:
+        target = write_text_file(download_dir(Path(book.content_root) if book.content_root else None),
+                                 meta["filename"], body)
+    except OSError as e:
+        raise HTTPException(500, f"导出失败：{e}")
+    return {"ok": True, "path": str(target), "bytes": len(body.encode("utf-8")), **meta}
+
+
+async def _build_book_export(book_id: str, fmt: str, user: User, session: AsyncSession) -> tuple[str, dict]:
+    """拼整书正文（md 带标题层级，txt 纯文本），返回 (正文, 元信息)。"""
     from lib.models import Chapter
 
     if fmt not in ("md", "txt"):
@@ -399,10 +446,10 @@ async def export_book(
             detail=(f"整书正文 {size/1024/1024:.1f}MB 超过单次导出上限 8MB。"
                     f"请改用「备份」导出 zip（POST /books/{book_id}/backup），或分卷导出。"),
         )
-    fname = f"{book.slug}.{fmt}"
-    return {
-        "ok": True, "filename": fname, "text": body, "bytes": size,
-        "chapters": len(rows), "words": total,
+    return body, {
+        "filename": f"{book.slug}.{fmt}",
+        "chapters": len(rows),
+        "words": total,
         "missing_files": missing,
         "note": f"缺 {len(missing)} 个正文文件" if missing else "全部章节齐全",
     }

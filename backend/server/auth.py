@@ -145,7 +145,7 @@ async def get_user_or_require_password_change(
         return user
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="首次使用请先修改初始密码（POST /api/auth/change-password）",
+        detail="首次使用请先修改初始密码",
     )
 
 

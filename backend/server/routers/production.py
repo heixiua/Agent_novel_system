@@ -306,9 +306,9 @@ async def adopt_draft(
     rel = ch.rel_path if ch else f"chapters/第{number:02d}章.md"
     target = safe_join(root, rel)
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_file():  # 写前备份
+    if target.is_file():  # 写前备份（命名与 chapters.py 保存同口径：第NN章.<ts>.md.bak）
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        target.with_name(f"{target.name}.{ts}.bak").write_bytes(target.read_bytes())
+        target.with_name(f"{target.stem}.{ts}{target.suffix}.bak").write_bytes(target.read_bytes())
     target.write_text(text, encoding="utf-8", newline="\n")
     if target.read_text(encoding="utf-8") != text:  # T3
         raise HTTPException(status_code=500, detail="写入后读回不一致")

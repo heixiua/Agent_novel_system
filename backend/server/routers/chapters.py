@@ -19,8 +19,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
+from lib.exports import download_dir, write_text_file
 from lib.models import Book, Chapter, User
 from lib.path_safety import safe_join
+from lib.timefmt import iso_utc
 from server.auth import get_current_user
 
 router = APIRouter()
@@ -65,7 +67,7 @@ def _chapter_dict(c: Chapter) -> dict:
         "md5": c.md5,
         "word_count": c.word_count,
         "status": c.status,
-        "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+        "updated_at": iso_utc(c.updated_at),
     }
 
 
@@ -179,8 +181,8 @@ async def update_chapter(
                        "否则你的修改会覆盖掉别人的内容。",
             )
         path = safe_join(Path(book.content_root), ch.rel_path)
-        # 写前备份（保留可恢复）
-        if path.is_file():
+        # 写前备份（保留可恢复）。内测 P3-04：空文件不备份，0 字节 .bak 没有信息量。
+        if path.is_file() and path.stat().st_size > 0:
             ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
             bak = path.with_name(f"{path.stem}.{ts}{path.suffix}.bak")
             bak.write_bytes(path.read_bytes())
@@ -475,7 +477,42 @@ async def export_chapter_txt(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """导出本章 txt（返回纯文本，由前端触发浏览器下载）。"""
+    """导出本章 txt（只返回纯文本，兼容旧调用）。产品界面走 POST 落盘版本。"""
+    text, title = await _chapter_export_text(book_id, number, user, session)
+    return {
+        "ok": True,
+        "filename": f"{title}.txt",
+        "text": text,
+        "word_count": _count_words(text),
+    }
+
+
+@router.post("/{book_id}/chapters/{number}/export")
+async def export_chapter_txt_to_disk(
+    book_id: str,
+    number: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """导出本章 txt **落盘**：写进系统下载目录，返回绝对路径（内测 P1-01）。"""
+    text, title = await _chapter_export_text(book_id, number, user, session)
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root) if book.content_root else None
+    try:
+        target = write_text_file(download_dir(root), f"{title}.txt", text)
+    except OSError as e:
+        raise HTTPException(500, f"导出失败：{e}")
+    return {
+        "ok": True,
+        "path": str(target),
+        "filename": target.name,
+        "words": _count_words(text),
+        "bytes": len(text.encode("utf-8")),
+    }
+
+
+async def _chapter_export_text(book_id: str, number: int, user: User, session: AsyncSession) -> tuple[str, str]:
+    """读章节正文与标题；文件缺失时报 409（不导出空文件冒充成功）。"""
     book = await _own_book(book_id, user, session)
     ch = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
@@ -486,13 +523,8 @@ async def export_chapter_txt(
     if not path.is_file():
         raise HTTPException(status_code=409, detail=f"第 {number} 章正文文件缺失，无法导出")
     text = path.read_text(encoding="utf-8", errors="replace")
-    title = ch.title or f"第{number}章"
-    return {
-        "ok": True,
-        "filename": f"{title}.txt",
-        "text": text,
-        "word_count": _count_words(text),
-    }
+    title = (ch.title or f"第{number}章").strip() or f"第{number}章"
+    return text, title
 
 
 @router.get("/{book_id}/chapters/{number}/gate-status")
@@ -548,12 +580,196 @@ class StyleCheckIn(BaseModel):
     text: str | None = Field(default=None, description="编辑区当前内容（未保存也能查）")
 
 
+class GateRunIn(BaseModel):
+    """体检可带编辑区未保存正文；不给则读磁盘。"""
+
+    text: str | None = Field(default=None, description="编辑区当前内容（未保存也能体检）")
+
+
 def _read_text_if_file(p: Path) -> str:
     """容错读文本：不存在/读不了都返回空，不抛。"""
     try:
         return p.read_text(encoding="utf-8-sig") if p.is_file() else ""
     except OSError:
         return ""
+
+
+def _find_task_card(root: Path, number: int) -> tuple[str, str]:
+    """找本章任务卡/章纲卡（体检的「爽点落地」判据要用它）。
+    返回 (文本, 来源)；找不到返回 ("", "")，正判据会跳过那一条并注明。"""
+    cands = [
+        root / "outlines" / "02_章纲卡" / f"第{number:02d}章.md",
+        root / "outlines" / "02_章纲卡" / f"第{number}章.md",
+        root / "chapters" / f"第{number:02d}章" / "任务卡.md",
+        root / "chapters" / f"第{number}章" / "任务卡.md",
+    ]
+    for p in cands:
+        t = _read_text_if_file(p).strip()
+        if t:
+            return t, str(p.relative_to(root)).replace("\\", "/")
+    return "", ""
+
+
+def _style_baseline_text(root: Path) -> tuple[str, str]:
+    """文风基准：必须是**真实散文样本**，不能拿指纹 JSON 当文本算指纹。
+
+    实测坑：原实现把 materials/style_fingerprint.json 的 JSON 字符串当 before，
+    算出来的基准句长/文白度全是 JSON 结构的统计值，比出来的漂移毫无意义。
+    """
+    for rel in ("materials/正面样本.md", "bible/style_samples.md", "materials/风格样本.md"):
+        p = root / rel
+        t = _read_text_if_file(p).strip()
+        if len(re.sub(r"\s+", "", t)) >= 200:
+            return t, rel
+    return "", ""
+
+
+def _evidence_dir(root: Path) -> Path:
+    d = root / "evidence"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _save_gate_evidence(root: Path, number: int, payload: dict) -> Path:
+    """写 evidence（gate-status / gate-history 读的就是这里），读回校验（T3）。
+
+    校验口径：读回来必须是合法 JSON，且 chapter/tot/verdict 与写入一致。
+    不做 `读回 == 原 dict` 的全等比较——results 里可能有 tuple，JSON 往返会变 list。
+    """
+    import json
+
+    d = _evidence_dir(root)
+    f = d / f"gate_第{number:02d}章_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    text = json.dumps(payload, ensure_ascii=False, indent=1, default=str)
+    f.write_text(text, encoding="utf-8", newline="\n")
+    back = json.loads(f.read_text(encoding="utf-8-sig"))
+    if (back.get("chapter") != payload.get("chapter")
+            or back.get("tot") != payload.get("tot")
+            or back.get("verdict") != payload.get("verdict")):
+        raise HTTPException(500, "体检证据写入后读回不一致")
+    return f
+
+
+@router.post("/{book_id}/chapters/{number}/gate-run")
+async def chapter_gate_run(
+    book_id: str,
+    number: int,
+    body: GateRunIn | None = None,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """**真跑机检**并落 evidence/*.json（内测 P1-02）。
+
+    原来「体检」只读 evidence 状态，从不执行检查，于是永远「尚未机检」。
+    现在调用 gate_service.run_all（正判据 + 文风 + 数字区间），
+    把结果按 gate-status 认得的字段（tot/effective_p1/p2_gate/verdict/ts）落盘。
+    """
+    book = await _own_book(book_id, user, session)
+    ch = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if ch is None:
+        raise HTTPException(status_code=404, detail="章节不存在")
+
+    root = Path(book.content_root)
+    if body is not None and body.text is not None and body.text.strip():
+        text, source = body.text, "editor"
+    else:
+        path = safe_join(root, ch.rel_path)
+        if not path.is_file():
+            raise HTTPException(409, f"第 {number} 章正文文件缺失（{ch.rel_path}）")
+        text, source = path.read_text(encoding="utf-8", errors="replace"), "file"
+
+    if not text.strip():
+        return {"ok": False, "available": False, "reason": "本章还没有正文，没什么可检的", "source": source}
+
+    task_card, task_src = _find_task_card(root, number)
+    baseline, baseline_src = _style_baseline_text(root)
+
+    from server.services import gate_service
+
+    r = gate_service.run_all(text=text, task=task_card, book_dir=root, book_slug=book.slug, baseline=baseline)
+
+    issues: list[dict] = []
+    p0 = p1 = p2 = 0
+    pc = r["results"].get("positive_check") or {}
+    for i in (pc.get("result") or []) if pc.get("ok") else []:
+        lv = str(i.get("level") or "P2").upper()
+        if lv == "P0":
+            p0 += 1
+        elif lv == "P1":
+            p1 += 1
+        else:
+            p2 += 1
+        issues.append({"level": lv, "kind": str(i.get("kind") or ""), "detail": str(i.get("detail") or ""),
+                       "hint": str(i.get("hint") or ""), "from": "正判据"})
+    sg = r["results"].get("style_guard") or {}
+    if sg.get("ok"):
+        sg_issues, _b, _a = sg["result"]
+        for i in sg_issues:
+            if "灌水" in str(i.get("kind", "")):
+                continue  # 基准样本与整章长度不同，灌水判据不适用
+            p2 += 1
+            issues.append({"level": "P2", "kind": str(i.get("kind") or ""), "detail": str(i.get("detail") or ""),
+                           "hint": str(i.get("hint") or ""), "from": "文风"})
+    wr = r["results"].get("word_range") or {}
+    for d in (wr.get("drift") or []) if wr.get("ok") else []:
+        p2 += 1
+        issues.append({"level": "P2", "kind": "数字区间漂移", "detail": str(d), "hint": "", "from": "区间"})
+
+    if p0:
+        verdict, verdict_cn = "p0", "不通过（P0）"
+    elif p1:
+        verdict, verdict_cn = "p1", "需修（P1）"
+    elif p2:
+        verdict, verdict_cn = "p2", "有提示（P2）"
+    else:
+        verdict, verdict_cn = "pass", "通过"
+
+    ts = datetime.now().astimezone().isoformat(timespec="seconds")
+    payload = {
+        "book": book.slug,
+        "chapter": number,
+        "ts": ts,
+        "verdict": verdict,          # 机器码：pass / p2 / p1 / p0（GateBadge 认这个）
+        "verdict_cn": verdict_cn,    # 给人看的
+        "tot": {"p0": p0, "p1": p1, "p2": p2},
+        "effective_p1": p1,
+        "p2_gate": p2,
+        "source": source,
+        "task_card": task_src,
+        "style_baseline": baseline_src,
+        "problems": r.get("problems") or [],
+        "results": r.get("results") or {},
+        "issues": issues[:60],
+        "model": "本机机检（不调模型）",
+    }
+    try:
+        ev = _save_gate_evidence(root, number, payload)
+    except OSError as e:
+        raise HTTPException(500, f"体检结果写盘失败：{e}")
+
+    return {
+        "ok": True,
+        "available": True,
+        "source": source,
+        "verdict": verdict_cn,
+        "verdict_code": verdict,
+        "p0": p0, "p1": p1, "p2": p2,
+        "checked_at": ts,
+        "percent": 100,
+        "issues": issues[:30],
+        "problems": r.get("problems") or [],
+        "unavailable": {
+            "style": not sg.get("ok"),
+            "word_range": (wr.get("status") == "unavailable") if wr.get("ok") else True,
+            "task_card": not bool(task_card),
+        },
+        "style_baseline": baseline_src,
+        "task_card": task_src,
+        "evidence": str(ev.relative_to(root)).replace("\\", "/"),
+        "note": "机器只查硬伤；剧情合理性、人物动机仍需人读。",
+    }
 
 
 @router.post("/{book_id}/chapters/{number}/style-check")
@@ -590,19 +806,17 @@ async def chapter_style_check(
     if not text.strip():
         return {"ok": True, "available": False, "reason": "本章还没有正文", "source": source}
 
-    baseline = "\n".join(
-        x
-        for x in (
-            _read_text_if_file(root / "materials" / "style_fingerprint.json"),
-            _read_text_if_file(root / "canon" / "style_bind.json"),
-        )
-        if x
-    ).strip()
+    baseline, baseline_src = _style_baseline_text(root)
+    baseline = baseline.strip()
     if not baseline:
         return {
             "ok": True,
             "available": False,
-            "reason": "这本书没有文风基准（materials/style_fingerprint.json 与 canon/style_bind.json 都为空），无法对比",
+            "reason": (
+                "这本书还没有文风基准样本（materials/正面样本.md 或 bible/style_samples.md）。"
+                "可以把本章当作你的手感样本建一份基准，之后各章都跟它比。"
+            ),
+            "can_seed_from_chapter": True,
             "source": source,
             "chars": _count_words(text),
         }
@@ -631,6 +845,96 @@ async def chapter_style_check(
         "after": pick(after_fp),
         "thresholds": {"sent_mean": 4.0, "short_ratio": 0.15, "wenbai": 0.06, "dialogue_ratio": 0.18},
         "note": "机器只比文风指纹；剧情合理性、人物动机仍需人读。",
+        "baseline": baseline_src,
+    }
+
+
+@router.post("/{book_id}/chapters/{number}/style-baseline")
+async def create_style_baseline(
+    book_id: str,
+    number: int,
+    body: StyleCheckIn | None = None,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """**用本章建文风基准**（内测 P2-01：原来只报「检不了」却没有下一步）。
+
+    - 把本章正文写成 materials/正面样本.md（先备份旧文件）
+    - 同时用 engine/gates/style_guard.py 的 fingerprint() 生成
+      materials/style_fingerprint.json（与真源同结构的核心指标）
+    - 读回校验；返回指纹，用户能立刻看到「基准是什么手感」
+    """
+    import json
+
+    book = await _own_book(book_id, user, session)
+    ch = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if ch is None:
+        raise HTTPException(status_code=404, detail="章节不存在")
+
+    root = Path(book.content_root)
+    if body is not None and body.text is not None and body.text.strip():
+        text, source = body.text, "editor"
+    else:
+        path = safe_join(root, ch.rel_path)
+        if not path.is_file():
+            raise HTTPException(409, f"第 {number} 章正文文件缺失（{ch.rel_path}）")
+        text, source = path.read_text(encoding="utf-8", errors="replace"), "file"
+
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", text))
+    if cjk < 300:
+        raise HTTPException(
+            400,
+            f"本章只有 {cjk} 个汉字。文风基准至少要 300 字才比得准，"
+            "先多写一点（或挑一章写足的）再建。",
+        )
+
+    from server.services import gate_service
+
+    m = gate_service._load("gates.style_guard")  # noqa: SLF001 - 同模块内复用判据
+    if isinstance(m, dict):
+        raise HTTPException(500, f"文风闸门不可用：{m['__error__']}")
+    fp = m.fingerprint(text)
+
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    sample = root / "materials" / "正面样本.md"
+    sample.parent.mkdir(parents=True, exist_ok=True)
+    if sample.is_file() and sample.stat().st_size > 0:
+        sample.with_name(f"{sample.stem}.{ts}{sample.suffix}.bak").write_bytes(sample.read_bytes())
+    body_md = (
+        f"# 正面样本（文风基准）\n\n"
+        f"> 来源：第 {number} 章（{'编辑区' if source == 'editor' else '磁盘正文'}），{cjk} 汉字。\n"
+        f"> 由「文风检查 → 用本章建基准」生成，可人工删改；改完下次检查即按新样本比。\n\n"
+        f"---\n\n{text.strip()}\n"
+    )
+    sample.write_text(body_md, encoding="utf-8", newline="\n")
+    if sample.read_text(encoding="utf-8") != body_md:
+        raise HTTPException(500, "正面样本写入后读回不一致")
+
+    fp_path = root / "materials" / "style_fingerprint.json"
+    fp_payload = {
+        "source_chapter": number,
+        "total_chars": cjk,
+        "sentence": {"mean": fp["sent_mean"], "short_ratio_under12": fp["short_ratio"]},
+        "dialogue": {"ratio": fp["dialogue_ratio"]},
+        "wenbai": {"ratio": fp["wenbai"]},
+        "first_person": fp["first_person"],
+        "ai_words": fp["ai_words"],
+        "note": "由「用本章建基准」生成；本文件即权威，可人工覆写数值。",
+        "ts": ts,
+    }
+    fp_path.write_text(json.dumps(fp_payload, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    if json.loads(fp_path.read_text(encoding="utf-8-sig")) != fp_payload:
+        raise HTTPException(500, "指纹写入后读回不一致")
+
+    return {
+        "ok": True,
+        "source": source,
+        "chars": cjk,
+        "sample": str(sample.relative_to(root)).replace("\\", "/"),
+        "fingerprint": fp,
+        "note": "基准已建。以后点「文风检查」就按这份手感比；不满意可以再挑一章重建。",
     }
 
 

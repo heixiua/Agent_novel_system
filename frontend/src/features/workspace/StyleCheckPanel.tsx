@@ -41,6 +41,7 @@ export function StyleCheckPanel({
   const [r, setR] = useState<StyleCheckResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [seeded, setSeeded] = useState("");
 
   async function run() {
     setBusy(true);
@@ -50,6 +51,21 @@ export function StyleCheckPanel({
       setR(res);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "文风检查失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 内测 P2-01：没有基准时不能只说「检不了」，要给出「用本章建基准」这一步。 */
+  async function seedBaseline() {
+    setBusy(true);
+    setErr("");
+    try {
+      const res = await api.createStyleBaseline(bookId, chapter, liveText?.trim() ? liveText : undefined);
+      setSeeded(res.note || "基准已建");
+      await run();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "建基准失败");
     } finally {
       setBusy(false);
     }
@@ -84,8 +100,19 @@ export function StyleCheckPanel({
           <div className="mb-2 rounded border border-line bg-input px-2 py-1.5 text-xs text-ink-2">
             <p className="font-medium text-ink">检不了</p>
             <p className="pt-0.5">{r.reason || "原因未知"}</p>
+            {r.can_seed_from_chapter && (
+              <button
+                onClick={() => void seedBaseline()}
+                disabled={busy}
+                className="btn-primary mt-2 !px-3 !py-1 !text-xs"
+              >
+                {busy ? "建基准中…" : "用本章建基准"}
+              </button>
+            )}
           </div>
         )}
+
+        {seeded && <p className="pb-1 text-2xs text-accent">{seeded}</p>}
 
         {r && r.available && (
           <>
@@ -143,17 +170,10 @@ export function StyleCheckPanel({
         {err && <p className="pb-1 text-2xs text-danger">{err}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button
-            onClick={onClose}
-            className="rounded border border-line px-3 py-1 text-xs text-ink-2 hover:bg-line/60"
-          >
+          <button onClick={onClose} className="btn-quiet">
             关闭
           </button>
-          <button
-            onClick={() => void run()}
-            disabled={busy}
-            className="rounded bg-accent px-3 py-1 text-xs text-paper disabled:opacity-50"
-          >
+          <button onClick={() => void run()} disabled={busy} className="btn-primary">
             {busy ? "检查中…" : r ? "再查一次" : "开始检查"}
           </button>
         </div>

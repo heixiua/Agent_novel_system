@@ -31,9 +31,19 @@ def _make_chapter(client, auth, bid: str, text: str) -> None:
 
 
 def _write_baseline(root: Path) -> None:
+    """文风基准必须是**真实散文样本**（materials/正面样本.md）。
+
+    历史坑：原来把 style_fingerprint.json 的 JSON 字符串当 before 文本算指纹，
+    比出来的句长/文白度是 JSON 结构的统计值，毫无意义。现在只认真实样本。
+    """
     (root / "materials").mkdir(parents=True, exist_ok=True)
+    (root / "materials" / "正面样本.md").write_text(
+        "# 正面样本\n\n" + SAMPLE * 2, encoding="utf-8"
+    )
+    # 指纹 JSON 仍可存在，但它不再被当成基准文本（防止回归）
     (root / "materials" / "style_fingerprint.json").write_text(
-        json.dumps({"sent_mean": 14, "note": "测试基准样本"}, ensure_ascii=False), encoding="utf-8"
+        json.dumps({"sent_mean": 14, "note": "测试指纹，不作为基准文本"}, ensure_ascii=False),
+        encoding="utf-8",
     )
 
 
@@ -84,6 +94,49 @@ def test_style_check_uses_editor_text(client, auth, book):
     assert d["source"] == "editor"
     assert d["available"] is True, d.get("reason")
     assert d["chars"] >= 80
+
+
+def test_style_check_rejects_json_fingerprint_as_baseline(client, auth, book):
+    """只有 fingerprint.json、没有真实样本 → 仍算「没基准」（防止把 JSON 当文本比）。"""
+    bid = book["id"]
+    _make_chapter(client, auth, bid, SAMPLE)
+    root = _content_root(client, auth, bid)
+    (root / "materials").mkdir(parents=True, exist_ok=True)
+    (root / "materials" / "style_fingerprint.json").write_text(
+        json.dumps({"sent_mean": 14}, ensure_ascii=False), encoding="utf-8"
+    )
+    r = client.post(f"/api/books/{bid}/chapters/1/style-check", json={}, headers=auth)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["available"] is False
+    assert d.get("can_seed_from_chapter") is True
+
+
+def test_style_baseline_can_be_seeded_from_chapter(client, auth, book):
+    """无基准 → 「用本章建基准」写正面样本与指纹，之后 style-check 立刻可用（P2-01）。"""
+    bid = book["id"]
+    _make_chapter(client, auth, bid, SAMPLE * 3)
+    r = client.post(f"/api/books/{bid}/chapters/1/style-baseline", json={}, headers=auth)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["ok"] is True
+    root = _content_root(client, auth, bid)
+    sample = root / "materials" / "正面样本.md"
+    assert sample.is_file() and sample.stat().st_size > 0
+    assert (root / "materials" / "style_fingerprint.json").is_file()
+
+    r2 = client.post(f"/api/books/{bid}/chapters/1/style-check", json={}, headers=auth)
+    assert r2.status_code == 200, r2.text
+    d2 = r2.json()
+    assert d2["available"] is True, d2.get("reason")
+    assert d2["pass"] is True  # 自己比自己，四项没有漂移
+
+
+def test_style_baseline_rejects_short_chapter(client, auth, book):
+    bid = book["id"]
+    _make_chapter(client, auth, bid, "太短。")
+    r = client.post(f"/api/books/{bid}/chapters/1/style-baseline", json={}, headers=auth)
+    assert r.status_code == 400
 
 
 def test_style_check_empty_chapter(client, auth, book):

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
 from lib.models import Task, TaskEvent, User
+from lib.timefmt import iso_utc
 from server.auth import get_current_user
 
 router = APIRouter()
@@ -49,8 +50,8 @@ def _task_dict(t: Task) -> dict:
         "result": t.result,
         "error": t.error,
         "checkpoint": json.loads(t.checkpoint or "{}"),
-        "created_at": t.created_at.isoformat() if t.created_at else None,
-        "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+        "created_at": iso_utc(t.created_at),
+        "updated_at": iso_utc(t.updated_at),
     }
 
 
@@ -349,7 +350,7 @@ async def resume_chain(
         chain.append({
             "id": t.id, "status": t.status, "progress": t.progress,
             "step": t.step, "kind": t.kind,
-            "created_at": t.created_at.isoformat() if t.created_at else None,
+            "created_at": iso_utc(t.created_at),
         })
         cur = _payload(t).get("_resume_of")
     chain.reverse()
