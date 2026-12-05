@@ -155,8 +155,22 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   async function save() {
     setSaving(true); setMsg(""); setErr("");
     try {
-      const r = await api.patchSettings(values);
-      setMsg(`已保存 ${Object.keys(r.saved).length} 项`);
+      // 只提交设置表单自己的字段（P2-08）。GET /settings 还混着
+      // password_changed / custom_models 这类系统内部键，原样 PATCH 会被后端拒绝。
+      const payload: Record<string, string> = {};
+      for (const [k, v] of Object.entries(values)) {
+        if (k.startsWith("model.") || k.startsWith("temp.")) payload[k] = v;
+      }
+      const r = await api.patchSettings(payload);
+      const keys = Object.keys(r.saved ?? {});
+      const ignored = Object.keys((r as { ignored?: Record<string, string> }).ignored ?? {});
+      setMsg(
+        `已保存 ${keys.length} 项` +
+          (ignored.length ? `（跳过 ${ignored.length} 个系统内部键：${ignored.join("、")}）` : ""),
+      );
+      // 回读一次，保证界面显示的就是落库的值，不靠本地 state 猜
+      const s = await api.getSettings();
+      setValues(s.values ?? {});
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存失败");
     } finally { setSaving(false); }

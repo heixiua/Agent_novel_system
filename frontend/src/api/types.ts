@@ -189,6 +189,9 @@ export type ChapterGateStatus = {
   verdict: string;
   checked_at: string | null;
   percent: number;
+  duration_ms?: number | null;
+  chars?: number | null;
+  low_confidence?: boolean;
 };
 
 /** 体检结果（真跑机检 + 落 evidence） */
@@ -203,6 +206,10 @@ export type GateRunResult = {
   p2?: number;
   checked_at?: string;
   percent?: number;
+  duration_ms?: number | null;
+  chars?: number | null;
+  low_confidence?: boolean;
+  min_chars?: number;
   issues?: { level: string; kind: string; detail: string; hint?: string; from?: string }[];
   problems?: string[];
   unavailable?: { style: boolean; word_range: boolean; task_card: boolean };
@@ -252,6 +259,10 @@ export type GateHistoryRecord = {
   p0?: number;
   p1?: number;
   p2?: number;
+  chars?: number | null;
+  duration_ms?: number | null;
+  low_confidence?: boolean;
+  checks?: Record<string, string>;
   model?: string;
   error?: string;
 };

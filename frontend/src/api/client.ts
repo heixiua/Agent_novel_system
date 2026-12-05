@@ -199,9 +199,23 @@ export const api = {
       body: patch,
     }),
   deleteChapter: (bookId: string, n: number) =>
-    request<{ ok: boolean; deleted: number; backup: string }>(`/books/${bookId}/chapters/${n}`, {
-      method: "DELETE",
-    }),
+    request<{ ok: boolean; deleted: number; backup: string; title?: string; trash_rel?: string; note?: string }>(
+      `/books/${bookId}/chapters/${n}`,
+      { method: "DELETE" },
+    ),
+  /** 章节回收站（P2-13）：列出可恢复的删章 */
+  chapterTrash: (bookId: string) =>
+    request<{
+      ok: boolean;
+      count: number;
+      items: { file: string; number: number; title: string; bytes: number; deleted_at: string; in_subdir: boolean }[];
+    }>(`/books/${bookId}/chapters/trash`),
+  /** 章节回收站：一键恢复（正文+标题+章号） */
+  restoreChapterTrash: (bookId: string, file: string) =>
+    request<{ ok: boolean; chapter: import("./types").Chapter; restored_from: string }>(
+      `/books/${bookId}/chapters/trash/restore`,
+      { method: "POST", body: { file } },
+    ),
   exportChapter: (bookId: string, n: number) =>
     request<{ ok: boolean; filename: string; text: string; word_count: number }>(
       `/books/${bookId}/chapters/${n}/export`,
@@ -660,7 +674,7 @@ export const api = {
     // 审查 P1（#1）：调用方可能传 "drafts/ch01.json" 相对路径，
     // 直接 encode 后 %2F 让路由匹配不上 → 405。统一取 basename。
     const base = name.replace(/^.*[\\/]/, "");
-    return request<{ ok: boolean; adopted_to: string; word_count: number }>(
+    return request<{ ok: boolean; adopted_to: string; word_count: number; chapter?: number }>(
       `/books/${bookId}/drafts/${encodeURIComponent(base)}/adopt`,
       { method: "POST" },
     );

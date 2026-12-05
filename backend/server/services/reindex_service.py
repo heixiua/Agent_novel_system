@@ -101,11 +101,12 @@ def scan_book(root: Path) -> dict[int, dict]:
 async def reconcile_book(session, book) -> dict:
     """对一本书做对账，返回报告（不改正文文件，只修 DB 索引）。"""
     from lib.models import Chapter
+    from lib.textfmt import title_from_path, title_from_text
     from sqlalchemy import select
 
     root = Path(book.content_root) if book.content_root else None
     report = {"book": book.slug, "added": [], "missing": [], "fixed_md5": [],
-              "fixed_path": [], "recovered_ibak": [], "ok": True}
+              "fixed_path": [], "fixed_title": [], "recovered_ibak": [], "ok": True}
     if not root or not root.is_dir():
         report["ok"] = False
         report["error"] = "书籍目录不存在"
@@ -123,11 +124,12 @@ async def reconcile_book(session, book) -> dict:
     )).scalars().all()
     by_num = {c.number: c for c in rows}
 
-    # 1) 磁盘有、DB 无 → 补索引
+    # 1) 磁盘有、DB 无 → 补索引（标题从正文首行/文件名回填，绝不写空导致「未命名」）
     for n, info in disk.items():
         if n not in by_num:
             session.add(Chapter(
-                book_id=book.id, number=n, title="",
+                book_id=book.id, number=n,
+                title=title_from_text(info["text"], n) or title_from_path(info["rel_path"], n),
                 rel_path=info["rel_path"], md5=info["md5"], word_count=info["words"],
             ))
             report["added"].append(n)
@@ -142,16 +144,23 @@ async def reconcile_book(session, book) -> dict:
         if c.rel_path.replace("\\", "/") != info["rel_path"]:
             c.rel_path = info["rel_path"]
             report["fixed_path"].append(n)
+        # 3b) 标题丢了（历史删章恢复留下的空标题）→ 回填，避免永远显示「未命名」
+        if not (c.title or "").strip() and info["words"] > 0:
+            back = title_from_text(info["text"], n) or title_from_path(info["rel_path"], n)
+            if back:
+                c.title = back
+                report["fixed_title"].append(n)
 
     # 4) DB 有、磁盘无 → 报告（不删索引，让人决定；也不静默当空）
     for n, c in by_num.items():
         if n not in disk:
             report["missing"].append(n)
 
-    if report["added"] or report["fixed_md5"] or report["fixed_path"]:
+    if report["added"] or report["fixed_md5"] or report["fixed_path"] or report["fixed_title"]:
         await session.commit()
     # 清理报告噪音
-    report["changed"] = bool(report["added"] or report["fixed_md5"] or report["fixed_path"])
+    report["changed"] = bool(report["added"] or report["fixed_md5"] or report["fixed_path"]
+                             or report["fixed_title"])
     return report
 
 
@@ -162,7 +171,8 @@ async def reconcile_all() -> dict:
     from sqlalchemy import select
 
     factory = get_session_factory()
-    total = {"books": 0, "added": 0, "missing": 0, "fixed_md5": 0, "fixed_path": 0, "details": []}
+    total = {"books": 0, "added": 0, "missing": 0, "fixed_md5": 0, "fixed_path": 0,
+             "fixed_title": 0, "details": []}
     async with factory() as s:
         books = (await s.execute(select(Book))).scalars().all()
         for b in books:
@@ -176,6 +186,7 @@ async def reconcile_all() -> dict:
             total["missing"] += len(r["missing"])
             total["fixed_md5"] += len(r["fixed_md5"])
             total["fixed_path"] += len(r["fixed_path"])
+            total["fixed_title"] += len(r.get("fixed_title") or [])
             if r["changed"] or r["missing"]:
                 total["details"].append(r)
     return total

@@ -84,6 +84,77 @@ async def list_chapters(
     return {"ok": True, "chapters": [_chapter_dict(c) for c in rows]}
 
 
+@router.get("/{book_id}/chapters/trash")
+async def list_chapter_trash(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """章节回收站：列出删掉的章节（P2-13）。放在 {number} 路由之前，避免被当成章号。"""
+    book = await _own_book(book_id, user, session)
+    from server.services import chapter_trash
+
+    try:
+        items = chapter_trash.list_trash(Path(book.content_root))
+    except OSError as e:
+        raise HTTPException(500, f"回收站读取失败：{e}")
+    return {"ok": True, "items": items, "count": len(items)}
+
+
+class RestoreChapterIn(BaseModel):
+    file: str = Field(..., max_length=200, description="回收站里的文件名")
+
+
+@router.post("/{book_id}/chapters/trash/restore")
+async def restore_chapter_from_trash(
+    book_id: str,
+    body: RestoreChapterIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """从章节回收站一键恢复：正文、标题、章号都按删除前还原（P2-13 / P2-09）。"""
+    book = await _own_book(book_id, user, session)
+    from server.services import chapter_trash
+
+    root = Path(book.content_root)
+    try:
+        r = chapter_trash.restore(root, body.file)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except FileNotFoundError:
+        raise HTTPException(404, "回收站里没有这个文件（可能已被恢复）") from None
+    except FileExistsError as e:
+        raise HTTPException(409, str(e)) from e
+    except OSError as e:
+        raise HTTPException(500, f"恢复失败：{e}") from e
+
+    text = r["text"]
+    dup = (
+        await session.execute(
+            select(Chapter).where(Chapter.book_id == book_id, Chapter.number == r["number"])
+        )
+    ).scalar_one_or_none()
+    if dup is not None:  # 索引里还有同号章（极少见）→ 回滚文件，明确报错
+        dst = root / r["rel_path"]
+        try:
+            dst.rename(root / "chapters" / "_trash" / body.file)
+        except OSError:
+            pass
+        raise HTTPException(409, f"索引里已有第 {r['number']} 章，不能恢复（请先重建索引）")
+    ch = Chapter(
+        book_id=book_id,
+        number=r["number"],
+        title=r["title"],
+        rel_path=r["rel_path"],
+        md5=_md5(text),
+        word_count=_count_words(text),
+    )
+    session.add(ch)
+    await session.commit()
+    await session.refresh(ch)
+    return {"ok": True, "chapter": _chapter_dict(ch), "restored_from": body.file}
+
+
 @router.get("/{book_id}/chapters/{number}")
 async def read_chapter(
     book_id: str,
@@ -218,12 +289,11 @@ async def delete_chapter(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """删除章节：正文文件移到 .trash 备份（不直接删），DB 索引移除。
+    """删除章节：正文移进章节回收站 `chapters/_trash/` + sidecar 元数据，DB 索引移除。
 
-    按 E3 先备份再动：文件改名为 {name}.{ts}.deleted 保留可恢复。
+    内测 P2-13 / P2-09：原来只在原目录改名 `.deleted`，回收站看不到、恢复后标题丢失。
+    现在删除即可在产品内「章节回收站」一键恢复，标题/章号按删除前还原。
     """
-    from datetime import datetime
-
     book = await _own_book(book_id, user, session)
     ch = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
@@ -231,18 +301,28 @@ async def delete_chapter(
     if ch is None:
         raise HTTPException(status_code=404, detail="章节不存在")
 
-    path = safe_join(Path(book.content_root), ch.rel_path)
-    moved = ""
-    if path.is_file():
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        trash = path.with_name(f"{path.stem}.{ts}.deleted{path.suffix}")
-        path.rename(trash)
-        moved = trash.name
+    from server.services import chapter_trash
 
+    path = safe_join(Path(book.content_root), ch.rel_path)
+    moved: dict | None = None
+    if path.is_file():
+        try:
+            moved = chapter_trash.move_to_trash(
+                Path(book.content_root), path, number=ch.number, title=ch.title, rel_path=ch.rel_path
+            )
+        except OSError as e:
+            raise HTTPException(500, f"移入回收站失败，章节未删除：{e}")
+    deletes_title = ch.title
     await session.delete(ch)
     await session.commit()
-    return {"ok": True, "deleted": number, "backup": moved,
-            "note": "正文已改名为 .deleted 保留，可人工恢复"}
+    return {
+        "ok": True,
+        "deleted": number,
+        "backup": (moved or {}).get("file", ""),
+        "title": deletes_title,
+        "trash_rel": (moved or {}).get("rel_path", ""),
+        "note": "已移入章节回收站，可在「章节 → 回收站」一键恢复" if moved else "索引已删除（正文文件原本就不存在）",
+    }
 
 
 class InsertChapterIn(BaseModel):
@@ -523,7 +603,9 @@ async def _chapter_export_text(book_id: str, number: int, user: User, session: A
     if not path.is_file():
         raise HTTPException(status_code=409, detail=f"第 {number} 章正文文件缺失，无法导出")
     text = path.read_text(encoding="utf-8", errors="replace")
-    title = (ch.title or f"第{number}章").strip() or f"第{number}章"
+    from lib.textfmt import titled_chapter_label
+
+    title = titled_chapter_label(number, ch.title)  # 标题已带同号前缀时不重复（P3-05）
     return text, title
 
 
@@ -570,6 +652,9 @@ async def chapter_gate_status(
         "p2": int(best.get("p2_gate", tot.get("p2") or 0)),
         "verdict": str(best.get("verdict") or ""),
         "checked_at": best.get("ts"),
+        "duration_ms": best.get("duration_ms"),
+        "chars": best.get("chars"),
+        "low_confidence": bool(best.get("low_confidence")),
         "percent": 100,
     }
 
@@ -683,10 +768,30 @@ async def chapter_gate_run(
     if not text.strip():
         return {"ok": False, "available": False, "reason": "本章还没有正文，没什么可检的", "source": source}
 
+    from server.services import gate_service
+
+    cfg = gate_service.gate_config()
+    min_chars = int(cfg.get("min_check_chars") or 0)
+    low_conf_chars = int(cfg.get("low_confidence_chars") or 0)
+    chars = _count_words(text)
+    # 内测 P2-12：26 字的章原来也照样出 P2 结论，等于给假结论。
+    if min_chars and chars < min_chars:
+        return {
+            "ok": True,
+            "available": False,
+            "reason": (
+                f"正文只有 {chars} 字，低于体检下限 {min_chars} 字，检不出有效结论。"
+                "先把这一章写完整（或换一章有正文的）再体检。"
+            ),
+            "min_chars": min_chars,
+            "chars": chars,
+            "source": source,
+            "note": "机检不是越短越准：样本不足时段落节奏/章末钩子/文风指纹都没有统计意义。",
+        }
+    low_confidence = bool(low_conf_chars and chars < low_conf_chars)
+
     task_card, task_src = _find_task_card(root, number)
     baseline, baseline_src = _style_baseline_text(root)
-
-    from server.services import gate_service
 
     r = gate_service.run_all(text=text, task=task_card, book_dir=root, book_slug=book.slug, baseline=baseline)
 
@@ -736,6 +841,13 @@ async def chapter_gate_run(
         "tot": {"p0": p0, "p1": p1, "p2": p2},
         "effective_p1": p1,
         "p2_gate": p2,
+        "chars": chars,
+        "duration_ms": r.get("duration_ms"),   # P2-11：体检耗时，可审计
+        "checks": r.get("checks") or {},       # 每项：ok / unavailable / failed / skipped
+        "passed": r.get("passed") or [],
+        "failed": r.get("failed") or [],
+        "low_confidence": low_confidence,      # P2-12：短章结论仅供参考
+        "min_chars": min_chars,
         "source": source,
         "task_card": task_src,
         "style_baseline": baseline_src,
@@ -758,6 +870,13 @@ async def chapter_gate_run(
         "p0": p0, "p1": p1, "p2": p2,
         "checked_at": ts,
         "percent": 100,
+        "chars": chars,
+        "duration_ms": r.get("duration_ms"),
+        "checks": r.get("checks") or {},
+        "passed": r.get("passed") or [],
+        "failed": r.get("failed") or [],
+        "low_confidence": low_confidence,
+        "min_chars": min_chars,
         "issues": issues[:30],
         "problems": r.get("problems") or [],
         "unavailable": {
@@ -971,6 +1090,10 @@ async def chapter_gate_history(
                     "p0": int(tot.get("p0") or 0),
                     "p1": int(d.get("effective_p1", tot.get("p1") or 0)),
                     "p2": int(d.get("p2_gate", tot.get("p2") or 0)),
+                    "chars": d.get("chars"),
+                    "duration_ms": d.get("duration_ms"),
+                    "low_confidence": bool(d.get("low_confidence")),
+                    "checks": d.get("checks") or {},
                     "model": d.get("model") or "",
                 }
             )

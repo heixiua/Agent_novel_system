@@ -271,8 +271,20 @@ async def restore_trash(
         meta = {}
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src), str(dst))
+    # P3-08：恢复时沿用删除前的 book id，外部引用/链接不会失效。
+    # 只有 id 已被占用（极端情况）才退回新 id，并写进 note 让人知道。
+    keep_id = str(meta.get("id") or "").strip()
+    id_note = "沿用原 book id"
+    if keep_id:
+        exists = (await session.execute(select(Book).where(Book.id == keep_id))).scalar_one_or_none()
+        if exists is not None:
+            keep_id = ""
+            id_note = "原 book id 已被占用，本次恢复生成了新 id"
+    else:
+        id_note = "回收站元数据里没有 book id（旧版本删除的书），本次恢复生成了新 id"
+    kwargs = {"id": keep_id} if keep_id else {}
     book = Book(owner_id=user.id, slug=slug, name=meta.get("name") or slug,
-                genre=meta.get("genre", ""), content_root=str(dst))
+                genre=meta.get("genre", ""), content_root=str(dst), **kwargs)
     session.add(book)
     await session.commit()
     await session.refresh(book)
@@ -282,7 +294,7 @@ async def restore_trash(
         await reindex_service.reconcile_book(session, book)
     except Exception:
         pass
-    return {"ok": True, "book": _book_dict(book)}
+    return {"ok": True, "book": _book_dict(book), "id_note": id_note}
 
 
 @router.get("/{book_id}")
@@ -334,7 +346,7 @@ async def delete_book(
 
             (root / "_meta.json").write_text(
                 _json.dumps(
-                    {"name": book.name, "genre": book.genre, "slug": book.slug,
+                    {"id": book.id, "name": book.name, "genre": book.genre, "slug": book.slug,
                      "deleted_at": datetime.now().isoformat(timespec="seconds")},
                     ensure_ascii=False, indent=2),
                 encoding="utf-8", newline="\n",
@@ -417,6 +429,7 @@ async def _build_book_export(book_id: str, fmt: str, user: User, session: AsyncS
         raise HTTPException(status_code=404, detail="这本书还没有章节")
 
     from lib.path_safety import safe_join
+    from lib.textfmt import titled_chapter_label
 
     parts: list[str] = []
     missing: list[int] = []
@@ -428,11 +441,12 @@ async def _build_book_export(book_id: str, fmt: str, user: User, session: AsyncS
         text = p.read_text(encoding="utf-8") if p.is_file() else ""
         if not p.is_file():
             missing.append(c.number)
-        title = c.title or f"第{c.number}章"
+        # 标题已含「第一章 / 第1章」时不再重复拼（内测 P3-05）
+        label = titled_chapter_label(c.number, c.title)
         if fmt == "md":
-            parts.append(f"\n## 第{c.number}章 {title}\n\n{text}\n")
+            parts.append(f"\n## {label}\n\n{text}\n")
         else:
-            parts.append(f"\n第{c.number}章 {title}\n\n{text}\n")
+            parts.append(f"\n{label}\n\n{text}\n")
         total += len(re.sub(r"\s+", "", text))
 
     body = "".join(parts)

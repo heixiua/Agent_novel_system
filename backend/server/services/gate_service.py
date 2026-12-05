@@ -126,8 +126,36 @@ def run_word_range(text: str, book_slug: str) -> dict[str, Any]:
         return {"ok": False, "error": f"word_range_guard 执行失败：{e}"}
 
 
+def gate_config() -> dict[str, Any]:
+    """体检配置真源：engine/config/gate.json（缺文件时用内置默认值）。
+
+    min_check_chars：低于这个字数不做体检（判据没有统计意义，会给出假结论）。
+    low_confidence_chars：介于两者之间照跑，但标 low_confidence，提醒别当真。
+    """
+    default = {"min_check_chars": 100, "low_confidence_chars": 300,
+               "note": "低于 100 字机检没有统计意义；300 字以下结论仅供参考。"}
+    p = Path(settings.config_path) / "gate.json"
+    try:
+        import json
+
+        if p.is_file():
+            data = json.loads(p.read_text(encoding="utf-8-sig"))
+            if isinstance(data, dict):
+                return {**default, **data}
+    except Exception:
+        pass
+    return default
+
+
 def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str = "") -> dict[str, Any]:
-    """跑全部机检。返回统一结构，明确标出哪项失败/不可用（不静默当通过）。"""
+    """跑全部机检。返回统一结构，明确标出哪项失败/不可用（不静默当通过）。
+
+    返回值里带 duration_ms（P2-11）与 checks（通过项 / 失败项，P1-02 验收要求），
+    落 evidence 时原样写进去，历史里可审计"这次跑了多久、哪项没跑"。
+    """
+    import time
+
+    t0 = time.perf_counter()
     results: dict[str, Any] = {}
     problems: list[str] = []
 
@@ -149,9 +177,23 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
     if not wr.get("ok"):
         problems.append(f"区间守护不可用：{wr.get('error')}")
 
+    checks: dict[str, str] = {}
+    for name, r in results.items():
+        if not r.get("ok"):
+            checks[name] = "skipped" if r.get("skipped") else "failed"
+        elif r.get("status") == "unavailable":
+            checks[name] = "unavailable"
+        else:
+            checks[name] = "ok"
+    duration_ms = round((time.perf_counter() - t0) * 1000, 1)
+
     return {
         "ok": not problems,
         "problems": problems,
         "results": results,
         "all_available": all(r.get("ok") for r in results.values()),
+        "checks": checks,
+        "passed": [k for k, v in checks.items() if v == "ok"],
+        "failed": [k for k, v in checks.items() if v != "ok"],
+        "duration_ms": duration_ms,
     }

@@ -324,7 +324,7 @@ async def adopt_draft(
     await session.commit()
 
 
-    return {"ok": True, "adopted_to": rel, "word_count": ch.word_count}
+    return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number}
 
 # ============ 真实生成（LLM） ============
 

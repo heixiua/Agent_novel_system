@@ -34,6 +34,33 @@ class SettingPatch(BaseModel):
     values: dict[str, str] = Field(default_factory=dict, max_length=50)
 
 
+# 系统内部键：由 auth / 自定义模型 / 配额自己维护，**不属于**设置表单。
+# 前端曾把 GET /settings 的全部 values 原样 PATCH 回来，一个 password_changed
+# 就让整批保存 400（内测 P2-08）。这里按"跳过并记录"处理，不让它阻塞保存。
+INTERNAL_KEYS = {
+    "password_changed",   # auth：首次改密标记
+    "pwd_ver",            # auth：密码版本号（旧 token 吊销）
+    "custom_models",      # user_settings：自定义模型 JSON（走专用接口）
+    "quota_tokens",       # usage：每账号额度
+}
+
+
+def _classify_setting_key(key: str) -> tuple[str, str]:
+    """返回 (类型, 原因)。类型：writable / internal / invalid。
+
+    可写键只有两类（与前端表单一致）：
+    - model.<role>：模型
+    - temp.<role>：温度
+    """
+    if key in INTERNAL_KEYS:
+        return "internal", "系统内部键，不由设置表单写入"
+    if key.startswith("model."):
+        return ("writable", "") if key[6:] in AGENT_ROLES else ("invalid", "没有这个身份/用途")
+    if key.startswith("temp."):
+        return ("writable", "") if key[5:] in AGENT_ROLES else ("invalid", "没有这个身份/用途")
+    return "invalid", "不认识的设置项（只接受 model.<身份> / temp.<身份>）"
+
+
 def _load_model_catalog() -> dict:
     """读 providers.json，返回 {roles, models:[{provider,model,label}], fallback_chain}。"""
     p = Path(cfg.config_path) / "providers.json"
@@ -108,11 +135,15 @@ async def patch_settings(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """保存用户设置。
+    """保存用户设置（P2-08 修复后：白名单 + 原子校验，不会存一半）。
 
-    支持两类键：
-    - `model.<role>`：模型，值必须在可用清单里
-    - `temp.<role>`：温度（0–2），留空表示用默认值
+    规则：
+    - 可写：`model.<role>`（值必须在可用清单里）、`temp.<role>`（0–2，空=用默认）
+    - 系统内部键（password_changed / pwd_ver / custom_models / quota_tokens）：
+      **跳过并记录到 ignored**，不报错、不阻塞整批保存
+    - 其它未知键：400，并列出全部非法键；**一个都不写**（要么全成，要么全不写）
+
+    返回 saved / ignored，界面据此告诉用户"存了什么、跳过了什么"。
     """
     catalog = _load_model_catalog()
     valid_models = {m["model"] for m in catalog["models"]}
@@ -126,25 +157,42 @@ async def patch_settings(
         llm_service.set_custom_models(custom_items, user_id=user.id)
     except Exception:
         pass
-    saved: dict[str, str] = {}
+
+    # 1) 先整体分类 + 校验，任何一项不合法就整批拒绝（不写一半）
+    writable: dict[str, str] = {}
+    ignored: dict[str, str] = {}
+    invalid: list[dict[str, str]] = []
     for key, value in body.values.items():
-        if key.startswith("model."):
-            if key[6:] not in AGENT_ROLES:
-                raise HTTPException(status_code=400, detail=f"不支持的设置项：{key}")
-            if value and value not in valid_models:
-                raise HTTPException(status_code=400, detail=f"模型不在可用清单：{value}")
-        elif key.startswith("temp."):
-            if key[5:] not in AGENT_ROLES:
-                raise HTTPException(status_code=400, detail=f"不支持的设置项：{key}")
-            if value:
-                try:
-                    t = float(value)
-                except ValueError:
-                    raise HTTPException(status_code=400, detail=f"温度必须是数字：{value}") from None
-                if not (0.0 <= t <= 2.0):
-                    raise HTTPException(status_code=400, detail=f"温度必须在 0–2 之间：{value}")
-        else:
-            raise HTTPException(status_code=400, detail=f"不支持的设置项：{key}")
+        kind, why = _classify_setting_key(key)
+        if kind == "internal":
+            ignored[key] = why
+            continue
+        if kind == "invalid":
+            invalid.append({"key": key, "why": why})
+            continue
+        if key.startswith("model.") and value and value not in valid_models:
+            invalid.append({"key": key, "why": f"模型不在可用清单：{value}"})
+            continue
+        if key.startswith("temp.") and value:
+            try:
+                t = float(value)
+            except ValueError:
+                invalid.append({"key": key, "why": f"温度必须是数字：{value}"})
+                continue
+            if not (0.0 <= t <= 2.0):
+                invalid.append({"key": key, "why": f"温度必须在 0–2 之间：{value}"})
+                continue
+        writable[key] = value
+    if invalid:
+        detail = "；".join(f"{x['key']}（{x['why']}）" for x in invalid)
+        raise HTTPException(
+            status_code=400,
+            detail=f"这些设置项没保存，整批已取消：{detail}",
+        )
+
+    # 2) 校验全过才落库
+    saved: dict[str, str] = {}
+    for key, value in writable.items():
         row = (await session.execute(
             select(Setting).where(Setting.user_id == user.id, Setting.key == key)
         )).scalar_one_or_none()
@@ -165,7 +213,7 @@ async def patch_settings(
     except Exception:
         pass
     await session.flush()
-    return {"ok": True, "saved": saved}
+    return {"ok": True, "saved": saved, "ignored": ignored}
 
 
 # ---------------- 自定义模型（增删） ----------------

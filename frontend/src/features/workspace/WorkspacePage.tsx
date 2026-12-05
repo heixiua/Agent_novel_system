@@ -53,6 +53,7 @@ import { TaskListView } from "@/features/workspace/TaskListView";
 import { TypographyPanel } from "@/features/workspace/TypographyPanel";
 import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
 import { GateHistoryPanel } from "@/features/workspace/GateHistoryPanel";
+import { ChapterTrashDialog } from "@/features/workspace/ChapterTrashDialog";
 import { PolishPanel } from "@/features/workspace/PolishPanel";
 import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
 
@@ -117,6 +118,21 @@ export function WorkspacePage({ user }: { user: User }) {
   const [mode, setMode] = useState<Mode>("write");
   const [activeCh, setActiveCh] = useState<number | null>(null);
   const [text, setText] = useState("");
+  /**
+   * 编辑区里这段 text **属于哪一章**（P2-10）。
+   *
+   * 原来只认 activeCh：点第 2 章时先 setActiveCh(2)，正文还没读回来，
+   * 侧栏就按「当前章」用 ch1 的实时字数显示，出现「第 2 章 +69 字但文件没变」。
+   * 更糟的是这段窗口里打字/自动保存会串到另一章。现在一切以 textChapter 为准：
+   * textChapter !== activeCh 时，编辑区只读、不计数、不暂存、不保存。
+   */
+  const [textChapter, setTextChapter] = useState<number | null>(null);
+  /** 本次生成绑定在发起章（P2-10：切章不改归属，采纳只回这一章） */
+  const [genChapter, setGenChapter] = useState<number | null>(null);
+  /** 已请求取消（用于把「任务已取消」变成人话 toast，P3-07） */
+  const [cancelRequested, setCancelRequested] = useState(false);
+  // 章节回收站（P2-13）
+  const [trashOpen, setTrashOpen] = useState(false);
   /** 超 3000 字提示条：用户点「不再提醒」后写 localStorage 永久关闭 */
   const [wordTipClosed, setWordTipClosed] = useState(
     () => typeof localStorage !== "undefined" && localStorage.getItem("novel.wordtip.closed") === "1",
@@ -331,6 +347,11 @@ export function WorkspacePage({ user }: { user: User }) {
   const [continueOpen, setContinueOpen] = useState(false);
   const [continueCursor, setContinueCursor] = useState(0);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  /** 章正文加载序号：连点章节时只认最后一次（P2-10） */
+  const hydrateSeq = useRef(0);
+  /** 异步回调里读"用户现在停在哪一章"（闭包里的 activeCh 是旧的） */
+  const activeChRef = useRef<number | null>(null);
+  activeChRef.current = activeCh;
 
   function openContinue() {
     if (activeCh == null) return;
@@ -360,15 +381,23 @@ export function WorkspacePage({ user }: { user: User }) {
   /** 生成正文：走后台 worker（提交即返回，轮询进度，可取消）。 */
   async function runGenerate(instruction = "") {
     if (activeCh == null || genRunning) return;
+    if (textChapter !== activeCh) {
+      setErr("这一章正文还没加载完，先别生成（避免把别的章内容当上下文）");
+      return;
+    }
+    // P2-10：生成绑定在发起章。之后切章不改变归属，采纳也只回这一章。
+    const chapter = activeCh;
+    setGenChapter(chapter);
+    setCancelRequested(false);
     setGenRunning(true);
     setGenResult(null);
     setGenFullText(null);
     setGenPanelOpen(true);
     setErr("");
-    setGenProgress({ step: "提交中", pct: 0 });
+    setGenProgress({ step: `第 ${chapter} 章 · 提交中`, pct: 0 });
     setGenTaskId("");
     try {
-      const sub = await api.generateChapterAsync(bookId, activeCh, instruction, true);
+      const sub = await api.generateChapterAsync(bookId, chapter, instruction, true);
       if (!sub.ok || !sub.task_id) {
         setErr(sub.note || "提交失败");
         return;
@@ -382,7 +411,7 @@ export function WorkspacePage({ user }: { user: User }) {
         const t = await api.getTask(sub.task_id);
         if (!t.ok) continue;
         const task = t.task;
-        setGenProgress({ step: task.step || "…", pct: task.progress });
+        setGenProgress({ step: `第 ${chapter} 章 · ${task.step || "…"}`, pct: task.progress });
         if (["succeeded", "failed", "cancelled"].includes(task.status)) {
           final = task;
           break;
@@ -392,8 +421,15 @@ export function WorkspacePage({ user }: { user: User }) {
         setErr("生成超时（15 分钟），任务仍在后台跑，可稍后查看任务列表");
         return;
       }
+      if (final.status === "cancelled") {
+        // P3-07：取消要有明确反馈，不是面板一关就没了
+        setMsg(`已取消本次生成（第 ${chapter} 章没有改动）`);
+        setGenPanelOpen(false);
+        setGenResult(null);
+        return;
+      }
       if (final.status !== "succeeded") {
-        setErr(final.error || `任务${final.status}`);
+        setErr(final.error || `生成失败（任务状态 ${final.status}）`);
         return;
       }
       let res: Record<string, unknown> = {};
@@ -410,6 +446,10 @@ export function WorkspacePage({ user }: { user: User }) {
         issues: (res.issues as { level: string; why: string }[] | undefined) ?? [],
         gates: null,  // 异步结果里不带完整 gates，需要时再单独查
       });
+      // 用户已经切到别的章：明说结果属于哪一章，别让他以为当前章写好了
+      if (activeChRef.current !== chapter) {
+        setMsg(`第 ${chapter} 章生成完成（草稿未进正文）。切回第 ${chapter} 章再「采纳」。`);
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "生成失败");
     } finally {
@@ -422,10 +462,12 @@ export function WorkspacePage({ user }: { user: User }) {
   /** 取消正在跑的生成任务 */
   async function cancelGenerate() {
     if (!genTaskId) return;
+    setCancelRequested(true);
     try {
       await api.cancelTask(genTaskId);
-      setMsg("已请求取消，任务将尽快停止");
+      setMsg("正在取消本次生成…");
     } catch (e) {
+      setCancelRequested(false);
       setErr(e instanceof Error ? e.message : "取消失败");
     }
   }
@@ -433,10 +475,19 @@ export function WorkspacePage({ user }: { user: User }) {
   async function adoptDraft(name: string) {
     try {
       const r = await api.adoptDraft(bookId, name);
-      setMsg(`已采纳（${r.word_count} 字）`);
-      const rc = await api.readChapter(bookId, activeCh!);
-      setText(rc.text);
-      setDirty(false);
+      const target = r.chapter ?? genChapter ?? activeCh;
+      if (target == null) {
+        setErr("这份草稿没有章号信息，先「重建索引」再采纳");
+        return;
+      }
+      setMsg(`已采纳到第 ${target} 章（${r.word_count} 字）`);
+      // 只有正停在这一章时才刷新编辑区；人在别的章就别把正文换掉（P2-10）
+      if (target === activeChRef.current) {
+        const rc = await api.readChapter(bookId, target);
+        setText(rc.text);
+        setTextChapter(target);
+        setDirty(false);
+      }
       const ch = await api.listChapters(bookId);
       setChapters(ch.chapters);
       setGenPanelOpen(false);
@@ -547,25 +598,32 @@ export function WorkspacePage({ user }: { user: User }) {
    * 现在首次进入和手动点章节走同一条路。
    */
   async function hydrateChapter(n: number) {
+    const seq = ++hydrateSeq.current;
     const r = await api.readChapter(bookId, n);
+    // 连点章节时后到的旧响应不能覆盖新章（否则正文/字数又串）
+    if (seq !== hydrateSeq.current) return;
     // 只在本地内容与磁盘不同时提示，不自动覆盖磁盘，避免把别人的修改顶掉。
     const local = readLocalDraft(n);
     if (local && local.t !== r.text) {
       const when = local.at ? new Date(local.at).toLocaleString() : "上次编辑";
       if (confirm(`发现未保存的本地草稿（${when}），要恢复吗？\n选「取消」则丢弃该草稿、使用磁盘内容。`)) {
         setText(local.t);
+        setTextChapter(n);
         setDirty(true);
         return;
       }
       clearLocalDraft(n);
     }
     setText(r.text);
+    setTextChapter(n);
     setDirty(false);
   }
 
   async function openChapter(n: number) {
     if (dirty && !confirm("当前章有未保存修改，确定切换？")) return;
     setActiveCh(n);
+    // 正文归属先清空：读回来之前不计数、不暂存、不可保存（P2-10）
+    setTextChapter(null);
     setMsg("");
     setOutline(null);
     setAsset(null);
@@ -579,6 +637,11 @@ export function WorkspacePage({ user }: { user: User }) {
 
   async function save() {
     if (activeCh == null) return;
+    // 正文还是上一章的（切换中）→ 绝不保存，否则会把 A 章正文写进 B 章（P2-10）
+    if (textChapter !== activeCh) {
+      setErr("正文还没加载完，先别保存（避免把上一章内容写进这一章）");
+      return;
+    }
     clearSaveTimer();
     setSavePhase("saving");
     setMsg("");
@@ -776,14 +839,17 @@ export function WorkspacePage({ user }: { user: User }) {
   async function deleteActiveChapter() {
     if (activeCh == null) return;
     const cur = chapters.find((c) => c.number === activeCh);
-    if (!window.confirm(`确定删除「${cur?.title || `第${activeCh}章`}」？\n正文会备份为 .deleted 文件，可人工恢复。`)) return;
+    if (!window.confirm(
+      `确定删除「${cur?.title || `第${activeCh}章`}」？\n正文会移入「章节回收站」，可在 章节菜单 → 章节回收站 一键恢复。`,
+    )) return;
     try {
       const r = await api.deleteChapter(bookId, activeCh);
       await reloadChapters();
       setActiveCh(null);
       setText("");
+      setTextChapter(null);
       setDirty(false);
-      setMsg(`已删除第 ${r.deleted} 章（备份 ${r.backup || "无"}）`);
+      setMsg(`已删除第 ${r.deleted} 章，已进回收站（${r.backup || "仅索引"}）——可在 章节菜单 → 章节回收站 恢复`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "删除失败");
     }
@@ -865,12 +931,13 @@ export function WorkspacePage({ user }: { user: User }) {
   saveRef.current = save;
   useEffect(() => {
     if (!prefs.save.auto || !dirty || activeCh == null) return;
+    if (textChapter !== activeCh) return;  // 切换中不自动保存（P2-10）
     const ms = Math.max(1, prefs.save.minutes) * 60_000;
     const timer = window.setTimeout(() => {
       void saveRef.current();
     }, ms);
     return () => window.clearTimeout(timer);
-  }, [prefs.save.auto, prefs.save.minutes, dirty, activeCh, text]);
+  }, [prefs.save.auto, prefs.save.minutes, dirty, activeCh, text, textChapter]);
 
   /** 体检当前章：真跑机检并落 evidence（内测 P1-02）。
    *  原来只读 gate-status，永远「尚未机检」；现在把编辑区正文一起送去检。 */
@@ -890,8 +957,10 @@ export function WorkspacePage({ user }: { user: User }) {
       if (r.unavailable?.style) miss.push("无文风基准（文风项未检）");
       if (r.unavailable?.word_range) miss.push("无数字区间配置（区间项未检）");
       if (r.unavailable?.task_card) miss.push("无章纲卡（爽点落地未检）");
+      const dur = typeof r.duration_ms === "number" ? ` · 耗时 ${Math.round(r.duration_ms)}ms` : "";
+      const low = r.low_confidence ? ` · 正文 ${r.chars ?? "?"} 字，结论仅供参考` : "";
       setMsg(
-        `体检完成：${r.verdict} · P0 ${r.p0} / P1 ${r.p1} / P2 ${r.p2}` +
+        `体检完成：${r.verdict} · P0 ${r.p0} / P1 ${r.p1} / P2 ${r.p2}${dur}${low}` +
           (miss.length ? ` · ${miss.join("；")}` : "") +
           (r.evidence ? ` · 证据 ${r.evidence}` : ""),
       );
@@ -959,12 +1028,21 @@ export function WorkspacePage({ user }: { user: User }) {
   }
 
   const curCh = chapters.find((c) => c.number === activeCh);
-  const curWords = useMemo(() => text.replace(/\s/g, "").length, [text]);
-  // 总字数：当前章用编辑区实时字数，其余用库里的。不然边写边看是 0，
+  /** 编辑区正文确实属于当前章，才用实时字数（P2-10） */
+  const curBelongs = textChapter !== null && textChapter === activeCh;
+  /**
+   * 当前章字数：正文归属这一章时用编辑区实时值，否则回落到索引里的字数。
+   * 所有显示（目录行 / 顶栏 / 提示条）都读它，切换瞬间不会再显示上一章的字数。
+   */
+  const curWords = useMemo(() => {
+    if (curBelongs) return text.replace(/\s/g, "").length;
+    return chapters.find((c) => c.number === activeCh)?.word_count ?? 0;
+  }, [curBelongs, text, chapters, activeCh]);
+  // 总字数：当前章用实时字数，其余用库里的。不然边写边看是 0，
   // 得保存后才跳数——用户会以为统计坏了。
   const totalWords = useMemo(
-    () => chapters.reduce((s, c) => s + (c.number === activeCh ? curWords : c.word_count), 0),
-    [chapters, activeCh, curWords],
+    () => chapters.reduce((s, c) => s + (curBelongs && c.number === activeCh ? curWords : c.word_count), 0),
+    [chapters, activeCh, curWords, curBelongs],
   );
   const filteredChapters = useMemo(() => {
     const query = q.trim();
@@ -1045,6 +1123,9 @@ export function WorkspacePage({ user }: { user: User }) {
       onClick: () => void exportActiveChapter() },
     { kind: "item", key: "versions", label: "版本历史 / 恢复", icon: IconDoc,
       onClick: () => { if (activeCh != null) void showChapterVersions(activeCh); } },
+    // P2-13：删掉的章节进回收站，一键恢复（不是只留 .deleted 让用户人工翻）
+    { kind: "item", key: "chapter-trash", label: "章节回收站", icon: IconTrash,
+      onClick: () => setTrashOpen(true) },
     { kind: "separator", key: "s5" },
     { kind: "item", key: "del-ch", label: "删除章节", icon: IconTrash, danger: true,
       onClick: () => void deleteActiveChapter() },
@@ -1768,7 +1849,8 @@ export function WorkspacePage({ user }: { user: User }) {
                   <div className="flex items-center gap-2 rounded-md bg-line/50 px-3 py-1.5 text-[11px] text-ink-2">
                     <IconInfo size={12} className="shrink-0 text-ink-3" />
                     <span className="min-w-0 flex-1">
-                      本章已超 3,000 字，网文常规建议 20,000–40,000 字左右分卷
+                      本章已 {curWords.toLocaleString()} 字，超过单章 3,000 字偏长线（常规单章 2,000–4,000 字）。
+                      20,000–40,000 字是<b className="font-medium">分卷体量</b>，与单章阈值不是一回事。
                     </span>
                     <button
                       onClick={() => {
@@ -1850,19 +1932,24 @@ export function WorkspacePage({ user }: { user: User }) {
                 <textarea
                   ref={editorRef}
                   value={text}
+                  readOnly={!curBelongs}
                   onChange={(e) => {
+                    if (!curBelongs) return;  // 切换中/加载中，不接受输入（P2-10）
                     const v = e.target.value;
                     setText(v);
                     setDirty(true);
                     setMsg("");
-                    // 本地暂存（审查 P2 #8）：刷新/崩溃后能捞回来
-                    if (activeCh != null) stashLocalDraft(activeCh, v);
+                    // 本地暂存（审查 P2 #8）：刷新/崩溃后能捞回来。
+                    // 必须挂在 textChapter 上，不能挂 activeCh——否则会把上一章正文存成这一章的草稿。
+                    if (textChapter != null) stashLocalDraft(textChapter, v);
                   }}
                   spellCheck={false}
                   placeholder={
                     activeCh == null
                       ? "在左侧选择章节开始写作…"
-                      : "这章还是空的，从第一句开始写。"
+                      : !curBelongs
+                        ? `正在载入第 ${activeCh} 章…`
+                        : "这章还是空的，从第一句开始写。"
                   }
                   className="prose-read reading-area block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent pb-24 outline-none placeholder:text-ink-3"
                 />
@@ -1875,11 +1962,16 @@ export function WorkspacePage({ user }: { user: User }) {
                     <div className="mb-2 flex items-center gap-3">
                       <span className="text-[13px] font-medium text-ink">
                         {genRunning
-                          ? "正在生成…"
+                          ? `第 ${genChapter ?? activeCh} 章 · 正在生成…`
                           : genResult
-                            ? "生成完成（下面是草稿正文，未进正文）"
-                            : "整章生成"}
+                            ? `第 ${genChapter ?? activeCh} 章生成完成（下面是草稿正文，未进正文）`
+                            : `整章生成${activeCh != null ? ` · 第 ${activeCh} 章` : ""}`}
                       </span>
+                      {genChapter != null && genChapter !== activeCh && (
+                        <span className="rounded bg-line/60 px-1.5 py-0.5 text-2xs text-ink-2">
+                          结果属于第 {genChapter} 章，不是当前章
+                        </span>
+                      )}
                       <button
                         onClick={() => void toggleDrafts()}
                         className="ml-auto rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
@@ -1901,9 +1993,10 @@ export function WorkspacePage({ user }: { user: User }) {
                           {genTaskId && (
                             <button
                               onClick={() => void cancelGenerate()}
-                              className="rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                              disabled={cancelRequested}
+                              className="rounded border border-line px-2 py-0.5 text-2xs text-ink-2 hover:bg-line/50 disabled:opacity-50"
                             >
-                              取消
+                              {cancelRequested ? "取消中…" : "取消"}
                             </button>
                           )}
                         </>
@@ -1987,7 +2080,8 @@ export function WorkspacePage({ user }: { user: User }) {
                         <div className="mt-2 flex items-center gap-3">
                           <button
                             onClick={() => void runGenerate(genInstruction.trim())}
-                            disabled={activeCh == null}
+                            disabled={activeCh == null || !curBelongs}
+                            title={curBelongs ? "" : "等这一章正文加载完再生成"}
                             className="rounded-md bg-accent px-3 py-1 text-xs text-white hover:opacity-90 disabled:opacity-40"
                           >
                             开始生成
@@ -2405,6 +2499,17 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* AI 检测历史（章节菜单 + 章头都能开） */}
       {gateHistoryOpen && activeCh != null && (
         <GateHistoryPanel bookId={bookId} chapter={activeCh} onClose={() => setGateHistoryOpen(false)} />
+      )}
+
+      {/* 章节回收站（P2-13：删章后在这里一键恢复） */}
+      {trashOpen && (
+        <ChapterTrashDialog
+          bookId={bookId}
+          onClose={() => setTrashOpen(false)}
+          onRestored={(n) => {
+            void reloadChapters().then(() => void openChapter(n));
+          }}
+        />
       )}
 
       {/* 顶栏「模式」下拉（马良实测 8 项）。

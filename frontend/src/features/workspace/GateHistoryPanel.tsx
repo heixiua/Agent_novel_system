@@ -66,7 +66,8 @@ export function GateHistoryPanel({
             </p>
           )}
           {d && d.count > 0 && (
-            <table className="w-full text-2xs">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-2xs">
               <thead className="text-ink-3">
                 <tr>
                   <th className="py-1 text-left font-normal">时间</th>
@@ -74,6 +75,8 @@ export function GateHistoryPanel({
                   <th className="text-right font-normal">P0</th>
                   <th className="text-right font-normal">P1</th>
                   <th className="text-right font-normal">P2</th>
+                  <th className="text-right font-normal">字数</th>
+                  <th className="text-right font-normal">耗时</th>
                   <th className="pl-2 text-left font-normal">记录文件</th>
                 </tr>
               </thead>
@@ -87,6 +90,13 @@ export function GateHistoryPanel({
                     <td className="text-right text-ink">{r.p0 ?? "—"}</td>
                     <td className="text-right text-ink">{r.p1 ?? "—"}</td>
                     <td className="text-right text-ink">{r.p2 ?? "—"}</td>
+                    <td className="text-right text-ink-2">
+                      {r.chars ?? "—"}
+                      {r.low_confidence && <span className="ml-0.5 text-ink-4">*</span>}
+                    </td>
+                    <td className="text-right text-ink-2">
+                      {typeof r.duration_ms === "number" ? `${Math.round(r.duration_ms)}ms` : "—"}
+                    </td>
                     <td className="max-w-[160px] truncate pl-2 text-ink-3" title={r.file}>
                       {r.file}
                     </td>
@@ -94,9 +104,11 @@ export function GateHistoryPanel({
                 ))}
               </tbody>
             </table>
+            </div>
           )}
           <p className="pt-2 text-2xs text-ink-3">
             记录来自书目录下的 evidence/*.json（引擎每次机检落一份）。这里只读不改。
+            字数带 * 表示正文偏短，结论仅供参考。
           </p>
         </div>
       </div>

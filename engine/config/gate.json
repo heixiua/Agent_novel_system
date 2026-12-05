@@ -1,0 +1,5 @@
+{
+  "min_check_chars": 100,
+  "low_confidence_chars": 300,
+  "note": "体检配置真源。低于 min_check_chars 不做体检（判据没有统计意义）；低于 low_confidence_chars 照跑但标 low_confidence。改这里即生效，代码不写死阈值。"
+}
