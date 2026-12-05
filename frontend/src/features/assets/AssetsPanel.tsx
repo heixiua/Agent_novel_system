@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { IconCheck, IconChevronDown, IconDoc, IconInfo, IconList, IconMore, IconSearch } from "@/components/icons";
+import { IconCheck, IconChevronDown, IconDoc, IconInfo, IconList, IconMore } from "@/components/icons";
 import type { Asset } from "@/api/types";
+import { SearchEmpty } from "@/components/SearchEmpty";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
 
 /**
@@ -25,6 +26,8 @@ export function AssetsPanel({
   assets,
   counts,
   activeId,
+  query,
+  onQueryChange,
   onSelect,
   onCreate,
   onDelete,
@@ -33,6 +36,9 @@ export function AssetsPanel({
   assets: Asset[];
   counts: Record<string, number>;
   activeId?: string | null;
+  /** 搜索由左栏顶部统一控制，面板不再重复放一个输入框 */
+  query: string;
+  onQueryChange: (v: string) => void;
   onSelect: (a: Asset) => void;
   /** 在某个大类下新建 */
   onCreate?: (kind: string) => void;
@@ -42,7 +48,6 @@ export function AssetsPanel({
   onRename?: (a: Asset, name: string) => void;
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [q, setQ] = useState("");
   const [filter, setFilter] = useState<{ setting: boolean; character: boolean; suspense: boolean }>({
     setting: true, character: true, suspense: true,
   });
@@ -64,12 +69,17 @@ export function AssetsPanel({
       return filter.setting;
     };
     for (const a of assets) {
-      if (q.trim() && !a.name.includes(q.trim())) continue;
+      if (query.trim() && !a.name.includes(query.trim())) continue;
       if (!kindVisible(a.kind)) continue;
       (m[a.kind] ??= []).push(a);
     }
     return m;
-  }, [assets, q, filter]);
+  }, [assets, query, filter]);
+
+  const visibleCount = useMemo(
+    () => Object.values(byKind).reduce((sum, list) => sum + list.length, 0),
+    [byKind],
+  );
 
   const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
@@ -166,23 +176,28 @@ export function AssetsPanel({
         </div>
       )}
 
-      {/* 搜索 */}
-      <div className="shrink-0 px-3 pb-2">
-        <div className="relative">
-          <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索设定…"
-            aria-label="搜索设定"
-            className="search-field w-full"
-          />
+      {/* 搜索由左栏顶部统一控制；这里只回结果数与空态 */}
+      {query.trim() && visibleCount > 0 && (
+        <div className="search-count-bar mx-3 mb-2">
+          <span>
+            找到 <b>{visibleCount}</b> 条
+          </span>
+          <button type="button" onClick={() => onQueryChange("")}>
+            清除
+          </button>
         </div>
-      </div>
+      )}
 
       {/* 分组列表 */}
       <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4">
-        {ASSET_KINDS.map((k) => {
+        {visibleCount === 0 && query.trim() ? (
+          <SearchEmpty
+            query={query.trim()}
+            hint="按设定名或角色名搜索，或换个更短的关键词"
+            onClear={() => onQueryChange("")}
+          />
+        ) : (
+          ASSET_KINDS.map((k) => {
           const list = byKind[k.key] ?? [];
           const childLists = (k.children ?? []).map((c) => ({
             key: c.key,
@@ -191,7 +206,7 @@ export function AssetsPanel({
           }));
           const childTotal = childLists.reduce((s, c) => s + c.list.length, 0);
           const total = list.length + childTotal;
-          if (total === 0 && q.trim()) return null;
+          if (total === 0 && query.trim()) return null;
 
           const isOpen = open[k.key] ?? total > 0;
 
@@ -259,7 +274,7 @@ export function AssetsPanel({
               )}
             </div>
           );
-        })}
+        }))}
       </div>
 
       {/* 多选操作条 */}

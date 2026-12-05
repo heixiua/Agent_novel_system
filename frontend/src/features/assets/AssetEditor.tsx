@@ -445,7 +445,10 @@ export function AssetEditor({
             </div>
 
             {/* 设定详述 */}
-            <Section title="设定详述">
+            <Section
+              title="设定详述"
+              meta={detail.trim() ? `${detail.trim().length.toLocaleString()} 字` : "未填写"}
+            >
               {readonlyDetail ? (
                 <div
                   className="asset-readonly"
@@ -463,7 +466,10 @@ export function AssetEditor({
             </Section>
 
             {/* 简述（我们的字段，保留） */}
-            <Section title="简述">
+            <Section
+              title="简述"
+              meta={summary.trim() ? `${summary.trim().length} 字` : "未填写"}
+            >
               <input
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
@@ -473,54 +479,74 @@ export function AssetEditor({
             </Section>
 
             {/* 核心属性（马良：+ 新增属性，可增删） */}
-            <Section title="核心属性">
+            <Section
+              title="核心属性"
+              meta={`${attrs.filter((a) => a.k.trim() || a.v.trim()).length} 项`}
+            >
               <div className="flex flex-col gap-1">
-                {attrs.map((a, i) => (
-                  <div key={`attr-${i}`} className="flex items-center gap-1.5">
-                    <input
-                      value={a.k}
-                      onChange={(e) =>
-                        setAttrs(attrs.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))
-                      }
-                      placeholder="属性名"
-                      className="field-xs w-24"
-                    />
-                    <input
-                      value={a.v}
-                      onChange={(e) =>
-                        setAttrs(attrs.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))
-                      }
-                      placeholder="值"
-                      className="field-xs min-w-0 flex-1"
-                    />
+                {attrs.length === 0 ? (
+                  <button
+                    type="button"
+                    className="asset-empty-add"
+                    onClick={() => setAttrs([{ k: "", v: "" }])}
+                  >
+                    <span className="asset-empty-add-main">+ 添加第一条核心属性</span>
+                    <span className="asset-empty-add-hint">键值对会随设定一起装配给 AI</span>
+                  </button>
+                ) : (
+                  <>
+                    {attrs.map((a, i) => (
+                      <div key={`attr-${i}`} className="flex items-center gap-1.5">
+                        <input
+                          value={a.k}
+                          onChange={(e) =>
+                            setAttrs(attrs.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))
+                          }
+                          placeholder="属性名"
+                          className="field-xs w-24"
+                        />
+                        <input
+                          value={a.v}
+                          onChange={(e) =>
+                            setAttrs(attrs.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))
+                          }
+                          placeholder="值"
+                          className="field-xs min-w-0 flex-1"
+                        />
+                        <button
+                          onClick={() => setAttrs(attrs.filter((_, j) => j !== i))}
+                          className="tool-btn"
+                          title="删除该属性"
+                        >
+                          <IconClose size={11} />
+                        </button>
+                      </div>
+                    ))}
                     <button
-                      onClick={() => setAttrs(attrs.filter((_, j) => j !== i))}
-                      className="tool-btn"
-                      title="删除该属性"
+                      type="button"
+                      onClick={() => setAttrs([...attrs, { k: "", v: "" }])}
+                      className="chip-add self-start"
                     >
-                      <IconClose size={11} />
+                      + 新增属性
                     </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setAttrs([...attrs, { k: "", v: "" }])}
-                  className="chip-add self-start"
-                >
-                  + 新增属性
-                </button>
+                  </>
+                )}
               </div>
             </Section>
 
             {/* AI 可见性 */}
-            <Section title="AI 可见性">
-              <Toggle
-                label="对 AI 隐藏"
-                desc="开启后，该条目不装配进任何 AI 上下文"
-                on={hidden}
-                onChange={setHidden}
-              />
-              <div className="mt-2">
+            <Section
+              title="AI 可见性"
+              meta={hidden ? "已隐藏" : revealVol > 0 ? `第 ${revealVol} 卷起可见` : "装配中"}
+            >
+              <div className="asset-setting-list">
+                <Toggle
+                  label="对 AI 隐藏"
+                  desc="开启后，该条目不装配进任何 AI 上下文"
+                  on={hidden}
+                  onChange={setHidden}
+                />
+                <div className="asset-setting-divider" aria-hidden="true" />
                 <Toggle
                   label="按卷渐进开放"
                   desc="仅当小说最新进度到达所选卷时，才对 AI 可见"
@@ -528,7 +554,7 @@ export function AssetEditor({
                   onChange={(v) => setRevealVol(v ? 1 : 0)}
                 />
                 {revealVol > 0 && (
-                  <div className="mt-1.5 flex items-center gap-2 pl-1">
+                  <div className="mb-2 mt-1 flex items-center gap-2 pl-3">
                     <span className="text-2xs text-ink-3">从第</span>
                     <input
                       type="number"
@@ -558,19 +584,30 @@ export function AssetEditor({
         onClose={onClose}
         onSave={() => void save()}
         saving={saving}
-        hint="保存后写回 canon 与索引"
+        hint="Esc 关闭 · 保存后写回 canon 与索引"
       />
     </div>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  meta,
+  children,
+}: {
+  title: string;
+  meta?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="mb-4">
-      <h3 className="asset-section-title">
-        <span className="sec-tick" aria-hidden />
-        {title}
-      </h3>
+      <div className="asset-section-head">
+        <h3 className="asset-section-title">
+          <span className="sec-tick" aria-hidden />
+          {title}
+        </h3>
+        {meta != null && <span className="asset-section-meta">{meta}</span>}
+      </div>
       {children}
     </section>
   );
@@ -604,6 +641,7 @@ function Toggle({
         <span className="block text-2xs text-ink-3">{desc}</span>
       </span>
       <span className="mt-0.5 flex shrink-0 items-center gap-2">
+        <span className="ph-pwr-state">{on ? "开" : "关"}</span>
         <span className="ph-pwr-led" aria-hidden />
         <span className="ph-pwr-track">
           <span className="ph-pwr-knob" />

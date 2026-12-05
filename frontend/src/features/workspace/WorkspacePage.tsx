@@ -27,6 +27,8 @@ import {
 } from "@/components/icons";
 import { ContextMenu, type MenuItem } from "@/components/menu/ContextMenu";
 import { GlassButton, MechNumber } from "@/components/Physical";
+import { SearchEmpty } from "@/components/SearchEmpty";
+import { SearchField } from "@/components/SearchField";
 import { EscToClose } from "@/components/ui/EscToClose";
 import { WholeArchivePanel } from "@/features/archive/WholeArchivePanel";
 import { AssetCard } from "@/features/assets/AssetCard";
@@ -126,6 +128,9 @@ export function WorkspacePage({ user }: { user: User }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  /** 左栏搜索按当前视图分开：章节搜索不污染设定搜索 */
+  const [assetQ, setAssetQ] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const [outline, setOutline] = useState<OutlineItem | null>(null);
   const [asset, setAsset] = useState<Asset | null>(null);
@@ -208,6 +213,21 @@ export function WorkspacePage({ user }: { user: User }) {
     // 设置面板改完会派发 moan:prefs，这里跟着重读（单一真源在 localStorage）
     return onPrefsChange(() => setPrefs(readPrefs()));
   }, []);
+
+  // Ctrl/⌘ + K：把焦点送回左栏搜索；文档/章纲这些没有搜索条的视图不抢键
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
+      if (mode === "outline" || mode === "search") return;
+      // 弹窗/遮罩在前时，不把焦点抢到背后的侧栏
+      if (document.querySelector(".dlg, .veil")) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mode]);
   function clearSaveTimer() {
     if (saveTimer.current != null) {
       window.clearTimeout(saveTimer.current);
@@ -916,11 +936,21 @@ export function WorkspacePage({ user }: { user: User }) {
     [chapters, activeCh, curWords],
   );
   const filteredChapters = useMemo(() => {
-    const base = q.trim()
-      ? chapters.filter((c) => (c.title || `第${c.number}章`).includes(q.trim()))
+    const query = q.trim();
+    const base = query
+      ? chapters.filter((c) => {
+          const title = stripChapterNo(c.title) || "未命名";
+          return title.includes(query) || `第${c.number}章`.includes(query);
+        })
       : chapters;
     return chapterSortDesc ? [...base].sort((a, b) => b.number - a.number) : base;
   }, [chapters, q, chapterSortDesc]);
+
+  const activeChapterIndex = activeCh == null ? -1 : chapters.findIndex((c) => c.number === activeCh);
+  const chapterPosition = activeChapterIndex >= 0 ? activeChapterIndex + 1 : 0;
+  const chapterPositionPct = chapters.length
+    ? Math.min(100, (chapterPosition / chapters.length) * 100)
+    : 0;
 
   // 中栏：卡片优先，否则正文
   const showingCard = outline !== null || asset !== null;
@@ -1154,34 +1184,34 @@ export function WorkspacePage({ user }: { user: User }) {
               ))}
             </div>
 
-            {/* 搜索行 + 绿色加号 */}
-            <div className="flex items-center gap-2 px-3 py-2.5">
-              <div className="relative flex-1">
-                <IconSearch size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="搜索章节…"
-                  aria-label="搜索章节"
-                  className="search-field w-full"
+            {/* 搜索行 + 绿色加号：文档/章纲没有搜索语义，不摆一个假输入框 */}
+            {mode !== "outline" && mode !== "search" && (
+              <div className="flex items-center gap-2 px-3 py-2.5">
+                <SearchField
+                  className="flex-1"
+                  value={mode === "assets" ? assetQ : q}
+                  onChange={mode === "assets" ? setAssetQ : setQ}
+                  placeholder={mode === "assets" ? "搜索设定…" : "搜索章节…"}
+                  ariaLabel={mode === "assets" ? "搜索设定" : "搜索章节"}
+                  inputRef={searchRef}
                 />
+                <button
+                  className="plus-btn"
+                  title={mode === "assets" ? "新建（设定/角色/悬念）" : "新建"}
+                  aria-label={mode === "assets" ? "新建设定" : "新建章节"}
+                  onClick={(e) => {
+                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    if (mode === "assets") {
+                      setMenu({ kind: "newasset", x: r.left - 150, y: r.bottom + 4 });
+                    } else {
+                      void createNextChapter();
+                    }
+                  }}
+                >
+                  <IconPlus size={16} />
+                </button>
               </div>
-              <button
-                className="plus-btn"
-                title={mode === "assets" ? "新建（设定/角色/悬念）" : "新建"}
-                aria-label={mode === "assets" ? "新建设定" : "新建章节"}
-                onClick={(e) => {
-                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  if (mode === "assets") {
-                    setMenu({ kind: "newasset", x: r.left - 150, y: r.bottom + 4 });
-                  } else {
-                    void createNextChapter();
-                  }
-                }}
-              >
-                <IconPlus size={16} />
-              </button>
-            </div>
+            )}
 
             {/* 工具行（马良实测：54×28 带短文字）——高频三项带字，低频三项只留图标 */}
             <div className="flex items-center gap-1 px-3 pb-2.5">
@@ -1297,6 +1327,8 @@ export function WorkspacePage({ user }: { user: User }) {
                   assets={assets}
                   counts={counts}
                   activeId={asset?.id ?? null}
+                  query={assetQ}
+                  onQueryChange={setAssetQ}
                   onSelect={(a) => {
                     if (a.kind === "suspense") setSuspenseTarget({ asset: a });
                     else if (a.kind === "character") setCharacterTarget({ asset: a });
@@ -1356,21 +1388,39 @@ export function WorkspacePage({ user }: { user: User }) {
                     setOutline(null);
                   }}
                 />
+              ) : q.trim() && filteredChapters.length === 0 ? (
+                <SearchEmpty
+                  query={q.trim()}
+                  hint="按章节标题或章号搜索，或换个更短的关键词"
+                  onClear={() => setQ("")}
+                />
               ) : (
                 <>
+                  {q.trim() && (
+                    <div className="search-count-bar">
+                      <span>
+                        找到 <b>{filteredChapters.length}</b> 章
+                      </span>
+                      <button type="button" onClick={() => setQ("")}>
+                        清除
+                      </button>
+                    </div>
+                  )}
                   {/* 卷分组行（马良实测：228×38 / 16px） */}
                   <div className="group volume-row mt-1">
                     <button
                       onClick={() => setVolOpen((v) => !v)}
                       className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                      aria-expanded={volOpen}
+                      aria-expanded={volOpen || q.trim().length > 0}
                     >
                       <IconChevronDown
                         size={13}
-                        className={"text-ink-3 transition-transform " + (volOpen ? "" : "-rotate-90")}
+                        className={"text-ink-3 transition-transform " + (volOpen || q.trim() ? "" : "-rotate-90")}
                       />
                       <span className="volume-title">第一卷</span>
-                      <span className="ml-auto text-2xs mono-num text-ink-4">{chapters.length} 章</span>
+                      <span className="ml-auto text-2xs mono-num text-ink-4">
+                        {q.trim() ? filteredChapters.length : chapters.length} 章
+                      </span>
                     </button>
                     <button
                       onClick={(e) => {
@@ -1386,7 +1436,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   </div>
 
                   {/* 章节行（马良实测：38.1 高 / 12px / 激活浅绿底 + 左竖条） */}
-                  <div className="list-reveal" data-open={volOpen}>
+                  <div className="list-reveal" data-open={volOpen || q.trim().length > 0}>
                     <div className="list-reveal-inner">
                       <ul className="pb-3">
                       {filteredChapters.map((c) => (
@@ -1491,6 +1541,27 @@ export function WorkspacePage({ user }: { user: User }) {
                   )}
                 </>
               )}
+            </div>
+
+            {/* 侧栏下沿：本书位置与体量。没有目标值，不画“完成度”，只画当前位置 */}
+            <div className="sidebar-foot" aria-label="本书位置">
+              <div className="sidebar-foot-head">
+                <span className="sidebar-foot-kicker">本书位置</span>
+                <span className="sidebar-foot-position mono-num">
+                  {chapterPosition > 0 ? `第 ${chapterPosition} / ${chapters.length} 章` : "未选章节"}
+                </span>
+              </div>
+              <div className="sidebar-foot-rail" aria-hidden="true">
+                <span style={{ width: `${chapterPositionPct}%` }} />
+              </div>
+              <div className="sidebar-foot-meta">
+                <span>
+                  {chapters.length.toLocaleString()} 章 · {totalWords.toLocaleString()} 字
+                </span>
+                <button type="button" onClick={() => setWholeArchiveOpen(true)} title="打开全书档案">
+                  全书档案
+                </button>
+              </div>
             </div>
           </aside>
         )}
