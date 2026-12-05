@@ -84,10 +84,25 @@ async def add_account(body: AccountIn, user: User = Depends(get_current_user)) -
     _require()
     try:
         store = G._STATE["store"]
-        acc = store.add_account(body.provider, body.name or f"{body.provider}-{user.username}",
-                               credentials={})
-        return {"ok": True, "account": {k: acc.get(k) for k in
-                                        ("id", "provider", "name", "enabled")}}
+        name = body.name or f"{body.provider}-{user.username}"
+        # 同 provider + 同显示名 = 同一账号：重复点“登录”返回已有账号，
+        # 不能每次新建一张空卡（否则通道区越点越多、登录态也找不到）。
+        existing = [
+            a for a in store.list_accounts()
+            if a.get("provider") == body.provider
+        ]
+        if existing:
+            acc = existing[0]
+            reused = True
+        else:
+            acc = store.add_account(body.provider, name, credentials={})
+            reused = False
+        return {
+            "ok": True,
+            "account_id": acc.get("id"),
+            "reused": reused,
+            "account": {k: acc.get(k) for k in ("id", "provider", "name", "enabled")},
+        }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e)[:200]) from e
 

@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
-from lib.models import Book, User
+from lib.models import Book, Chapter, User
 from lib.path_safety import safe_join
 from server.auth import get_current_user
 
@@ -456,6 +456,7 @@ async def roll_detail(
         # 豆包审查 ④：这里原来没 set_user_context / 没解析用户模型与温度，
         # 导致用户给 writer 配的模型和温度在这条路径上完全不生效
         llm_service.set_user_context(user.id)
+        llm_service.set_book_context(book_id)
         w_model = await llm_service.resolve_model_for_role(user.id, "writer")
         w_temp = await llm_service.resolve_temperature_for_role(user.id, "writer")
         r = llm_service._chat("writer", [{"role": "user", "content": prompt}],
@@ -552,6 +553,9 @@ async def outline_board(
     root = Path(book.content_root)
     plan = root / "outlines" / "01_大纲与规划"
     cards_dir = root / "outlines" / "02_章纲卡"
+    chapter_nos = set(
+        (await session.execute(select(Chapter.number).where(Chapter.book_id == book.id))).scalars().all()
+    )
 
     # ---- 全局大纲卡 ----
     master_files = sorted(plan.glob("总纲*.md"))
@@ -630,6 +634,8 @@ async def outline_board(
         # 章节数：卷弧跨度优先
         span_ch = hi - lo + 1 if hi >= lo else 0
         meta["chapters"] = span_ch or meta["chapters"]
+        # “正文 N章”只数真实存在的正文，不拿卷纲规划值冒充
+        meta["body_chapters"] = sum(1 for n in chapter_nos if lo <= n <= hi) if span_ch else 0
         # 卷名：优先从卷纲标题行「## 第2卷《笔》」抽（含标题），再看合卷段落标题
         vname = f"第{vno}卷"
         for vf in vol_files:
@@ -659,11 +665,18 @@ async def outline_board(
     covered = {c["no"] for v in volumes for c in v.get("cards", [])}
     orphans = [c for n, c in sorted(cards_by_no.items()) if n not in covered]
     if orphans:
+        unassigned_body = sum(1 for c in orphans if c["no"] in chapter_nos)
         volumes.append({
             "volume_no": 0,
             "name": "未分卷",
             "summary": "尚未归入卷纲的章纲卡（按章号排列）",
-            "meta": {"chapters": 0, "target_words": None, "target_chapters": None, "cards": len(orphans)},
+            "meta": {
+                "chapters": unassigned_body,
+                "body_chapters": unassigned_body,
+                "target_words": None,
+                "target_chapters": None,
+                "cards": len(orphans),
+            },
             "expand_content": "",
             "cards": [{k: c[k] for k in ("no", "title", "summary", "tags", "foreshadow_count", "rel_path")} for c in orphans],
         })

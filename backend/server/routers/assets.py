@@ -227,7 +227,10 @@ async def read_asset(
         "is_own_file": own_file,
         "show_full_text": show_full_text,
         "readonly": not own_file,
-        "note": "" if own_file else "该资产来自共享 canon 数据文件，正文只读（改简述即可）",
+        "note": "" if own_file else (
+            f"来源：{a.rel_path}（共享文件，正文只读）" if show_full_text
+            else "该资产来自共享 canon 数据文件，正文只读（改简述即可）"
+        ),
     }
 
 
@@ -557,6 +560,7 @@ async def extract_relations(
     prompt = get_prompt("relation_extract").render(characters=char_list, chapter_texts=chapter_block)
     # 豆包审查 ④：这里原来没 set_user_context / 没解析用户模型与温度
     llm_service.set_user_context(user.id)
+    llm_service.set_book_context(book.id)
     r_model = await llm_service.resolve_model_for_role(user.id, "researcher")
     r_temp = await llm_service.resolve_temperature_for_role(user.id, "researcher")
     r = llm_service._chat("researcher", [{"role": "user", "content": prompt}],

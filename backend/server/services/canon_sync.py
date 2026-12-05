@@ -94,6 +94,30 @@ def _items_of(data: Any, key: str = "items") -> list[dict]:
     return []
 
 
+# `- F1｜...` / `- F1|...` / `- F1：...` / `- F1: ...` / `- F1、...` / `- F1 ...`
+# 兼容全角竖线（AI 真实输出）、半角、冒号、顿号、点号和空格。
+# 注意：只认行首 `- F<数字>`，不把正文里提到的 F1 当成新条目。
+_FORESHADOW_LINE_RE = re.compile(r"^\s*[-*]\s*(F\d+)\b(.*)$")
+_FORESHADOW_DELIM_RE = re.compile(r"^[\s\u3000｜|：:、.．·—–\-]+")
+
+
+def parse_foreshadow_md(text: str) -> list[dict]:
+    """把 `伏笔.md` 的列表项解析成结构化 F 条目（单一解析口径）。
+
+    返回每项：{id, body, line}。空正文保留条目，body=""，由调用方决定怎么展示；
+    绝不把 8 条 F 合并成一条“全文”。
+    """
+    out: list[dict] = []
+    for line in text.splitlines():
+        m = _FORESHADOW_LINE_RE.match(line)
+        if not m:
+            continue
+        rest = m.group(2) or ""
+        body = _FORESHADOW_DELIM_RE.sub("", rest).strip()
+        out.append({"id": m.group(1), "body": body, "line": line.strip()})
+    return out
+
+
 def _asset_row(book_id: str, kind: str, name: str, rel: str, summary: str, extra: dict | None = None) -> dict:
     return {
         "book_id": book_id,
@@ -164,22 +188,34 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             bits.append("状态：" + flat(state))
         rows.append(_asset_row("", "item", nm, "canon/items.json", "｜".join(x for x in bits if x)))
 
-    # ④ 悬念/伏笔
+    # ④ 悬念/伏笔：`伏笔.md` 的结构化 F 行优先；只有它没有结构时，
+    #    才退回 foreshadow.json。否则同一批 F 会在设定视图里出现两套卡
+    #    （F1 + 伏笔：F1），计数也会翻倍。
+    md_fores: list[dict] = []
+    fore_md_p = canon / "伏笔.md"
+    if fore_md_p.is_file():
+        md_fores = parse_foreshadow_md(fore_md_p.read_text(encoding="utf-8", errors="replace"))
+
     data = _load(canon / "foreshadow.json")
-    for it in _items_of(data):
-        nm = str(it.get("id") or it.get("name") or "").strip()
-        if not nm:
-            continue
-        content = flat(it.get("content") or it.get("summary") or it.get("desc"))
-        kind = flat(it.get("type") or it.get("kind"))
-        bits = [("类型：" + kind) if kind else "", content]
-        planted = it.get("planted_chapter")
-        recover = it.get("planned_recover_chapter") or it.get("recover_chapter")
-        if planted:
-            bits.append(f"埋于第{flat(planted)}章")
-        if recover:
-            bits.append(f"回收第{flat(recover)}章")
-        rows.append(_asset_row("", "suspense", nm, "canon/foreshadow.json", "｜".join(x for x in bits if x)))
+    json_items = [x for x in _items_of(data) if str(x.get("id") or x.get("name") or "").strip()]
+    if md_fores and len(md_fores) >= len(json_items):
+        for it in md_fores:
+            summary = it["body"] or "（正文为空）"
+            rows.append(_asset_row("", "suspense", f"伏笔：{it['id']}",
+                                   "canon/伏笔.md", summary))
+    else:
+        for it in json_items:
+            nm = str(it.get("id") or it.get("name") or "").strip()
+            content = flat(it.get("content") or it.get("summary") or it.get("desc"))
+            kind = flat(it.get("type") or it.get("kind"))
+            bits = [("类型：" + kind) if kind else "", content]
+            planted = it.get("planted_chapter")
+            recover = it.get("planned_recover_chapter") or it.get("recover_chapter")
+            if planted:
+                bits.append(f"埋于第{flat(planted)}章")
+            if recover:
+                bits.append(f"回收第{flat(recover)}章")
+            rows.append(_asset_row("", "suspense", nm, "canon/foreshadow.json", "｜".join(x for x in bits if x)))
 
     # ⑤ seeds（悬置线索）
     data = _load(canon / "seeds.json")
@@ -208,13 +244,13 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             txt = p.read_text(encoding="utf-8", errors="replace")
             rows.append(_asset_row("", kind, label, f"canon/{md_name}", txt[:600].replace("\n", " ")))
 
-    # ⑦ 0→1 会话写入的三本 canon md（设定/角色/伏笔）→ 分类卡
+    # ⑦ 0→1 会话写入的两本分类 canon md（设定/角色）→ 分类卡
     #    文件是唯一真源；这里只解析成索引，不改文件。名字加“类别：”前缀，
     #    避免与 characters.json 等同名条目撞 (kind, name) 键。
+    #    伏笔.md 已在 ④ 按 F 行单独处理，不能再走这里生成“全文”卡。
     for md_name, kind, prefix in [
         ("设定.md", "setting", "设定"),
         ("角色.md", "character", "角色"),
-        ("伏笔.md", "suspense", "伏笔"),
     ]:
         p = canon / md_name
         if not p.is_file():
@@ -235,10 +271,8 @@ def _parse_canon_md(text: str, kind: str) -> list[tuple[str, str]]:
     """
     out: list[tuple[str, str]] = []
     if kind == "suspense":
-        for line in text.splitlines():
-            m = re.match(r"^\s*[-*]\s*(F\d+)\s*[：:、.\s]\s*(.*)$", line)
-            if m:
-                out.append((m.group(1), m.group(2).strip()[:600] or line.strip()[:600]))
+        for it in parse_foreshadow_md(text):
+            out.append((it["id"], (it["body"] or it["line"])[:600]))
         if not out:
             body = " ".join(x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#"))
             if body:
@@ -269,6 +303,7 @@ def _md_summary(lines: list[str]) -> str:
     for line in lines:
         s = line.strip()
         s = re.sub(r"^(?:[-*]|\d+[.、)]|[一二三四五六七八九十]+[、.])\s*", "", s)
+        s = re.sub(r"\*\*|__|`", "", s)
         if s:
             return s[:600]
     return ""
@@ -285,6 +320,29 @@ async def sync_assets(session: AsyncSession, book: Book) -> dict:
         await session.execute(select(Asset).where(Asset.book_id == book.id))
     ).scalars().all()
     index = {(a.kind, a.name): a for a in existing}
+    row_keys = {(r["kind"], r["name"]) for r in rows}
+
+    # 共享 canon md 的索引必须跟着文件走：旧版本可能建过“伏笔：全文”，
+    # 或某个 ## 段已被删。只清这三份托管文件的陈旧行，不动用户自建资产。
+    managed_paths = {"canon/设定.md", "canon/角色.md", "canon/伏笔.md"}
+    stale = [a for a in existing
+             if a.rel_path in managed_paths and (a.kind, a.name) not in row_keys]
+
+    # `伏笔.md` 有结构化 F 行时，旧同步可能还留下了 `canon/foreshadow.json`
+    # 下的 F1/F2 重复卡；按 id 清掉，保证 suspense 卡数 = F 行数。
+    fore_md = content_root / "canon" / "伏笔.md"
+    md_fores = parse_foreshadow_md(
+        fore_md.read_text(encoding="utf-8", errors="replace")
+    ) if fore_md.is_file() else []
+    json_fids = {it["id"] for it in md_fores}
+    if md_fores:
+        stale.extend(a for a in existing
+                     if a.rel_path == "canon/foreshadow.json"
+                     and a.kind == "suspense" and a.name in json_fids
+                     and a not in stale)
+
+    for a in stale:
+        await session.delete(a)
 
     created = updated = unchanged = 0
     for r in rows:
@@ -321,5 +379,6 @@ async def sync_assets(session: AsyncSession, book: Book) -> dict:
         "created": created,
         "updated": updated,
         "unchanged": unchanged,
+        "stale_removed": len(stale),
         "counts": counts,
     }

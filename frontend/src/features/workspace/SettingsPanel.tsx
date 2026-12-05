@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { IconClose, IconGear } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
@@ -50,6 +50,19 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [webBusy, setWebBusy] = useState("");  // AI 通道按钮的忙碌态
+  const aiChannelRef = useRef<HTMLDivElement>(null);
+  const [focusChannel, setFocusChannel] = useState(false);
+
+  function focusAiChannel() {
+    setAddingModel(false);
+    setFocusChannel(true);
+    requestAnimationFrame(() => {
+      aiChannelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const first = aiChannelRef.current?.querySelector<HTMLElement>("button");
+      first?.focus({ preventScroll: true });
+    });
+    window.setTimeout(() => setFocusChannel(false), 2200);
+  }
 
   // AI 通道网关（webai2api：DeepSeek/Kimi/千问/智谱）
   const [gateway, setGateway] = useState<{
@@ -144,18 +157,23 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       let accountId = ch.account_ids?.[0] || "";
       if (!accountId) {
         const r = await api.aiChannelConnect(ch.id, ch.label);
-        if (!r.ok || !r.account_id) throw new Error(r.error || "添加账号失败");
-        accountId = r.account_id;
+        // 后端历史返回过 account.id，现在统一返回 account_id；两处都兼容，
+        // 不能因为字段名不一致把“添加成功”误报成“添加账号失败”。
+        accountId = r.account_id || r.account?.id || "";
+        if (!r.ok || !accountId) throw new Error(r.error || "添加账号失败");
       }
       setMsg(`${ch.label}：请在弹出的浏览器窗口里登录（扫码/账密/验证码）…`);
-      await api.aiChannelLogin(accountId);
-      // 轮询登录状态（最多 5 分钟）
+      const started = await api.aiChannelLogin(accountId);
+      if (!started.ok) throw new Error(started.error || "无法启动登录窗口");
+      // 轮询登录状态（最多 5 分钟）；成功必须真的收到 success，不能轮询完就报成功
+      let loggedIn = false;
       for (let i = 0; i < 150; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         const st = await api.aiChannelLoginState(accountId);
-        if (st.state === "success") { setMsg(`${ch.label}：登录成功`); break; }
+        if (st.state === "success") { loggedIn = true; setMsg(`${ch.label}：登录成功`); break; }
         if (st.state === "failed" || st.state === "timeout") throw new Error(`登录失败：${st.state}`);
       }
+      if (!loggedIn) throw new Error("登录未完成（5 分钟未收到成功状态），请重新点登录");
       const g = await api.aiChannels();
       setGateway(g);
     } catch (e) {
@@ -211,9 +229,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-label="设置"
       style={{
-        left: Math.max(12, (window.innerWidth - Math.min(600, window.innerWidth - 24)) / 2),
+        left: Math.max(12, (window.innerWidth - Math.min(620, window.innerWidth - 24)) / 2),
         top: "calc(var(--topbar-h) + 12px)",
-        width: "min(600px, calc(100vw - 24px))",
+        width: "min(620px, calc(100vw - 24px))",
+        height: "min(720px, calc(100dvh - var(--topbar-h) - 28px))",
         maxHeight: "calc(100dvh - var(--topbar-h) - 28px)",
         zIndex: 60,
       }}
@@ -229,7 +248,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       {err && <p className="px-5 pt-2 text-2xs text-danger" role="alert">{err}</p>}
       {msg && <p className="px-5 pt-2 text-2xs text-accent">{msg}</p>}
 
-      <div className="dlg-body px-5 py-4">
+      <div className="dlg-body min-h-0 px-5 py-4">
         {!catalog ? (
           <p className="flex items-center gap-2 text-xs text-ink-3">
             <span className="loading-dots" aria-hidden><i /><i /><i /></span>
@@ -243,8 +262,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <div className="text-xs text-ink">还没有可用的模型通道</div>
                 <p className="mt-1 text-2xs leading-relaxed text-ink-2">{readiness.hint}</p>
                 <button
-                  onClick={() => setAddingModel(true)}
+                  onClick={focusAiChannel}
                   className="btn-primary mt-2 h-7 px-3 text-2xs"
+                  data-testid="settings-config-model"
                 >
                   配置模型
                 </button>
@@ -401,7 +421,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             </div>
 
             {/* AI 通道（我方 UI：每个平台一张卡，自己决定怎么展示） */}
-            <div className="mt-5 border-t border-line pt-4">
+            <div
+              ref={aiChannelRef}
+              data-testid="settings-ai-channels"
+              tabIndex={-1}
+              className={
+                "mt-5 border-t border-line pt-4 outline-none transition-shadow " +
+                (focusChannel ? "rounded-[7px] ring-2 ring-accent/35 ring-offset-4 ring-offset-paper" : "")
+              }
+            >
               <div className="mb-1 flex items-baseline gap-2">
                 <p className="ph-emboss">AI 通道</p>
                 {gateway?.health && (

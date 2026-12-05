@@ -198,8 +198,11 @@ export function ChatPanel({
   async function undo(rid: string) {
     try {
       await api.undoChatRevert(bookId, rid);
-      const rc = await api.readChapter(bookId, chapter ?? 1);
-      onDraftChanged(rc.text);
+      // 0 章书/撤销的是 canon 时没有当前正文可刷：读章失败不能反过来报“撤销失败”。
+      try {
+        const rc = await api.readChapter(bookId, chapter ?? 1);
+        onDraftChanged(rc.text);
+      } catch { /* 没有这一章，撤销本身已经成功 */ }
       await openSession(sid!);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "撤销失败");

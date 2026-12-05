@@ -184,6 +184,10 @@ class ChatRevert(Base):
     message_id: Mapped[str] = mapped_column(String(32), default="")
     target_path: Mapped[str] = mapped_column(Text, default="")  # 被改的文件（相对 content_root）
     backup_path: Mapped[str] = mapped_column(Text, default="")  # 备份文件（相对 content_root）
+    # 写入前目标是否存在：False = 本次新建，撤销要删文件，不能拿空备份覆盖回去
+    existed_before: Mapped[bool | None] = mapped_column(nullable=True, default=None)
+    # 备份内容 hash，撤销前校验，防止备份缺失/损坏时静默写空
+    backup_sha256: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(default=_now, index=True)
 
 

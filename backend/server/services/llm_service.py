@@ -26,10 +26,16 @@ if _engine not in sys.path:
 import contextvars
 
 _USER_ID_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("llm_user_id", default="")
+_BOOK_ID_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("llm_book_id", default="")
 
 
 def set_user_context(user_id: str) -> None:
     _USER_ID_CTX.set(user_id)
+
+
+def set_book_context(book_id: str) -> None:
+    """设置当前小说上下文（用量账本按书归集；后台任务线程里也要显式设）。"""
+    _BOOK_ID_CTX.set(book_id or "")
 
 
 def _resolve_role_temp(role: str) -> float | None:
@@ -89,6 +95,25 @@ def _custom_for_user(user_id: str) -> list[dict]:
     return [it for lst in _CUSTOM_MODELS.values() for it in lst]
 
 
+AUTH_ERROR_MARKERS = (
+    "invalid_token", "invalid token", "signed out", "not logged in",
+    "登录已失效", "登录失效", "未登录", "unauthorized",
+)
+
+
+def _web_error(message: str, *, code: str = "WEB_GATEWAY_ERROR", auth: bool = False) -> dict:
+    """网页版通道错误：给产品能懂的话，同时保留可计量的 error_code。"""
+    return {
+        "ok": False,
+        "text": "",
+        "error": message,
+        "error_code": code,
+        "auth_error": auth,
+        "retryable": auth,
+        "degraded": False,
+    }
+
+
 def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
                       max_tokens: int, timeout: int,
                       user_temp: float | None = None) -> dict:
@@ -104,7 +129,7 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
 
         registry = G._STATE.get("registry")
         if registry is None:
-            return {"ok": False, "error": "网页 AI 网关未挂载（设 NOVEL_WEB_GATEWAY=1 重启）", "text": ""}
+            return _web_error("网页 AI 网关未挂载（设 NOVEL_WEB_GATEWAY=1 重启）", code="WEB_GATEWAY_NOT_MOUNTED")
 
         model = tier["model"]
         # 模型 → provider 映射（providers.json 的 surface）
@@ -121,7 +146,7 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
                     prov = pid.replace("-web", "")
                     break
         if not prov:
-            return {"ok": False, "error": f"模型 {model} 未映射到网页平台", "text": ""}
+            return _web_error(f"模型 {model} 未映射到网页平台", code="WEB_MODEL_UNMAPPED")
 
         # 找该平台可用账号客户端
         ac = None
@@ -130,7 +155,7 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
                 ac = a
                 break
         if ac is None:
-            return {"ok": False, "error": f"{prov} 无可用账号（请先在设置里登录）", "text": ""}
+            return _web_error(f"{prov} 无可用账号（请先在设置里登录）", code="WEB_ACCOUNT_MISSING", auth=True)
 
         t0 = time.time()
         payload = {
@@ -142,13 +167,24 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
         r = ac.client.chat_completion(payload)
         # 上游返回 OpenAI 兼容结构
         if isinstance(r, dict) and r.get("error"):
-            return {"ok": False, "error": str(r["error"])[:300], "text": ""}
+            raw_err = str(r["error"])[:500]
+            lower = raw_err.lower()
+            if any(mark in lower for mark in AUTH_ERROR_MARKERS):
+                return {
+                    **_web_error(
+                        "网页版登录已失效（上游返回 INVALID_TOKEN）。"
+                        "请在「设置 → AI 通道」重新登录；登录成功后停留主界面 5–10 秒，再点一次生成。",
+                        code="AUTH_EXPIRED", auth=True,
+                    ),
+                    "upstream_error": raw_err,
+                }
+            return _web_error(f"网页 AI 返回错误：{raw_err[:300]}")
         choices = r.get("choices") or [] if isinstance(r, dict) else []
         text = ""
         if choices:
             text = (choices[0].get("message") or {}).get("content", "") or ""
         if not text:
-            return {"ok": False, "error": f"网页 AI 返回空内容：{str(r)[:200]}", "text": ""}
+            return _web_error(f"网页 AI 返回空内容：{str(r)[:200]}", code="WEB_EMPTY_RESPONSE")
         return {
             "ok": True, "text": text, "tier_used": "web_gateway",
             "model": model, "temperature": tier.get("temperature", 0.4),
@@ -159,7 +195,13 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
                           if user_temp is not None else "网页版不支持自定义温度，上游按默认值处理"),
         }
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"网页 AI 网关异常：{type(e).__name__}: {e}", "text": ""}
+        raw = f"{type(e).__name__}: {e}"
+        if any(mark in raw.lower() for mark in AUTH_ERROR_MARKERS):
+            return _web_error(
+                "网页版登录已失效（上游鉴权失败）。请在「设置 → AI 通道」重新登录后再试。",
+                code="AUTH_EXPIRED", auth=True,
+            )
+        return _web_error(f"网页 AI 网关异常：{raw[:300]}")
 
 
 def _est_tokens(text: str) -> int:
@@ -188,7 +230,9 @@ def _record_usage(role: str, r: dict, messages: list[dict] | None = None) -> Non
         if not payload.get("completion_tokens"):
             payload["completion_tokens"] = _est_tokens(payload.get("text") or "")
             payload["estimated"] = True
-        usage_service.record(_USER_ID_CTX.get() or "", role, payload)
+        usage_service.record(
+            _USER_ID_CTX.get() or "", role, payload, book_id=_BOOK_ID_CTX.get() or ""
+        )
     except Exception:
         pass
 
@@ -229,6 +273,16 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
     tiers = None
     if model:
         tiers = _tier_for_model(model)
+        if tiers is None:
+            # 用户明确选了模型，配置里却没有：宁可报错，不静默掉回默认降级链
+            return {
+                "ok": False, "text": "",
+                "error": f"所选模型「{model}」不在当前配置里（可能已删除/改名）。"
+                         "请到设置里重新选择，或重新添加该模型。",
+                "error_code": "MODEL_NOT_CONFIGURED",
+                "retryable": False,
+                "degraded": False,
+            }
 
     # web_gateway（网页版 AI）：同进程直调上游 registry，不走 HTTP
     if tiers and tiers[0].get("special") == "web_gateway":

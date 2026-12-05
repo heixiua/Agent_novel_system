@@ -520,7 +520,13 @@ export const api = {
       }[];
     }>("/ai-channels-mine"),
   aiChannelConnect: (provider: string, label: string) =>
-    request<{ ok: boolean; account_id?: string; error?: string }>(
+    request<{
+      ok: boolean;
+      account_id?: string;
+      account?: { id?: string; provider?: string; name?: string };
+      reused?: boolean;
+      error?: string;
+    }>(
       "/ai-channels-mine/accounts",
       { method: "POST", body: { provider, name: label } },
     ),

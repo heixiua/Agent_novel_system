@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
@@ -282,6 +283,7 @@ async def post_message(
     # 必须先设用户上下文：_tier_for_model 靠它查该用户的自定义模型/key。
     # 少了这一行，uid="" 会回退到"所有用户的 custom 模型"，多账号会串 key。
     llm_service.set_user_context(user.id)
+    llm_service.set_book_context(book_id)
     system = chat_service.build_system_prompt(book.name, mats_text, hint)
     user_model = await llm_service.resolve_model_for_role(user.id, "assistant")
     user_temp = await llm_service.resolve_temperature_for_role(user.id, "assistant")
@@ -351,6 +353,7 @@ async def _run_chat_tool(
     """执行会话工具调用，把结果作为 tool 消息落会话。复用现有服务，不重造。"""
     from server.routers.production import DEFAULT_BUDGET
 
+    llm_service.set_book_context(book_id)
     name = call.get("name", "")
     tool_msg: ChatMessage
     writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
@@ -434,16 +437,22 @@ async def confirm_proposal(
 
     target = safe_join(root, p["target"])
     content = p["content"]
+    existed_before = target.is_file()
 
-    # 写前备份（T3 + E3）
+    # 写前备份（T3 + E3）：只备份真实存在的旧文件。
+    # 新建文件不写 0 字节“假备份”，撤销时按 existed_before=False 直接删。
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-    backup_rel = f"_backups/chat/{ts}_{target.name}"
-    backup = safe_join(root, backup_rel)
-    backup.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_file():
-        backup.write_bytes(target.read_bytes())
-    else:
-        backup.write_text("", encoding="utf-8")
+    backup_rel = ""
+    backup_sha = ""
+    if existed_before:
+        backup_rel = f"_backups/chat/{ts}_{target.name}"
+        backup = safe_join(root, backup_rel)
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        old_bytes = target.read_bytes()
+        backup.write_bytes(old_bytes)
+        if backup.read_bytes() != old_bytes:
+            raise HTTPException(status_code=500, detail="备份写入后读回不一致，已中止")
+        backup_sha = hashlib.sha256(old_bytes).hexdigest()
 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="\n")
@@ -460,6 +469,8 @@ async def confirm_proposal(
         message_id=mid,
         target_path=p["target"],
         backup_path=backup_rel,
+        existed_before=existed_before,
+        backup_sha256=backup_sha,
     )
     session.add(rev)
     await session.flush()
@@ -498,15 +509,55 @@ async def undo_revert(
 
     root = Path(book.content_root)
     restore = safe_join(root, rev.target_path)
-    backup = safe_join(root, rev.backup_path)
-    if not backup.is_file():
-        raise HTTPException(status_code=404, detail="备份文件不存在，无法撤销")
-    content = backup.read_text(encoding="utf-8")
-    restore.parent.mkdir(parents=True, exist_ok=True)
-    restore.write_text(content, encoding="utf-8", newline="\n")
-    if restore.read_text(encoding="utf-8") != content:
-        raise HTTPException(status_code=500, detail="还原后读回不一致")
+    backup = safe_join(root, rev.backup_path) if rev.backup_path else None
+
+    # existed_before 是修复后写入的新字段；老记录没有时按备份是否为空推断。
+    existed = rev.existed_before
+    if existed is None:
+        existed = bool(backup and backup.is_file() and backup.stat().st_size > 0)
+    if existed:
+        if backup is None or not backup.is_file():
+            raise HTTPException(
+                status_code=409,
+                detail="备份文件不存在，无法撤销（不会用空内容覆盖原文件）",
+            )
+        data = backup.read_bytes()
+        if rev.backup_sha256:
+            got = hashlib.sha256(data).hexdigest()
+            if got != rev.backup_sha256:
+                raise HTTPException(
+                    status_code=409,
+                    detail="备份文件校验失败（可能被截断/改写），已拒绝撤销，不会写入空内容",
+                )
+        restore.parent.mkdir(parents=True, exist_ok=True)
+        restore.write_bytes(data)
+        if restore.read_bytes() != data:
+            raise HTTPException(status_code=500, detail="还原后读回不一致")
+        action = "restored"
+    else:
+        # 本次是新建文件：撤销的正确动作是删掉它，不能拿 0 字节备份覆盖成空文件
+        if restore.exists():
+            if not restore.is_file():
+                raise HTTPException(status_code=409, detail="目标不是普通文件，无法撤销")
+            restore.unlink()
+        action = "deleted"
+
+    # 删除/还原 canon 文件后同步索引；文件不存在时清掉指向它的资产行，避免幽灵卡。
+    rel = rev.target_path.replace("\\", "/")
+    if rel.startswith("canon/"):
+        from lib.models import Asset
+        from server.services.canon_sync import sync_assets
+
+        await sync_assets(session, book)
+        if not restore.exists():
+            stale = (
+                await session.execute(
+                    select(Asset).where(Asset.book_id == book.id, Asset.rel_path == rel)
+                )
+            ).scalars().all()
+            for a in stale:
+                await session.delete(a)
 
     await session.delete(rev)
     await session.flush()
-    return {"ok": True, "restored": rev.target_path}
+    return {"ok": True, "restored": rev.target_path, "action": action}

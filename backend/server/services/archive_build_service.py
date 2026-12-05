@@ -19,7 +19,9 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-GENERATED_BY = "round4-deterministic-archive"
+from server.services.canon_sync import parse_foreshadow_md
+
+GENERATED_BY = "round5-deterministic-archive"
 
 
 def _now() -> str:
@@ -122,11 +124,8 @@ def _times(text: str) -> tuple[str, str]:
 
 def _foreshadows(text: str) -> list[dict]:
     out: list[dict] = []
-    for line in text.splitlines():
-        m = re.match(r"^\s*[-*]\s*(F\d+)\s*[：:、.\s]\s*(.*)$", line)
-        if not m:
-            continue
-        fid, body = m.group(1), m.group(2).strip()
+    for item in parse_foreshadow_md(text):
+        fid, body = item["id"], item["body"]
         chs = [int(x) for x in re.findall(r"第\s*(\d+)\s*章", body)]
         planted = 0
         pm = re.search(r"第\s*(\d+)\s*章\s*埋", body)
@@ -148,7 +147,71 @@ def _foreshadows(text: str) -> list[dict]:
             "planted_chapter": planted,
             "planned_recover_chapter": recover,
             "status": status,
+            # 为空正文行保留条目，不伪造成“全文”
+            "empty": not bool(body),
         })
+    return out
+
+
+def _plain_md(text: str) -> str:
+    """去掉 markdown 强调/链接/列表符，避免 `**身份**：` 这种原文漏进卡片。"""
+    s = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"\*\*|__|`", "", s)
+    s = re.sub(r"^[\s>*+\-]+", "", s)
+    s = re.sub(r"^\d+[.、)]\s*", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _clean_desc(text: str, limit: int = 80) -> str:
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    s = _plain_md(lines[0]) if lines else ""
+    # 角色卡常见开头是字段名/年龄：`- 身份：29 岁...`；去掉字段标签，
+    # 不要把“身份：身份：”这种重复带进档案。
+    s = re.sub(r"^(?:身份|定位|职业|年龄|外貌|性格|与书店的关系|关系|禁忌/软肋|软肋|核心欲望)[：:]\s*", "", s)
+    s = re.sub(r"^\d{1,3}[，,]\s*", "", s)
+    return s[:limit]
+
+
+def _identity_of(text: str) -> str:
+    s = _clean_desc(text, limit=120)
+    parts = [p.strip() for p in re.split(r"[，,。；;]", s) if p.strip()]
+    # 跳过“29 岁”“约 50 岁”这类年龄，优先职业/身份描述
+    for p in parts:
+        if not re.fullmatch(r"(?:约\s*)?\d{1,3}\s*岁?", p):
+            return p[:60]
+    return (parts[0] if parts else "")[:60]
+
+
+def _cast_role(text: str) -> str:
+    """本章作用优先取“与书店的关系/本章作用”字段，其次取首行。"""
+    for line in text.splitlines():
+        raw = _plain_md(line)
+        if not raw:
+            continue
+        if re.match(r"^(?:与书店的关系|本章作用|作用)[：:]", raw):
+            return _clean_desc(raw, limit=80)
+    return _clean_desc(text, limit=80)
+
+
+CHANGE_CUE_RE = re.compile(
+    r"变得|开始|决定|发现|知道|意识到|不再|终于|第一次|选择|承认|答应|拒绝|"
+    r"怀疑|相信|害怕|担心|愤怒|沉默|离开|回来|拿到|失去|看见|看到|听见|"
+    r"说出|告诉|想起|忘记|学会|出现|问起|答应"
+)
+
+
+def _change_sentences(text: str, name: str, limit: int = 3) -> list[str]:
+    """从正文里提取“角色 + 变化动词”的句子；抽不到就返回空，不拿次数冒充。"""
+    out: list[str] = []
+    for raw in re.split(r"(?<=[。！？!?；;])\s*|\n+", text):
+        s = _plain_md(raw)
+        if name and name in s and CHANGE_CUE_RE.search(s):
+            s = s.strip("。！？!?；; ")
+            if s and s not in out:
+                out.append(s[:100])
+        if len(out) >= limit:
+            break
     return out
 
 
@@ -156,10 +219,9 @@ def _cast_table(chapter_no: int, text: str, chars: dict[str, str], chapter_rel: 
     present = [name for name in chars if name and name in text]
     rows = []
     for i, name in enumerate(present):
-        desc = " ".join(chars[name].splitlines()).strip()
-        desc = re.sub(r"^[-*0-9.、\s]+", "", desc)[:80]
+        desc = _cast_role(chars[name])
         level = "A" if i == 0 else "B"
-        rows.append(f"| {name} | {level} | {desc} |")
+        rows.append(f"| {name} | {level} | {desc or '（角色卡无描述）'} |")
     lines = [
         f"# 第{chapter_no:02d}章 出场人物",
         "",
@@ -218,13 +280,15 @@ def build_archive(root: Path) -> dict:
             hits = text.count(name)
             if not hits:
                 continue
-            desc = " ".join(chars[name].splitlines()).strip()
-            identity = re.split(r"[，,。；;]", re.sub(r"^[-*0-9.、\s]+", "", desc))[0][:60]
+            identity = _identity_of(chars[name])
+            changes = _change_sentences(text, name)
+            condition = changes[0] if changes else "本章仅出场，未提取到明确处境变化"
             state.setdefault(name, []).append({
                 "chapter": no,
                 "state": {
                     "identity": identity,
-                    "condition": f"第{no}章出场 {hits} 次",
+                    "condition": condition,
+                    "changes": changes,
                     "knows": [],
                 },
                 "source": src,

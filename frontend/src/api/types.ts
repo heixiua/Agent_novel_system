@@ -168,7 +168,13 @@ export type OutlineBoardVolume = {
   volume_no: number;
   name: string;
   summary: string;
-  meta: { chapters: number; target_words: number | null; target_chapters: number | null; cards: number };
+  meta: {
+    chapters: number;
+    body_chapters?: number;
+    target_words: number | null;
+    target_chapters: number | null;
+    cards: number;
+  };
   expand_content: string;
   cards: OutlineBoardCard[];
 };

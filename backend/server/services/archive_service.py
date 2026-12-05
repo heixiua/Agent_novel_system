@@ -127,6 +127,9 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
                 if isinstance(st, dict):
                     bits = []
                     for k in ("identity", "condition"):
+                        if k == "condition" and st.get("changes"):
+                            # 变化句单独进“变化”段，避免状态/变化重复同一句
+                            continue
                         v = _flat(st.get(k))
                         if v:
                             bits.append(f"{'身份' if k == 'identity' else '处境'}：{v}")
@@ -135,22 +138,12 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
                         bits.append("已知：" + _flat(knows))
                     if bits:
                         state_lines.append(f"{name} — " + "｜".join(bits))
-                # 变化：对比上一章同角色
-                prev = None
-                for rec2 in arr:
-                    try:
-                        if int(rec2.get("chapter") or 0) == chapter_no - 1:
-                            prev = rec2.get("state") or {}
-                    except (TypeError, ValueError):
-                        continue
-                if isinstance(prev, dict) and isinstance(st, dict):
-                    diffs = []
-                    for k in ("identity", "condition"):
-                        a, b = _flat(prev.get(k)), _flat(st.get(k))
-                        if a != b:
-                            diffs.append(f"{k}：{a or '—'} → {b or '—'}")
-                    if diffs:
-                        change_lines.append(f"{name} — " + "；".join(diffs))
+                # 变化：优先用正文提取到的真实变化句；不再拿“出场次数”冒充处境变化
+                cur_changes = st.get("changes") if isinstance(st, dict) else None
+                if isinstance(cur_changes, list) and cur_changes:
+                    change_lines.append(
+                        f"{name} — 第{ch}章：" + "；".join(str(x) for x in cur_changes[:3])
+                    )
         if state_lines:
             sections.append({"tag": "状态", "text": "\n".join(state_lines), "source": "canon/character_state.json"})
             sources.append("character_state.json")
@@ -214,7 +207,7 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
             sections.append(
                 {"tag": "关系", "text": "\n".join(rows), "source": f"canon/chapter_cast_第{chapter_no:02d}章.md"}
             )
-            sources.append(f"chapter_cast_第{chapter_no:02d}.md")
+            sources.append(f"chapter_cast_第{chapter_no:02d}章.md")
 
     # ---------- ⑥ 数值与物品（canon/items.json 本章相关） ----------
     item_lines = _items_for(book_root, chapter_no=chapter_no)
@@ -263,6 +256,8 @@ def build_character_archive(book_root: Path, name: str, upto_chapter: int | None
                 subject_state = {"chapter": last_ch, "state": last_st}
                 bits = []
                 for k, label in (("identity", "身份"), ("condition", "处境")):
+                    if k == "condition" and last_st.get("changes"):
+                        continue
                     v = _flat(last_st.get(k))
                     if v:
                         bits.append(f"{label}：{v}")
@@ -279,15 +274,13 @@ def build_character_archive(book_root: Path, name: str, upto_chapter: int | None
                     )
                     sources.append("character_state.json")
 
-                # 变化：逐章 diff
+                # 变化：逐章展示正文提取到的真实变化句；没有就不写，不用次数凑
                 diffs = []
-                for i in range(1, len(recs)):
-                    ch0, s0 = recs[i - 1]
-                    ch1, s1 = recs[i]
-                    for k, label in (("identity", "身份"), ("condition", "处境")):
-                        a, b = _flat(s0.get(k)), _flat(s1.get(k))
-                        if a != b:
-                            diffs.append(f"第{ch1}章 {label}：{a or '—'} → {b or '—'}")
+                for ch1, s1 in recs:
+                    changes = s1.get("changes") if isinstance(s1, dict) else None
+                    if isinstance(changes, list):
+                        for c in changes[:3]:
+                            diffs.append(f"第{ch1}章：{c}")
                 if diffs:
                     sections.append(
                         {"tag": "变化", "text": "\n".join(diffs[:20]), "source": "canon/character_state.json"}

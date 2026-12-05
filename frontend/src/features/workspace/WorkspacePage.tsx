@@ -346,10 +346,14 @@ export function WorkspacePage({ user }: { user: User }) {
     preview?: string;
     issues?: { level: string; type?: string; quote?: string; why: string; fix?: string }[];
     gates?: {
-      ok: boolean;
-      all_available: boolean;
-      problems: string[];
-      results: Record<string, unknown>;
+      ok?: boolean;
+      all_available?: boolean;
+      problems?: string[];
+      verdict?: string;
+      verdict_cn?: string;
+      effective_p1?: number;
+      p2_gate?: number;
+      results?: Record<string, unknown>;
     } | null;
   } | null>(null);
   const [genPanelOpen, setGenPanelOpen] = useState(false);
@@ -466,7 +470,7 @@ export function WorkspacePage({ user }: { user: User }) {
         summary: (res.summary as string | undefined) ?? "",
         preview: (res.preview as string | undefined) ?? "",
         issues: (res.issues as { level: string; why: string }[] | undefined) ?? [],
-        gates: null,  // 异步结果里不带完整 gates，需要时再单独查
+        gates: (res.gates as NonNullable<typeof genResult>["gates"]) ?? null,
       });
       // 用户已经切到别的章：明说结果属于哪一章，别让他以为当前章写好了
       if (activeChRef.current !== chapter) {
@@ -803,11 +807,18 @@ export function WorkspacePage({ user }: { user: User }) {
     try {
       const r = await api.createChapter(bookId, n, "", "");
       await reloadChapters();
-      setActiveCh(n);
+      // 建章后必须主动拉正文：只 setActiveCh 会让中间区停在“正在载入…”
+      // （旧稿丢了，新文件明明是空的）。这里清掉上一章状态再 hydrate。
+      const created = r.chapter.number ?? n;
+      setActiveCh(created);
+      setTextChapter(null);
       setText("");
       setDirty(false);
       setMode("write");
-      setMsg(`已新建第 ${r.chapter.number} 章`);
+      setOutline(null);
+      setAsset(null);
+      await hydrateChapter(created);
+      setMsg(`已新建第 ${created} 章`);
     } catch (e) {
       const text = e instanceof Error ? e.message : "新建章节失败";
       // 「第 N 章已存在」说明磁盘上有、列表没同步 → 必须重拉列表，否则用户看不见那章
@@ -1477,9 +1488,15 @@ export function WorkspacePage({ user }: { user: User }) {
                   query={assetQ}
                   onQueryChange={setAssetQ}
                   onSelect={(a) => {
-                    if (a.kind === "suspense") setSuspenseTarget({ asset: a });
+                    // 共享 canon md 的卡（设定/角色/伏笔）统一走只读全文编辑器。
+                    // 角色/悬念专用编辑器只服务 characters.json / foreshadow.json
+                    // 这类结构化数据，不能拿空表单去接 md 卡。
+                    const rel = (a.rel_path || "").replace(/\\/g, "/");
+                    const sharedMd = ["canon/设定.md", "canon/角色.md", "canon/伏笔.md"].includes(rel);
+                    if (sharedMd) setEditorTarget({ asset: a, kind: a.kind });
+                    else if (a.kind === "suspense") setSuspenseTarget({ asset: a });
                     else if (a.kind === "character") setCharacterTarget({ asset: a });
-                    else setEditorTarget({ asset: a });
+                    else setEditorTarget({ asset: a, kind: a.kind });
                   }}
                   onCreate={(kind) => {
                     if (kind === "suspense") setSuspenseTarget({ asset: null });
@@ -2067,23 +2084,36 @@ export function WorkspacePage({ user }: { user: User }) {
                         </div>
                       )}
                       {genResult && (
-                        <div className="flex w-full flex-wrap items-center gap-2">
+                        <div className="flex w-full flex-wrap items-start gap-2">
                           <span className="whitespace-nowrap text-xs text-ink-3">
                             {genResult.words} 字 · {genResult.model}
                           </span>
-                          <span
-                            className={
-                              "whitespace-nowrap rounded px-1.5 py-0.5 text-2xs " +
-                              (genResult.pass ? "bg-active text-accent" : "bg-line/60 text-danger")
-                            }
-                          >
-                            {genResult.pass
-                              ? "质检通过"
-                              : `质检未通过（P1 ${genResult.p1 ?? "?"}）`}
-                          </span>
-                          <span className="whitespace-nowrap text-2xs text-ink-3">
-                            P2 {genResult.p2 ?? 0} 条
-                          </span>
+                          <div className="grid min-w-[300px] flex-1 grid-cols-2 gap-1.5 text-2xs" data-testid="quality-two-track">
+                            <div className="rounded-[5px] bg-well/55 px-2 py-1.5">
+                              <div className="text-ink-3">LLM 质检</div>
+                              <div className={genResult.pass ? "text-accent" : "text-danger"}>
+                                {genResult.pass ? "通过" : "未通过"} · P1 {genResult.p1 ?? "?"} · P2 {genResult.p2 ?? 0}
+                              </div>
+                            </div>
+                            <div className="rounded-[5px] bg-well/55 px-2 py-1.5">
+                              <div className="text-ink-3">机检 gates</div>
+                              {(() => {
+                                const g = genResult.gates;
+                                if (!g) return <div className="text-ink-3">未返回</div>;
+                                const pc = (g.results?.positive_check ?? {}) as {
+                                  result?: { level?: string }[];
+                                };
+                                const items = Array.isArray(pc.result) ? pc.result : [];
+                                const p1 = Number(g.effective_p1 ?? items.filter((i) => String(i.level).toUpperCase() === "P1").length);
+                                const p2 = Number(g.p2_gate ?? items.filter((i) => String(i.level).toUpperCase() === "P2").length);
+                                return (
+                                  <div className={p1 > 0 ? "text-danger" : "text-accent"}>
+                                    {g.verdict_cn || g.verdict || "已运行"} · P1 {p1} · P2 {p2}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -2175,9 +2205,9 @@ export function WorkspacePage({ user }: { user: User }) {
                               <span className={wr.drift_count ? "text-danger" : "text-accent"}>
                                 区间漂移 {wr.drift_count ?? 0}
                               </span>
-                              {genResult.gates.problems?.length > 0 && (
+                              {(genResult.gates.problems?.length ?? 0) > 0 && (
                                 <span className="text-danger">
-                                  异常：{genResult.gates.problems.join("；")}
+                                  异常：{(genResult.gates.problems ?? []).join("；")}
                                 </span>
                               )}
                             </>

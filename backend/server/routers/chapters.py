@@ -71,16 +71,51 @@ def _chapter_dict(c: Chapter) -> dict:
     }
 
 
+def _title_from_outline(root: Path, number: int) -> str:
+    """从 canonical 章纲卡标题回填章名；找不到返回空，不编“未命名”。"""
+    p = root / "outlines" / "02_章纲卡" / f"第{number:02d}章.md"
+    if not p.is_file():
+        return ""
+    try:
+        from server.routers.outlines import parse_card
+
+        big = str(parse_card(p.read_text(encoding="utf-8", errors="replace")).get("big_title") or "")
+    except Exception:
+        return ""
+    big = re.sub(r"^章纲卡\s*[·・]\s*", "", big).strip()
+    m = re.search(r"第\s*0*\d+\s*章\s*[《<·・]?\s*([^》>\n]+)", big)
+    if not m:
+        return ""
+    title = re.sub(r"[（(][^）)]*[）)]$", "", m.group(1)).strip(" ·-—")
+    return title[:200]
+
+
+async def _fill_missing_titles(session: AsyncSession, book: Book, rows: list[Chapter]) -> bool:
+    """列表读取时回填老数据的空标题（文件是章纲卡真源）。返回是否改了 DB。"""
+    changed = False
+    for c in rows:
+        if (c.title or "").strip():
+            continue
+        t = _title_from_outline(Path(book.content_root), c.number)
+        if t:
+            c.title = t
+            changed = True
+    if changed:
+        await session.commit()
+    return changed
+
+
 @router.get("/{book_id}/chapters")
 async def list_chapters(
     book_id: str,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    await _own_book(book_id, user, session)
+    book = await _own_book(book_id, user, session)
     rows = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.number))
     ).scalars().all()
+    await _fill_missing_titles(session, book, list(rows))
     return {"ok": True, "chapters": [_chapter_dict(c) for c in rows]}
 
 
@@ -215,7 +250,7 @@ async def create_chapter(
     ch = Chapter(
         book_id=book_id,
         number=body.number,
-        title=body.title,
+        title=(body.title or "").strip() or _title_from_outline(Path(book.content_root), body.number),
         rel_path=rel,
         md5=_md5(body.text),
         word_count=_count_words(body.text),

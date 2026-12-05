@@ -50,6 +50,8 @@ def record(
         "estimated": bool(result.get("estimated")),
         "degraded": bool(result.get("degraded")),
         "error": (result.get("error") or "")[:200],
+        "error_code": (result.get("error_code") or "")[:80],
+        "auth_error": bool(result.get("auth_error")),
     }
     line = json.dumps(row, ensure_ascii=False)
     try:

@@ -282,7 +282,9 @@ export function OutlineBoard({
 
               {/* 元信息：正文 N章 | 目标 X字·Y章（真源没标时显示"未标"，不编造 0） | 章纲 N个 */}
               <p className="mt-1 text-2xs text-ink-3">
-                正文 {v.meta?.chapters ?? 0}章
+                {v.volume_no === 0
+                  ? `未归卷正文 ${v.meta?.body_chapters ?? v.meta?.chapters ?? 0}章`
+                  : `正文 ${v.meta?.body_chapters ?? v.meta?.chapters ?? 0}章`}
                 {" · "}{v.meta?.target_words && v.meta?.target_chapters
                   ? `目标 ${v.meta.target_words.toLocaleString()}字·${v.meta.target_chapters}章`
                   : "目标未标"}

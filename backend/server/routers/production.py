@@ -394,6 +394,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             return {"_failed": True, "error": "用户不存在"}
 
         llm_service.set_user_context(user.id)
+        llm_service.set_book_context(book_id)
         # P1-04：清洁机没有凭证时，任务里也先给可操作的提示，不产生“全部档位失败”的红记录
         ready = await llm_service.generation_readiness(user.id, "writer")
         if not ready.get("ready"):
@@ -520,6 +521,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 for i in (check.get("issues") or [])[:20]
             ],
             "gates_available": gates.get("all_available"),
+            # 与草稿 JSON 同一份 gates：前端不再显示一个“另一套”计数
+            "gates": gates,
         }
         if hooks.cancelled():
             return _cancel_and_cleanup("用户取消（记结果前）")
@@ -631,6 +634,7 @@ async def generate_chapter_route(
     await quota_service.assert_quota(session, user)
 
     _ls.set_user_context(user.id)  # 让 _chat 读到该用户为各 role 配的温度
+    _ls.set_book_context(book_id)
     await _ensure_model_ready(user, "writer")
     from lib.models import Task, TaskEvent
     from server.services import llm_service, idempotency_service as idem
@@ -926,6 +930,7 @@ async def ai_text_task(
     prompt = tpl.format(text=body.text[:40000], instruction=body.instruction or "按你的判断处理这段正文")
 
     llm_service.set_user_context(user.id)
+    llm_service.set_book_context(book_id)
     # 复用已有角色（不做去AI味专用角色，避免改动角色体系）：去AI味用 writer 的低温柔性
     role = "writer"
     model = await llm_service.resolve_model_for_role(user.id, role)
