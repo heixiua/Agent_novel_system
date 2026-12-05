@@ -55,9 +55,11 @@
    "provider": "subscription-workbuddy",
    "model": "deepseek-v4.1-flash",
    "models": ["deepseek-v4.1-flash", "glm-5.3-flash", "deepseek-v4-pro", "glm-5.3", "kimi-k3-1"],
-   "status": "已接（独立进程可用）",
+   "status": "本机开发通道（交付构建不启用）",
+   "distribution": "dev-only",
    "base": "https://copilot.tencent.com/v2/chat/completions",
-   "note": "2026-12-01 实证推翻旧结论：凭证是 DSH_HOME/workbuddy-vault/cn/*.json 里的明文 JWT，独立 Python 进程直连网关（stream=true）即可用，实测 deepseek-v4.1-flash 返回正常、0.64s、5 账号（4 可用 1 限流）轮转。实现见 engine/subscription_client.py。**注意：hy4free/hy3 免费档是 DSH 内置账号的，扫码账号网关不提供（11102）**。积分为订阅制，按平台规则扣减。"
+   "base_url": "https://copilot.tencent.com/v2/chat/completions",
+   "note": "发布决策 C：凭证是本机 DSH_HOME/workbuddy-vault 的明文 JWT（多账号轮转），不是 WorkBuddy 对 MoAn 的 OAuth 授权。交付构建不进默认链、设置页不展示；仅 MOAN_ENABLE_WORKBUDDY=1 的本机开发/本人明确授权场景启用。独立 Python 进程直连网关（stream=true），实测 deepseek-v4.1-flash 可用。"
   },
   "web_gateway": {
    "base_url": "http://127.0.0.1:8770/webai/v1",
@@ -83,11 +85,12 @@
  },
  "role_temperature": {"writer": 0.8, "qc": 0.2, "researcher": 0.3, "control": 0.2},
  "fallback_chain": ["agnes", "amd"],
+ "fallback_chain_note": "交付默认 API 链 = Agnes → AMD，与 engine/api_client.py 的 default_tiers() 同源；WorkBuddy 是 dev-only（MOAN_ENABLE_WORKBUDDY=1 才进链），不在这里。",
  "operating_mode": {
   "primary": "会话级（DSH 会话，人在电脑前时用，走 WorkBuddy 积分/模型）",
   "fallback": "API 级（novel_engine，人不在电脑前时无人值守跑；Agnes 主档不够降 AMD）",
   "handoff": "Agnes 额度不够 → 由会话级接手；两套共用同一书库文件为真源"
  },
  "amd_note": "AMD base=https://developer.amd.com.cn/radeon/api/v1；三模型 Qwen3-27B/Gemma-4-31B-IT/DeepSeek-V4-Flash-0731；偶发乱码，输出守卫命中自动重试。",
- "note": "降级链 Agnes→AMD（用户2026-11-22定）。workbuddy不进链（独立进程不可用）。"
+ "note": "默认 API 降级链 Agnes→AMD（用户2026-11-22定）。WorkBuddy 不在交付默认链：它是本机 DSH vault 明文 JWT 通道，仅 MOAN_ENABLE_WORKBUDDY=1 的本机开发/本人授权时启用（发布决策 C）。"
 }

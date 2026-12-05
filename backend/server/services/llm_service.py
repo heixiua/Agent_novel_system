@@ -277,6 +277,7 @@ def _tier_for_model(model: str) -> list[dict] | None:
                 "model": model,
                 "keys": [],
                 "api_key": raw_key,
+                "custom": True,  # 本地 Ollama 允许不带 Key；不能按“缺密钥”判不可用
             }]
 
     p = Path(cfg.config_path) / "providers.json"
@@ -301,6 +302,29 @@ def _tier_for_model(model: str) -> list[dict] | None:
                 "keys": [],
                 "special": "web_gateway",
             }]
+        if pid == "workbuddy":
+            # 发布决策 C：交付构建不把旧设置里的 WorkBuddy 模型接回 vault。
+            # 未显式 MOAN_ENABLE_WORKBUDDY=1 时当作不存在，回落默认链。
+            if not workbuddy_enabled():
+                continue
+            # P1-03：旧代码只取 base_url/key_envs，workbuddy 配置用的是 base，
+            # 结果 base=""、keys=[]，丢了 special 标记 → 被当普通 API 档 skip:"无密钥"。
+            # 这里显式保留 special + model，base 兼容 base / base_url 两种写法。
+            # 只匹配本档模型，不能把任意模型都吸到 workbuddy（会把自定义模型吞掉）。
+            wb_names = []
+            if pv.get("model"):
+                wb_names.append(str(pv["model"]))
+            wb_names.extend(str(m) for m in (pv.get("models") or []))
+            if model not in wb_names:
+                continue
+            return [{
+                "name": pid,
+                "base": pv.get("base") or pv.get("base_url") or "",
+                "base_env": pv.get("base_url_env") or "",
+                "model": model,
+                "keys": [],
+                "special": "workbuddy",
+            }]
         names = []
         if pv.get("model"):
             names.append(str(pv["model"]))
@@ -315,6 +339,121 @@ def _tier_for_model(model: str) -> list[dict] | None:
             "keys": list(pv.get("key_envs") or []),
         }]
     return None
+
+
+# ---------------- 模型可用性（P1-04 清洁机引导） ----------------
+
+def _providers_cfg() -> dict:
+    """读 providers.json（失败返回空 dict，不抛）。"""
+    try:
+        p = Path(settings.config_path) / "providers.json"
+        return json.loads(p.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return {}
+
+
+def workbuddy_enabled() -> bool:
+    """交付构建默认关闭；只有显式 MOAN_ENABLE_WORKBUDDY=1 才允许本机 WorkBuddy 档。"""
+    import os
+
+    return os.environ.get("MOAN_ENABLE_WORKBUDDY", "").strip() == "1"
+
+
+def workbuddy_accounts() -> int:
+    """本机 vault 里可用的 WorkBuddy 账号数（只数个数，不读 token 内容）。"""
+    if not workbuddy_enabled():
+        return 0
+    try:
+        import subscription_client as SC  # type: ignore
+
+        return len(SC.available_accounts())
+    except Exception:
+        return 0
+
+
+def _load_env() -> dict:
+    try:
+        from api_client import load_env  # type: ignore
+
+        return load_env()
+    except Exception:
+        return {}
+
+
+def tier_available(tier: dict, env: dict) -> tuple[bool, str]:
+    """单个档位是否真的能发请求。返回 (可用, 不能用的原因)。"""
+    if tier.get("special") == "workbuddy":
+        if not workbuddy_enabled():
+            return False, "WorkBuddy 档未启用（交付构建默认关闭）"
+        n = workbuddy_accounts()
+        if n <= 0:
+            return False, "WorkBuddy 未授权：本机没有可用凭证"
+        return True, ""
+    if tier.get("special") == "web_gateway":
+        return True, ""
+    if tier.get("custom"):
+        if not tier.get("base"):
+            return False, "没有 base_url"
+        return True, ""  # 本地 Ollama / 免鉴权网关可以没有 Key
+    if tier.get("api_key"):
+        if not tier.get("base"):
+            return False, "没有 base_url"
+        return (True, "") if tier["api_key"] else (False, "没有 Key")
+    keys = [k for k in (tier.get("keys") or []) if env.get(k)]
+    if not keys:
+        return False, "缺密钥"
+    base = tier.get("base") or (env.get(tier.get("base_env", ""), "") if tier.get("base_env") else "")
+    if not base:
+        return False, "缺 base_url"
+    return True, ""
+
+
+def model_ready(model: str, env: dict | None = None) -> tuple[bool, str]:
+    """用户选的某个模型是否能真实调用（含自定义模型 / WorkBuddy 启用态）。"""
+    if not model:
+        return False, "没选模型"
+    env = env if env is not None else _load_env()
+    tiers = _tier_for_model(model) or []
+    if not tiers:
+        return False, f"模型不在可用清单：{model}"
+    ok, why = tier_available(tiers[0], env)
+    return ok, why
+
+
+async def generation_readiness(user_id: str, role: str = "writer") -> dict:
+    """生成前的模型可用性快照（P1-04）。
+
+    - 用户为该 role 选了模型：只检查这个模型
+    - 没选：检查默认 API 链（Agnes → AMD；WorkBuddy 仅开启时）
+    返回 {ready, source, model, channels, hint}
+    """
+    env = _load_env()
+    model = await resolve_model_for_role(user_id, role)
+    channels: list[dict] = []
+    if model:
+        ok, why = model_ready(model, env)
+        channels.append({"name": "自定义/指定模型", "model": model, "ready": ok, "why": why})
+        ready = ok
+        source = "user_model"
+    else:
+        try:
+            from api_client import default_tiers  # type: ignore
+
+            tiers = default_tiers()
+        except Exception:
+            tiers = []
+        ready = False
+        for t in tiers:
+            ok, why = tier_available(t, env)
+            channels.append({"name": t.get("name", ""), "model": t.get("model", ""),
+                             "ready": ok, "why": why})
+            ready = ready or ok
+        source = "default_chain"
+    hint = "" if ready else (
+        "还没有可用的模型通道。去 设置 → 模型配置 填自己的 BaseURL / 模型 / Key"
+        "（或本地 Ollama：http://127.0.0.1:11434/v1），保存后即可生成。"
+    )
+    return {"ready": ready, "source": source, "model": model, "channels": channels, "hint": hint}
 
 
 async def resolve_model_for_role(user_id: str, role: str) -> str:

@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -61,8 +63,19 @@ def _classify_setting_key(key: str) -> tuple[str, str]:
     return "invalid", "不认识的设置项（只接受 model.<身份> / temp.<身份>）"
 
 
+def _workbuddy_enabled() -> bool:
+    import os
+
+    return os.environ.get("MOAN_ENABLE_WORKBUDDY", "").strip() == "1"
+
+
 def _load_model_catalog() -> dict:
-    """读 providers.json，返回 {roles, models:[{provider,model,label}], fallback_chain}。"""
+    """读 providers.json，返回 {roles, models:[{provider,model,label}], fallback_chain}。
+
+    P1-04/发布决策 C：`distribution=dev-only` 的 provider（WorkBuddy）在交付构建里
+    不进清单——设置页看不到、选不到，避免“选了必失败”。本机开发显式
+    MOAN_ENABLE_WORKBUDDY=1 才展示。
+    """
     p = Path(cfg.config_path) / "providers.json"
     if not p.is_file():
         return {"roles": {}, "models": [], "fallback_chain": []}
@@ -73,6 +86,8 @@ def _load_model_catalog() -> dict:
     models: list[dict[str, str]] = []
     groups: list[dict] = []
     for pid, pv in providers.items():
+        if pv.get("distribution") == "dev-only" and not _workbuddy_enabled():
+            continue
         candidates: list[str] = []
         if pv.get("model"):
             candidates.append(str(pv["model"]))
@@ -89,11 +104,14 @@ def _load_model_catalog() -> dict:
             "label": p_labels.get(pid, pid),
             "models": group_models,
         })
+    chain = data.get("fallback_chain") or []
     return {
         "roles": {k: v for k, v in AGENT_ROLES.items()},
         "models": models,
         "groups": groups,
-        "fallback_chain": data.get("fallback_chain") or [],
+        "fallback_chain": chain,
+        # P2-15：显示名与 id 同源，设置页不再出现“agnes → amd”这种开发代号
+        "fallback_chain_labels": [p_labels.get(x, x) for x in chain],
         "role_temperature": data.get("role_temperature") or {},
     }
 
@@ -118,6 +136,18 @@ async def available_models(
             cat["models"].append(m)
         cat["groups"] = list(cat.get("groups") or []) + list(by_prov.values())
     return {"ok": True, **cat}
+
+
+@router.get("/model-readiness")
+async def model_readiness(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """P1-04：生成前模型可用性。前端用它显示「先配置模型」引导。"""
+    from server.services import llm_service
+
+    r = await llm_service.generation_readiness(user.id, "writer")
+    return {"ok": True, **r}
 
 
 @router.get("")
@@ -275,6 +305,37 @@ async def list_custom_models(
     return {"ok": True, "items": out}
 
 
+def _check_base_url(base_url: str) -> str:
+    """Base URL 合法性；返回错误文案，合法返回空串。"""
+    u = (base_url or "").strip()
+    if not u:
+        return "Base URL 不能为空（本地模型可填 http://127.0.0.1:11434/v1）"
+    try:
+        p = urlparse(u)
+    except Exception:
+        return f"Base URL 解析失败：{u}"
+    if p.scheme not in ("http", "https"):
+        return f"Base URL 必须是 http/https 开头（当前：{u}）"
+    if not p.netloc:
+        return f"Base URL 缺少主机名（当前：{u}）"
+    return ""
+
+
+def _probe_custom(base_url: str, api_key: str) -> dict:
+    """保存前探测 /models（3–5s）。返回 {verified, note, status, code}。"""
+    from api_client import probe_openai_endpoint  # type: ignore
+
+    r = probe_openai_endpoint(base_url, api_key, timeout=4.0)
+    if r["status"] == "ok":
+        return {"verified": True, "status": "ok",
+                "note": f"已验证：{r.get('detail', 'HTTP 200')}", "code": r.get("code", 200)}
+    if r["status"] == "auth":
+        return {"verified": False, "status": "auth",
+                "note": f"认证失败：Key 无效或无权限（{r.get('detail', '')}）", "code": r.get("code", 401)}
+    return {"verified": False, "status": r["status"],
+            "note": f"未验证（{r.get('detail', '连接失败')}），生成时可能失败", "code": r.get("code", 0)}
+
+
 @router.post("/custom-models")
 async def add_custom_model(
     body: CustomModelIn,
@@ -286,7 +347,23 @@ async def add_custom_model(
     items = await _load_custom(user.id, session)
     if any(it.get("provider") == body.provider and it.get("model") == body.model for it in items):
         raise HTTPException(status_code=400, detail="同 provider 下已存在同名模型")
+
+    # P2-14：不能把错误 URL / 错误 Key 静默当成功。
+    bad = _check_base_url(body.base_url)
+    if bad:
+        raise HTTPException(status_code=400, detail=bad)
+    probe = {"verified": False, "status": "skipped", "note": "未验证（没填 Key，按本地/免鉴权通道保存）", "code": 0}
+    if body.api_key or body.base_url:
+        probe = _probe_custom(body.base_url.strip(), body.api_key.strip())
+        if probe["status"] == "auth":
+            raise HTTPException(status_code=400, detail=probe["note"])
+
     data = body.model_dump()
+    data["base_url"] = body.base_url.strip()
+    data["verified"] = bool(probe["verified"])
+    data["verify_note"] = probe["note"]
+    data["verify_status"] = probe["status"]
+    data["verified_at"] = datetime.now().isoformat(timespec="seconds")
     # api_key 用 DPAPI 加密存储（豆包审查 B-P0）
     if data.get("api_key"):
         data["api_key"] = secret_store.encrypt(data["api_key"])
@@ -294,6 +371,8 @@ async def add_custom_model(
     await _save_custom(user.id, items, session)
     await session.flush()
     return {"ok": True, "count": len(items),
+            "verified": data["verified"], "verify_note": data["verify_note"],
+            "verify_status": probe["status"],
             "key_encrypted": secret_store.is_encrypted(data.get("api_key", ""))}
 
 

@@ -14,18 +14,39 @@ type Catalog = {
   models: { provider: string; model: string; label: string }[];
   groups?: { id: string; label: string; models: { provider: string; model: string; label: string }[] }[];
   fallback_chain: string[];
+  fallback_chain_labels?: string[];
   role_temperature: Record<string, number>;
 };
+
+type Readiness = {
+  ready: boolean;
+  source: string;
+  model: string;
+  channels: { name: string; model: string; ready: boolean; why: string }[];
+  hint: string;
+};
+
+type CustomModel = {
+  provider: string; model: string; label: string; base_url: string; kind: string; has_key: boolean;
+  verified?: boolean; verify_note?: string; verify_status?: string; verified_at?: string;
+};
+
+/** 常见供应商预设：一点就填 BaseURL + 模型，用户只补 Key（P1-04 清洁机 0→1）。 */
+const PRESETS: { id: string; label: string; provider: string; model: string; base_url: string; hint: string }[] = [
+  { id: "openai", label: "OpenAI 兼容", provider: "openai", model: "gpt-4o-mini", base_url: "https://api.openai.com/v1", hint: "任何兼容 /v1/chat/completions 的网关都行" },
+  { id: "deepseek", label: "DeepSeek", provider: "deepseek", model: "deepseek-chat", base_url: "https://api.deepseek.com/v1", hint: "国内直连，价格低" },
+  { id: "ollama", label: "本地 Ollama", provider: "ollama", model: "qwen3:8b", base_url: "http://127.0.0.1:11434/v1", hint: "本机跑，不要 Key，先 ollama serve" },
+];
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [customModels, setCustomModels] = useState<
-    { provider: string; model: string; label: string; base_url: string; kind: string; has_key: boolean }[]
-  >([]);
+  const [customModels, setCustomModels] = useState<CustomModel[]>([]);
   const [addingModel, setAddingModel] = useState(false);
   const [newModel, setNewModel] = useState({ provider: "", model: "", label: "", base_url: "", api_key: "" });
+  const [verifyNote, setVerifyNote] = useState("");
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [webBusy, setWebBusy] = useState("");  // AI 通道按钮的忙碌态
@@ -43,10 +64,13 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     let alive = true;
     (async () => {
       try {
-        const [c, s] = await Promise.all([api.getModelCatalog(), api.getSettings()]);
+        const [c, s, r] = await Promise.all([
+          api.getModelCatalog(), api.getSettings(), api.getModelReadiness().catch(() => null),
+        ]);
         if (!alive) return;
         setCatalog(c);
         setValues(s.values ?? {});
+        setReadiness(r);
       } catch (e) {
         if (alive) setErr(e instanceof Error ? e.message : "加载设置失败");
       }
@@ -76,9 +100,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   async function addCustomModel() {
     if (!newModel.provider.trim() || !newModel.model.trim()) return;
-    setErr(""); setMsg("");
+    setErr(""); setMsg(""); setVerifyNote("");
     try {
-      await api.addCustomModel({
+      const r = await api.addCustomModel({
         provider: newModel.provider.trim(),
         model: newModel.model.trim(),
         label: newModel.label.trim(),
@@ -87,10 +111,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       });
       setNewModel({ provider: "", model: "", label: "", base_url: "", api_key: "" });
       setAddingModel(false);
-      setMsg("已添加自定义模型");
+      setVerifyNote(r.verify_note || "");
+      setMsg(r.verified ? "已添加并验证通过" : "已添加（未验证，生成时可能失败）");
       await loadCustomModels();
-      const c = await api.getModelCatalog();
+      const [c, rd] = await Promise.all([api.getModelCatalog(), api.getModelReadiness().catch(() => null)]);
       setCatalog(c);
+      setReadiness(rd);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "添加失败");
     }
@@ -169,8 +195,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           (ignored.length ? `（跳过 ${ignored.length} 个系统内部键：${ignored.join("、")}）` : ""),
       );
       // 回读一次，保证界面显示的就是落库的值，不靠本地 state 猜
-      const s = await api.getSettings();
+      const [s, rd] = await Promise.all([api.getSettings(), api.getModelReadiness().catch(() => null)]);
       setValues(s.values ?? {});
+      setReadiness(rd);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存失败");
     } finally { setSaving(false); }
@@ -210,7 +237,27 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           </p>
         ) : (
           <>
-            <p className="ph-emboss mb-2">模型分配</p>
+            {/* P1-04：清洁机第一次打开，先告诉用户“为什么不能生成、去哪配” */}
+            {readiness && !readiness.ready && (
+              <div className="mb-4 rounded-[7px] bg-well/70 px-3 py-2.5" role="status">
+                <div className="text-xs text-ink">还没有可用的模型通道</div>
+                <p className="mt-1 text-2xs leading-relaxed text-ink-2">{readiness.hint}</p>
+                <button
+                  onClick={() => setAddingModel(true)}
+                  className="btn-primary mt-2 h-7 px-3 text-2xs"
+                >
+                  配置模型
+                </button>
+              </div>
+            )}
+            <div className="mb-2 flex items-baseline gap-2">
+              <p className="ph-emboss">模型分配</p>
+              {readiness?.ready && (
+                <span className="text-2xs text-ink-4">
+                  当前可用：{readiness.model || readiness.channels.find((c) => c.ready)?.name}
+                </span>
+              )}
+            </div>
             {/* 表头：角色 / 模型 / 温度。原来温度是挤在角色名下面的 48px 小框，
                 5 个角色各一个，看起来像一串坏掉的输入框。 */}
             <div className="model-grid mb-1">
@@ -259,7 +306,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               );
             })}
             <div className="mt-2 text-2xs text-ink-3">
-              降级链：{catalog.fallback_chain.join(" → ") || "未配置"}
+              降级链：{(catalog.fallback_chain_labels?.length ? catalog.fallback_chain_labels : catalog.fallback_chain).join(" → ") || "未配置"}
             </div>
 
             {/* 自定义模型（上线必备：用户自己加供应商/模型） */}
@@ -277,6 +324,22 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
               {addingModel && (
                 <div className="mb-2 space-y-2 rounded-[7px] bg-well/60 p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-2xs text-ink-4">预设</span>
+                    {PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        title={p.hint}
+                        onClick={() => setNewModel((v) => ({
+                          ...v, provider: p.provider, model: p.model, base_url: p.base_url,
+                          label: v.label || p.label,
+                        }))}
+                        className="btn-ghost h-6 px-2 text-2xs"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <input placeholder="供应商（如 mygw）" value={newModel.provider}
                       onChange={(e) => setNewModel((v) => ({ ...v, provider: e.target.value }))}
@@ -296,9 +359,16 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     className="field-xs w-full" />
                   <button onClick={() => void addCustomModel()}
                     className="btn-primary h-8 w-full text-2xs">
-                    保存
+                    测试并保存
                   </button>
+                  <p className="text-2xs leading-relaxed text-ink-4">
+                    保存前会请求一次 {"{BaseURL}"}/models：401/403 直接拒绝，连不上则标“未验证”但允许保存。
+                  </p>
                 </div>
+              )}
+
+              {verifyNote && (
+                <p className="mb-2 text-2xs leading-relaxed text-ink-2">{verifyNote}</p>
               )}
 
               {customModels.length === 0 ? (
@@ -312,6 +382,16 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                         {it.label || it.model}
                         <span className="ml-1 text-ink-4">({it.provider})</span>
                       </span>
+                      {it.verified === false && (
+                        <span className="shrink-0 text-2xs text-danger" title={it.verify_note || "保存时没连上，生成可能失败"}>
+                          未验证
+                        </span>
+                      )}
+                      {it.verified === true && (
+                        <span className="shrink-0 text-2xs text-accent" title={it.verify_note || "GET /models 已通过"}>
+                          已验证
+                        </span>
+                      )}
                       <button onClick={() => void removeCustomModel(it.provider, it.model)}
                         className="shrink-0 text-2xs text-ink-3 hover:text-danger">删除</button>
                     </div>

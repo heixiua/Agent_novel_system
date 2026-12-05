@@ -174,6 +174,8 @@ export function WorkspacePage({ user }: { user: User }) {
   const [wholeArchiveOpen, setWholeArchiveOpen] = useState(false);
   // 设置面板（不同 agent 用不同模型）
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // P1-04：模型是否可用（null=还没查完，不拦）
+  const [modelReady, setModelReady] = useState<boolean | null>(null);
   // 备份/恢复弹窗（审查 P2 #11：替代 window.prompt）
   const [backupOpen, setBackupOpen] = useState(false);
   // 用量统计（服务端账本；管理员可在此改额度）
@@ -267,6 +269,20 @@ export function WorkspacePage({ user }: { user: User }) {
     setSavePhase("idle");
   }, [activeCh]);
   useEffect(() => () => clearSaveTimer(), []);
+
+  // P1-04：进书/关设置后查一次模型可用性；设置里配好模型，关掉就能直接生成。
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const r = await api.getModelReadiness();
+        if (alive) setModelReady(!!r.ready);
+      } catch {
+        if (alive) setModelReady(null);
+      }
+    })();
+    return () => { alive = false; };
+  }, [bookId, settingsOpen]);
 
   const leftMin = vw < 1100 ? 180 : 196;  // 左栏随屏长：1440 → 320（马良真值），1920 → 340，2560 → 380。
   // 上限放开到 400，否则 27" 上拖不动（原来 min(360,...) 把上限焊死）。
@@ -383,6 +399,12 @@ export function WorkspacePage({ user }: { user: User }) {
     if (activeCh == null || genRunning) return;
     if (textChapter !== activeCh) {
       setErr("这一章正文还没加载完，先别生成（避免把别的章内容当上下文）");
+      return;
+    }
+    // P1-04：没配模型就别把用户送进一个注定失败的 15 分钟任务
+    if (modelReady === false) {
+      setErr("还没有可用的模型通道，先去设置里配置模型");
+      setSettingsOpen(true);
       return;
     }
     // P2-10：生成绑定在发起章。之后切章不改变归属，采纳也只回这一章。
@@ -1822,6 +1844,24 @@ export function WorkspacePage({ user }: { user: User }) {
                   </div>
                 </div>
               </header>
+
+              {/* P1-04：模型未配置时，常驻一条可点的提示，不等到点生成才报错 */}
+              {modelReady === false && (
+                <div className="reading-area shrink-0 pb-0">
+                  <div className="flex items-center gap-2 rounded-md bg-accent/10 px-3 py-1.5 text-[11px] text-ink-2" role="status">
+                    <IconInfo size={12} className="shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1">
+                      还没有可用的模型通道，生成会失败。填自己的 BaseURL / 模型 / Key，或本机 Ollama。
+                    </span>
+                    <button
+                      onClick={() => setSettingsOpen(true)}
+                      className="shrink-0 rounded px-1.5 py-0.5 text-accent transition-colors hover:bg-accent/10"
+                    >
+                      去配置
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* 未保存草稿提示（P2-02）：强杀/崩溃后进书先说明，别让用户以为稿子没了 */}
               {draftNotice > 0 && (

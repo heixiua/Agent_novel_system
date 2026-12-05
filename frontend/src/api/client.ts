@@ -388,17 +388,32 @@ export const api = {
       models: { provider: string; model: string; label: string }[];
       groups: { id: string; label: string; models: { provider: string; model: string; label: string }[] }[];
       fallback_chain: string[];
+      fallback_chain_labels?: string[];
       role_temperature: Record<string, number>;
     }>("/settings/models"),
   getSettings: () => request<{ ok: boolean; values: Record<string, string> }>("/settings"),
+  getModelReadiness: () =>
+    request<{
+      ok: boolean;
+      ready: boolean;
+      source: "user_model" | "default_chain";
+      model: string;
+      channels: { name: string; model: string; ready: boolean; why: string }[];
+      hint: string;
+    }>("/settings/model-readiness"),
   listCustomModels: () =>
     request<{
       ok: boolean;
-      items: { provider: string; model: string; label: string; base_url: string; kind: string; has_key: boolean }[];
+      items: {
+        provider: string; model: string; label: string; base_url: string; kind: string; has_key: boolean;
+        verified?: boolean; verify_note?: string; verify_status?: string; verified_at?: string;
+      }[];
     }>("/settings/custom-models"),
   addCustomModel: (body: {
     provider: string; model: string; label?: string; base_url?: string; api_key?: string; kind?: string;
-  }) => request<{ ok: boolean; count: number }>("/settings/custom-models", { method: "POST", body }),
+  }) => request<{
+    ok: boolean; count: number; verified?: boolean; verify_note?: string; verify_status?: string;
+  }>("/settings/custom-models", { method: "POST", body }),
   deleteCustomModel: (provider: string, model: string) =>
     request<{ ok: boolean; count: number }>(
       `/settings/custom-models?provider=${encodeURIComponent(provider)}&model=${encodeURIComponent(model)}`,

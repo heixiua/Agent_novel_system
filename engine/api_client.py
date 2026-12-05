@@ -41,11 +41,12 @@ ENV_FILE = Path(r"D:\AI agent cache\dsh\.env")
 # 密钥文件多路径回落。2026-11-24 补第三条：用户把 key 放在 C:\Users\<user>\.dsh\.env，
 # 里面才有 AGNES_API_KEY2/3/4 轮转、VOLCENGINE_ARK、AMD、SILICONFLOW —— 少读它等于降级链只剩第一档。
 # 用 Path.home() 拼，不写死用户名。
-ENV_FILES = [
-    ENV_FILE,
-    Path(r"D:\桌面\xdf\AI Agent\.env"),
-    Path.home() / ".dsh" / ".env",
-]
+# ★ P1-04（清洁机）：不再写死开发机的 D:\ 路径——安装到别人机器上这些路径不存在，
+#   写死只会让“本机能跑、清洁机全挂”。只认 ①显式 MOAN_ENV_FILE ②用户主目录的 .dsh/.env。
+ENV_FILES = []
+if os.environ.get("MOAN_ENV_FILE", "").strip():
+    ENV_FILES.append(Path(os.environ["MOAN_ENV_FILE"].strip()))
+ENV_FILES.append(Path.home() / ".dsh" / ".env")
 
 # 岗位温度口径（写死，改这里=改全局）
 ROLE_TEMP = {"writer": 0.8, "qc": 0.2, "researcher": 0.3, "control": 0.2,
@@ -54,24 +55,39 @@ ROLE_TEMP = {"writer": 0.8, "qc": 0.2, "researcher": 0.3, "control": 0.2,
 # 降级链：每个档位给 provider 取 key 的方式 + base_url + 模型名
 # 顺序即优先级。
 #
-# ★ 2026-12-01 推翻旧结论：WorkBuddy 曾写为"只能活在 DSH 进程内，独立 Python 够不着"，
-#  实证发现凭证是明文 JWT（DSH_HOME/workbuddy-vault/cn/*.json），独立进程直连
-#  https://copilot.tencent.com/v2/chat/completions（stream=true）就能用，实测通过。
-#  实现见 subscription_client.py，通过 special="workbuddy" 走专用调用逻辑。
-TIERS = [
-    # WorkBuddy 订阅积分：5 个扫码账号轮转。
-    # 默认 deepseek-v4.1-flash（x0.11，实测可用）；hy4free 虽 x0.00 但扫码账号的网关不提供，
-    # 会返回 11102 model service info not found —— 别用它当默认。
-    {"name": "workbuddy", "base": "", "model": "deepseek-v4.1-flash",
-     "keys": [], "special": "workbuddy",
-     "note": "订阅积分；明文 JWT 从 DSH vault 读，stream=true 直连网关；5 账号轮转+限流自动切换；默认 deepseek-v4.1-flash(x0.11)"},
+# ★ 2026-12 发布决策 C（第三轮修复单 §4）：
+#   WorkBuddy 是「本机 DSH vault 明文 JWT + 多账号轮转」的订阅积分通道，
+#   不是 WorkBuddy 给 MoAn 的 OAuth 授权。**交付构建不进默认链、设置页不展示**；
+#   只有显式 MOAN_ENABLE_WORKBUDDY=1（本机开发 / 本人明确授权）才启用。
+#   默认 API 链 = Agnes → AMD，与 providers.json 的 fallback_chain 同源。
+WORKBUDDY_TIER = {
+    "name": "workbuddy", "base": "", "model": "deepseek-v4.1-flash",
+    "keys": [], "special": "workbuddy",
+    "note": "订阅积分；明文 JWT 从 DSH vault 读，stream=true 直连网关；默认 deepseek-v4.1-flash(x0.11)",
+}
+API_TIERS = [
     {"name": "agnes_3_flash", "base": "https://apihub.agnes-ai.com/v1", "model": "agnes-3.0-flash",
      "keys": ["AGNES_API_KEY", "AGNES_BACKUP_API_KEY", "AGNES_API_KEY2", "AGNES_API_KEY3", "AGNES_API_KEY4"]},
-    # 用户2026-11-22定：降级链只保留 Agnes → AMD。
-    # 会话级(DSH)仍是主力产小说方式；API级是"人不在电脑前"的兜底，Agnes额度不够时由会话级接手。
+    # 用户2026-11-22定：API 降级链只保留 Agnes → AMD。
     {"name": "amd", "base": "", "model": "Qwen3-27B", "keys": ["AMD_API_KEY"],
-     "base_env": "AMD_API_URL", "note": "AMD 偶发乱码，输出守卫必查；三模型 Qwen3-27B/Gemma4-31B-IT/DeepSeek-V4-Flash-0731 可在配置切换"},
+     "base_env": "AMD_API_URL", "note": "AMD 偶发乱码，输出守卫必查"},
 ]
+
+
+def workbuddy_enabled() -> bool:
+    """WorkBuddy 档是否启用：只有显式开 env 才进链（交付构建默认关闭）。"""
+    return os.environ.get("MOAN_ENABLE_WORKBUDDY", "").strip() == "1"
+
+
+def default_tiers() -> list[dict]:
+    """当前进程的默认链。每次重新算，env 改了不用重载模块。"""
+    chain = [dict(WORKBUDDY_TIER)] if workbuddy_enabled() else []
+    chain += [dict(t) for t in API_TIERS]
+    return chain
+
+
+# 兼容旧引用（例如 --probe）；chat() 内部用 default_tiers() 现算
+TIERS = default_tiers()
 
 # 乱码/异常输出检测（API 无状态，模型自己不知道，必须机器查）
 BAD_PATTERNS = [
@@ -167,7 +183,7 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
     cancel_check：每个档位/Key 尝试前查一次；用户取消后不再继续烧下一档。"""
     temp = float(temperature) if temperature is not None else ROLE_TEMP.get(role, ROLE_TEMP["default"])
     env = load_env()
-    chain = tiers if tiers is not None else TIERS
+    chain = tiers if tiers is not None else default_tiers()
     attempts = []
 
     def _cancel_result():
@@ -182,9 +198,26 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
             return _cancel_result()
         # 订阅制通道（WorkBuddy）：走专用客户端，不用 OpenAI 兼容的 call_once
         if tier.get("special") == "workbuddy":
+            # 发布决策 C：交付构建不用本机 vault 凭证池，除非显式开启 dev-only。
+            if not workbuddy_enabled():
+                attempts.append({"tier": tier.get("name", "workbuddy"),
+                                 "skip": "WorkBuddy 档未启用（交付构建默认关闭）"})
+                continue
+            # 清洁机/未授权：没有本地 vault 就明确说「没有授权凭证」，
+            # 不要伪装成「无密钥」——两件事的处置完全不同（P1-04/P2-14）。
             try:
                 import subscription_client as SC  # type: ignore
 
+                accounts = SC.available_accounts()
+            except Exception as e:  # noqa: BLE001
+                accounts = []
+                attempts.append({"tier": tier["name"], "skip": f"WorkBuddy 通道不可用：{e}"})
+                continue
+            if not accounts:
+                attempts.append({"tier": tier["name"],
+                                 "skip": "WorkBuddy 未授权（本机无 vault 凭证；交付构建不启用该档）"})
+                continue
+            try:
                 r = SC.workbuddy_chat(messages, model=tier["model"], timeout=timeout)
             except Exception as e:  # noqa: BLE001
                 r = {"ok": False, "error": f"WorkBuddy 通道异常：{e}"}
@@ -255,22 +288,61 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
                     "degraded": len(attempts) > 0, "attempts": attempts,
                     "prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"]}
     # 审查 P3（#16）：原来只回「全部档位失败」，断网和密钥过期长得一模一样。
-    # 按 attempts 归因，给用户一句能动手的话。
+    # 按 attempts 归因，给用户一句能动手的话；并给出 code 供前端/后端分流。
     joined = " ".join(str(a.get("error") or a.get("skip") or "") for a in attempts).lower()
+    code = "UPSTREAM"
     if not attempts:
-        hint = "没有可用档位（未配置模型或密钥）"
+        hint, code = "没有可用档位（未配置模型或密钥）", "NO_MODEL"
     elif any(k in joined for k in ("connect", "timed out", "timeout", "network", "dns",
                                    "unreachable", "ssl", "proxy", "connection")):
-        hint = "网络不通，检查本机网络/代理后重试"
-    elif any(k in joined for k in ("401", "403", "unauthorized", "invalid api key", "invalid_api_key",
-                                   "quota", "credit", "余额", "欠费")):
-        hint = "凭据或额度有问题，检查 API Key 与账户余额"
+        hint, code = "网络不通，检查本机网络/代理后重试", "NETWORK"
+    elif any(k in joined for k in ("401", "403", "unauthorized", "invalid api key", "invalid_api_key")):
+        hint, code = "认证失败：Key 无效或无权限（去 设置 → 自定义模型 检查 Key）", "AUTH"
+    elif any(k in joined for k in ("quota", "credit", "余额", "欠费", "429")):
+        hint, code = "额度/限流问题，检查账户余额或稍后重试", "QUOTA"
     elif all(a.get("skip") for a in attempts):
-        hint = "所有档位都被跳过（缺密钥或 base_url）"
+        if any("workbuddy" in str(a.get("skip", "")).lower() or "授权" in str(a.get("skip", "")) for a in attempts):
+            hint, code = "还没有可用的模型通道：去 设置 → 模型配置 填自己的 BaseURL/模型/Key（或本地 Ollama）", "NO_MODEL"
+        else:
+            hint, code = "所有档位都被跳过（缺密钥或 base_url）", "NO_MODEL"
     else:
         hint = "上游返回错误，展开 attempts 看具体原因"
-    return {"ok": False, "error": f"全部档位失败：{hint}", "attempts": attempts,
+    return {"ok": False, "code": code, "error": f"全部档位失败：{hint}", "attempts": attempts,
             "degraded": True, "text": ""}
+
+
+def probe_openai_endpoint(base_url: str, api_key: str, timeout: float = 4.0) -> dict:
+    """自定义模型保存前的连通性探测（P2-14）。
+
+    返回 {status: ok|auth|unreachable|http_error, code, detail}：
+    - ok：`GET {base}/models` 200（不算生成可用，但至少 URL/Key 通）
+    - auth：401/403 → **拒绝保存**（Key/权限明确不对）
+    - unreachable：DNS/超时/拒连 → 允许保存但标 unverified
+    - http_error：其它状态（如 404 没实现 /models）→ 允许保存但标 unverified
+    """
+    base = (base_url or "").strip().rstrip("/")
+    if base.endswith("/chat/completions"):
+        base = base[: -len("/chat/completions")]
+    if not base:
+        return {"status": "unreachable", "code": 0, "detail": "没有填 Base URL"}
+    url = base + "/models"
+    req = urllib.request.Request(url, method="GET")
+    if api_key:
+        req.add_header("Authorization", f"Bearer {api_key}")
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            r.read(1024)
+        return {"status": "ok", "code": r.status, "detail": f"HTTP {r.status}",
+                "latency_ms": int((time.time() - t0) * 1000)}
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:200]
+        status = "auth" if e.code in (401, 403) else "http_error"
+        return {"status": status, "code": e.code, "detail": f"HTTP {e.code}: {detail}",
+                "latency_ms": int((time.time() - t0) * 1000)}
+    except Exception as e:  # noqa: BLE001
+        return {"status": "unreachable", "code": 0, "detail": f"{type(e).__name__}: {e}",
+                "latency_ms": int((time.time() - t0) * 1000)}
 
 
 def probe() -> int:

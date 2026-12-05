@@ -38,11 +38,11 @@ try:
 except Exception:
     pass
 
-# DSH_HOME：环境变量优先，再试 junction 两端（不硬编码单一用户名）
+# DSH_HOME：环境变量优先，再退回用户主目录（不硬编码开发机盘符；
+# 安装到清洁机时 D:\AI agent cache\dsh 不存在，写死只会制造“本机能跑、别人全挂”）。
 _DSH_HOMES = [
     Path(os.environ.get("DSH_HOME", "")) if os.environ.get("DSH_HOME") else None,
-    Path("D:/AI agent cache/dsh"),
-    Path.home() / ".dsh",  # junction，指向同一个地方
+    Path.home() / ".dsh",
 ]
 _DSH_HOMES = [p for p in _DSH_HOMES if p is not None and p.exists()]
 

@@ -394,6 +394,10 @@ async def _async_generate(payload: dict, hooks) -> dict:
             return {"_failed": True, "error": "用户不存在"}
 
         llm_service.set_user_context(user.id)
+        # P1-04：清洁机没有凭证时，任务里也先给可操作的提示，不产生“全部档位失败”的红记录
+        ready = await llm_service.generation_readiness(user.id, "writer")
+        if not ready.get("ready"):
+            return {"_failed": True, "code": "NO_MODEL", "error": ready.get("hint")}
         root = Path(book.content_root)
 
         def _cancel(note: str = "用户取消") -> dict:
@@ -531,6 +535,15 @@ def _register_runners_once() -> None:
         _register_worker_runners()
 
 
+async def _ensure_model_ready(user: User, role: str = "writer") -> None:
+    """P1-04：生成前检查是否真有可用模型通道；没有就给人话，而不是“全部档位失败”。"""
+    from server.services import llm_service
+
+    ready = await llm_service.generation_readiness(user.id, role)
+    if not ready.get("ready"):
+        raise HTTPException(status_code=400, detail=ready.get("hint") or "还没有可用的模型通道，请先在设置里配置模型")
+
+
 @router.post("/{book_id}/chapters/{number}/generate-async")
 async def generate_chapter_async(
     book_id: str,
@@ -557,6 +570,7 @@ async def generate_chapter_async(
     from server.services import quota_service
 
     await quota_service.assert_quota(session, user)
+    await _ensure_model_ready(user, "writer")
 
     # 审查 P3（#17）：空指令 + 装配内容不足时，原来会先建一条任务再在 worker 里失败，
     # 任务列表里平白多一条红记录。这里在入队前拦掉，直接给可操作提示。
@@ -617,6 +631,7 @@ async def generate_chapter_route(
     await quota_service.assert_quota(session, user)
 
     _ls.set_user_context(user.id)  # 让 _chat 读到该用户为各 role 配的温度
+    await _ensure_model_ready(user, "writer")
     from lib.models import Task, TaskEvent
     from server.services import llm_service, idempotency_service as idem
 
@@ -833,6 +848,7 @@ async def continue_at_cursor_route(
     from server.services import quota_service
 
     await quota_service.assert_quota(session, user)  # 额度：超额不烧上游
+    await _ensure_model_ready(user, "writer")
 
     # 校验 before/after 与 cursor 自洽（防前端乱传导致上下文错位）
     before = body.before
