@@ -45,6 +45,7 @@ function fallbackBoard(items: OutlineItem[]): BoardData {
       summary: "",
       tags: [],
       foreshadow_count: 0,
+      rel_path: it.rel_path,
     }));
   const volumeItems = items.filter((it) => it.kind === "volume" || it.kind === "arc");
   const volumes: OutlineBoardVolume[] = volumeItems.length
@@ -173,10 +174,10 @@ export function OutlineBoard({
     });
   }
 
-  function openCard(v: OutlineBoardVolume, c: OutlineBoardCard) {
-    // 把 BoardCard 折成 OutlineItem（rel_path 由卷号+章号确定，与后端 card 命名一致）
+  function openCard(c: OutlineBoardCard) {
+    // rel_path 由后端从真实卡片文件带出；旧接口没有时退回 canonical 路径
     onOpenCard({
-      rel_path: `${String(v.volume_no).padStart(2, "0")}-第${c.no}章-${c.title}.md`,
+      rel_path: c.rel_path || `02_章纲卡/第${String(c.no).padStart(2, "0")}章.md`,
       name: c.title,
       kind: "card",
       bytes: 0,
@@ -258,7 +259,7 @@ export function OutlineBoard({
               <div className="group flex items-start gap-1.5">
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-semibold text-ink">
-                    第{v.volume_no}卷 · {v.name}
+                    {v.volume_no > 0 ? `第${v.volume_no}卷 · ${v.name}` : v.name}
                   </div>
                   {v.summary && (
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-3">
@@ -322,7 +323,8 @@ export function OutlineBoard({
                   .map((c) => (
                   <li key={`${v.volume_no}-${c.no}`}>
                     <button
-                      onClick={() => openCard(v, c)}
+                      onClick={() => openCard(c)}
+                      data-card-no={c.no}
                       className="w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-line/50"
                       title={c.summary || c.title}
                     >

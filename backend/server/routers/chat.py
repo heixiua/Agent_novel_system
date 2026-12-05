@@ -24,7 +24,7 @@ from lib.models import Book, ChatMessage, ChatRevert, ChatSession, User
 from lib.timefmt import iso_utc
 from lib.path_safety import safe_join
 from server.auth import get_current_user
-from server.services import chat_service, llm_service
+from server.services import chat_materials, chat_service, llm_service
 
 router = APIRouter()
 
@@ -201,6 +201,35 @@ async def patch_session(
     return {"ok": True, "title": cs.title, "materials": json.loads(cs.materials)}
 
 
+@router.get("/{book_id}/chat/sessions/{sid}/materials")
+async def session_materials(
+    book_id: str,
+    sid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """会话当前挂载清单（与真正注入模型的文本同源）。"""
+    book = await _own_book(book_id, user, session)
+    cs = await _get_session(book_id, sid, session)
+    materials = json.loads(cs.materials) if cs.materials else {}
+    ch = materials.get("chapter")
+    bundle = chat_materials.build_chat_materials(
+        Path(book.content_root), int(ch) if ch else None, materials.get("disabled_materials") or [],
+        draft_text=str(materials.get("draft_text") or ""),
+    )
+    return {
+        "ok": True,
+        "chapter": ch,
+        "items": bundle["items"],
+        "budget": bundle["budget"],
+        "used_chars": bundle["used_chars"],
+        "included_count": bundle["included_count"],
+        "missing": bundle["missing"],
+        "text_sha256": bundle["text_sha256"],
+        "text_chars": bundle["text_chars"],
+    }
+
+
 @router.post("/{book_id}/chat/sessions/{sid}/messages")
 async def post_message(
     book_id: str,
@@ -224,17 +253,22 @@ async def post_message(
     session.add(user_msg)
     await session.flush()
 
-    # 2) 装配材料（复用现有 6 件，不重造）；chapter 来自挂载
+    # 2) 装配书级材料（0 章也挂总纲/卷纲/章纲卡/设定/角色/伏笔；文件真源 + 预算截断）
     materials = json.loads(cs.materials) if cs.materials else {}
     ch = materials.get("chapter")
+    bundle = chat_materials.build_chat_materials(
+        root, int(ch) if ch else None, materials.get("disabled_materials") or [],
+        draft_text=str(materials.get("draft_text") or ""),
+    )
+    mats_text, available_paths = bundle["text"], bundle["paths"]
+
+    # 工具调用仍需 production 的 6 件装配（章纲卡/上一章/声纹/文风/伏笔/口径表）
     ctx: dict = {"parts": []}
     if ch:
         try:
             ctx = await assemble_context(book_id, int(ch), DEFAULT_BUDGET, user, session)
         except Exception:
             ctx = {"parts": []}
-
-    mats_text, available_paths = chat_service.materials_to_text(materials, ctx)
 
     # 3) 取历史（最近 8 条）做简短 hint
     history = (
@@ -266,7 +300,8 @@ async def post_message(
     valid: list[dict[str, str]] = []
     rejected: list[str] = []
     for p in proposals:
-        ok, why = chat_service.validate_proposal(p, available_paths)
+        p = chat_service.normalize_proposal(p)
+        ok, why = chat_service.validate_proposal(p, available_paths, root)
         (valid if ok else rejected).append(p if ok else f"{p.get('op')} {p.get('target')}: {why}")
 
     assistant_msg = ChatMessage(
@@ -296,6 +331,15 @@ async def post_message(
         "rejected_proposals": rejected,
         "model": r.get("model"),
         "tool_result": tool_result,
+        "materials_used": {
+            "items": bundle["items"],
+            "budget": bundle["budget"],
+            "used_chars": bundle["used_chars"],
+            "included_count": bundle["included_count"],
+            "missing": bundle["missing"],
+            "text_sha256": bundle["text_sha256"],
+            "text_chars": bundle["text_chars"],
+        },
         "note": "写操作为待确认提议，未落盘；工具结果供参考，采纳需人确认",
     }
 
@@ -382,11 +426,12 @@ async def confirm_proposal(
         raise HTTPException(status_code=404, detail="没有待确认的写操作")
 
     p = proposals[0]  # 一次确认一条（逐条确认）
-    ok, why = chat_service.validate_proposal(p, set())  # 确认阶段不再查 available（已在生成时校验）
+    p = chat_service.normalize_proposal(p)
+    root = Path(book.content_root)
+    ok, why = chat_service.validate_proposal(p, set(), root)  # 确认阶段不再查 available（已在生成时校验）
     if not ok:
         raise HTTPException(status_code=400, detail=why)
 
-    root = Path(book.content_root)
     target = safe_join(root, p["target"])
     content = p["content"]
 
@@ -404,6 +449,11 @@ async def confirm_proposal(
     target.write_text(content, encoding="utf-8", newline="\n")
     if target.read_text(encoding="utf-8") != content:
         raise HTTPException(status_code=500, detail="写入后读回不一致")
+
+    # 文件是真源；canon 写完后同步 assets 索引，设定视图才看得到（P1-A）。
+    if p["target"].replace("\\", "/").startswith("canon/"):
+        from server.services.canon_sync import sync_assets
+        await sync_assets(session, book)
 
     rev = ChatRevert(
         session_id=msg.session_id,

@@ -38,6 +38,9 @@ export function ArchivePanel({
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"timeline" | "values">("timeline");
+  const [version, setVersion] = useState(0);
+  const [rebuilding, setRebuilding] = useState(false);
+  const [msg, setMsg] = useState("");
   // 文档大纲树（马良：左侧可收起的大纲导航，点条目滚动定位）
   const [outlineOpen, setOutlineOpen] = useState(true);
 
@@ -60,7 +63,7 @@ export function ArchivePanel({
     return () => {
       alive = false;
     };
-  }, [bookId, kind, target]);
+  }, [bookId, kind, target, version]);
 
   const sections = data?.sections ?? [];
   const n = sections.length;
@@ -93,6 +96,21 @@ export function ArchivePanel({
 
   function jumpTo(i: number) {
     document.getElementById(`archive-sec-${tab}-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function rebuild() {
+    if (rebuilding) return;
+    setRebuilding(true);
+    setMsg("");
+    try {
+      const r = await api.rebuildArchive(bookId);
+      setMsg(`已整理：${r.chapters} 章 / ${r.characters} 角色`);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "整理失败");
+    } finally {
+      setRebuilding(false);
+    }
   }
 
   return (
@@ -184,7 +202,18 @@ export function ArchivePanel({
           {tab === "timeline" ? (
             <>
               {!loading && sections.length === 0 && (
-                <p className="py-6 text-sm text-ink-3">本章还没有档案数据</p>
+                <div className="py-6 text-sm text-ink-3">
+                  <p className="mb-2">本章还没有档案数据。</p>
+                  <button
+                    type="button"
+                    onClick={() => void rebuild()}
+                    disabled={rebuilding}
+                    className="rounded-md bg-accent px-3 py-1.5 text-xs text-white disabled:opacity-40"
+                  >
+                    {rebuilding ? "整理中…" : "整理全书档案"}
+                  </button>
+                  {msg && <p className="mt-2 text-2xs text-accent">{msg}</p>}
+                </div>
               )}
               {renderItems(sections, "timeline")}
             </>

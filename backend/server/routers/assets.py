@@ -213,11 +213,19 @@ async def read_asset(
         p = safe_join(Path(book.content_root), a.rel_path)
         if p.is_file():
             text = p.read_text(encoding="utf-8", errors="replace")
+    # 0→1 会话写出的三本分类 md：一张卡对应共享文件里的一段。
+    # 仍按“只读全文”返回，保证点开能看到文件内容，但不能在卡里改整份分类文件。
+    show_full_text = (a.rel_path or "").replace("\\", "/") in SHARED_CANON_MD
+    if show_full_text:
+        p = safe_join(Path(book.content_root), a.rel_path)
+        if p.is_file():
+            text = p.read_text(encoding="utf-8", errors="replace")
     return {
         "ok": True,
         "asset": _asset_dict(a),
         "text": text,
         "is_own_file": own_file,
+        "show_full_text": show_full_text,
         "readonly": not own_file,
         "note": "" if own_file else "该资产来自共享 canon 数据文件，正文只读（改简述即可）",
     }
@@ -226,6 +234,9 @@ async def read_asset(
 # 每资产一个文件的目录前缀（只有这些才允许当正文读写）
 OWN_FILE_PREFIXES = ("canon/setting/", "canon/character/", "canon/suspense/", "canon/place/",
                      "canon/item/", "canon/concept/", "canon/knowledge/")
+
+# 分类级共享 md：索引卡可点开看全文，但正文只读，避免一张卡改坏整份分类文件
+SHARED_CANON_MD = {"canon/设定.md", "canon/角色.md", "canon/伏笔.md"}
 
 
 def _is_own_file(rel: str | None) -> bool:

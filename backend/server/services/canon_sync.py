@@ -20,6 +20,7 @@ T6 原则：canon 是内容真源，DB 只做索引。本模块**只读 canon、
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -207,7 +208,70 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             txt = p.read_text(encoding="utf-8", errors="replace")
             rows.append(_asset_row("", kind, label, f"canon/{md_name}", txt[:600].replace("\n", " ")))
 
+    # ⑦ 0→1 会话写入的三本 canon md（设定/角色/伏笔）→ 分类卡
+    #    文件是唯一真源；这里只解析成索引，不改文件。名字加“类别：”前缀，
+    #    避免与 characters.json 等同名条目撞 (kind, name) 键。
+    for md_name, kind, prefix in [
+        ("设定.md", "setting", "设定"),
+        ("角色.md", "character", "角色"),
+        ("伏笔.md", "suspense", "伏笔"),
+    ]:
+        p = canon / md_name
+        if not p.is_file():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        for name, summary in _parse_canon_md(txt, kind):
+            rows.append(_asset_row("", kind, f"{prefix}：{name}", f"canon/{md_name}", summary))
+
     return rows
+
+
+def _parse_canon_md(text: str, kind: str) -> list[tuple[str, str]]:
+    """把自由文本 canon md 拆成卡片索引（只读，不写回）。
+
+    - 角色/设定：按 `## 标题` 段落拆，段首正文作简述。
+    - 伏笔：按 `- F1 …` 列表项拆，整条作简述。
+    解析不出结构时退化成一个“全文”卡，保证文件不会在界面上消失。
+    """
+    out: list[tuple[str, str]] = []
+    if kind == "suspense":
+        for line in text.splitlines():
+            m = re.match(r"^\s*[-*]\s*(F\d+)\s*[：:、.\s]\s*(.*)$", line)
+            if m:
+                out.append((m.group(1), m.group(2).strip()[:600] or line.strip()[:600]))
+        if not out:
+            body = " ".join(x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#"))
+            if body:
+                out.append(("全文", body[:600]))
+        return out
+
+    current = ""
+    buf: list[str] = []
+    for line in text.splitlines():
+        m = re.match(r"^##\s+(.+?)\s*$", line)
+        if m:
+            if current:
+                out.append((current, _md_summary(buf)))
+            current = re.sub(r"（[^）]*）$", "", m.group(1).strip())
+            buf = []
+        elif current:
+            buf.append(line)
+    if current:
+        out.append((current, _md_summary(buf)))
+    if not out:
+        body = " ".join(x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#"))
+        if body:
+            out.append(("全文", body[:600]))
+    return out
+
+
+def _md_summary(lines: list[str]) -> str:
+    for line in lines:
+        s = line.strip()
+        s = re.sub(r"^(?:[-*]|\d+[.、)]|[一二三四五六七八九十]+[、.])\s*", "", s)
+        if s:
+            return s[:600]
+    return ""
 
 
 async def sync_assets(session: AsyncSession, book: Book) -> dict:

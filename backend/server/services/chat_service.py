@@ -76,8 +76,46 @@ def parse_proposals(text: str) -> tuple[str, list[dict[str, str]]]:
     return clean, proposals
 
 
-def validate_proposal(p: dict[str, str], available_paths: set[str]) -> tuple[bool, str]:
-    """机器校验提议：op 合法 / target 在白名单目录 / target 在已挂载材料里 / content 非空。"""
+def _canonical_card_target(target: str) -> str:
+    """把 AI 常见错路径规范到装配器唯一读取的章纲卡位置。
+
+    只处理章纲卡，不碰总纲/卷纲/细纲：
+      outlines/第01章章纲.md
+      outlines/第1章.md
+      outlines/章纲卡/第01章.md
+    → outlines/02_章纲卡/第01章.md
+    """
+    t = target.replace("\\", "/").lstrip("/")
+    if not t.startswith("outlines/"):
+        return target
+    if t.startswith("outlines/02_章纲卡/"):
+        m = re.match(r"^outlines/02_章纲卡/第0*(\d+)章(?:章纲卡?|章纲)?\.md$", t)
+        return f"outlines/02_章纲卡/第{int(m.group(1)):02d}章.md" if m else target
+    m = re.match(r"^outlines/(?:章纲卡/)?第0*(\d+)章(?:章纲卡?|章纲)?\.md$", t)
+    if m:
+        return f"outlines/02_章纲卡/第{int(m.group(1)):02d}章.md"
+    return target
+
+
+def normalize_proposal(p: dict[str, str]) -> dict[str, str]:
+    """返回带规范化 target 的提议；发生改动时保留原路径供确认卡展示。"""
+    if p.get("op") != "write_outline":
+        return p
+    target = str(p.get("target") or "")
+    fixed = _canonical_card_target(target)
+    if fixed == target:
+        return p
+    out = dict(p)
+    out["target"] = fixed
+    out["normalized_from"] = target
+    out["note"] = f"章纲卡路径已规范化：{target} → {fixed}"
+    return out
+
+
+def validate_proposal(
+    p: dict[str, str], available_paths: set[str], book_root: Path | None = None
+) -> tuple[bool, str]:
+    """机器校验提议：op 合法 / target 在白名单目录 / 已存在文件必须在已挂载材料里 / content 非空。"""
     op = p.get("op", "")
     target = p.get("target", "")
     if op not in WRITE_OPS:
@@ -86,7 +124,9 @@ def validate_proposal(p: dict[str, str], available_paths: set[str]) -> tuple[boo
         return False, f"目标路径不在 {op} 允许目录：{target}"
     if ".." in target or target.startswith("/"):
         return False, f"目标路径不合法：{target}"
-    if available_paths and target not in available_paths:
+    # 允许“新建”未挂载的文件（0→1 写设定/章纲），但不许静默覆盖已存在且未挂载的文件。
+    exists = bool(book_root and (book_root / target).is_file())
+    if available_paths and target not in available_paths and exists:
         return False, f"目标不在已挂载材料里（不许改未挂载的文件）：{target}"
     if not p.get("content", "").strip():
         return False, "提议内容为空"

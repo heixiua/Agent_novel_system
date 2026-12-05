@@ -160,6 +160,8 @@ export type OutlineBoardCard = {
   summary: string;
   tags: { label: string; value: string }[];
   foreshadow_count: number;
+  /** 相对书根的章纲卡真路径，例如 outlines/02_章纲卡/第01章.md */
+  rel_path?: string;
 };
 
 export type OutlineBoardVolume = {
@@ -290,6 +292,22 @@ export type ChatProposal = {
   target: string;
   content: string;
   reason: string;
+  /** 写章纲卡时被规范化前的原路径 */
+  normalized_from?: string;
+  note?: string;
+};
+
+export type ChatMaterial = {
+  key: string;
+  label: string;
+  path: string;
+  bytes: number;
+  chars: number;
+  included_chars: number;
+  selected: boolean;
+  missing: boolean;
+  truncated: boolean;
+  preview: string;
 };
 
 export type ChatMessage = {

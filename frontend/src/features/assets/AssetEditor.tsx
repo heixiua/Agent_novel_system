@@ -125,11 +125,13 @@ export function AssetEditor({
       try {
         const r = await api.readAsset(bookId, asset.id);
         if (!alive) return;
-        // 共享 canon 文件（一个文件装几十条）不返回全文，详述只读
+        // 共享 canon 文件（一个文件装几十条）不返回全文，详述只读；
+        // 但 0→1 的三本分类 md（设定/角色/伏笔）返回全文，只读展示。
         const ro = (r as { readonly?: boolean }).readonly === true;
+        const showFull = (r as { show_full_text?: boolean }).show_full_text === true;
         setReadonlyDetail(ro);
         setReadonlyNote((r as { note?: string }).note ?? "");
-        setDetail(ro ? "" : r.text);
+        setDetail(ro && !showFull ? "" : r.text);
         setSummary(r.asset.summary);
         setHidden(r.asset.hidden_from_ai);
         setRevealVol(r.asset.reveal_volume);
@@ -450,10 +452,13 @@ export function AssetEditor({
               meta={detail.trim() ? `${detail.trim().length.toLocaleString()} 字` : "未填写"}
             >
               {readonlyDetail ? (
-                <div
-                  className="asset-readonly"
-                >
-                  {readonlyNote || "该资产来自共享 canon 数据文件，正文只读。改「简述」即可影响 AI 装配。"}
+                <div className="asset-readonly">
+                  <p className="mb-1">{readonlyNote || "该资产来自共享 canon 数据文件，正文只读。改「简述」即可影响 AI 装配。"}</p>
+                  {detail.trim() && (
+                    <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed">
+                      {detail}
+                    </pre>
+                  )}
                 </div>
               ) : (
                 <textarea

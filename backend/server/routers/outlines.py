@@ -555,6 +555,8 @@ async def outline_board(
 
     # ---- 全局大纲卡 ----
     master_files = sorted(plan.glob("总纲*.md"))
+    if not master_files:
+        master_files = sorted((root / "outlines").glob("总纲*.md"))
     global_card = {"title": "", "summary": "", "empty": True}
     if master_files:
         mt = master_files[0].read_text(encoding="utf-8", errors="replace")
@@ -649,7 +651,21 @@ async def outline_board(
             "summary": _first_para(vtxt, 160),
             "meta": {**meta, "cards": len(vcards)},
             "expand_content": re.sub(r"\s+", " ", vtxt).strip()[:1200],
-            "cards": [{k: c[k] for k in ("no", "title", "summary", "tags", "foreshadow_count")} for c in vcards],
+            "cards": [{k: c[k] for k in ("no", "title", "summary", "tags", "foreshadow_count", "rel_path")} for c in vcards],
+        })
+
+    # 有章纲卡但没有卷纲/卷弧时，不能让卡片“加载了却不渲染”。
+    # 用一个诚实的“未分卷”容器兜住，内容仍来自真实卡片文件。
+    covered = {c["no"] for v in volumes for c in v.get("cards", [])}
+    orphans = [c for n, c in sorted(cards_by_no.items()) if n not in covered]
+    if orphans:
+        volumes.append({
+            "volume_no": 0,
+            "name": "未分卷",
+            "summary": "尚未归入卷纲的章纲卡（按章号排列）",
+            "meta": {"chapters": 0, "target_words": None, "target_chapters": None, "cards": len(orphans)},
+            "expand_content": "",
+            "cards": [{k: c[k] for k in ("no", "title", "summary", "tags", "foreshadow_count", "rel_path")} for c in orphans],
         })
 
     total = f"已加载 {len(cards_by_no)} 个章纲卡 · {len(volumes)} 卷"

@@ -1459,6 +1459,10 @@ export function WorkspacePage({ user }: { user: User }) {
                             }
                             setOutline(target);
                             setAsset(null);
+                            // 档案 tab 的渲染优先级高于卡片；打开章纲卡时先收掉档案 tab，
+                            // 否则点卡像是“没反应”（第四轮 P1-E 实测）。
+                            setArchiveTabs([]);
+                            setActiveArchive(0);
                           })();
                         }}
                       />
@@ -2238,12 +2242,13 @@ export function WorkspacePage({ user }: { user: User }) {
           >
             <ChatPanel
               bookId={bookId}
-              chapter={activeCh}
+              chapter={chapters.length > 0 ? activeCh : null}
               draftText={text}
               seed={chatSeed}
               widthOverride={rightAsOverlay ? "100%" : undefined}
               onClose={() => setChatOpen(false)}
               onDraftChanged={(t) => { setText(t); setDirty(false); }}
+              onAssetChanged={() => void reloadAssets()}
             />
           </div>
         )}

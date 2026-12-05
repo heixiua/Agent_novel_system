@@ -19,6 +19,9 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
   const [active, setActive] = useState("现状");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const [rebuilding, setRebuilding] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [version, setVersion] = useState(0);
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
@@ -26,6 +29,8 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
     setOrigin({ x: Math.max(20, (window.innerWidth - 700) / 2), y: 70 });
     let alive = true;
     (async () => {
+      setLoading(true);
+      setErr("");
       try {
         const r = await api.getWholeArchive(bookId);
         if (!alive) return;
@@ -42,7 +47,7 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
       }
     })();
     return () => { alive = false; };
-  }, [bookId]);
+  }, [bookId, version]);
 
   useEffect(() => {
     const move = (e: MouseEvent) => {
@@ -57,6 +62,22 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
 
   const tabNames = ["现状", "随章变化", "数值"];
   const rows = tabs[active] ?? [];
+
+  async function rebuild() {
+    if (rebuilding) return;
+    setRebuilding(true);
+    setMsg("");
+    setErr("");
+    try {
+      const r = await api.rebuildArchive(bookId);
+      setMsg(`已整理：${r.chapters} 章 / ${r.characters} 角色 / ${r.foreshadows} 条伏笔`);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "整理失败");
+    } finally {
+      setRebuilding(false);
+    }
+  }
 
   return (
     <div
@@ -76,7 +97,17 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
         <IconDoc size={15} />
         <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>全书档案</span>
         <span className="text-2xs text-ink-3">档案员按正文整理 · 点名字看那份档案</span>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          {msg && <span className="text-2xs text-accent">{msg}</span>}
+          <button
+            type="button"
+            onClick={() => void rebuild()}
+            disabled={rebuilding}
+            className="rounded border border-line px-2.5 py-1 text-2xs text-ink-2 transition-colors hover:border-accent hover:text-accent disabled:opacity-40"
+            title="按当前正文重新生成五类档案（确定性提取，可重复）"
+          >
+            {rebuilding ? "整理中…" : "整理全书档案"}
+          </button>
           <button className="tool-btn" title="关闭" onClick={onClose}><IconClose size={14} /></button>
         </div>
       </div>
@@ -98,9 +129,17 @@ export function WholeArchivePanel({ bookId, onClose }: { bookId: string; onClose
         {loading ? (
           <p className="text-xs text-ink-3">加载中…</p>
         ) : rows.length === 0 ? (
-          <p className="text-xs leading-relaxed text-ink-3">
-            书里的角色、设定还没有档案。写完一章后档案员会自动整理，老书可以在助手里点「整理全书档案」。
-          </p>
+          <div className="text-xs leading-relaxed text-ink-3">
+            <p className="mb-2">书里的角色、设定还没有档案。点下面按钮从当前正文整理（不会改写正文）。</p>
+            <button
+              type="button"
+              onClick={() => void rebuild()}
+              disabled={rebuilding}
+              className="rounded-md bg-accent px-3 py-1.5 text-xs text-white disabled:opacity-40"
+            >
+              {rebuilding ? "整理中…" : "整理全书档案"}
+            </button>
+          </div>
         ) : (
           <ul className="space-y-2">
             {rows.map((r, i) => (

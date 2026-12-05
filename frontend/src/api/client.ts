@@ -355,6 +355,16 @@ export const api = {
     }>(`/books/${bookId}/assets/sync-canon`, { method: "POST" }),
 
   // 档案（装配 canon 真源）
+  rebuildArchive: (bookId: string) =>
+    request<{
+      ok: boolean;
+      generated_at: string;
+      chapters: number;
+      characters: number;
+      foreshadows: number;
+      files: string[];
+      counts: Record<string, number>;
+    }>(`/books/${bookId}/archive/rebuild`, { method: "POST" }),
   getChapterArchive: (bookId: string, n: number) =>
     request<{
       ok: boolean;
@@ -750,6 +760,16 @@ export const api = {
       messages: import("./types").ChatMessage[];
       reverts: import("./types").ChatRevert[];
     }>(`/books/${bookId}/chat/sessions/${sid}`),
+  getChatMaterials: (bookId: string, sid: string) =>
+    request<{
+      ok: boolean;
+      chapter: number | null;
+      items: import("./types").ChatMaterial[];
+      budget: number;
+      used_chars: number;
+      included_count: number;
+      missing: string[];
+    }>(`/books/${bookId}/chat/sessions/${sid}/materials`),
   patchChatSession: (bookId: string, sid: string, patch: { title?: string; materials?: Record<string, unknown> }) =>
     request<{ ok: boolean; title: string; materials: Record<string, unknown> }>(`/books/${bookId}/chat/sessions/${sid}`, {
       method: "PATCH", body: patch,
@@ -762,6 +782,13 @@ export const api = {
       rejected_proposals: string[];
       model?: string;
       note?: string;
+      materials_used?: {
+        items: import("./types").ChatMaterial[];
+        budget: number;
+        used_chars: number;
+        included_count: number;
+        missing: string[];
+      };
     }>(`/books/${bookId}/chat/sessions/${sid}/messages`, { method: "POST", body: { content } }),
   confirmChatProposal: (bookId: string, mid: string) =>
     request<{ ok: boolean; written_to: string; backup: string; revert_id: string; remaining_proposals: number }>(

@@ -372,7 +372,7 @@ def build_whole_archive(book_root: Path) -> dict:
                 names.append(nm)
 
     tabs: dict[str, list[dict]] = {"现状": [], "随章变化": [], "数值": []}
-    tag_to_tab = {"状态": "现状", "声纹": "现状", "变化": "随章变化", "数值与物品": "数值"}
+    tag_to_tab = {"状态": "现状", "声纹": "现状", "变化": "随章变化", "数值与物品": "数值", "数值": "数值"}
     sources: set[str] = set()
     for nm in names:
         r = build_character_archive(book_root, nm)
@@ -383,6 +383,22 @@ def build_whole_archive(book_root: Path) -> dict:
             if tab:
                 tabs[tab].append({"subject": nm, "tag": sec["tag"], "text": sec["text"], "source": sec["source"]})
         sources.update(r.get("sources") or [])
+
+        # 数值 tab 的确定性口径：出场章数（来自 cast 文件，可回溯）
+        cast_chs = []
+        for p in sorted(canon.glob("chapter_cast_第*章.md")):
+            if nm in p.read_text(encoding="utf-8", errors="replace"):
+                m = re.search(r"第(\d+)章", p.name)
+                if m:
+                    cast_chs.append(int(m.group(1)))
+        if cast_chs:
+            tabs["数值"].append({
+                "subject": nm,
+                "tag": "数值",
+                "text": f"出场 {len(cast_chs)} 章：第" + "、".join(map(str, cast_chs[:30])) + "章",
+                "source": "canon/chapter_cast_*.md",
+            })
+            sources.add("chapter_cast_*.md")
 
     return {
         "ok": True,

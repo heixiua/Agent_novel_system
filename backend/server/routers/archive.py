@@ -35,6 +35,19 @@ async def chapter_archive(
     return build_chapter_archive(Path(book.content_root), number)
 
 
+@router.post("/{book_id}/archive/rebuild")
+async def rebuild_archive(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """整理全书档案：确定性提取正文 → 写 canon 五类档案（可重复刷新）。"""
+    from server.services.archive_build_service import build_archive
+
+    book = await _own_book(book_id, user, session)
+    return build_archive(Path(book.content_root))
+
+
 @router.get("/{book_id}/archive/whole")
 async def whole_archive(
     book_id: str,

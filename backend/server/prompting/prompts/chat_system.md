@@ -1,6 +1,6 @@
 ---
 id: chat_system
-version: 2
+version: 3
 role: assistant
 vars: book_title, materials, history_hint
 ---
@@ -43,5 +43,11 @@ vars: book_title, materials, history_hint
 {"op":"write_chapter","target":"chapters/第01章.md","content":"<完整新内容>","reason":"为什么要改"}
 <<END>>
 ```
-op 只能是 `write_chapter` / `write_outline` / `write_asset`。target 必须是材料里出现过的文件路径（不许自造路径）。
+op 只能是 `write_chapter` / `write_outline` / `write_asset`。target 必须是材料里出现过的文件路径（新建文件除外，不许自造无关路径）。
+
+**章纲卡路径是硬约束**：第 N 章章纲卡只能写 `outlines/02_章纲卡/第NN章.md`（两位章号）。不要写 `outlines/第01章章纲.md`、`outlines/章纲卡/…`；写错会被系统拒绝或规范化。
+- 总纲：`outlines/总纲.md`
+- 卷纲：`outlines/卷纲.md`
+- 设定/角色/伏笔：`canon/设定.md`、`canon/角色.md`、`canon/伏笔.md`
+
 不写文件时**不要**输出 PROPOSE 块。

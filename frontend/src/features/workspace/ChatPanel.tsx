@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
-import type { ChatMessage, ChatRevert, ChatSession } from "@/api/types";
+import type { ChatMaterial, ChatMessage, ChatRevert, ChatSession } from "@/api/types";
 import { IconClose, IconDoc, IconPlus, IconSparkle } from "@/components/icons";
 
 /**
@@ -16,6 +16,7 @@ export function ChatPanel({
   draftText,
   onClose,
   onDraftChanged,
+  onAssetChanged,
   widthOverride,
   seed,
 }: {
@@ -25,6 +26,8 @@ export function ChatPanel({
   onClose: () => void;
   /** 确认写入正文后回调，让工作台刷新 textarea */
   onDraftChanged: (text: string) => void;
+  /** 确认写入 canon 后回调，让设定视图重新拉 assets 索引 */
+  onAssetChanged?: () => void;
   /** 窄屏抽屉模式：宽度交给外层（100%），不参与拖拽 */
   widthOverride?: string;
   /**
@@ -37,6 +40,14 @@ export function ChatPanel({
   const [sid, setSid] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reverts, setReverts] = useState<ChatRevert[]>([]);
+  const [materials, setMaterials] = useState<Record<string, unknown>>({});
+  const [mats, setMats] = useState<ChatMaterial[]>([]);
+  const [matsInfo, setMatsInfo] = useState({ budget: 24000, used_chars: 0, included_count: 0 });
+  const [matsOpen, setMatsOpen] = useState(false);
+  // 动效 #75「文本展开」：记录默认折叠成一行，新增改动时短暂展开，不长期占满会话面板。
+  const [revertsOpen, setRevertsOpen] = useState(false);
+  const lastRevertCount = useRef(0);
+  const revertAutoClose = useRef<number | null>(null);
   const [input, setInput] = useState("");
   // 「交给助手」只预填，不自动发送（马良文案：选择后先填入右侧助手，检查后再发送）
   useEffect(() => {
@@ -62,14 +73,45 @@ export function ChatPanel({
     }
   }
 
+  async function loadMaterials(id: string) {
+    try {
+      const r = await api.getChatMaterials(bookId, id);
+      setMats(r.items);
+      setMatsInfo({ budget: r.budget, used_chars: r.used_chars, included_count: r.included_count });
+    } catch {
+      setMats([]);
+    }
+  }
+
   async function openSession(id: string) {
     setSid(id);
     try {
       const r = await api.getChatSession(bookId, id);
       setMessages(r.messages);
       setReverts(r.reverts);
+      setMaterials(r.session.materials ?? {});
+      await loadMaterials(id);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "读取会话失败");
+    }
+  }
+
+  async function toggleMaterial(key: string) {
+    if (!sid) return;
+    const disabled = new Set(
+      Array.isArray(materials.disabled_materials)
+        ? (materials.disabled_materials as unknown[]).map(String)
+        : [],
+    );
+    if (disabled.has(key)) disabled.delete(key);
+    else disabled.add(key);
+    const next = { ...materials, disabled_materials: [...disabled] };
+    try {
+      const r = await api.patchChatSession(bookId, sid, { materials: next });
+      setMaterials(r.materials);
+      await loadMaterials(sid);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "更新材料失败");
     }
   }
 
@@ -77,7 +119,7 @@ export function ChatPanel({
     try {
       const r = await api.createChatSession(bookId, {
         title: chapter ? `第${chapter}章 创作会话` : "新会话",
-        materials: { chapter, draft_text: draftText },
+        materials: { chapter, draft_text: draftText, disabled_materials: [] },
       });
       await loadSessions();
       await openSession(r.session_id);
@@ -115,6 +157,14 @@ export function ChatPanel({
       if (r.rejected_proposals?.length) {
         setErr(`已拦截 ${r.rejected_proposals.length} 条非法写操作提议`);
       }
+      if (r.materials_used) {
+        setMats(r.materials_used.items);
+        setMatsInfo({
+          budget: r.materials_used.budget,
+          used_chars: r.materials_used.used_chars,
+          included_count: r.materials_used.included_count,
+        });
+      }
       // 更新会话标题（首条消息）
     } catch (e) {
       setErr(e instanceof Error ? e.message : "发送失败");
@@ -136,6 +186,9 @@ export function ChatPanel({
         const rc = await api.readChapter(bookId, chapter ?? 1);
         onDraftChanged(rc.text);
       }
+      if (r.written_to.startsWith("canon/")) {
+        onAssetChanged?.();
+      }
       await openSession(sid!);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "确认写入失败");
@@ -155,6 +208,40 @@ export function ChatPanel({
 
   useEffect(() => { void loadSessions(); /* eslint-disable-next-line */ }, [bookId]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+  // 切会话时先收起，避免上一会话的撤销列表带过来。
+  useEffect(() => {
+    if (revertAutoClose.current) {
+      window.clearTimeout(revertAutoClose.current);
+      revertAutoClose.current = null;
+    }
+    setRevertsOpen(false);
+  }, [sid]);
+
+  // 新增改动时展开 3.2s 让人看见，随后自动收起；不把整列“撤销”常驻在消息流底部。
+  useEffect(() => {
+    if (reverts.length > lastRevertCount.current) {
+      setRevertsOpen(true);
+      revertAutoClose.current = window.setTimeout(() => {
+        setRevertsOpen(false);
+        revertAutoClose.current = null;
+      }, 3200);
+      lastRevertCount.current = reverts.length;
+      return () => {
+        if (revertAutoClose.current) window.clearTimeout(revertAutoClose.current);
+        revertAutoClose.current = null;
+      };
+    }
+    lastRevertCount.current = reverts.length;
+  }, [reverts.length]);
+
+  function toggleReverts() {
+    // 人手动点过就取消自动收起，避免看到一半被关掉。
+    if (revertAutoClose.current) {
+      window.clearTimeout(revertAutoClose.current);
+      revertAutoClose.current = null;
+    }
+    setRevertsOpen((v) => !v);
+  }
   useEffect(() => {
     const move = (e: MouseEvent) => {
       if (!drag.current) return;
@@ -280,6 +367,51 @@ export function ChatPanel({
         ))}
       </div>
 
+      {/* 已挂载材料清单：0 章也显示书级材料，可逐项取消 */}
+      <div className="shrink-0 border-b border-line px-2.5 py-1.5">
+        <button
+          type="button"
+          onClick={() => setMatsOpen((v) => !v)}
+          className="flex w-full items-center gap-2 text-left text-2xs text-ink-3 hover:text-ink-2"
+          aria-expanded={matsOpen}
+        >
+          <span className="font-medium text-ink-2">材料清单</span>
+          <span>{matsInfo.included_count} 项 · {matsInfo.used_chars}/{matsInfo.budget} 字</span>
+          <span className="ml-auto">{matsOpen ? "收起" : "查看/勾选"}</span>
+        </button>
+        {matsOpen && (
+          <div className="mt-1.5 max-h-44 space-y-1 overflow-y-auto">
+            {mats.length === 0 && <p className="text-2xs text-ink-3">当前没有可挂载的书级文件。</p>}
+            {mats.map((m) => {
+              const state = m.missing
+                ? "缺失"
+                : !m.selected
+                  ? "未挂载"
+                  : m.truncated
+                    ? `已截断 ${m.included_chars}/${m.chars} 字`
+                    : `${m.included_chars} 字`;
+              return (
+                <label key={m.key} className="flex cursor-pointer items-start gap-1.5 text-2xs text-ink-2">
+                  <input
+                    type="checkbox"
+                    checked={m.selected && !m.missing}
+                    disabled={m.missing}
+                    onChange={() => void toggleMaterial(m.key)}
+                    className="mt-0.5 h-3 w-3 shrink-0 accent-[rgb(52,84,71)]"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{m.label}</span>
+                    <span className="block truncate text-ink-3" title={m.path}>
+                      {m.path} · {state}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {err && (
         <div className="shrink-0 bg-danger/10 px-3 py-1 text-2xs text-danger" onClick={() => setErr("")}>
           {err}（点击关闭）
@@ -315,6 +447,7 @@ export function ChatPanel({
                   待确认写操作 · {m.proposed[0].op} → {m.proposed[0].target}
                 </div>
                 {m.proposed[0].reason && <div className="mb-1.5 text-2xs text-ink-2">理由：{m.proposed[0].reason}</div>}
+                {m.proposed[0].note && <div className="mb-1.5 text-2xs text-accent">{m.proposed[0].note}</div>}
                 <div className="max-h-24 overflow-y-auto whitespace-pre-wrap font-serif text-2xs text-ink-2">
                   {m.proposed[0].content.slice(0, 400)}{m.proposed[0].content.length > 400 ? "…" : ""}
                 </div>
@@ -333,20 +466,55 @@ export function ChatPanel({
           </div>
         ))}
 
-        {/* 撤销记录 */}
-        {reverts.length > 0 && (
-          <div className="mt-3 border-t border-line pt-2">
-            <div className="mb-1 text-2xs font-medium text-ink-3">可撤销的改动</div>
-            {reverts.map((r) => (
-              <div key={r.id} className="mb-1 flex items-center gap-2 text-2xs text-ink-2">
-                <span className="min-w-0 flex-1 truncate" title={r.target_path}>{r.target_path}</span>
-                <button onClick={() => void undo(r.id)} className="shrink-0 rounded px-1.5 py-0.5 text-danger hover:bg-danger/10">撤销</button>
-              </div>
-            ))}
-          </div>
-        )}
         <div ref={bottomRef} />
       </div>
+
+      {/* 撤销记录：固定在输入区上方，不占消息流；动效 #75「文本展开」0fr→1fr / 箭头 180° */}
+      {reverts.length > 0 && (
+        <div className="shrink-0 border-t border-line bg-paper px-3 py-1.5">
+          <button
+            type="button"
+            onClick={toggleReverts}
+            aria-expanded={revertsOpen}
+            aria-controls="chat-revert-list"
+            className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-2xs text-ink-3 transition-colors hover:bg-line/40 hover:text-ink-2"
+            title={revertsOpen ? "收起改动记录" : "展开改动记录"}
+          >
+            <span className="font-medium">可撤销的改动</span>
+            <span className="rounded-full bg-line/70 px-1.5 py-0.5 text-2xs text-ink-2">{reverts.length}</span>
+            <svg
+              className={`ml-auto h-3 w-3 shrink-0 transition-transform duration-300 ${revertsOpen ? "rotate-180" : ""}`}
+              viewBox="0 0 16 16" fill="none" aria-hidden="true"
+            >
+              <path d="M3.5 6 8 10.5 12.5 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <div
+            id="chat-revert-list"
+            className="grid"
+            style={{
+              gridTemplateRows: revertsOpen ? "1fr" : "0fr",
+              transition: "grid-template-rows 420ms cubic-bezier(0.22,1,0.36,1)",
+            }}
+            aria-hidden={!revertsOpen}
+          >
+            <div className="overflow-hidden">
+              <div className="max-h-40 overflow-y-auto pt-1">
+                {reverts.map((r) => (
+                  <div key={r.id} className="mb-1 flex items-center gap-2 text-2xs text-ink-2">
+                    <span className="min-w-0 flex-1 truncate" title={r.target_path}>{r.target_path}</span>
+                    <button
+                      onClick={() => void undo(r.id)}
+                      tabIndex={revertsOpen ? 0 : -1}
+                      className="shrink-0 rounded px-1.5 py-0.5 text-danger hover:bg-danger/10"
+                    >撤销</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 输入区 */}
       <div className="shrink-0 border-t border-line p-2.5">
