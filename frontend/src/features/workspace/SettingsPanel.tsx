@@ -53,6 +53,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState("");
   const [webBusy, setWebBusy] = useState("");  // AI 通道按钮的忙碌态
   const [dataDir, setDataDir] = useState("");
+  const [dataDirSource, setDataDirSource] = useState("");
+  const [openingDir, setOpeningDir] = useState(false);
   const aiChannelRef = useRef<HTMLDivElement>(null);
   const [focusChannel, setFocusChannel] = useState(false);
 
@@ -96,6 +98,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         setValues(s.values ?? {});
         setReadiness(r);
         setDataDir(h?.data_dir || "");
+        setDataDirSource(h?.data_dir_source || "");
       } catch (e) {
         if (alive) setErr(e instanceof Error ? e.message : "加载设置失败");
       }
@@ -215,6 +218,18 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setErr(e instanceof Error ? e.message : "保存 Key 失败");
     } finally { setWebBusy(""); }
+  }
+
+  async function openDataDir() {
+    setOpeningDir(true); setMsg(""); setErr("");
+    try {
+      await api.openDataDir();
+      setMsg("已打开数据目录");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "打开数据目录失败");
+    } finally {
+      setOpeningDir(false);
+    }
   }
 
   async function save() {
@@ -523,9 +538,25 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           </>
         )}
         {dataDir && (
-          <p className="mt-4 truncate border-t border-line/60 pt-2 text-2xs text-ink-4" title={dataDir}>
-            数据目录：{dataDir}
-          </p>
+          <div className="mt-4 flex items-center gap-2 border-t border-line/60 pt-2">
+            <p className="min-w-0 flex-1 truncate text-2xs text-ink-4" title={dataDir}>
+              数据目录：{dataDir}
+              {dataDirSource && (
+                <span className="ml-1 text-ink-3">
+                  （{dataDirSource === "LOCALAPPDATA" ? "默认目录" : dataDirSource === "DATA_DIR" ? "环境变量" : dataDirSource}）
+                </span>
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => void openDataDir()}
+              disabled={openingDir}
+              className="btn-ghost h-6 shrink-0 px-2 text-2xs"
+              title="在资源管理器中打开当前数据目录"
+            >
+              {openingDir ? "打开中…" : "打开数据目录"}
+            </button>
+          </div>
         )}
       </div>
 

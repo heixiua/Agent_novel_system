@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "@/api/client";
 import type { Asset, AssetRelation } from "@/api/types";
+import { suspenseStatus } from "./status";
 
 /**
  * 设定卡（对标马良「新设定」弹窗）
@@ -33,6 +34,7 @@ export function AssetCard({
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const status = asset.kind === "suspense" ? suspenseStatus(summary) : "";
 
   const [relations, setRelations] = useState<AssetRelation[]>([]);
   const [allAssets, setAllAssets] = useState<Asset[]>([]);
@@ -188,6 +190,11 @@ export function AssetCard({
       <div className="flex shrink-0 items-center gap-3 px-6 py-3">
         <h2 className="font-serif text-lg font-semibold">{asset.name}</h2>
         <span className="rounded-full bg-line/60 px-2 py-0.5 text-xs text-ink-3">{asset.kind}</span>
+        {status && (
+          <span className="max-w-[45%] truncate whitespace-nowrap text-xs text-ink-3" title={status}>
+            {status}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-2">
           {msg && <span className="text-sm text-accent">{msg}</span>}
           {err && <span className="text-sm text-danger">{err}</span>}

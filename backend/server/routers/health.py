@@ -15,6 +15,11 @@ async def health() -> dict:
     import os
 
     explicit = bool(os.environ.get("DATA_DIR", "").strip())
+    # 第七轮 O2：外壳自己注入 DATA_DIR 时，不能把默认 LOCALAPPDATA 谎报成
+    # "DATA_DIR"（安装版实测分不清用户显式覆盖还是默认目录）。
+    source = os.environ.get("MOAN_DATA_DIR_SOURCE", "").strip()
+    if source not in ("DATA_DIR", "LOCALAPPDATA", "default"):
+        source = "DATA_DIR" if explicit else "default"
     test_mode = (
         os.environ.get("MOAN_TEST", "").strip() == "1"
         or bool(os.environ.get("PYTEST_CURRENT_TEST", "").strip())
@@ -24,7 +29,7 @@ async def health() -> dict:
         "env": settings.env,
         "version": "0.1.0",
         "data_dir": str(settings.data_path),
-        "data_dir_source": "DATA_DIR" if explicit else "default",
+        "data_dir_source": source,
         "test_mode": test_mode,
         "books_root": str(settings.data_path),
         "books_root_exists": settings.data_path.is_dir(),

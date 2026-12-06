@@ -45,6 +45,32 @@ async def reveal_export(payload: RevealIn, user: User = Depends(get_current_user
     return {"ok": True, "path": str(p)}
 
 
+@router.post("/api/system/open-data-dir")
+async def open_data_dir(user: User = Depends(get_current_user)) -> dict:
+    """在系统文件管理器里打开当前 DATA_DIR（第七轮 O3）。
+
+    只允许打开服务自己的数据目录，不接受客户端传路径；非 Windows 用
+    open/xdg-open。桌面版 WebView 里点「打开数据目录」不再只给一行字。
+    """
+    import os
+    import sys
+
+    from lib.config import settings
+
+    target = settings.data_path
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        if sys.platform.startswith("win"):
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target)])
+    except OSError as e:
+        raise HTTPException(500, f"无法打开数据目录：{e}")
+    return {"ok": True}
+
+
 def _require_admin(user: User) -> None:
     if not getattr(user, "is_admin", False):
         raise HTTPException(status_code=403, detail="需要管理员权限")

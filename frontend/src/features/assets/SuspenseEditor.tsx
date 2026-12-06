@@ -4,6 +4,7 @@ import { IconDoc, IconSparkle } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
 import { toggleWithViewTransition } from "@/components/ui/viewTransition";
 import { CardFootActions, CardWindowButtons } from "./CardToolbar";
+import { suspenseStatus } from "./status";
 import { CardToolbar } from "./CardToolbar";
 
 /**
@@ -51,6 +52,7 @@ export function SuspenseEditor({
   const [collapsed, setCollapsed] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const status = suspenseStatus(asset?.summary);
 
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -219,7 +221,9 @@ export function SuspenseEditor({
         <span className="dlg-title">
           {asset ? "编辑悬念" : "新建悬念"}
         </span>
-        <span className="dlg-sub">拖动 · 双击收起</span>
+        <span className="dlg-sub" title={status || undefined}>
+          {status ? `${status} · ` : ""}拖动 · 双击收起
+        </span>
         <CardWindowButtons
           maximized={maximized}
           onToggleMax={() => toggleWithViewTransition(() => setMaximized((v) => !v), cardRef.current)}

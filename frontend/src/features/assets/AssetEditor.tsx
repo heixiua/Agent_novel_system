@@ -4,6 +4,7 @@ import { IconClose, IconDoc } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
 import { toggleWithViewTransition } from "@/components/ui/viewTransition";
 import { CardFootActions, CardToolbar, CardWindowButtons } from "./CardToolbar";
+import { suspenseStatus } from "./status";
 import { ASSET_KINDS } from "./assetTypes";
 
 /**
@@ -60,6 +61,7 @@ export function AssetEditor({
   const [summary, setSummary] = useState(asset?.summary ?? "");
   const [hidden, setHidden] = useState(asset?.hidden_from_ai ?? false);
   const [revealVol, setRevealVol] = useState(asset?.reveal_volume ?? 0);
+  const status = asset?.kind === "suspense" ? suspenseStatus(summary) : "";
   const [aliases, setAliases] = useState<string[]>(asset?.aliases ?? []);
   const [tags, setTags] = useState<string[]>(asset?.tags ?? []);
   const [attrs, setAttrs] = useState<{ k: string; v: string }[]>(asset?.attributes ?? []);
@@ -286,7 +288,9 @@ export function AssetEditor({
         <span className="dlg-title">
           {asset ? "编辑设定" : "新设定"}
         </span>
-        <span className="dlg-sub">拖动 · 双击收起</span>
+        <span className="dlg-sub" title={status || undefined}>
+          {status ? `${status} · ` : ""}拖动 · 双击收起
+        </span>
         <CardWindowButtons
           maximized={maximized}
           onToggleMax={() => toggleWithViewTransition(() => setMaximized((v) => !v), cardRef.current)}

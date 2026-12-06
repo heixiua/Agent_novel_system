@@ -2185,6 +2185,16 @@ body[data-width-cap="1"] .reading-area {
   font-size: var(--fs-meta);
   color: rgb(var(--ink-4));
 }
+/* O3：悬念卡状态前缀。窄侧栏也只占一行，超出省略，不换行、不顶掉卡名。 */
+.asset-row-status {
+  flex-shrink: 0;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: rgb(var(--ink-3));
+}
 
 /* —— 任务条 —— */
 .task-item {

@@ -3,6 +3,7 @@ import { IconCheck, IconChevronDown, IconDoc, IconInfo, IconList, IconMore } fro
 import type { Asset } from "@/api/types";
 import { SearchEmpty } from "@/components/SearchEmpty";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
+import { suspenseStatus } from "@/features/assets/status";
 
 /**
  * 设定面板（照马良「设定」tab 实测 2026-11-30 / 点击响应补抓 2026-12-04）
@@ -409,6 +410,7 @@ function AssetRow({
   indent?: boolean;
   compact?: boolean;
 }) {
+  const status = asset.kind === "suspense" ? suspenseStatus(asset.summary) : "";
   return (
     <div className={"group asset-row " + (indent ? "asset-row-indent" : "")}>
       {multi && (
@@ -427,7 +429,13 @@ function AssetRow({
         }
       >
         <span className="asset-row-name">{asset.name}</span>
-        <span className="asset-row-kind">{kindLabel(asset.kind)}</span>
+        {status ? (
+          <span className="asset-row-status" title={status}>
+            {status}
+          </span>
+        ) : (
+          <span className="asset-row-kind">{kindLabel(asset.kind)}</span>
+        )}
       </button>
       <button
         className="tool-btn shrink-0 opacity-0 group-hover:opacity-100"

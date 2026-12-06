@@ -135,6 +135,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 export const api = {
   // 健康
   health: () => request<{ ok: boolean; env: string; version: string; data_dir?: string; data_dir_source?: string; test_mode?: boolean }>("/health"),
+  openDataDir: () => request<{ ok: boolean }>("/system/open-data-dir", { method: "POST" }),
 
   // 鉴权
   login: (username: string, password: string) =>

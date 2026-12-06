@@ -51,12 +51,39 @@ class Book(Base):
     genre: Mapped[str] = mapped_column(String(64), default="")
     phase: Mapped[str] = mapped_column(String(32), default="drafting")  # 对应 ainovel 的 Phase
     flow: Mapped[str] = mapped_column(String(32), default="idle")  # 对应 ainovel 的 Flow
-    content_root: Mapped[str] = mapped_column(String(500), default="")  # 该书文件真源根
+    # 第七轮 O1：物理列仍叫 content_root，存**相对 data_dir** 的 <owner>/<slug>；
+    # 外部书才存绝对路径并置 external。ORM 属性 content_root 由 resolver 给出
+    # 当前 data_dir 下的绝对路径，既有 Path(book.content_root) 无需逐个改。
+    content_root_rel: Mapped[str] = mapped_column("content_root", String(500), default="")
+    content_root_external: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=_now)
     updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
 
     owner: Mapped[User] = relationship(back_populates="books")
     chapters: Mapped[list[Chapter]] = relationship(back_populates="book", cascade="all, delete-orphan")
+
+    @property
+    def content_root(self) -> str:
+        """当前 data_dir 下的绝对路径（外部书为原绝对路径）。"""
+        from lib.book_paths import resolve_book_root
+
+        return str(
+            resolve_book_root(
+                self.content_root_rel,
+                self.owner_id,
+                self.slug,
+                self.content_root_external,
+            )
+        )
+
+    @content_root.setter
+    def content_root(self, value: str) -> None:
+        """兼容旧代码 Book(content_root=...)；自动规范存储值。"""
+        from lib.book_paths import normalize_book_root
+
+        stored, external = normalize_book_root(value, self.owner_id, self.slug)
+        self.content_root_rel = stored
+        self.content_root_external = external
 
 
 class Chapter(Base):

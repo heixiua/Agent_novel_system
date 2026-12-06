@@ -2,7 +2,7 @@
 
 设计（不碰业务源码，全部在外壳入口收口）：
 - 前端 dist / engine+config → PyInstaller datas 内嵌，运行时从 sys._MEIPASS 读
-- DATA_DIR → %LOCALAPPDATA%/MoAn（书稿/DB/幂等/设置都在这）
+- DATA_DIR → 显式 DATA_DIR 优先；否则 %LOCALAPPDATA%/MoAn（书稿/DB/幂等/设置都在这）
 - 不依赖 PROJECT_ROOT：所有路径从 MEIPASS 或 LOCALAPPDATA 取
 - uvicorn 守护线程 + pywebview 主线程，单进程
 """
@@ -16,7 +16,16 @@ from pathlib import Path
 FROZEN = getattr(sys, "frozen", False)
 MEIPASS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-DATA_DIR = LOCALAPPDATA / "MoAn"
+# 第七轮 O2：显式 DATA_DIR 优先（自动化/测试/多实例隔离要用）；
+# 没有显式值时仍落默认 LOCALAPPDATA/MoAn。旧版无条件覆盖，安装版
+# 测试只能靠改 LOCALAPPDATA 绕过，属于假隔离。
+_EXPLICIT_DATA_DIR = os.environ.get("DATA_DIR", "").strip()
+DATA_DIR_SOURCE = "DATA_DIR" if _EXPLICIT_DATA_DIR else "LOCALAPPDATA"
+DATA_DIR = (
+    Path(_EXPLICIT_DATA_DIR).expanduser().resolve()
+    if _EXPLICIT_DATA_DIR
+    else (LOCALAPPDATA / "MoAn").resolve()
+)
 
 # 去黑框后 stdout/stderr 无处可去 → 重定向到文件，便于出错排查
 if FROZEN:
@@ -29,6 +38,7 @@ FRONTEND_DIST = MEIPASS / "frontend" / "dist"
 
 # 环境变量覆盖：让 lib/config.py 的所有路径都指向打包内/用户目录
 os.environ["DATA_DIR"] = str(DATA_DIR)
+os.environ["MOAN_DATA_DIR_SOURCE"] = DATA_DIR_SOURCE
 os.environ["NOVEL_ENGINE_DIR"] = str(MEIPASS / "engine")
 os.environ["NOVEL_CONFIG_DIR"] = str(MEIPASS / "engine" / "config")
 # 打包版默认启用 AI 通道（四家网页版反代）；用户在「设置 → AI 通道」里能看到并登录
@@ -106,7 +116,7 @@ def main() -> None:
     import webview
 
     print(f"[v3] frozen={FROZEN} MEIPASS={MEIPASS}")
-    print(f"[v3] DATA_DIR={DATA_DIR}")
+    print(f"[v3] DATA_DIR_NAME={DATA_DIR.name} source={DATA_DIR_SOURCE}")
     print(f"[v3] config={CONFIG_SRC} exists={CONFIG_SRC.is_dir()}")
     print(f"[v3] frontend={FRONTEND_DIST} exists={FRONTEND_DIST.is_dir()}")
     print(f"[v3] port={PORT}")

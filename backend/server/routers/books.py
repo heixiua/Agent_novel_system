@@ -56,6 +56,10 @@ def _book_dict(b: Book) -> dict:
         "phase": b.phase,
         "flow": b.flow,
         "content_root": b.content_root,
+        # O1：owner-only 接口额外给出可搬移的相对口径与外部书标记；
+        # 日志/报告不要打印上面的绝对路径。
+        "content_root_rel": b.content_root_rel,
+        "content_root_external": bool(b.content_root_external),
         "created_at": iso_utc(b.created_at),
         "updated_at": iso_utc(b.updated_at),
     }

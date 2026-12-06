@@ -110,6 +110,11 @@ export function WorkspacePage({ user }: { user: User }) {
   const { bookId = "" } = useParams();
   const [book, setBook] = useState<Book | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
+  // O4：首进书时 chapters 初始为 []，直接渲染会闪「0 章」；必须区分
+  // 「载入中 / 已成功（可能真是 0 章）/ 失败」，失败不能伪装成 0 章。
+  const [chaptersLoaded, setChaptersLoaded] = useState(false);
+  const [chapterLoadError, setChapterLoadError] = useState("");
+  const [bookReloadKey, setBookReloadKey] = useState(0);
   const [baselineBusy, setBaselineBusy] = useState(false);
   /** 章节检测完成度：章号 → gate 状态（异步批量取，不阻塞首屏） */
   const [gateStatus, setGateStatus] = useState<Map<number, ChapterGateStatus>>(new Map());
@@ -542,6 +547,9 @@ export function WorkspacePage({ user }: { user: User }) {
 
   useEffect(() => {
     let alive = true;
+    setChaptersLoaded(false);
+    setChapterLoadError("");
+    setChapters([]);
     (async () => {
       // 三个接口必须各自结算：设定接口挂了不能把章节列表一起带下水。
       // 用户实测过「0 章 · 0 字，但点新建说第1章已存在」——就是 all 里一个 500 拖垮了全部。
@@ -553,7 +561,14 @@ export function WorkspacePage({ user }: { user: User }) {
       if (!alive) return;
       if (bRes.status === "fulfilled") setBook(bRes.value.book);
       const chList = chRes.status === "fulfilled" ? chRes.value.chapters : [];
-      if (chRes.status === "fulfilled") setChapters(chList);
+      if (chRes.status === "fulfilled") {
+        setChapters(chList);
+        setChapterLoadError("");
+      } else {
+        // 失败就保持「载入失败 + 重试」，绝不当成 0 章
+        setChapterLoadError("章节列表载入失败");
+      }
+      setChaptersLoaded(true);
       if (asRes.status === "fulfilled") {
         setAssets(asRes.value.assets);
         setCounts(asRes.value.counts);
@@ -562,7 +577,7 @@ export function WorkspacePage({ user }: { user: User }) {
       if (bRes.status === "rejected") failed.push("书籍信息");
       if (chRes.status === "rejected") failed.push("章节列表");
       if (asRes.status === "rejected") failed.push("设定");
-      if (failed.length) {
+      if (failed.length && chRes.status !== "rejected") {
         setErr(`部分数据没加载出来：${failed.join(" / ")}。其余功能可继续用，重启应用可重试。`);
       }
       if (chList.length) {
@@ -587,7 +602,7 @@ export function WorkspacePage({ user }: { user: User }) {
     return () => {
       alive = false;
     };
-  }, [bookId]);
+  }, [bookId, bookReloadKey]);
 
   // B-1：外部 API `POST /chapters`（Agent/脚本）建章后，左侧列表必须自己出现，
   // 不能等用户切书或手动刷新。轮询很轻（只读列表），窗口隐藏时停。
@@ -1141,7 +1156,12 @@ export function WorkspacePage({ user }: { user: User }) {
     : 0;
 
   // 中栏：卡片优先，否则正文
-  const showingCard = outline !== null || asset !== null;
+  const showingCard =
+    outline !== null ||
+    asset !== null ||
+    editorTarget !== null ||
+    suspenseTarget !== null ||
+    characterTarget !== null;
 
   /** 卷菜单（规格：马良目录侧栏拆解.md 二节 —— 5 项）
    *  说明：卷是文件真源（outlines/卷弧_第N卷.md + 卷纲_第N卷.md）解析出来的，不是 DB 表；
@@ -1530,7 +1550,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 <AssetsPanel
                   assets={assets}
                   counts={counts}
-                  activeId={asset?.id ?? null}
+                  activeId={asset?.id ?? editorTarget?.asset?.id ?? suspenseTarget?.asset?.id ?? characterTarget?.asset?.id ?? null}
                   query={assetQ}
                   onQueryChange={setAssetQ}
                   onSelect={(a) => {
@@ -1598,6 +1618,22 @@ export function WorkspacePage({ user }: { user: User }) {
                     setOutline(null);
                   }}
                 />
+              ) : !chaptersLoaded ? (
+                <div className="px-3 py-4 text-xs text-ink-3" role="status" data-testid="chapters-loading">
+                  <span className="loading-dots" aria-hidden><i /><i /><i /></span>
+                  载入章节…
+                </div>
+              ) : chapterLoadError ? (
+                <div className="px-3 py-4 text-xs text-danger" role="alert" data-testid="chapters-error">
+                  {chapterLoadError}
+                  <button
+                    type="button"
+                    onClick={() => setBookReloadKey((k) => k + 1)}
+                    className="ml-2 text-accent underline underline-offset-2"
+                  >
+                    重试
+                  </button>
+                </div>
               ) : q.trim() && filteredChapters.length === 0 ? (
                 <SearchEmpty
                   query={q.trim()}
@@ -1629,7 +1665,11 @@ export function WorkspacePage({ user }: { user: User }) {
                       />
                       <span className="volume-title">第一卷</span>
                       <span className="ml-auto text-2xs mono-num text-ink-4">
-                        {q.trim() ? filteredChapters.length : chapters.length} 章
+                        {q.trim()
+                          ? filteredChapters.length
+                          : !chaptersLoaded || chapterLoadError
+                            ? "—"
+                            : chapters.length} 章
                       </span>
                     </button>
                     <button
@@ -1758,7 +1798,13 @@ export function WorkspacePage({ user }: { user: User }) {
               <div className="sidebar-foot-head">
                 <span className="sidebar-foot-kicker">本书位置</span>
                 <span className="sidebar-foot-position mono-num">
-                  {chapterPosition > 0 ? `第 ${chapterPosition} / ${chapters.length} 章` : "未选章节"}
+                  {!chaptersLoaded
+                    ? "载入中…"
+                    : chapterLoadError
+                      ? "章节载入失败"
+                      : chapterPosition > 0
+                        ? `第 ${chapterPosition} / ${chapters.length} 章`
+                        : "未选章节"}
                 </span>
               </div>
               <div className="sidebar-foot-rail" aria-hidden="true">
@@ -1766,7 +1812,11 @@ export function WorkspacePage({ user }: { user: User }) {
               </div>
               <div className="sidebar-foot-meta">
                 <span>
-                  {chapters.length.toLocaleString()} 章 · {totalWords.toLocaleString()} 字
+                  {!chaptersLoaded
+                    ? "载入章节中…"
+                    : chapterLoadError
+                      ? "章节载入失败"
+                      : `${chapters.length.toLocaleString()} 章 · ${totalWords.toLocaleString()} 字`}
                 </span>
                 <button type="button" onClick={() => setWholeArchiveOpen(true)} title="打开全书档案">
                   全书档案

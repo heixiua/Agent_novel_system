@@ -64,10 +64,20 @@ def _guard_test_data_dir() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _guard_test_data_dir()
-    log.info("启动：env=%s data=%s", settings.env, settings.data_path)
+    # O1：日志不打印用户真实路径，只报目录名与来源
+    log.info("启动：env=%s data_dir=%s", settings.env, settings.data_path.name)
     await init_db()
     factory = get_session_factory()
     async with factory() as session:
+        # 第七轮 O1：老库 content_root 绝对路径 → data_dir 相对；先备份再改
+        try:
+            from server.services import path_migration
+
+            rep = await path_migration.migrate_book_paths(session)
+            if rep.get("changed"):
+                log.info("书路径迁移完成：%s 本", rep["changed"])
+        except Exception as e:  # noqa: BLE001 - 迁移失败不能让应用起不来
+            log.warning("书路径迁移失败（保留旧路径）：%s", e)
         await ensure_default_user(session)
         # 老库迁移：把仍在用默认 admin 的账号标成「必须改密」
         try:
