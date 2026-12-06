@@ -23,6 +23,16 @@ const CREATABLE = new Set([
   "item", "place", "org", "event", "concept",
 ]);
 
+/** 搜索归一化：全角/半角冒号、空白都视为同一种分隔符（P2-3）。
+ *  `设定：` / `设定:` / `设定` 都应命中同一批卡；名字里的冒号不参与匹配。
+ */
+export function normalizeAssetQuery(s: string): string {
+  return (s || "")
+    .normalize("NFKC")
+    .replace(/[\s\u3000]+/g, "")
+    .replace(/[：:]/g, "");
+}
+
 export function AssetsPanel({
   assets,
   counts,
@@ -69,8 +79,9 @@ export function AssetsPanel({
       if (kind === "suspense") return filter.suspense;
       return filter.setting;
     };
+    const nq = normalizeAssetQuery(query);
     for (const a of assets) {
-      if (query.trim() && !a.name.includes(query.trim())) continue;
+      if (nq && !normalizeAssetQuery(a.name).includes(nq)) continue;
       if (!kindVisible(a.kind)) continue;
       (m[a.kind] ??= []).push(a);
     }

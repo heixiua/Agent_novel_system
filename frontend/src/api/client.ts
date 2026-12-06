@@ -298,7 +298,16 @@ export const api = {
       `/books/${bookId}/assets${kind ? `?kind=${kind}` : ""}`,
     ),
   readAsset: (bookId: string, assetId: string) =>
-    request<{ ok: boolean; asset: import("./types").Asset; text: string }>(`/books/${bookId}/assets/${assetId}`),
+    request<{
+      ok: boolean;
+      asset: import("./types").Asset;
+      text: string;
+      full_text?: string;
+      focus?: string;
+      readonly?: boolean;
+      show_full_text?: boolean;
+      note?: string;
+    }>(`/books/${bookId}/assets/${assetId}`),
   createAsset: (bookId: string, payload: { kind: string; name: string; summary?: string; text?: string; aliases?: string[]; tags?: string[]; attributes?: { k: string; v: string }[] }) =>
     request<{ ok: boolean; asset: import("./types").Asset }>(`/books/${bookId}/assets`, {
       method: "POST",

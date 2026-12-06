@@ -543,16 +543,33 @@ async def undo_revert(
         action = "deleted"
 
     # 删除/还原 canon 文件后同步索引；文件不存在时清掉指向它的资产行，避免幽灵卡。
+    # A 口径（第九轮）：`伏笔.md` 是唯一人源；撤销删除它时，派生快照
+    # `foreshadow.json` 必须标 stale，否则 collect_from_canon 会回退派生数据，
+    # 重新长出 8 张指向已删源的幽灵卡。
     rel = rev.target_path.replace("\\", "/")
     if rel.startswith("canon/"):
         from lib.models import Asset
-        from server.services.canon_sync import sync_assets
+        from server.services.canon_sync import (
+            FORESHADOW_DERIVED,
+            FORESHADOW_SOURCE,
+            mark_foreshadow_derived_stale,
+            sync_assets,
+        )
+
+        stale_paths = {rel}
+        if not restore.exists() and rel == FORESHADOW_SOURCE:
+            mark_foreshadow_derived_stale(
+                root, "undo 撤销删除了 canon/伏笔.md；派生快照不再作为数据源"
+            )
+            stale_paths.add(FORESHADOW_DERIVED)
 
         await sync_assets(session, book)
         if not restore.exists():
             stale = (
                 await session.execute(
-                    select(Asset).where(Asset.book_id == book.id, Asset.rel_path == rel)
+                    select(Asset).where(
+                        Asset.book_id == book.id, Asset.rel_path.in_(stale_paths)
+                    )
                 )
             ).scalars().all()
             for a in stale:

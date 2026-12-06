@@ -93,6 +93,72 @@ def _first_para(text: str, limit: int = 180) -> str:
     return ""
 
 
+def _chapter_summary(text: str, limit: int = 300) -> str:
+    """本章梗概：至少 2–3 句事实链，不能只拿正文首句（P2-4）。
+
+    旧实现按空行取第一段：第 3 章只有“上午十点，市档案馆接待室。”，
+    读者看不到谁来了、发生了什么。这里跨段取前 2–3 个完整句，去掉章节
+    标题行/章节号前缀；句子超长时按标点收束，绝不半词硬截。
+    """
+    lines = []
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        # 正文可能手写“第3章：”标题行，不能当事实句塞进梗概
+        s = re.sub(r"^第\s*[0-9一二三四五六七八九十百]+\s*章\s*[：:、.\s]+", "", s)
+        if s:
+            lines.append(s)
+    body = "\n".join(lines)
+    sents: list[str] = []
+    for para in re.split(r"\n\s*\n", body):
+        flat = " ".join(x.strip() for x in para.splitlines() if x.strip())
+        if not flat:
+            continue
+        for sent in re.split(r"(?<=[。！？!?])\s*", flat):
+            sent = sent.strip()
+            if sent:
+                sents.append(sent)
+            if len(sents) >= 3:
+                break
+        if len(sents) >= 3:
+            break
+    if not sents:
+        return _first_para(text, limit)
+    out = ""
+    for sent in sents:
+        candidate = (out + sent).strip()
+        if out and len(candidate) > limit:
+            break
+        out = candidate
+        if len(out) >= 90 and len(sents) >= 2:
+            # 已经拿到 2 句以上、接近预算就收，避免为了凑 3 句塞进无关段落
+            if len(out) >= limit * 0.6:
+                break
+    if not out:
+        out = sents[0]
+    if len(out) > limit:
+        out = _clip_complete(out, limit)
+    return out
+
+
+def _clip_complete(s: str, limit: int) -> str:
+    """按句/逗号边界截断，避免“性格：冷”“实习”这种半词尾巴（P2-4）。"""
+    s = (s or "").strip()
+    if len(s) <= limit:
+        return s
+    window = s[:limit]
+    for mark in "。！？!?；;":
+        idx = window.rfind(mark)
+        if idx >= 20:
+            return window[: idx + 1].rstrip()
+    for mark in "，,、":
+        idx = window.rfind(mark)
+        if idx >= 20:
+            return window[:idx].rstrip()
+    return window.rstrip()
+
+
 def _places(settings_text: str) -> list[str]:
     body = _md_sections(settings_text).get("地点", "")
     terms: list[str] = []
@@ -156,7 +222,14 @@ def _clean_desc(text: str, limit: int = 80) -> str:
     # 不要把“身份：身份：”这种重复带进档案。
     s = re.sub(r"^(?:身份|定位|职业|年龄|外貌|性格|与书店的关系|关系|禁忌/软肋|软肋|核心欲望)[：:]\s*", "", s)
     s = re.sub(r"^\d{1,3}[，,]\s*", "", s)
-    return s[:limit]
+    return _clip_complete(s, limit)
+
+
+def _first_sentence(text: str) -> str:
+    """取第一个完整句；没有句号时整段返回，交给 _clip_complete 按逗号收束。"""
+    s = _plain_md(text)
+    parts = re.split(r"(?<=[。！？!?])\s*", s, maxsplit=1)
+    return parts[0].strip() if parts else ""
 
 
 def _identity_of(text: str) -> str:
@@ -170,14 +243,18 @@ def _identity_of(text: str) -> str:
 
 
 def _cast_role(text: str) -> str:
-    """本章作用优先取“与书店的关系/本章作用”字段，其次取首行。"""
+    """本章作用：优先“与书店的关系/本章作用”字段，否则取角色卡第一句。
+
+    不能把整段 80 字硬切：旧实现在“性格：冷”“实习”处断掉，关系栏像乱码。
+    """
     for line in text.splitlines():
         raw = _plain_md(line)
         if not raw:
             continue
         if re.match(r"^(?:与书店的关系|本章作用|作用)[：:]", raw):
-            return _clean_desc(raw, limit=80)
-    return _clean_desc(text, limit=80)
+            return _clean_desc(raw, limit=120)
+    first = _first_sentence(text)
+    return _clean_desc(first, limit=120)
 
 
 CHANGE_CUE_RE = re.compile(
@@ -237,7 +314,7 @@ def build_archive(root: Path) -> dict:
         rel = p.relative_to(root).as_posix()
         digest = _sha(text)
         src = {"path": rel, "chapter": no, "sha256": digest, "generated_at": generated_at}
-        summary = _first_para(text)
+        summary = _chapter_summary(text)
         memory_items.append({
             "chapter": no,
             "title": f"第{no}章",

@@ -796,6 +796,45 @@ def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
     }
 
 
+def _clean_qc_text(text: Any) -> str:
+    """把质检模型的自言自语收敛成结论化说明（P2-1）。
+
+    模型偶尔违反“只输出 JSON”的约束，在 why/summary 里写“让我们重新审视…”
+    “实际上…”等推理过程。UI 只该看到结论，不应该把推理过程当问题说明。
+    这里做确定性清洗（不依赖 prompt 自觉）：去掉元话语前缀/插入语，保留其后
+    真正的判断；清洗后为空则给中性兜底，绝不把原文重新塞回去。
+    """
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not s:
+        return ""
+    # 句首语气词/口头禅
+    s = re.sub(r"^(?:嗯+|呃+|好的?|okay|ok)\s*[，,。：:]\s*", "", s, flags=re.I)
+    # 元话语 + 审视动词（可带“重新/再/先/一起”等状语）
+    s = re.sub(
+        r"(?:让我们|让我|我们|我)"
+        r"(?:先|再|重新|仔细|来|一起|需要|应该|可以|要)?"
+        r"(?:审视|检查|看看|看|梳理|确认|分析|判断|想|想想)"
+        r"\s*[：:，,。]?\s*",
+        "",
+        s,
+    )
+    # 转折/口头禅；只去标记本身，保留后面的事实结论
+    s = re.sub(r"(?:实际上|事实上|等等|说白了|老实说)\s*[，,：:]?\s*", "", s)
+    s = re.sub(r"^(?:首先|接下来|然后|不过|但是|然而)\s*[，,：:]\s*", "", s)
+    s = re.sub(r"\s+", " ", s).strip(" ，,；;")
+    return s or "未给出可读结论"
+
+
+def _clean_qc_issue(issue: Any) -> Any:
+    if not isinstance(issue, dict):
+        return issue
+    out = dict(issue)
+    for k in ("why", "fix"):
+        if k in out:
+            out[k] = _clean_qc_text(out[k])
+    return out
+
+
 def check_chapter(ctx: dict, draft_text: str, model: str = "",
                   cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
     """机检：让质检岗按章纲卡查草稿。返回解析后的 JSON。
@@ -834,8 +873,8 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
         kind = "数组" if isinstance(parsed, list) else "非法 JSON"
         return {"ok": False, "error": f"质检返回{kind}，期望对象", "raw": raw[:800]}
 
-    issues = parsed.get("issues") or []
-    p1 = [i for i in issues if str(i.get("level", "")).upper() == "P1"]
+    issues = [_clean_qc_issue(i) for i in (parsed.get("issues") or [])]
+    p1 = [i for i in issues if isinstance(i, dict) and str(i.get("level", "")).upper() == "P1"]
     return {
         "ok": True,
         "pass": bool(parsed.get("pass")) and not p1,
@@ -843,7 +882,7 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
         "p1_count": len(p1),
         "p2_count": len(issues) - len(p1),
         "scene_beats_covered": parsed.get("scene_beats_covered"),
-        "summary": parsed.get("summary", ""),
+        "summary": _clean_qc_text(parsed.get("summary", "")),
         "model": r.get("model"),
         "degraded": r.get("degraded", False),
         "raw": raw[:2000],

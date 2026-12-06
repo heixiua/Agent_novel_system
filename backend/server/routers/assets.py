@@ -6,6 +6,7 @@ C89 的 hidden_from_ai / reveal_volume 直接进模型。
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -208,27 +209,36 @@ async def read_asset(
         raise HTTPException(status_code=404, detail="资产不存在")
 
     text = ""
+    full_text = ""
+    focus_label = ""
     own_file = _is_own_file(a.rel_path)
     if own_file and a.rel_path:
         p = safe_join(Path(book.content_root), a.rel_path)
         if p.is_file():
             text = p.read_text(encoding="utf-8", errors="replace")
     # 0→1 会话写出的三本分类 md：一张卡对应共享文件里的一段。
-    # 仍按“只读全文”返回，保证点开能看到文件内容，但不能在卡里改整份分类文件。
+    # 默认只返回该卡对应的 `##` 段 / `- F` 行（P2-2），同时保留全文供“查看全文”切换。
     show_full_text = (a.rel_path or "").replace("\\", "/") in SHARED_CANON_MD
     if show_full_text:
         p = safe_join(Path(book.content_root), a.rel_path)
         if p.is_file():
-            text = p.read_text(encoding="utf-8", errors="replace")
+            full_text = p.read_text(encoding="utf-8", errors="replace")
+            text, focus_label = _shared_md_excerpt(full_text, a.rel_path or "", a.name)
+            if not text:
+                text = full_text
     return {
         "ok": True,
         "asset": _asset_dict(a),
         "text": text,
+        "full_text": full_text,
+        "focus": focus_label,
         "is_own_file": own_file,
         "show_full_text": show_full_text,
         "readonly": not own_file,
         "note": "" if own_file else (
-            f"来源：{a.rel_path}（共享文件，正文只读）" if show_full_text
+            (f"来源：{a.rel_path}（共享文件，正文只读）"
+             + (f" · 已定位到 {focus_label}" if focus_label else ""))
+            if show_full_text
             else "该资产来自共享 canon 数据文件，正文只读（改简述即可）"
         ),
     }
@@ -240,6 +250,59 @@ OWN_FILE_PREFIXES = ("canon/setting/", "canon/character/", "canon/suspense/", "c
 
 # 分类级共享 md：索引卡可点开看全文，但正文只读，避免一张卡改坏整份分类文件
 SHARED_CANON_MD = {"canon/设定.md", "canon/角色.md", "canon/伏笔.md"}
+
+_SHARED_PREFIX = {"canon/设定.md": "设定：", "canon/角色.md": "角色：", "canon/伏笔.md": "伏笔："}
+
+
+def _shared_md_excerpt(text: str, rel: str, asset_name: str) -> tuple[str, str]:
+    """从共享 md 里取当前卡片对应的段/行，避免点“世界观”也从头读整份文件。
+
+    返回 (excerpt, focus_label)。找不到结构时返回 ("", "")，调用方回退全文。
+    设定/角色按 `## 标题` 段；伏笔按 `- F3 ...` 行（到下一条 F 行为止）。
+    """
+    rel = (rel or "").replace("\\", "/")
+    prefix = _SHARED_PREFIX.get(rel)
+    if not prefix:
+        return "", ""
+    key = (asset_name or "").strip()
+    if key.startswith(prefix):
+        key = key[len(prefix):].strip()
+    if not key:
+        return "", ""
+    lines = text.splitlines()
+    if rel == "canon/伏笔.md":
+        fid = key.upper()
+        start = -1
+        for i, line in enumerate(lines):
+            if re.match(rf"^\s*[-*]\s*{re.escape(fid)}\b", line, flags=re.I):
+                start = i
+                break
+        if start < 0:
+            return "", ""
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            if re.match(r"^\s*[-*]\s*F\d+\b", lines[j], flags=re.I) or re.match(r"^##\s+", lines[j]):
+                end = j
+                break
+        return "\n".join(lines[start:end]).strip(), f"{fid} 行"
+
+    start = -1
+    for i, line in enumerate(lines):
+        m = re.match(r"^##\s+(.+?)\s*$", line)
+        if not m:
+            continue
+        title = re.sub(r"（[^）]*）$", "", m.group(1).strip())
+        if title == key:
+            start = i
+            break
+    if start < 0:
+        return "", ""
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        if re.match(r"^##\s+", lines[j]):
+            end = j
+            break
+    return "\n".join(lines[start:end]).strip(), f"## {key}"
 
 
 def _is_own_file(rel: str | None) -> bool:

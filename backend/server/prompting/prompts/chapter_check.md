@@ -1,6 +1,6 @@
 ---
 id: chapter_check
-version: 1
+version: 2
 role: qc
 vars: outline_card, draft_text, voices, hard_rules
 ---
@@ -44,3 +44,4 @@ vars: outline_card, draft_text, voices, hard_rules
 - P2 = 可改可不改（用词、节奏）→ 不影响 pass
 - 只有 P1 存在时 pass 才为 false
 - quote 必须是从草稿里**原文摘取**，不许自己编
+- why / fix / summary 只写最终结论，不许写“让我/我们重新/实际上/等等”等思考过程或自言自语

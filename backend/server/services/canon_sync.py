@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +77,46 @@ def _load(path: Path) -> Any:
         return json.loads(path.read_text(encoding="utf-8-sig"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
+
+
+# `伏笔.md` 是唯一人源，`foreshadow.json` 只是档案构建的派生快照。
+# 撤销删除 `伏笔.md` 时不能把派生快照继续当数据源，否则会生成指向已删文件的幽灵卡。
+FORESHADOW_SOURCE = "canon/伏笔.md"
+FORESHADOW_DERIVED = "canon/foreshadow.json"
+
+
+def foreshadow_derived_is_stale(content_root: Path) -> bool:
+    """派生快照是否已被标记为 stale（源文件已撤销/删除）。"""
+    data = _load(Path(content_root) / FORESHADOW_DERIVED)
+    return isinstance(data, dict) and bool(data.get("stale"))
+
+
+def mark_foreshadow_derived_stale(content_root: Path, reason: str) -> dict:
+    """把 `foreshadow.json` 标记为 stale，保留历史快照但不参与索引/档案。
+
+    选择 A（伏笔.md 为唯一人源）：撤销删除源文件后，派生数据不能继续冒充真源。
+    这里不直接删除文件，便于审计；读取侧（collect_from_canon / archive_service）
+    统一跳过 stale。
+    """
+    p = Path(content_root) / FORESHADOW_DERIVED
+    if not p.is_file():
+        return {"ok": True, "changed": False, "path": FORESHADOW_DERIVED}
+    raw = _load(p)
+    if isinstance(raw, list):
+        data: dict = {"items": raw}
+    elif isinstance(raw, dict):
+        data = dict(raw)
+    else:
+        data = {}
+    data["stale"] = True
+    data["stale_source"] = FORESHADOW_SOURCE
+    data["stale_reason"] = reason[:300]
+    data["stale_at"] = datetime.now(timezone.utc).isoformat()
+    body = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    p.write_text(body, encoding="utf-8", newline="\n")
+    if p.read_text(encoding="utf-8") != body:  # T3：落盘必须读回
+        raise RuntimeError(f"写入后读回不一致：{p}")
+    return {"ok": True, "changed": True, "path": FORESHADOW_DERIVED}
 
 
 def _items_of(data: Any, key: str = "items") -> list[dict]:
@@ -326,17 +367,21 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             bits.append("状态：" + flat(state))
         rows.append(_asset_row("", "item", nm, "canon/items.json", "｜".join(x for x in bits if x)))
 
-    # ④ 悬念/伏笔：`伏笔.md` 的结构化 F 行优先；只有它没有结构时，
-    #    才退回 foreshadow.json。否则同一批 F 会在设定视图里出现两套卡
-    #    （F1 + 伏笔：F1），计数也会翻倍。
+    # ④ 悬念/伏笔：`伏笔.md` 是唯一人源；`foreshadow.json` 只是档案构建的
+    #    派生快照。源文件存在时绝不回退 json（否则删/清空源文件后卡片复活）；
+    #    源文件不存在且快照未 stale 时，才兼容只有结构化 json 的旧书。
     md_fores: list[dict] = []
     fore_md_p = canon / "伏笔.md"
-    if fore_md_p.is_file():
+    fore_md_exists = fore_md_p.is_file()
+    if fore_md_exists:
         md_fores = parse_foreshadow_md(fore_md_p.read_text(encoding="utf-8", errors="replace"))
 
     data = _load(canon / "foreshadow.json")
-    json_items = [x for x in _items_of(data) if str(x.get("id") or x.get("name") or "").strip()]
-    if md_fores and len(md_fores) >= len(json_items):
+    fore_json_stale = isinstance(data, dict) and bool(data.get("stale"))
+    json_items = [] if fore_json_stale else [
+        x for x in _items_of(data) if str(x.get("id") or x.get("name") or "").strip()
+    ]
+    if fore_md_exists:
         for it in md_fores:
             # 卡片必须显示与 foreshadow.json 一致的状态，不能只给原始正文
             # （第五轮 8 张卡全部看起来像“已回收”的根因之一）。
@@ -481,17 +526,14 @@ async def sync_assets(session: AsyncSession, book: Book) -> dict:
     stale = [a for a in existing
              if a.rel_path in managed_paths and (a.kind, a.name) not in row_keys]
 
-    # `伏笔.md` 有结构化 F 行时，旧同步可能还留下了 `canon/foreshadow.json`
-    # 下的 F1/F2 重复卡；按 id 清掉，保证 suspense 卡数 = F 行数。
+    # `伏笔.md` 存在（哪怕 0 条 F）时，旧同步留下的 `canon/foreshadow.json`
+    # 派生卡必须全部清掉；快照已 stale 时同样清掉。保证 suspense 卡数只由人源决定。
     fore_md = content_root / "canon" / "伏笔.md"
-    md_fores = parse_foreshadow_md(
-        fore_md.read_text(encoding="utf-8", errors="replace")
-    ) if fore_md.is_file() else []
-    json_fids = {it["id"] for it in md_fores}
-    if md_fores:
+    fore_md_exists = fore_md.is_file()
+    if fore_md_exists or foreshadow_derived_is_stale(content_root):
         stale.extend(a for a in existing
-                     if a.rel_path == "canon/foreshadow.json"
-                     and a.kind == "suspense" and a.name in json_fids
+                     if a.rel_path == FORESHADOW_DERIVED
+                     and a.kind == "suspense"
                      and a not in stale)
 
     for a in stale:

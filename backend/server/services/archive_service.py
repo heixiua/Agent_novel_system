@@ -175,7 +175,11 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
                 )
 
     # ---------- ④ 伏笔（foreshadow.json 本章埋/收） ----------
+    # A 口径：`伏笔.md` 是唯一人源，foreshadow.json 只是派生快照。源文件被撤销
+    # 删除后快照会标 stale，档案不能再把它当成有效数据（否则章节档案仍显示伏笔）。
     fs = _load(canon / "foreshadow.json")
+    if isinstance(fs, dict) and fs.get("stale"):
+        fs = None
     if fs:
         items = fs.get("items") if isinstance(fs, dict) else fs
         lines = []

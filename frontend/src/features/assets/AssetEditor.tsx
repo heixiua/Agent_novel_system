@@ -82,6 +82,8 @@ export function AssetEditor({
   // 共享 canon 文件（characters.json 等）→ 详述只读，避免覆写整份数据
   const [readonlyDetail, setReadonlyDetail] = useState(false);
   const [readonlyNote, setReadonlyNote] = useState("");
+  const [fullDetail, setFullDetail] = useState("");
+  const [showFullDetail, setShowFullDetail] = useState(false);
 
   // 拖动
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -134,6 +136,8 @@ export function AssetEditor({
         setReadonlyDetail(ro);
         setReadonlyNote((r as { note?: string }).note ?? "");
         setDetail(ro && !showFull ? "" : r.text);
+        setFullDetail((r as { full_text?: string }).full_text ?? "");
+        setShowFullDetail(false);
         setSummary(r.asset.summary);
         setHidden(r.asset.hidden_from_ai);
         setRevealVol(r.asset.reveal_volume);
@@ -245,6 +249,8 @@ export function AssetEditor({
       setSaving(false);
     }
   }
+
+  const shownDetail = showFullDetail && fullDetail ? fullDetail : detail;
 
   if (collapsed) {
     return (
@@ -453,14 +459,23 @@ export function AssetEditor({
             {/* 设定详述 */}
             <Section
               title="设定详述"
-              meta={detail.trim() ? `${detail.trim().length.toLocaleString()} 字` : "未填写"}
+              meta={shownDetail.trim() ? `${shownDetail.trim().length.toLocaleString()} 字` : "未填写"}
             >
               {readonlyDetail ? (
                 <div className="asset-readonly">
                   <p className="mb-1">{readonlyNote || "该资产来自共享 canon 数据文件，正文只读。改「简述」即可影响 AI 装配。"}</p>
-                  {detail.trim() && (
+                  {fullDetail && fullDetail !== detail && (
+                    <button
+                      type="button"
+                      className="chip-add mb-2"
+                      onClick={() => setShowFullDetail((v) => !v)}
+                    >
+                      {showFullDetail ? "查看本节" : "查看全文"}
+                    </button>
+                  )}
+                  {shownDetail.trim() && (
                     <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed">
-                      {detail}
+                      {shownDetail}
                     </pre>
                   )}
                 </div>
