@@ -489,13 +489,14 @@ def audit_all() -> int:
             bad += 1
             print(f"  ✗ {key:28s} {state}（台账 {want[:12]} / 现 {got or '无文件'}）")
     print(f"\n合计 {len(rows)} 条：一致 {len(rows)-bad} / 篡改或缺 {bad}")
-    # 资产盘点接入（2026-11-24）：每轮 --audit-all 顺带出一份盘点，写入 06_日志。
+    # 资产盘点接入（2026-11-24）：每轮 --audit-all 顺带出一份盘点，写入运行日志目录。
     # 让「多少工具/多少孤儿/多少临时文件」由机器回答，不靠人记。
     try:
         sys.path.insert(0, str(HERE))
+        from paths import log_dir  # noqa: E402
         import asset_inventory as ai  # noqa: E402
         rep = ai.build_report()
-        ai_f = LOGDIR if "LOGDIR" in globals() else (ENGINE / "06_日志")
+        ai_f = log_dir()
         ai_f.mkdir(parents=True, exist_ok=True)
         out = ai_f / f"asset_inventory_{datetime.now().strftime('%Y%m%d')}.md"
         out.write_text("# 资产盘点（scheduler --audit-all 每轮产出）\n\n```\n"

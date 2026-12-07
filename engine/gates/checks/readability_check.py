@@ -25,6 +25,12 @@ from __future__ import annotations
 import argparse, json, re, sys, statistics
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_settings as bs   # 字数唯一口径：bs.body_lines / bs.count_hanzi
 import sys as _sys
@@ -172,7 +178,7 @@ def main() -> int:
         if not p.exists():
             print(f"ERROR: 文件不存在：{p}", file=sys.stderr); return 2
     else:
-        bd = ROOT / "02_书库" / book / "chapters"
+        bd = PATHS.library / book / "chapters"
         if a.chapter is None:
             print("ERROR: 需要 --chapter 或 --file", file=sys.stderr); return 2
         p = _resolve(bd, a.chapter)
@@ -180,7 +186,7 @@ def main() -> int:
             print(f"ERROR: 找不到第{a.chapter}章", file=sys.stderr); return 2
 
     cfg = None
-    rp = ROOT / "02_书库" / book / "canon" / "rules.json"
+    rp = PATHS.library / book / "canon" / "rules.json"
     if rp.exists():
         try:
             cfg = json.loads(rp.read_text(encoding="utf-8")).get("readability")

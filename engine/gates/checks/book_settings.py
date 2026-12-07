@@ -7,7 +7,11 @@ import json
 import re
 import sys
 from pathlib import Path
-sys.path.insert(0, '.')
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_context as bc, safe_io
 
 CJK = re.compile(r"[一-鿿]")
@@ -73,7 +77,7 @@ def _books_json_word_range(book: str):
     同一章在两处被两把尺子量。出资人已批准 2200—2500，故把 books.json 定为一尊：
     这里优先覆盖，book.json 的旧数字只当历史快照，不再生效。
     """
-    cfgp = Path(__file__).resolve().parents[3] / "03_配置" / "books.json"
+    cfgp = PATHS.books_json
     try:
         cfg = json.loads(cfgp.read_text(encoding="utf-8"))
         r = ((cfg.get("books") or {}).get(book) or {}).get("word_range")

@@ -28,7 +28,7 @@ async def chapter_archive(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """章节档案（马良「第1章·档案」那种：梗概/变化/状态/关系/位置/时间/伏笔）。"""
+    """章节档案（旧稿「第1章·档案」那种：梗概/变化/状态/关系/位置/时间/伏笔）。"""
     from server.services.archive_service import build_chapter_archive
 
     book = await _own_book(book_id, user, session)
@@ -63,7 +63,7 @@ async def whole_archive(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """全书档案（马良目录工具行「全书档案」：现状/随章变化/数值 3 tab）。"""
+    """全书档案（旧稿目录工具行「全书档案」：现状/随章变化/数值 3 tab）。"""
     from server.services.archive_service import build_whole_archive
 
     book = await _own_book(book_id, user, session)
@@ -78,7 +78,7 @@ async def character_archive(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """角色档案（马良「孙茂·档案」那种：状态/变化/关系）。"""
+    """角色档案（旧稿「孙茂·档案」那种：状态/变化/关系）。"""
     from server.services.archive_service import build_character_archive
 
     book = await _own_book(book_id, user, session)

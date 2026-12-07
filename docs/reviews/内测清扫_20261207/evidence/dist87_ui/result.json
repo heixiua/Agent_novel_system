@@ -1,0 +1,56 @@
+[
+ {
+  "viewport": "1440x900",
+  "book": "真机验收_一键下一章",
+  "more_buttons": 1,
+  "next_visible": true,
+  "next_box": {
+   "x": 471.5625,
+   "y": 812.125,
+   "width": 159,
+   "height": 29.578125
+  },
+  "overflow": {
+   "sw": 1440,
+   "cw": 1440
+  },
+  "console_errors": [],
+  "shot": "temp\\20261207_dist87_ui\\next_panel_1440x900.png"
+ },
+ {
+  "viewport": "1280x800",
+  "book": "真机验收_一键下一章",
+  "more_buttons": 1,
+  "next_visible": true,
+  "next_box": {
+   "x": 389.390625,
+   "y": 712.5625,
+   "width": 158,
+   "height": 29.4375
+  },
+  "overflow": {
+   "sw": 1280,
+   "cw": 1280
+  },
+  "console_errors": [],
+  "shot": "temp\\20261207_dist87_ui\\next_panel_1280x800.png"
+ },
+ {
+  "viewport": "1024x768",
+  "book": "真机验收_一键下一章",
+  "more_buttons": 1,
+  "next_visible": true,
+  "next_box": {
+   "x": 334.71875,
+   "y": 680.5625,
+   "width": 158,
+   "height": 29.4375
+  },
+  "overflow": {
+   "sw": 1024,
+   "cw": 1024
+  },
+  "console_errors": [],
+  "shot": "temp\\20261207_dist87_ui\\next_panel_1024x768.png"
+ }
+]

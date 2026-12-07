@@ -3,9 +3,9 @@ import { api } from "@/api/client";
 import { IconClose, IconDoc } from "@/components/icons";
 
 /**
- * 全书档案弹窗（照马良目录工具行「全书档案」实测 2026-12-01）
+ * 全书档案弹窗（照旧稿目录工具行「全书档案」实测 2026-12-01）
  *
- * 马良实测：3 tab `现状` / `随章变化` / `数值`
+ * 旧稿实测：3 tab `现状` / `随章变化` / `数值`
  *   说明「档案员按正文整理的各角色、设定：现在怎样、随章怎么变、数值账。点名字看那份档案。」
  *   空态「书里的角色、设定还没有档案，写完一章后档案员会自动整理。」
  * 数据复用后端 build_whole_archive（逐角色 build_character_archive 聚合，不新造）。
@@ -94,11 +94,11 @@ export function WholeArchivePanel({ bookId, onClose, onChanged }: { bookId: stri
       {/* 顶栏（拖动区） */}
       <div
         className="flex shrink-0 items-center gap-2 px-4 py-2.5"
-        style={{ borderBottom: "1px solid rgb(238 236 230)", cursor: "grab" }}
+        style={{ borderBottom: "1px solid rgb(var(--well))", cursor: "grab" }}
         onMouseDown={(e) => { drag.current = { dx: e.clientX - origin.x, dy: e.clientY - origin.y }; document.body.style.cursor = "grabbing"; }}
       >
         <IconDoc size={15} />
-        <span className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>全书档案</span>
+        <span className="text-[15px] font-medium" style={{ color: "rgb(var(--ink))" }}>全书档案</span>
         <span className="text-2xs text-ink-3">档案员按正文整理 · 点名字看那份档案</span>
         <div className="ml-auto flex items-center gap-2">
           {msg && <span className="text-2xs text-accent">{msg}</span>}

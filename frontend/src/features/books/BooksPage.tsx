@@ -48,6 +48,8 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [genre, setGenre] = useState("");
+  const [style, setStyle] = useState("");
+  const [targetWords, setTargetWords] = useState("");
   const [formErr, setFormErr] = useState("");
   const [confirmDel, setConfirmDel] = useState("");
   const [trashOpen, setTrashOpen] = useState(false);
@@ -90,10 +92,23 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
       return;
     }
     setFormErr("");
+    // 目标总字数：空=未设(0)；非数字按 0；负数前端先拦一道，后端 ge=0 兜底
+    let target = 0;
+    const tw = targetWords.trim();
+    if (tw) {
+      const parsed = Number(tw);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setFormErr("目标总字数必须是不小于 0 的整数（留空表示不设）");
+        return;
+      }
+      target = Math.floor(parsed);
+    }
     try {
-      const r = await api.createBook(n, genre.trim());
+      const r = await api.createBook(n, genre.trim(), style.trim(), target);
       setName("");
       setGenre("");
+      setStyle("");
+      setTargetWords("");
       setCreating(false);
       // 内测 P2-05：按钮写「创建并进入」，就真的进工作台（原来是停在书架）。
       if (r.book?.id) {
@@ -408,6 +423,29 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
                 placeholder="如 历史穿越 / 武侠 / 都市"
+                className="w-full"
+              />
+
+              <label className="field-label mt-4" htmlFor="bstyle">
+                风格（可选）
+              </label>
+              <input
+                id="bstyle"
+                value={style}
+                onChange={(e) => setStyle(e.target.value)}
+                placeholder="如 冷峻悬疑 / 轻松日常 / 厚重史诗"
+                className="w-full"
+              />
+
+              <label className="field-label mt-4" htmlFor="btarget">
+                目标总字数（可选）
+              </label>
+              <input
+                id="btarget"
+                value={targetWords}
+                inputMode="numeric"
+                onChange={(e) => setTargetWords(e.target.value)}
+                placeholder="如 200000，留空表示不设"
                 className="w-full"
               />
               <p className="mt-3 text-2xs leading-relaxed text-ink-3">

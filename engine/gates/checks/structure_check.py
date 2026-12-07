@@ -39,7 +39,11 @@ except Exception:
     pass
 
 ROOT = Path(__file__).resolve().parents[3]
-BOOKS = ROOT / "02_书库"
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+BOOKS = PATHS.library
 CN = re.compile(r"[\u4e00-\u9fff]")
 
 # S2 语义性判断词（只统计"以叙述代演"的那类；程度副词"很轻/很深"、比喻"像砂纸"不算）

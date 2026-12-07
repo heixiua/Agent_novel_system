@@ -1,0 +1,207 @@
+{
+  "generated_by": "round5-deterministic-archive",
+  "generated_at": "2026-12-06T03:53:26",
+  "characters": {
+    "沈砚": [
+      {
+        "chapter": 1,
+        "state": {
+          "identity": "二十八岁",
+          "condition": "下午四点多，沈砚站在渡轮的甲板上，看见雾港的岸线一点一点从视野里退出去",
+          "changes": [
+            "下午四点多，沈砚站在渡轮的甲板上，看见雾港的岸线一点一点从视野里退出去",
+            "沈砚把行李箱放在柜台后面，决定先走一遍楼",
+            "这次长一点，沈砚能听见电话线里细微的电流声，还有那头很远的地方，好像也有雾笛的声音"
+          ],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第01章.md",
+          "chapter": 1,
+          "sha256": "d08f4b8d0f5f9aa53118b254805ef2fdee92bc60c45e1fc8c8f6d5380c6807cf",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 2,
+        "state": {
+          "identity": "二十八岁",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第02章.md",
+          "chapter": 2,
+          "sha256": "e173bff7f5027711b7ad5f50cf16e173fe1e14bb92c952e5491dfcbca8bc7ae4",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 3,
+        "state": {
+          "identity": "二十八岁",
+          "condition": "沈砚把这个发现记下来：307 旁安全门，未锁（此刻未锁），通往防火梯，三楼平台可下至后巷",
+          "changes": [
+            "沈砚把这个发现记下来：307 旁安全门，未锁（此刻未锁），通往防火梯，三楼平台可下至后巷"
+          ],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第03章.md",
+          "chapter": 3,
+          "sha256": "eec8dd9c3045925b74a112b9cc4933f28d48cb978036f1cd71af4f8cfd28dd68",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      }
+    ],
+    "周敬堂": [
+      {
+        "chapter": 1,
+        "state": {
+          "identity": "五十出头",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第01章.md",
+          "chapter": 1,
+          "sha256": "d08f4b8d0f5f9aa53118b254805ef2fdee92bc60c45e1fc8c8f6d5380c6807cf",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 2,
+        "state": {
+          "identity": "五十出头",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第02章.md",
+          "chapter": 2,
+          "sha256": "e173bff7f5027711b7ad5f50cf16e173fe1e14bb92c952e5491dfcbca8bc7ae4",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 3,
+        "state": {
+          "identity": "五十出头",
+          "condition": "是周敬堂离职时交回来的，还是另外配的",
+          "changes": [
+            "是周敬堂离职时交回来的，还是另外配的"
+          ],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第03章.md",
+          "chapter": 3,
+          "sha256": "eec8dd9c3045925b74a112b9cc4933f28d48cb978036f1cd71af4f8cfd28dd68",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      }
+    ],
+    "苏婆婆": [
+      {
+        "chapter": 1,
+        "state": {
+          "identity": "七十岁上下",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第01章.md",
+          "chapter": 1,
+          "sha256": "d08f4b8d0f5f9aa53118b254805ef2fdee92bc60c45e1fc8c8f6d5380c6807cf",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 2,
+        "state": {
+          "identity": "七十岁上下",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第02章.md",
+          "chapter": 2,
+          "sha256": "e173bff7f5027711b7ad5f50cf16e173fe1e14bb92c952e5491dfcbca8bc7ae4",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 3,
+        "state": {
+          "identity": "七十岁上下",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第03章.md",
+          "chapter": 3,
+          "sha256": "eec8dd9c3045925b74a112b9cc4933f28d48cb978036f1cd71af4f8cfd28dd68",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      }
+    ],
+    "阿棠": [
+      {
+        "chapter": 1,
+        "state": {
+          "identity": "二十二岁",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第01章.md",
+          "chapter": 1,
+          "sha256": "d08f4b8d0f5f9aa53118b254805ef2fdee92bc60c45e1fc8c8f6d5380c6807cf",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      },
+      {
+        "chapter": 2,
+        "state": {
+          "identity": "二十二岁",
+          "condition": "本章仅出场，未提取到明确处境变化",
+          "changes": [],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第02章.md",
+          "chapter": 2,
+          "sha256": "e173bff7f5027711b7ad5f50cf16e173fe1e14bb92c952e5491dfcbca8bc7ae4",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      }
+    ],
+    "林晚": [
+      {
+        "chapter": 2,
+        "state": {
+          "identity": "二十六岁",
+          "condition": "回来的时候他看了一眼日历——林晚四月九日入住，退房是四月十二日",
+          "changes": [
+            "回来的时候他看了一眼日历——林晚四月九日入住，退房是四月十二日",
+            "翻到四月，他看见了那一行：四月十二日，寄存，棕色旅行袋一只，林晚，三〇七"
+          ],
+          "knows": []
+        },
+        "source": {
+          "path": "chapters/第02章.md",
+          "chapter": 2,
+          "sha256": "e173bff7f5027711b7ad5f50cf16e173fe1e14bb92c952e5491dfcbca8bc7ae4",
+          "generated_at": "2026-12-06T03:53:26"
+        }
+      }
+    ]
+  }
+}

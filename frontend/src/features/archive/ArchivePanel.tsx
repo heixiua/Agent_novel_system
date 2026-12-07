@@ -3,7 +3,7 @@ import { api } from "@/api/client";
 import { IconCheck, IconClose, IconDoc, IconRefresh } from "@/components/icons";
 
 /**
- * 档案面板（照马良「第1章·档案」「孙茂·档案」实测）
+ * 档案面板（照旧稿「第1章·档案」「孙茂·档案」实测）
  *
  * 结构：
  *   顶栏：标题 + [×]
@@ -41,7 +41,7 @@ export function ArchivePanel({
   const [version, setVersion] = useState(0);
   const [rebuilding, setRebuilding] = useState(false);
   const [msg, setMsg] = useState("");
-  // 文档大纲树（马良：左侧可收起的大纲导航，点条目滚动定位）
+  // 文档大纲树（旧稿：左侧可收起的大纲导航，点条目滚动定位）
   const [outlineOpen, setOutlineOpen] = useState(true);
 
   useEffect(() => {
@@ -76,13 +76,13 @@ export function ArchivePanel({
         <div key={`${s.tag}-${i}`} id={`archive-sec-${prefix}-${i}`} className="flex gap-2 scroll-mt-2">
           <span
             className="mt-0.5 h-fit shrink-0 rounded px-1.5 py-0.5 text-2xs"
-            style={{ background: "rgb(238 236 230)", color: "rgb(92 93 97)" }}
+            style={{ background: "rgb(var(--well))", color: "rgb(var(--ink-2))" }}
           >
             {s.tag}
           </span>
           <div
             className="min-w-0 flex-1 whitespace-pre-wrap text-xs leading-relaxed"
-            style={{ color: "rgb(51 52 56)" }}
+            style={{ color: "rgb(var(--ink))" }}
           >
             {s.text}
           </div>
@@ -118,7 +118,7 @@ export function ArchivePanel({
       {/* 顶栏 */}
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-6 py-2.5">
         <IconDoc size={14} className="text-ink-3" />
-        <h2 className="text-[15px] font-medium" style={{ color: "rgb(51 52 56)" }}>
+        <h2 className="text-[15px] font-medium" style={{ color: "rgb(var(--ink))" }}>
           {data?.title ?? "档案"}
         </h2>
         <span className="text-2xs text-ink-3">
@@ -170,7 +170,7 @@ export function ArchivePanel({
 
       {/* 左纲右内容 */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* 文档大纲树（马良：左侧可收起，点条目滚动定位） */}
+        {/* 文档大纲树（旧稿：左侧可收起，点条目滚动定位） */}
         {outlineOpen && (
           <div className="w-[150px] shrink-0 overflow-y-auto border-r border-line bg-sidebar/50 px-2 py-3">
             <p className="mb-2 px-1 text-2xs font-medium text-ink-3">文档大纲</p>

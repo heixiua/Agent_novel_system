@@ -36,10 +36,13 @@ except Exception:
     pass
 
 HERE = Path(__file__).resolve().parent
-ENGINE = HERE.parent.parent
-BOOKS = ENGINE / "02_书库"
+ENGINE = HERE.parent
+if str(ENGINE) not in sys.path:
+    sys.path.insert(0, str(ENGINE))
+from paths import PATHS  # noqa: E402
+BOOKS = PATHS.library
 FEEDBACK = ENGINE / "05_审核台" / "feedback"
-CONFIG = ENGINE / "03_配置" / "books.json"
+CONFIG = PATHS.books_json
 
 
 def load_cfg() -> dict:

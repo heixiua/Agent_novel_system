@@ -14,13 +14,19 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
     pass
 
 ROOT = Path(__file__).resolve().parents[3]
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 
 # 期限词族 → 日数
 TERMS = {"七日": 7, "七天": 7, "三日": 3, "三天": 3, "两日": 2,

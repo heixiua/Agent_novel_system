@@ -4,9 +4,9 @@ import type { CardSectionView, CardStructured, OutlineItem } from "@/api/types";
 import { IconCheck, IconClose, IconPen } from "@/components/icons";
 
 /**
- * 章纲卡（照马良截图真源的流式布局 + 字段级编辑）
+ * 章纲卡（照旧稿截图真源的流式布局 + 字段级编辑）
  *
- * 视觉要点（对齐马良）：
+ * 视觉要点（对齐旧稿）：
  * - 无边框流式：❖ 图标 + 段标题 + 正文，不用卡片框
  * - 居中大标题 + 章节胶囊
  * - 整卡唯一滚动条

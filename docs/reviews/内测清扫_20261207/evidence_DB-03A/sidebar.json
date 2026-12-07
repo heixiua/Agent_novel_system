@@ -1,0 +1,335 @@
+[
+  {
+    "case": "tabs",
+    "data": {
+      "设定": {
+        "asideText": "设定 章纲 目录 文档 Ctrl K 排序 新建 档案 设定 0 角色 0 悬念 0 角色 0 地点 0 物品 0 背景知识 0 组织·势力 0 事件 0 概念·规则 0 生物·种族 0 魔法体系 0 悬念 0 设定 0 大纲 0 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+        "rows": 0,
+        "nums": [],
+        "toast": [],
+        "menu": null,
+        "activeTitle": "起风",
+        "checkboxes": 0,
+        "batchBar": false,
+        "checked": 0
+      },
+      "章纲": {
+        "asideText": "设定 章纲 目录 文档 排序 新建 档案 文件 卷弧 暂无大纲内容，点击此处创建 ? 已加载 0 个章纲 倒序 调整 暂无卷纲，点击下方「添加草纲」开始 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+        "rows": 0,
+        "nums": [],
+        "toast": [],
+        "menu": null,
+        "activeTitle": "起风",
+        "checkboxes": 0,
+        "batchBar": false,
+        "checked": 0
+      },
+      "目录": {
+        "asideText": "设定 章纲 目录 文档 Ctrl K 排序 新建 档案 第一卷 4 章 01 起风 485 100% 02 旧账 485 0% 03 夜路 485 0% 04 回音 485 0% 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+        "rows": 4,
+        "nums": [
+          "01",
+          "485",
+          "02",
+          "485",
+          "03",
+          "485",
+          "04",
+          "485"
+        ],
+        "toast": [],
+        "menu": null,
+        "activeTitle": "起风",
+        "checkboxes": 0,
+        "batchBar": false,
+        "checked": 0
+      },
+      "文档": {
+        "asideText": "设定 章纲 目录 文档 排序 新建 档案 9 份文档 · 4 个文件夹 · 编辑停顿2秒后自动保存 共享文档 0 暂无文档 档案 3 正文 4 001-第1章 第一章 起风 已保存 002-第2章 第二章 旧账 已保存 003-第3章 第三章 夜路 已保存 004-第4章 第四章 回音 已保存 角色 0 时间线 已保存 文风样张 4 只读 直白开篇（自撰） 内置 克制对话（自撰） 内置 融合仿写要点（自撰） 内置 开篇三章（自撰） 内置 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+        "rows": 0,
+        "nums": [],
+        "toast": [],
+        "menu": null,
+        "activeTitle": "起风",
+        "checkboxes": 0,
+        "batchBar": false,
+        "checked": 0
+      }
+    }
+  },
+  {
+    "case": "search",
+    "before": {
+      "asideText": "设定 章纲 目录 文档 Ctrl K 排序 新建 档案 第一卷 4 章 01 起风 485 100% 02 旧账 485 0% 03 夜路 485 0% 04 回音 485 0% 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+      "rows": 4,
+      "nums": [
+        "01",
+        "485",
+        "02",
+        "485",
+        "03",
+        "485",
+        "04",
+        "485"
+      ],
+      "toast": [],
+      "menu": null,
+      "activeTitle": "起风",
+      "checkboxes": 0,
+      "batchBar": false,
+      "checked": 0
+    },
+    "filtered": {
+      "asideText": "设定 章纲 目录 文档 排序 新建 档案 找到 1 章 清除 第一卷 1 章 03 夜路 485 0% 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+      "rows": 1,
+      "nums": [
+        "03",
+        "485"
+      ],
+      "toast": [],
+      "menu": null,
+      "activeTitle": "起风",
+      "checkboxes": 0,
+      "batchBar": false,
+      "checked": 0
+    },
+    "cleared": {
+      "asideText": "设定 章纲 目录 文档 排序 新建 档案 第一卷 4 章 01 起风 485 100% 02 旧账 485 0% 03 夜路 485 0% 04 回音 485 0% 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+      "rows": 4,
+      "nums": [
+        "01",
+        "485",
+        "02",
+        "485",
+        "03",
+        "485",
+        "04",
+        "485"
+      ],
+      "toast": [],
+      "menu": null,
+      "activeTitle": "起风",
+      "checkboxes": 0,
+      "batchBar": false,
+      "checked": 0
+    }
+  },
+  {
+    "case": "plus",
+    "before": {
+      "asideText": "设定 章纲 目录 文档 Ctrl K 排序 新建 档案 第一卷 4 章 01 起风 485 100% 02 旧账 485 0% 03 夜路 485 0% 04 回音 485 0% 本书位置 第 1 / 4 章 4 章 · 1,940 字 全书档案",
+      "rows": 4,
+      "nums": [
+        "01",
+        "485",
+        "02",
+        "485",
+        "03",
+        "485",
+        "04",
+        "485"
+      ],
+      "toast": [],
+      "menu": null,
+      "activeTitle": "起风",
+      "checkboxes": 0,
+      "batchBar": false,
+      "checked": 0
+    },
+    "after": {
+      "asideText": "设定 章纲 目录 文档 Ctrl K 排序 新建 档案 第一卷 5 章 01 起风 485 100% 02 旧账 485 0% 03 夜路 485 0% 04 回音 485 0% 05 未命名 0 0% 本书位置 第 5 / 5 章 5 章 · 1,940 字 全书档案",
+      "rows": 5,
+      "nums": [
+        "01",
+        "485",
+        "02",
+        "485",
+        "03",
+        "485",
+        "04",
+        "485",
+        "05",
+        "0"
+      ],
+      "toast": [],
+      "menu": null,
+      "activeTitle": "未命名",
+      "checkboxes": 0,
+      "batchBar": false,
+      "checked": 0
+    },
+    "calls": [
+      "books/05551c378a734384a899843da9bd0029/chapters",
+      "books/05551c378a734384a899843da9bd0029/chapters",
+      "books/05551c378a734384a899843da9bd0029/chapters/5",
+      "books/05551c378a734384a899843da9bd0029/chapters/1/gate-status",
+      "books/05551c378a734384a899843da9bd0029/chapters/2/gate-status",
+      "books/05551c378a734384a899843da9bd0029/chapters/3/gate-status",
+      "books/05551c378a734384a899843da9bd0029/chapters/4/gate-status",
+      "books/05551c378a734384a899843da9bd0029/chapters/5/gate-status"
+    ]
+  },
+  {
+    "case": "sort",
+    "before": [
+      "01",
+      "485",
+      "02",
+      "485",
+      "03",
+      "485",
+      "04",
+      "485",
+      "05",
+      "0"
+    ],
+    "after": [
+      "05",
+      "0",
+      "04",
+      "485",
+      "03",
+      "485",
+      "02",
+      "485",
+      "01",
+      "485"
+    ]
+  },
+  {
+    "case": "tools_new",
+    "before": 5,
+    "after": 6,
+    "toast": []
+  },
+  {
+    "case": "archive",
+    "panel": {
+      "aria": "本书位置",
+      "text": "本书位置 第 1 / 6 章 6 章 · 1,940 字 全书档案",
+      "closable": false
+    }
+  },
+  {
+    "case": "storage_tip",
+    "text": null
+  },
+  {
+    "case": "delete",
+    "opened": "未命名",
+    "after_cancel": [
+      "01",
+      "485",
+      "02",
+      "485",
+      "03",
+      "485",
+      "04",
+      "485",
+      "05",
+      "0",
+      "06",
+      "0"
+    ],
+    "after_ok": [
+      "01",
+      "485",
+      "02",
+      "485",
+      "03",
+      "485",
+      "04",
+      "485",
+      "06",
+      "0"
+    ],
+    "toast": [],
+    "dialogs": [
+      {
+        "type": "confirm",
+        "message": "确定删除「第5章」？\n正文会移入「章节回收站」，可在 章节菜单 → 章节回收站 一键恢复。"
+      },
+      {
+        "type": "confirm",
+        "message": "确定删除「第5章」？\n正文会移入「章节回收站」，可在 章节菜单 → 章节回收站 一键恢复。"
+      }
+    ]
+  },
+  {
+    "case": "multi",
+    "on": {
+      "checkboxes": 5,
+      "batchBar": true
+    },
+    "selected": {
+      "checked": 2,
+      "batchBar": true
+    },
+    "off": {
+      "checkboxes": 0,
+      "batchBar": false
+    }
+  },
+  {
+    "case": "row_open",
+    "title": "旧账",
+    "menu": null
+  },
+  {
+    "case": "chapter_menu_items",
+    "items": [
+      {
+        "item": "重命名章节",
+        "status": "MISSING"
+      },
+      {
+        "item": "生成章节标题",
+        "status": "MISSING"
+      },
+      {
+        "item": "本章档案",
+        "status": "MISSING"
+      },
+      {
+        "item": "插入章节",
+        "status": "MISSING"
+      },
+      {
+        "item": "去AI味",
+        "status": "MISSING"
+      },
+      {
+        "item": "基准对比（文风）",
+        "status": "MISSING"
+      },
+      {
+        "item": "AI 检测历史",
+        "status": "MISSING"
+      },
+      {
+        "item": "导出本章 txt",
+        "status": "MISSING"
+      },
+      {
+        "item": "版本历史 / 恢复",
+        "status": "MISSING"
+      },
+      {
+        "item": "章节回收站",
+        "status": "MISSING"
+      }
+    ]
+  },
+  {
+    "case": "sidebar_foot",
+    "foot": {
+      "text": "本书位置 第 1 / 5 章 5 章 · 1,940 字 全书档案",
+      "clickable": [
+        "全书档案"
+      ]
+    },
+    "archive": [
+      "本书位置|本书位置 第 1 / 5 章 5 章 · 1,940 字 全书档案"
+    ]
+  }
+]

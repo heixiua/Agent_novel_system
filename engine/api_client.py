@@ -7,7 +7,7 @@
   - 按岗位注入温度（writer 0.8 / qc 0.2 / researcher 0.3 / control 0.2）
   - 降级链：workbuddy(hy4-flash) → agnes-3.0-flash(5账户轮转) → 火山方舟(2账户) → AMD
   - 输出质量守卫：检测乱码/异常字符，命中自动重试下一档（API 无状态，模型不知道自己乱码）
-  - 每次调用落 06_日志/api_calls.jsonl（时间/岗位/档位/token/延迟/是否降级）
+  - 每次调用落运行日志目录/api_calls.jsonl（时间/岗位/档位/token/延迟/是否降级）
 
 密钥：只读环境变量名，绝不写进本文件/配置/日志。
 
@@ -35,8 +35,12 @@ except Exception:
     pass
 
 HERE = Path(__file__).resolve().parent
-ENGINE = HERE.parent
-LOG = ENGINE / "06_日志" / "api_calls.jsonl"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from paths import log_dir  # noqa: E402
+
+# 运行日志目录：MOAN_LOG_DIR > DATA_DIR/logs > storage/logs（见 paths.log_dir）
+LOG = log_dir() / "api_calls.jsonl"
 ENV_FILE = Path(r"D:\AI agent cache\dsh\.env")
 # 密钥文件多路径回落。2026-11-24 补第三条：用户把 key 放在 C:\Users\<user>\.dsh\.env，
 # 里面才有 AGNES_API_KEY2/3/4 轮转、VOLCENGINE_ARK、AMD、SILICONFLOW —— 少读它等于降级链只剩第一档。

@@ -49,7 +49,7 @@
 ### T5b "照抄"＝像素级对齐，不是"功能有了"（2026-11-30 用户明确）
 用户原话："什么叫抄？他架构长什么样我就要什么样，主按钮下面有几层我就要几层，点击后弹出什么内容、宽度多少、长度多少、是不是悬浮可拖动，要一模一样。看看我们四个按钮和人家四个按钮——人家下面分了几十层，我们呢？"
 - **功能对齐 ≠ UI 对齐**。有按钮、能点击只是"功能有了"，不算抄。要做到：层级数、弹窗字段、尺寸(宽/高)、交互(悬浮/可拖动/折叠/右键菜单)全部一致。
-- 用户明确：不要重复造轮子的真正意思是"UI设计和功能都对齐马良后，就改那个已落地文件做到一致"，不是"功能有了就算"。
+- **2026-12-07 二次改口：UI-01 书脊工作台被否，恢复 UI-01 前旧版**。用户原话“太丑了，复原之前的样子”；恢复暖纸、顶栏模式条、左目录树、右侧 AI 条件栏的旧骨架。**书脊 56 / 靛青纸 / 底部墨条 / 顶栏去模式条暂停，不再当目标**；后续是否再做差异化，必须用户另行拍板。
 - 对标方法：浏览器登录态抓真实 DOM（哪些按钮→点开什么菜单/弹窗→字段/尺寸/交互），逐项落到已有产品文件，不新建平行实现。
 
 ### T6 "要补 X"是猜测，动手前必须强制查证（2026-11-30 立）
@@ -81,7 +81,7 @@
 ### 内容偏好
 10. **禁止 emoji 当图标**、渐变、嵌套卡片、double border+shadow。
 11. **正文是主角，chrome 要退让**。写作态不要常驻右栏（马良实测：AI 栏 0 宽）。
-12. 视觉方向已定：**马良视觉稿**（暖米白 `rgb(245,242,235)` + 衬线正文 + 墨绿点缀）。
+12. **主色系恢复暖纸**（UI-01 前；2026-12-07 用户二次改口）。靛青纸不默认、不上线；旧“暖米白 + 墨绿”仍是默认。整体布局恢复 UI-01 前旧版；**书脊/靛青/底墨条暂停**，不再把三栏/320 左栏/顶部模式条当“旧目标”去改。
 
 ---
 
@@ -102,6 +102,7 @@
 | 无 PowerShell 7 | `.ps1` 的 gate 要直接 `node xxx.mjs` 跑 |
 | git 全局代理指向已失效的 `127.0.0.1:7899` | 已清除。GitHub 走 `gh-proxy.com` |
 | PowerShell 写 UTF8 带 BOM | 服务端 `json.loads` 会拒。已改 `utf-8-sig` 容错 |
+| PowerShell 5.1 读 UTF-8 **无 BOM** 的 `.ps1`，中文注释会把 `\r\n` 吞成双字节，后续代码被并进注释行 | 给 PS 5.1 跑的 `.ps1` 不写中文注释（纯 ASCII），或必须存 UTF-8 with BOM。实证：`start_r7.ps1` 的 `if ($EnvFile) {...}` 整行被注释掉，`MOAN_ENV_FILE` 注入静默失效、脚本仍"成功"退出（2026-12-06 R7b） |
 | `clamp()` 用在 `#hlLayer` 左右 padding | 百分比按不同包含块解析，高亮会错位。必须固定 px |
 | 换了 exe 图标，桌面还显示旧图标 | 不是没打进 exe，是 Windows 图标缓存（`%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db`，约 15 个）。处理：结束 explorer → 删 iconcache_*.db → 重启 explorer。先 `ExtractAssociatedIcon` 验 exe 内图标，再动缓存，别反过来 |
 
@@ -121,7 +122,7 @@
 
 > **重大变更**：从「自研单页 + 手写 Python HTTP」升级为「backend(FastAPI) + frontend(React) + engine(Python引擎)」。
 > 用户原话："现在是自研单页，以后上线部署给别人用呢？肯定不能这样搞的啊"
-> 架构决策见 `docs/架构升级_自研单页到可部署产品_20261130.md`，重排方案见 `docs/架构_目录重排方案_20261130.md`。
+> 架构决策见 `docs/architecture/架构升级_自研单页到可部署产品_20261130.md`，重排方案见 `docs/architecture/架构_目录重排方案_20261130.md`。
 
 ```
 Replicate_anything/
@@ -149,7 +150,6 @@ Replicate_anything/
 ├── workbench-legacy/     旧单页（迁移完成后归档）
 ├── scripts/
 ├── _archive/             归档（不删，保追溯）
-├── _assets/ _skills/
 └── .agents/skills/
 ```
 
@@ -187,7 +187,7 @@ Replicate_anything/
 
 **当前主线（按顺序）**：
 1. **frontend/ React+TS+Vite 骨架** ← 正在做
-   - 三栏布局照 AI-Novel 实现：`clamp` 弹性宽度 + 拖拽分隔 + localStorage 记忆 + ARIA
+   - **2026-12-07 UI-01 被否，回滚**：书脊工作台/靛青纸暂停，恢复 UI-01 前旧版（暖纸、顶栏模式条、左目录树、右侧 AI 条件栏）。当前交付以 `dist82` 复原构建为准，`dist81` 是废案。
    - 设计 token 沿用纸感暖色（`--paper/--ink/--line/--accent`），不吃 Admin 模板的管理系统味
 2. 按业务域逐个迁功能：books → chapters → assets → outlines → production → review
 3. 鉴权前端（登录页）+ 多用户
@@ -199,6 +199,15 @@ Replicate_anything/
 - 引擎命令只有 `detect`/`taste`/`context`/`world`/`foundations`/`health`
 - 旧页面 detect 0 anti-patterns；新前端建立后须重新达标
 - **教训**：改 UI 前先跑 `detect` 拿数据，不要凭感觉
+
+**布局硬指标（2026-12-07 UI-01 被否后，回滚口径）**：
+- **以 UI-01 前的 `dist80` 为视觉基线**：顶栏 56 + 模式条、左目录树（1440 下约 320）、正文纸面、右 AI 条件栏（写作态 0）、底栏 32；暖米白 + 墨绿。
+- **禁止**继续落书脊 56 / 靛青纸 / 底部墨条 / 顶栏去模式条；这些是 UI-01 被否内容，不要再改回去。
+- **H1/H2/H3/M1 去品牌留痕保留**，不随 UI 回滚撤销；M2 靛青纸作废，回退暖纸。
+- `scripts/check_brand_terms.py` 是防回归门禁，**不删**；`--mode source` 构建前、`--mode dist` 打包后各跑一次。当前仍只是脚本，尚未接进构建，接入口单独做。
+- **有效 UI 回滚基线**：`temp/20261207_ui81/restore/dist82_frontend_snapshot_20261207/`（dist82 复原源码 + README）；旧 `WorkspacePage.restore.tsx` 是缺定义的残缺件，禁止再用。完整回滚构建在 `_archive/builds/dist82_20261207/`。
+- **对外交付只发 exe**（用户 2026-12-07 口径）：只有进包内容算产品风险；`workbench-legacy` / `docs` / `temp` 不进包，不算低危，算仓库卫生。发布前必须过 `--mode dist` 品牌门禁。
+- 回滚后必须给 1440×900、1280×800、1024×768 三档截图，并与 `dist80` 同尺寸对照；不凭感觉。
 
 **参考项目位置（不进工作区）**：`D:\AI sandbox\dsh-sandbox\novel-research\`
 - `ainovel-cli` — 确定性Engine+Route决策表、Writer固定工具顺序、step级checkpoint、卷弧双层滚动规划、七维评审
@@ -213,11 +222,55 @@ Replicate_anything/
 - 红队的 `~/.dsh/redteam/skills/` 是**另一套 provider**，与 DSH 的无关。
 - **调用名取 SKILL.md 的 frontmatter `name`，不是目录名**（如 `taste-skill` 目录 → `design-taste-frontend`）。
 - 已接入 8 个：`design-taste-frontend` / `impeccable` / `emil-design-eng` / `frontend-design` / `canvas-design` / `theme-factory` / `skill-creator` / `webapp-testing`。
-- 完整答案见 `_skills/加载机制答案.md`。`.agents/skills/` 只留 hallmark+workbench-ui（gate.ps1 靠文件路径引用，不走 catalog）。
+- 完整答案见 `_archive/legacy_20261206/_skills_20261130/加载机制答案.md`。`.agents/skills/` 只留 hallmark+workbench-ui（gate.ps1 靠文件路径引用，不走 catalog）。
 
 ---
 
-## 七、与全局 AGENTS.md 的分工
+## 七、临时产物与清理（2026-12-05 立）
+
+- **中间过程产物一律放 `temp/<YYYYMMDD>_<任务名>/`**：截图、日志、调试脚本、一次性导出、试跑数据、旧构建、对比图、中间报告，都不许落在项目根、`docs/reviews/`、桌面或 D 盘根目录。
+- **只有最终交付、验收证据、回执、标准/口径/台账**可以进 `docs/` 或对应正式目录。正式目录里的文件必须能回答“它交付了什么”。
+- **`temp/` 默认可清理**：任务结束 24 小时后由下一个 Agent 清理；需要保留的必须升级为正式交付，并在台账登记。
+- **判断保留价值只看两条**：是否被代码/文档引用；是否已登记为最终交付/验收证据。答不出就不算保留价值。
+- **旧版本安装包/构建目录、旧 UI 截图、一次性审查脚本**默认按垃圾处理；不要用“以后可能有用”拒绝清理。
+
+## 八、与全局 AGENTS.md 的分工
 
 - **本文件**：项目特定的东西（这个系统是什么、什么库在哪、踩过什么坑）
 - **`~/.dsh/AGENTS.md`**：跨项目通用铁律（DSH 操作、Windows 环境、通用工作方式）
+
+## 九、根目录白名单（2026-12-06 立）
+
+根目录只允许这些目录：
+
+- 产品代码：`backend/` `frontend/` `engine/`
+- 数据/语料：`corpus/` `library/` `storage/`
+- 文档/脚本：`docs/` `scripts/` `workbench-legacy/`
+- 过程：`temp/`（24 小时可清）
+- 归档：`_archive/`（只进不出，不被代码引用）
+- 打包：`_poc_exe/`（只放打包源码、spec、图标、当前 dist；旧 dist/_old 一律删）
+- 配置：`.agents/` `.git/` `.env` `.env.example` `.gitignore` `AGENTS.md` `README.md` `docker-compose.yml`
+
+**过渡保留：无。** 第六、七轮演示与修复证据已全部归档到 `_archive/e2e_20261206/`；根目录不得再出现 `_e2e_*`。演示/修复 Agent 必须在开工前声明证据根和临时根，收尾时删除临时目录并提交清理清单；根目录残留 `_e2e_*` 直接判验收不合格。
+
+禁止在根目录新出现：
+
+- `_e2e_*`：验收证据统一进 `_archive/e2e_<日期>/`；正在跑的一轮可临时留在根，任务结束 24 小时内归档。
+- `_ui_rework_*`：UI 过程产物进 `temp/` 或 `_archive/ui_<日期>/`；不要把截图交付堆在根。
+- `_assets/`、`06_日志/`、`_r3_shot/`、`_skills/`：历史目录已归档/清理，不再新建。
+- 任何 `debug_*`、`verify_dist*`、`test_*` 一次性脚本：进 `temp/<日期>_<任务>/scripts/`，不落根目录。
+
+项目级规则只维护 `AGENTS.md`。`CLAUDE.md` 不复制同一套规则，避免双份漂移；如某个工具只认 `CLAUDE.md`，只放一行指针指向 `AGENTS.md`。
+
+## 十、上线前门禁（2026-12-06 立，未收尾）
+
+到上线/发版收尾时，必须逐项完成 `docs/notes/上线前检查清单_20261206.md`，缺一项都不能说“可上线/可发版”：
+
+1. 前端清理无效代码；字体逐项确认可商用，删掉无授权/不用字体。
+2. 后端删除或关闭废弃测试/调试路由，检查危险接口权限。
+3. 保留函数补中文注释；一次性/废弃代码优先删，不补垃圾注释。
+4. 扫描 Python/npm/打包产物 License，限制性许可证看原文。
+5. 依赖/安装包/密钥做漏洞与凭证扫描，High/Critical 必须修复或书面接受。
+
+**AI 可以执行扫描和修复，但必须人工复核签字；AI 自检通过不等于可上线。**
+

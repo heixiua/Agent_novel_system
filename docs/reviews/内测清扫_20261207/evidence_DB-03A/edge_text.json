@@ -1,0 +1,415 @@
+[
+  {
+    "asideWidth": 300,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 47.2,
+        "span": {
+          "text": "排序",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 47.2,
+        "span": {
+          "text": "新建",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 47.2,
+        "span": {
+          "text": "档案",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 37.8,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 37.8,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 37.8,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "asideWidth": 310,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 49.1,
+        "span": {
+          "text": "排序",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 49.1,
+        "span": {
+          "text": "新建",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 49.1,
+        "span": {
+          "text": "档案",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 39.3,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 39.3,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 39.3,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "asideWidth": 314,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 49.8,
+        "span": {
+          "text": "排序",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 49.8,
+        "span": {
+          "text": "新建",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 49.8,
+        "span": {
+          "text": "档案",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 39.8,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 39.9,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 39.9,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "asideWidth": 315,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 50,
+        "span": {
+          "text": "排序",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 50,
+        "span": {
+          "text": "新建",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 50,
+        "span": {
+          "text": "档案",
+          "display": "none",
+          "scrollW": 0,
+          "clientW": 0,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 40,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 40,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 40,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "asideWidth": 316,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 50.2,
+        "span": {
+          "text": "排序",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 50.2,
+        "span": {
+          "text": "新建",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 50.2,
+        "span": {
+          "text": "档案",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 40.2,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 40.1,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 40.1,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "asideWidth": 320,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 50.9,
+        "span": {
+          "text": "排序",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 50.9,
+        "span": {
+          "text": "新建",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 50.9,
+        "span": {
+          "text": "档案",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 40.8,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 40.7,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 40.8,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  },
+  {
+    "asideWidth": 380,
+    "buttons": [
+      {
+        "label": "排序：章号正",
+        "w": 62,
+        "span": {
+          "text": "排序",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "新建章节（接",
+        "w": 62,
+        "span": {
+          "text": "新建",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "全书档案",
+        "w": 62,
+        "span": {
+          "text": "档案",
+          "display": "block",
+          "scrollW": 24,
+          "clientW": 24,
+          "clipped": false
+        },
+        "overflow": false
+      },
+      {
+        "label": "存储说明",
+        "w": 49.6,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "删除当前章节",
+        "w": 49.6,
+        "span": null,
+        "overflow": false
+      },
+      {
+        "label": "多章编辑",
+        "w": 49.6,
+        "span": null,
+        "overflow": false
+      }
+    ]
+  }
+]

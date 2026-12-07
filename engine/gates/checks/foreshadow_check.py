@@ -29,6 +29,12 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:  # noqa: BLE001
@@ -38,8 +44,8 @@ HERE = Path(__file__).resolve().parent          # gates/checks
 GATES = HERE.parent                             # gates
 ENGINE = GATES.parent                           # 01_引擎
 SYS = ENGINE.parent                             # novel_engine
-BOOKS = SYS / "02_书库"
-CFG = SYS / "03_配置" / "books.json"
+BOOKS = PATHS.library
+CFG = PATHS.books_json
 
 
 def _jl(p: Path, default=None):

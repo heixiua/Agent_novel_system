@@ -1,6 +1,6 @@
 ---
 id: chapter_check
-version: 2
+version: 3
 role: qc
 vars: outline_card, draft_text, voices, hard_rules
 ---
@@ -29,7 +29,7 @@ vars: outline_card, draft_text, voices, hard_rules
   "issues": [
     {
       "level": "P1" | "P2",
-      "type": "声纹" | "硬约束" | "场景拍" | "时间线" | "重复" | "其他",
+      "type": "声纹" | "硬约束" | "场景拍" | "时间线" | "重复" | "投稿必查" | "其他",
       "quote": "草稿里违规的原文片段（不超过40字）",
       "why": "违反了哪条规矩",
       "fix": "怎么改（一句话）"
@@ -41,7 +41,8 @@ vars: outline_card, draft_text, voices, hard_rules
 
 判定口径：
 - P1 = 硬伤（违反硬约束、人物声纹串味、时间线矛盾、漏掉场景拍）→ pass=false
-- P2 = 可改可不改（用词、节奏）→ 不影响 pass
+- P2 = 可改可不改（用词、节奏、排版）→ 不影响 pass
+- 「投稿必查」默认 P2，只有明显破坏阅读时才 P1；重点查：比喻堆叠/抽象无画面、固定关联词与句式重复、连续同长度短句排比、清单体罗列、短对话干说、破折号滥用、引号/换人分段、半角标点/汉字间空格/emoji、段落过长或三五个字成段、一句话从中间回车、分章断在非完整句、转场省略号/分割线乱入。
 - 只有 P1 存在时 pass 才为 false
 - quote 必须是从草稿里**原文摘取**，不许自己编
 - why / fix / summary 只写最终结论，不许写“让我/我们重新/实际上/等等”等思考过程或自言自语

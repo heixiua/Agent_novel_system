@@ -20,6 +20,12 @@ import logging
 import re
 import sys
 from pathlib import Path
+
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
 from datetime import datetime
 from typing import Optional
 
@@ -70,14 +76,14 @@ def load_rules(book: Optional[str] = None) -> dict:
             return {}
 
 
-def load_female_character_names() -> list:
+def load_female_character_names(book: Optional[str] = None) -> list:
     """已知女性角色名：书层 rules.json 优先，其次 style_locks 人物库。"""
-    names = set(bc.load_rules().get("female_names", []) or [])
+    names = set(bc.load_rules(book).get("female_names", []) or [])
     if names:
         return list(names)
 
     # 兜底：从记忆库 style_locks / 事实库推（新书未回填规则时）
-    for md in bc.style_locks_dir().glob("*.md") if bc.style_locks_dir().is_dir() else []:
+    for md in bc.style_locks_dir(book).glob("*.md") if bc.style_locks_dir(book).is_dir() else []:
         txt = md.read_text(encoding="utf-8")
         for m in re.finditer(r'###\s*(.+?)\n.*?(?:性别|身份).*?女', txt, re.DOTALL):
             names.add(m.group(1).strip())
@@ -98,7 +104,7 @@ def _nearest_named_char(before_text: str, names: list) -> str:
     return best_name
 
 
-def check_gender_consistency(content: str, rules: dict) -> list[dict]:
+def check_gender_consistency(content: str, rules: dict, book: Optional[str] = None) -> list[dict]:
     """
     检查主角性别代词一致性（主角→规则里的代词，不许混用）。
     规则来源: 书层 rules.json → characters.protagonist_pronouns
@@ -120,7 +126,7 @@ def check_gender_consistency(content: str, rules: dict) -> list[dict]:
     correct_pronoun = char_rules.get("protagonist_pronouns", {}).get("subject", "他")
     wrong_pronoun = "她" if correct_pronoun == "他" else "他"
 
-    female_chars = load_female_character_names()
+    female_chars = load_female_character_names(book)
     known_names = sorted(set(female_chars) | {protagonist}, key=len, reverse=True)
 
     # 按段落切分，保留绝对偏移，便于回看前文
@@ -786,7 +792,7 @@ def _arc_span(book, chapter):
     """从卷弧文件找本章所属弧，返回 (起章, 讫章, 弧名)；无文件或找不到返回 None。"""
     if not book or not chapter:
         return None
-    base = PROJECT_ROOT / "02_书库" / book / "outlines"
+    base = PATHS.library / book / "outlines"
     if not base.is_dir():
         return None
     for p in sorted(base.rglob("卷弧_*.md")):
@@ -804,7 +810,7 @@ def _arc_span(book, chapter):
 
 
 def _chapter_text(book, n):
-    bd = PROJECT_ROOT / "02_书库" / book / "chapters"
+    bd = PATHS.library / book / "chapters"
     for p in (bd / "定稿归档" / ("第%02d章.md" % n),
               bd / ("第%02d章.md" % n),
               bd / "定稿归档" / ("第%02d章_最终定稿.md" % n)):
@@ -839,7 +845,7 @@ def check_dialogue_ratio(content: str, book=None, chapter=None) -> list:
     # books.json 每本配 dialogue_baseline {target, tolerance}，偏离才报P2（提示级）。
     try:
         import json as _j
-        _cfgp = Path(__file__).resolve().parents[3] / "03_配置" / "books.json"
+        _cfgp = PATHS.books_json
         _cfg = _j.loads(_cfgp.read_text(encoding="utf-8"))
         _bl = (_cfg.get("books", {}).get(book or "") or {}).get("dialogue_baseline")
         if _bl:
@@ -1153,7 +1159,7 @@ def check_file(file_path: str, chapter_num: int = 0) -> dict:
 
     # 1. 性别一致性
     print("  [1/10] 性别一致性检查...")
-    gender_issues = check_gender_consistency(content, rules)
+    gender_issues = check_gender_consistency(content, rules, _book)
     all_issues.extend(gender_issues)
     for issue in gender_issues:
         if issue.get("auto_fix"):

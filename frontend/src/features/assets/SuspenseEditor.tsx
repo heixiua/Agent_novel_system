@@ -8,7 +8,7 @@ import { suspenseStatus } from "./status";
 import { CardToolbar } from "./CardToolbar";
 
 /**
- * 悬念专用悬浮卡（照马良「新建悬念」弹窗实测 2026-12-01）
+ * 悬念专用悬浮卡（照旧稿「新建悬念」弹窗实测 2026-12-01）
  *
  * 实测字段（browser_snapshot 真源）：
  *   `悬念阶段` combobox / `悬念强度` slider /
@@ -232,7 +232,7 @@ export function SuspenseEditor({
         />
       </div>
 
-      {/* 操作行（照马良：悬念卡怎么填 / 交给助手 / AI智能补全 / 取消 / 保存更改） */}
+      {/* 操作行（照旧稿：悬念卡怎么填 / 交给助手 / AI智能补全 / 取消 / 保存更改） */}
       <div className="dlg-toolbar">
         <CardToolbar
           helpLabel="悬念卡怎么填"
@@ -285,7 +285,7 @@ export function SuspenseEditor({
         <input value={name} onChange={(e) => setName(e.target.value)}
           placeholder="悬念名"
           className="mb-4 w-full bg-transparent text-center text-xl font-semibold outline-none"
-          style={{ color: "rgb(51 52 56)" }} />
+          style={{ color: "rgb(var(--ink))" }} />
 
         {/* 悬念阶段 combobox */}
         <div className="mb-4">
@@ -303,7 +303,7 @@ export function SuspenseEditor({
           </label>
           <input type="range" min={1} max={5} step={1} value={intensity}
             onChange={(e) => setIntensity(Number(e.target.value))}
-            className="w-full max-w-xs accent-[#345447]" />
+            className="w-full max-w-xs accent-[rgb(var(--accent))]" />
           <div className="flex max-w-xs justify-between text-2xs text-ink-3">
             <span>弱</span><span>中</span><span>强</span>
           </div>

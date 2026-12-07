@@ -1,6 +1,6 @@
 """asset card meta: aliases / tags / attributes
 
-设定卡的结构化字段（马良：+别名 / +标签 / 核心属性）。
+设定卡的结构化字段（旧稿：+别名 / +标签 / 核心属性）。
 和 hidden_from_ai / reveal_volume 一样属于索引层元数据，不进正文文件，
 避免污染 AI 装配时读到的正文。
 

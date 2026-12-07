@@ -4,23 +4,23 @@ import { DrawerCard } from "@/components/Physical";
 import type { Asset, Chapter } from "@/api/types";
 
 /**
- * 文档面板（照马良「文档」tab 实测，2026-11-30 用户截图）
+ * 文档面板（照旧稿「文档」tab 实测，2026-11-30 用户截图）
  *
  * 结构：
  *   顶部统计：`10 份文档 · 4 个文件夹` + 保存态「编辑停顿2秒后自动保存」
  *   分组树（可折叠，每组右侧计数 + ⋮）：
  *     ▾ 共享文档  0     （空态「暂无文档」）
  *     ▾ 档案      3     → 正文 1 / 角色 4 / 时间线（已保存）
- *     ▾ 官方文档  4 只读
+ *     ▾ 文风样张  4 内置
  *   每条：文件图标 + 名称 + 状态徽标（已保存 / 只读）+ ⋮
  *
  * 与「目录」的区别：目录是章节写作流（卷>章），文档是资料库（档案/时间线/官方范式）。
  */
 const OFFICIAL_DOCS = [
-  { name: "番茄文风", tag: "只读" },
-  { name: "知乎文风", tag: "只读" },
-  { name: "融合仿写小说指南", tag: "只读" },
-  { name: "黄金三章", tag: "只读" },
+  { name: "直白开篇（自撰）", tag: "内置" },
+  { name: "克制对话（自撰）", tag: "内置" },
+  { name: "融合仿写要点（自撰）", tag: "内置" },
+  { name: "开篇三章（自撰）", tag: "内置" },
 ];
 
 export function DocsPanel({
@@ -127,9 +127,9 @@ export function DocsPanel({
           />
         </Group>
 
-        {/* 官方文档（只读） */}
+        {/* 文风样张（内置） */}
         <Group
-          label="官方文档"
+          label="文风样张"
           count={OFFICIAL_DOCS.length}
           open={open.official}
           onToggle={() => toggle("official")}
@@ -139,7 +139,7 @@ export function DocsPanel({
             <Leaf
               key={d.name}
               name={d.name}
-              badge="只读"
+              badge="内置"
               muted
               onClick={() => onOpenDoc?.("official", d.name)}
               onMenu={leafMenuFor(d.name, () => onOpenDoc?.("official", d.name))}

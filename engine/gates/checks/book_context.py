@@ -38,15 +38,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-HERMES_ROOT = Path(__file__).resolve().parents[3]
-# 2026-11-11 仓库合并校验：
-# 原来是 repo/01_代码/tool_scripts/ → parent.parent = repo/
-# 现在扁平化成 01_代码/tool_scripts/ 直接在项目根 → parent.parent = 项目根
-# 两者都指向「含 书库/ 的那一层」（codex_api_config.yaml 已废弃删除），所以表达式不用改，
-# 但加一个自愈：如果算出来那层没有 书库/ 且上一级有，就上溯一级。
-if not (HERMES_ROOT / "书库").is_dir() and (HERMES_ROOT.parent / "书库").is_dir():
-    HERMES_ROOT = HERMES_ROOT.parent
-LIBRARY_DIR = HERMES_ROOT / "02_书库"
+# 2026-12-07 路径收口：书库真源只从 paths.PATHS 取，禁止再拼 02_书库。
+# 旧目录 engine/02_书库 是迁移残留（只有 canon，没有 chapters），
+# 继续读它会让检查器在“书存在”和“正文不存在”之间自相矛盾。
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+HERMES_ROOT = PATHS.root
+LIBRARY_DIR = PATHS.library
 REGISTRY_PATH = HERMES_ROOT / "active_book.json"
 
 _BOOK_DIRS = ("outlines/00_元数据", "outlines", "chapters",

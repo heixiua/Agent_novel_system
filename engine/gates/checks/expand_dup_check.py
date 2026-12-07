@@ -24,6 +24,12 @@
 from __future__ import annotations
 import argparse, json, re, sys
 from pathlib import Path
+
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
 import sys as _sys
 from pathlib import Path as _P
 _sys.path.insert(0, str(_P(__file__).resolve().parents[2]))  # 01_引擎
@@ -170,7 +176,7 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
 
-    bd = ROOT / "02_书库" / a.book / "chapters"
+    bd = PATHS.library / a.book / "chapters"
     # 2026-11-26 C37：取稿走统一入口（原来自己拼 根部/归档/旧后缀）
     p = _locate(a.book, a.chapter)
     if p is None:

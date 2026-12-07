@@ -309,7 +309,7 @@ export function PolishPanel({
                 <div key={c.label} className="flex items-start gap-2 rounded-md bg-white/55 px-3 py-2">
                   <span
                     className="mt-[2px] inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] text-white"
-                    style={{ background: c.ok ? "rgb(70 99 86)" : "rgb(176 96 76)" }}
+                    style={{ background: c.ok ? "rgb(var(--accent-2))" : "rgb(var(--danger))" }}
                   >
                     {c.ok ? "✓" : "!"}
                   </span>

@@ -6,7 +6,7 @@ import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
 import { suspenseStatus } from "@/features/assets/status";
 
 /**
- * 设定面板（照马良「设定」tab 实测 2026-11-30 / 点击响应补抓 2026-12-04）
+ * 设定面板（照旧稿「设定」tab 实测 2026-11-30 / 点击响应补抓 2026-12-04）
  *
  * 结构：
  *   筛选行：`设定 N · 角色 N · 悬念 N`（三个可切换 checked 按钮）
@@ -173,9 +173,9 @@ export function AssetsPanel({
       {help && (
         <div
           className="mx-3 mb-2 rounded-md px-3 py-2 text-2xs leading-relaxed"
-          style={{ background: "rgb(245 242 236)", border: "1px solid rgb(229 226 219)", color: "rgb(92 93 97)" }}
+          style={{ background: "rgb(var(--well))", border: "1px solid rgb(var(--line))", color: "rgb(var(--ink-2))" }}
         >
-          <p className="mb-1" style={{ color: "rgb(51 52 56)" }}>
+          <p className="mb-1" style={{ color: "rgb(var(--ink))" }}>
             资料区怎么用
           </p>
           <p>· 上面三个按钮切换看设定 / 角色 / 悬念，再点一次取消该类。</p>
@@ -293,7 +293,7 @@ export function AssetsPanel({
       {multi && (
         <div
           className="flex shrink-0 items-center gap-2 px-3 py-2 text-2xs"
-          style={{ borderTop: "1px solid rgb(229 226 219)", background: "rgb(250 249 245)" }}
+          style={{ borderTop: "1px solid rgb(var(--line))", background: "rgb(var(--bg))" }}
         >
           <span className="text-ink-2">已选 {picked.size}</span>
           <button
@@ -455,7 +455,7 @@ function AssetRow({
       >
         <IconMore size={11} />
       </button>
-      {/* 只有角色行有「生成角色分享图」（马良 28×28）。我方没有图像生成能力：
+      {/* 只有角色行有「生成角色分享图」（旧稿 28×28）。我方没有图像生成能力：
           按 DoD 做成 disabled + 明确理由，不做点了没反应的假按钮。 */}
       {asset.kind === "character" && (
         <button

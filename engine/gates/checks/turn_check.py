@@ -4,7 +4,7 @@
 
 ## 为什么要有这一件
 
-2026-11-27 拿马良《建康生死簿》第1章与我们第1章逐段对照，提炼出**叙述块四拍法**：
+2026-11-27 拿参考样本 B第1章与我们第1章逐段对照，提炼出**叙述块四拍法**：
   ①看见（具体物件/动作）②**不对劲**（这东西哪里反常）③推出去（所以我推出什么判断）
   ④落到我（这对人物是个什么代价）
 
@@ -22,7 +22,7 @@
 | 神作 max | 73.4% |
 
 我方六章：**0% / 0% / 3.8% / 0% / 0% / 0%**
-马良《建康生死簿》第1章：30.8%
+参考样本 B第1章：30.8%
 
 → **神作最低 45.7%，我方最高 3.8%，差 12 倍且零重叠。**
 这是目前发现的**区分度最强**的判据（远强于悬空设景的 1.62 vs 1.03）。
@@ -49,6 +49,12 @@ from __future__ import annotations
 import argparse, re, sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -63,7 +69,7 @@ try:
 except Exception:
     _locate = None
 
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 HAN = re.compile(r"[\u4e00-\u9fff]")
 TOC = re.compile(r"^(第[一二三四五六七八九十百零〇\d]+[章节回卷]|目录|Contents|楔子|序章|尾声)")
 META = re.compile(r"^(作者|简介|内容简介|出版社|字数|更新)")
@@ -171,7 +177,7 @@ def main() -> int:
     if ratio < P1_MIN:
         print(f"[P1] 转折率 {ratio:.1f}% < {P1_MIN}%（不到神作下限的一半）")
         print("     叙述基本是静物陈列：写了「那里有什么」，但没写「哪里不对」。")
-        print("     对标：马良《建康生死簿》第1章 30.8%，五本神作 45.7~73.4%")
+        print("     对标：参考样本 B第1章 30.8%，五本神作 45.7~73.4%")
         print("     改法（四拍法第二拍）：给每段一个反常——")
         print("       「朱笔横着，笔尖朝外」→「笔尖朝外，悬空不落」")
         print("       「他不看沈砚，看纸」→「他不看人，只看纸，说明他早有答案」")

@@ -1,0 +1,63 @@
+{
+  "generated_by": "round5-deterministic-archive",
+  "generated_at": "2026-12-06T03:53:26",
+  "chapters": {
+    "1": {
+      "start": "傍晚",
+      "end": "傍晚",
+      "main_place": "",
+      "places": [],
+      "cast": [
+        "沈砚",
+        "周敬堂",
+        "苏婆婆",
+        "阿棠"
+      ],
+      "summary": "雾是从海上先起来的。",
+      "source": {
+        "path": "chapters/第01章.md",
+        "chapter": 1,
+        "sha256": "d08f4b8d0f5f9aa53118b254805ef2fdee92bc60c45e1fc8c8f6d5380c6807cf",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    "2": {
+      "start": "夜里",
+      "end": "清晨",
+      "main_place": "",
+      "places": [],
+      "cast": [
+        "沈砚",
+        "周敬堂",
+        "林晚",
+        "苏婆婆",
+        "阿棠"
+      ],
+      "summary": "苏婆婆那句「三楼，别久留」，沈砚没有当成一句闲话。他下楼的时候脚步放得很轻，像是从谁的睡眠边上走过。回到值班室，桌上还是那三本登记簿，深绿、藏蓝、牛皮纸色，按年头摞在一起，最旧的那本边角已经磨得发白，像被很多只手反复摩挲过。",
+      "source": {
+        "path": "chapters/第02章.md",
+        "chapter": 2,
+        "sha256": "e173bff7f5027711b7ad5f50cf16e173fe1e14bb92c952e5491dfcbca8bc7ae4",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    "3": {
+      "start": "当天",
+      "end": "夜里",
+      "main_place": "",
+      "places": [],
+      "cast": [
+        "沈砚",
+        "周敬堂",
+        "苏婆婆"
+      ],
+      "summary": "送走最后一拨客人，已经快十一点了。",
+      "source": {
+        "path": "chapters/第03章.md",
+        "chapter": 3,
+        "sha256": "eec8dd9c3045925b74a112b9cc4933f28d48cb978036f1cd71af4f8cfd28dd68",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    }
+  }
+}

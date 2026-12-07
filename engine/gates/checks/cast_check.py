@@ -127,9 +127,11 @@ def main() -> int:
                 except Exception:
                     pass
 
+    p1 = sum(1 for i in issues if i.get("level") == "P1")
+    p2 = sum(1 for i in issues if i.get("level") == "P2")
     if a.json:
-        print(json.dumps({"book": a.book, "chapter": a.chapter, "issues": issues},
-                         ensure_ascii=False, indent=1))
+        print(json.dumps({"book": a.book, "chapter": a.chapter, "p0": 0, "p1": p1, "p2": p2,
+                          "issues": issues}, ensure_ascii=False, indent=1))
     else:
         print(f"=== 在场名单一致性 · {a.book} 第{a.chapter}章 ===")
         if not issues:
@@ -137,8 +139,8 @@ def main() -> int:
         for i in issues:
             print(f"  [{i['level']}] {i['kind']}：{i['detail']}")
             print(f"        → {i['hint']}")
-    print("[NOCOUNT] 纯提示级检查器：不产出 P0/P1/P2 判据（2026-11-26 C45 显式声明）")
-    return 1 if any(i["level"] == "P1" for i in issues) else 0
+    print(f"P0=0 P1={p1} P2={p2}")
+    return 1 if p1 else 0
 
 
 if __name__ == "__main__":

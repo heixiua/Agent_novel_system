@@ -137,6 +137,12 @@ def main() -> None:
         "墨案 · 小说创作工作台", url, width=1280, height=800, min_size=(900, 600), js_api=api
     )
     api.bind(window)
+    # 诊断钩子（默认关闭）：仅当显式给 MOAN_CDP_PORT 时，给 WebView2 开
+    # remote-debugging-port，供 Playwright connect_over_cdp 接管真实安装版窗口做验收。
+    # 不给环境变量时 REMOTE_DEBUGGING_PORT=None，行为与正式版一致。
+    _cdp_port = os.environ.get("MOAN_CDP_PORT", "").strip()
+    if _cdp_port:
+        webview.settings["REMOTE_DEBUGGING_PORT"] = int(_cdp_port)
     # 内测 P2-06 / P2-02 的根因：pywebview 默认 private_mode=True，
     # WebView2 每次启动都用新的临时数据目录 → localStorage 全丢：
     #   · 登录 token 没了 → 每次启动都要重登

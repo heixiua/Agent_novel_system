@@ -4,8 +4,9 @@
 语料一搬就断。现在所有路径从这里取，改一处即可。
 
 用法：
-    from paths import PATHS
+    from paths import PATHS, log_dir
     out = PATHS.corpus / "研究资料" / "蒸馏语料"
+    logs = log_dir() / "api_calls.jsonl"
 """
 from __future__ import annotations
 
@@ -72,3 +73,23 @@ PATHS = Paths(
     archive=ROOT / "_archive",
     config=ROOT / "engine" / "config",
 )
+
+
+def log_dir() -> Path:
+    """运行日志目录的唯一出口（2026-12-07 S4：日志只落运行时数据目录，不写项目根）。
+
+    优先级：
+      1. 环境变量 `MOAN_LOG_DIR` 显式指定；
+      2. 否则环境变量 `DATA_DIR` 已设置 → `DATA_DIR / "logs"`；
+      3. 否则默认 `PATHS.storage / "logs"`。
+
+    返回前自动 `mkdir(parents=True, exist_ok=True)`，调用方直接拼文件名即可。
+    """
+    explicit = os.environ.get("MOAN_LOG_DIR", "").strip()
+    if explicit:
+        out = Path(explicit)
+    else:
+        data_dir = os.environ.get("DATA_DIR", "").strip()
+        out = Path(data_dir) / "logs" if data_dir else PATHS.storage / "logs"
+    out.mkdir(parents=True, exist_ok=True)
+    return out

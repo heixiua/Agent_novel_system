@@ -254,7 +254,7 @@ async def password_gate_middleware(request, call_next):
 
                         return JSONResponse(
                             status_code=403,
-                            content={"detail": "首次使用请先修改初始密码（POST /api/auth/change-password）"},
+                            content={"detail": "首次使用请先修改初始密码"},
                         )
     except Exception as e:  # noqa: BLE001
         log.warning("改密闸门检查异常（放行）：%s", e)

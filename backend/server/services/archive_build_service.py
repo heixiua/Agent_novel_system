@@ -19,7 +19,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from server.services.canon_sync import parse_foreshadow_md, parse_foreshadow_meta
+from server.services.canon_sync import load_foreshadow_items
 
 GENERATED_BY = "round5-deterministic-archive"
 
@@ -188,21 +188,9 @@ def _times(text: str) -> tuple[str, str]:
     return hits[0], hits[-1]
 
 
-def _foreshadows(text: str) -> list[dict]:
-    out: list[dict] = []
-    for item in parse_foreshadow_md(text):
-        fid, body = item["id"], item["body"]
-        # 单一解析口径：卷/章/状态都在 canon_sync.parse_foreshadow_meta，
-        # 不在这里另写一套正则（否则档案卡与装配会再次分叉）。
-        meta = parse_foreshadow_meta(body)
-        out.append({
-            "id": fid,
-            "content": body,
-            **meta,
-            # 为空正文行保留条目，不伪造成“全文”
-            "empty": not bool(body),
-        })
-    return out
+def _foreshadows(root: Path) -> list[dict]:
+    """伏笔条目走共享出口（P2-09/10）：md 人源优先、json 兜底、章纲卡回填章号。"""
+    return load_foreshadow_items(root)
 
 
 def _plain_md(text: str) -> str:
@@ -242,19 +230,28 @@ def _identity_of(text: str) -> str:
     return (parts[0] if parts else "")[:60]
 
 
-def _cast_role(text: str) -> str:
-    """本章作用：优先“与书店的关系/本章作用”字段，否则取角色卡第一句。
+_RELATION_HEAD_RE = re.compile(r"^(?:与书店的关系|本章作用|作用|关系)[：:]")
+_IDENTITY_HEAD_RE = re.compile(r"^(?:身份|定位|职业|年龄|外貌|性格)[：:]")
 
-    不能把整段 80 字硬切：旧实现在“性格：冷”“实习”处断掉，关系栏像乱码。
+
+def _cast_role(text: str) -> tuple[str, str]:
+    """返回 (描述, 类型 relation/identity/empty)。
+
+    P2-11：优先取“与书店的关系/本章作用/关系”字段；只拿到身份/年龄/外貌时
+    不冒充关系，标 identity，由表格加“身份：”前缀，不混进关系栏。
     """
     for line in text.splitlines():
         raw = _plain_md(line)
         if not raw:
             continue
-        if re.match(r"^(?:与书店的关系|本章作用|作用)[：:]", raw):
-            return _clean_desc(raw, limit=120)
+        if _RELATION_HEAD_RE.match(raw):
+            return _clean_desc(raw, limit=120), "relation"
     first = _first_sentence(text)
-    return _clean_desc(first, limit=120)
+    if not first:
+        return "", "empty"
+    if _IDENTITY_HEAD_RE.match(first) or re.search(r"\d{1,3}\s*岁", first):
+        return _clean_desc(first, limit=120), "identity"
+    return _clean_desc(first, limit=120), "relation"
 
 
 CHANGE_CUE_RE = re.compile(
@@ -264,15 +261,38 @@ CHANGE_CUE_RE = re.compile(
 )
 
 
+_LEAD_LIST_RE = re.compile(r"^(?:[-*]|\d+[.、)]|[一二三四五六七八九十]+[、.])\s*")
+_STRAY_PUNCT = "\"“”'‘’；;，, "
+
+
+def _clean_change_sentence(raw: str, limit: int = 100) -> str:
+    """整理一条变化句（P2-11）：去开头孤立引号/列表符，保留完整句末标点。
+
+    - 不再 strip 标点后 `s[:100]` 硬切；
+    - 超长才走 `_clip_complete` 按句/逗号边界收束，并补 `。`；
+    - 输出不得以引号/分号/逗号开头或结尾，不留半句。
+    """
+    s = _plain_md(raw)
+    s = _LEAD_LIST_RE.sub("", s)
+    s = re.sub(r"^[\"“”'‘’（(]+", "", s)
+    s = s.strip()
+    if not s:
+        return ""
+    if len(s) > limit:
+        s = _clip_complete(s, limit)
+        if s and s[-1] not in "。！？!?；;":
+            s = s + "。"
+    return s.strip(_STRAY_PUNCT)
+
+
 def _change_sentences(text: str, name: str, limit: int = 3) -> list[str]:
     """从正文里提取“角色 + 变化动词”的句子；抽不到就返回空，不拿次数冒充。"""
     out: list[str] = []
     for raw in re.split(r"(?<=[。！？!?；;])\s*|\n+", text):
-        s = _plain_md(raw)
+        s = _clean_change_sentence(raw)
         if name and name in s and CHANGE_CUE_RE.search(s):
-            s = s.strip("。！？!?；; ")
             if s and s not in out:
-                out.append(s[:100])
+                out.append(s)
         if len(out) >= limit:
             break
     return out
@@ -282,8 +302,11 @@ def _cast_table(chapter_no: int, text: str, chars: dict[str, str], chapter_rel: 
     present = [name for name in chars if name and name in text]
     rows = []
     for i, name in enumerate(present):
-        desc = _cast_role(chars[name])
+        desc, kind = _cast_role(chars[name])
         level = "A" if i == 0 else "B"
+        # P2-11：身份描述不冒充关系，单列“身份：”标签；无描述留空提示。
+        if kind == "identity":
+            desc = f"身份：{desc}" if desc else "身份未登记"
         rows.append(f"| {name} | {level} | {desc or '（角色卡无描述）'} |")
     lines = [
         f"# 第{chapter_no:02d}章 出场人物",
@@ -357,7 +380,7 @@ def build_archive(root: Path) -> dict:
                 "source": src,
             })
 
-    fores = _foreshadows(_read(canon / "伏笔.md"))
+    fores = _foreshadows(root)
     fore_src = {
         "path": "canon/伏笔.md",
         "chapter": 0,

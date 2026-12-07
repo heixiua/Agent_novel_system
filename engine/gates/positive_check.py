@@ -31,7 +31,10 @@ except Exception:
     pass
 
 ENGINE = Path(__file__).resolve().parents[1]
-BOOKS = ENGINE.parent / "02_书库"
+if str(ENGINE) not in sys.path:
+    sys.path.insert(0, str(ENGINE))
+from paths import PATHS  # noqa: E402
+BOOKS = PATHS.library
 
 SUMMARIZE_END = ["总之", "由此可见", "总而言之", "他知道", "她知道", "原来这一切", "这就是"]
 TWIST_WORDS = ["但", "却", "然而", "只是", "偏", "反而", "谁知", "不想"]

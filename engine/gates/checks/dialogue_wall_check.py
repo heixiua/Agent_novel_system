@@ -22,8 +22,14 @@
 import argparse, json, re, sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 SYS = Path(__file__).resolve().parents[3]        # novel_engine 根
-BOOKS = SYS / "02_书库"
+BOOKS = PATHS.library
 # 对答行：整行以引号开头（纯对白段），或「某某说：“」式
 DLG = re.compile(r"^[“「]|(说|问|答|道|骂|喊|叫)[，：]?[“「]")
 

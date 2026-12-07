@@ -13,7 +13,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -26,9 +28,11 @@ from lib.db import get_session
 from lib.models import Book, Chapter, User
 from lib.path_safety import safe_join
 from server.auth import get_current_user
-from server.services.canon_sync import foreshadow_status_text, parse_foreshadow_meta
+from server.prompting.registry import get_prompt
+from server.services.canon_sync import foreshadow_status_text
 
 router = APIRouter()
+_log = logging.getLogger("novel.review")
 
 # 装配预算（字节）。超出要显式告警，不静默截断。
 DEFAULT_BUDGET = 32000
@@ -226,30 +230,36 @@ async def assemble_context(
     parts.append(_part("文风指纹", "materials/style_fingerprint.json + canon/style_bind.json", style, optional=True))
 
     # ⑤ 伏笔（本章相关；计划型按卷/章命中，至少带出未回收项）
+    #    解析口径走共享出口 load_foreshadow_items：伏笔.md 是人源，json 仅兜底，
+    #    章纲卡回填 planted_chapter；不在装配侧另写一套正则（P2-09/10）。
+    from server.services.canon_sync import load_foreshadow_items
+
+    fore_items = load_foreshadow_items(root)
+    fore_source = "canon/伏笔.md" if (root / "canon" / "伏笔.md").is_file() else "canon/foreshadow.json"
     fore = ""
-    fj = _read(root / "canon" / "foreshadow.json")
-    if fj:
-        try:
-            items = json.loads(fj)
-            arr = items.get("items") if isinstance(items, dict) else items
-            exact: list[str] = []
-            pending: list[str] = []
-            for it in arr or []:
-                content = re.sub(r"\*\*|__|`", "", str(it.get("content") or "")).strip()
-                meta = parse_foreshadow_meta(content)
-                pch = int(meta.get("planted_chapter") or 0)
-                rch = int(meta.get("planned_recover_chapter") or 0)
-                status = str(meta.get("status") or "待回收")
-                line = f"{it.get('id', '')}（{foreshadow_status_text(meta)}）：{content[:90]}"
-                if (pch and pch == number) or (rch and rch == number):
-                    exact.append(line)
-                elif status != "已回收":
-                    pending.append(line)
-            # 没有精确命中时，至少把未回收的伏笔带进上下文（第五轮 8 条全空）。
-            fore = "\n".join(exact or pending)
-        except (json.JSONDecodeError, ValueError):
-            fore = ""
-    parts.append(_part("本章相关伏笔", "canon/foreshadow.json", fore))
+    if fore_items:
+        exact: list[str] = []
+        pending: list[str] = []
+        for it in fore_items:
+            content = re.sub(r"\*\*|__|`", "", str(it.get("content") or "")).strip()
+            meta = {
+                "status": it.get("status") or "待回收",
+                "planted_chapter": it.get("planted_chapter") or 0,
+                "planted_volume": it.get("planted_volume") or 0,
+                "planned_recover_chapter": it.get("planned_recover_chapter") or 0,
+                "planned_recover_volume": it.get("planned_recover_volume") or 0,
+            }
+            pch = int(meta["planted_chapter"] or 0)
+            rch = int(meta["planned_recover_chapter"] or 0)
+            status = str(meta["status"])
+            line = f"{it.get('id', '')}（{foreshadow_status_text(meta)}）：{content[:90]}"
+            if (pch and pch == number) or (rch and rch == number):
+                exact.append(line)
+            elif status != "已回收":
+                pending.append(line)
+        # 没有精确命中时，至少把未回收的伏笔带进上下文（第五轮 8 条全空）。
+        fore = "\n".join(exact or pending)
+    parts.append(_part("本章相关伏笔", fore_source, fore))
 
     # ⑥ 硬约束（口径表）——新书可未配置，标 optional
     parts.append(_part("口径表（硬约束）", "canon/口径表.md", _read(root / "canon" / "口径表.md"), optional=True))
@@ -381,15 +391,29 @@ async def adopt_draft(
     rel = ch.rel_path if ch else f"chapters/第{number:02d}章.md"
     target = safe_join(root, rel)
     target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_file():  # 写前备份（命名与 chapters.py 保存同口径：第NN章.<ts>.md.bak）
+    # 写前备份（命名与 chapters.py 保存同口径：第NN章.<ts>.md.bak）。
+    # P2-06：目标 0 字节时不生成 .bak（空备份没有信息量）；非空时 .bak 字节数
+    # 必须等于原文件，读完即校验，不允许写出 0 字节备份。
+    old_bytes = target.read_bytes() if target.is_file() else b""
+    if target.is_file() and target.stat().st_size > 0:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        target.with_name(f"{target.stem}.{ts}{target.suffix}.bak").write_bytes(target.read_bytes())
+        bak = target.with_name(f"{target.stem}.{ts}{target.suffix}.bak")
+        bak.write_bytes(old_bytes)
+        if bak.stat().st_size != len(old_bytes):
+            raise HTTPException(status_code=500, detail="备份字节数与原文件不一致")
     target.write_text(text, encoding="utf-8", newline="\n")
     if target.read_text(encoding="utf-8") != text:  # T3
         raise HTTPException(status_code=500, detail="写入后读回不一致")
 
     if ch is None:
-        ch = Chapter(book_id=book_id, number=number, title=data.get("title", ""), rel_path=rel,
+        title = data.get("title", "")
+        if not title:
+            try:
+                from server.routers.chapters import _title_from_outline
+                title = _title_from_outline(root, number)
+            except Exception:
+                title = ""
+        ch = Chapter(book_id=book_id, number=number, title=title, rel_path=rel,
                      md5="", word_count=len(re.sub(r"\s+", "", text)))
         session.add(ch)
     else:
@@ -409,6 +433,8 @@ class GenerateIn(BaseModel):
     check: bool = True  # 生成后是否跑质检
     # UI 手动点「开始生成」时 true：跳过幂等回放，否则同参数第二次点会回放上一份旧草稿
     force: bool = False
+    # 自动修复轮数（0=不修，最多 3）。一键下一章默认 2 轮。
+    repair_rounds: int = Field(default=0, ge=0, le=3)
 
 
 async def _set_step(
@@ -458,6 +484,11 @@ async def _async_generate(payload: dict, hooks) -> dict:
     instruction = payload.get("instruction") or ""
     idem_key = payload.get("idem_key") or ""
     user_id = payload.get("user_id") or ""
+    auto_apply = bool(payload.get("auto_apply"))
+    try:
+        repair_rounds = max(0, min(3, int(payload.get("repair_rounds") or 0)))
+    except Exception:
+        repair_rounds = 0
 
     factory = get_session_factory()
     async with factory() as session:
@@ -556,9 +587,54 @@ async def _async_generate(payload: dict, hooks) -> dict:
         if check.get("cancelled") or hooks.cancelled():
             return _cancel_and_cleanup("用户取消（质检中止）")
         dpayload["check"] = check
+        dpayload["repair_history"] = []
         draft_path = llm_service.save_draft_file(root, rel, dpayload)
 
-        # 机检闸门
+        # 自动修复：只修 LLM 质检的 P1；最多 repair_rounds 轮，每轮重新质检。
+        # 修不动就保留上一稿并标 needs_attention，不静默当通过（T2）。
+        repair_history: list[dict] = []
+        for rnd in range(1, repair_rounds + 1):
+            if hooks.cancelled():
+                return _cancel_and_cleanup("用户取消（自动修稿前）")
+            if not check.get("ok") or check.get("pass"):
+                break
+            p1_items = [
+                i for i in (check.get("issues") or [])
+                if isinstance(i, dict) and str(i.get("level", "")).upper() == "P1"
+            ]
+            if not p1_items:
+                break
+            hooks.progress("check", 85 + min(3, rnd), f"自动修稿第 {rnd} 轮…")
+            before_words = words
+            rep = llm_service.repair_chapter(
+                ctx, text, p1_items, model=writer_model, cancel_check=hooks.cancelled
+            )
+            if rep.get("cancelled") or hooks.cancelled():
+                return _cancel_and_cleanup("用户取消（自动修稿中止）")
+            if not rep.get("ok"):
+                repair_history.append({"round": rnd, "ok": False, "error": rep.get("error")})
+                break
+            text = rep["text"]
+            words = llm_service.word_count(text)
+            check = llm_service.check_chapter(ctx, text, model=qc_model,
+                                              cancel_check=hooks.cancelled)
+            if check.get("cancelled") or hooks.cancelled():
+                return _cancel_and_cleanup("用户取消（修复后质检中止）")
+            repair_history.append({
+                "round": rnd,
+                "ok": True,
+                "before_words": before_words,
+                "after_words": words,
+                "p1": check.get("p1_count"),
+                "pass": check.get("pass"),
+            })
+            dpayload.update({
+                "text": text, "words": words, "check": check,
+                "repair_history": repair_history,
+            })
+            draft_path = llm_service.save_draft_file(root, rel, dpayload)
+
+        # 机检闸门（含番茄必查；对最终稿跑）
         gates: dict = {}
         if hooks.cancelled():
             return _cancel_and_cleanup("用户取消（机检未开始）")
@@ -581,6 +657,34 @@ async def _async_generate(payload: dict, hooks) -> dict:
         if hooks.cancelled():
             return _cancel_and_cleanup("用户取消（提交前）")
 
+        # 一键下一章：LLM 质检或机检仍有 P1（或质检失败）时不自动写正文，
+        # 草稿保留待人工复核；只有“两条轨道都无 P1”才自动写入。
+        # 写入前再查一次目标章，防并发覆盖。
+        machine_p1, machine_p2 = gate_service.count_gate_levels(gates)
+        # 机检本身失败/不可用也必须阻断自动写入：不能把“没跑起来”当成“没问题”。
+        machine_failed = not bool(gates.get("ok"))
+        p1_remaining = 0 if (check.get("ok") and check.get("pass")) else int(check.get("p1_count") or 0)
+        needs_attention = (not check.get("ok")) or bool(p1_remaining) or bool(machine_p1) or machine_failed
+        auto_adopted = False
+        adopted_to = ""
+        auto_apply_blocked = bool(auto_apply and needs_attention)
+        if auto_apply and not auto_apply_blocked:
+            old = (
+                await session.execute(
+                    select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number)
+                )
+            ).scalar_one_or_none()
+            if old is not None:
+                old_path = safe_join(root, old.rel_path)
+                if old_path.is_file() and old_path.stat().st_size > 0:
+                    return {"_failed": True, "error": f"第 {number} 章已有正文，未自动写入（草稿保留：{rel}）"}
+            try:
+                ar = await adopt_draft(book_id, rel, user, session)
+                auto_adopted = bool(ar.get("ok"))
+                adopted_to = str(ar.get("adopted_to") or "")
+            except HTTPException as e:
+                return {"_failed": True, "error": f"自动写入失败：{e.detail}（草稿保留：{rel}）"}
+
         hooks.progress("commit", 98, "完成")
         result = {
             "chapter": number, "draft": rel, "words": words,
@@ -598,6 +702,22 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "gates_available": gates.get("all_available"),
             # 与草稿 JSON 同一份 gates：前端不再显示一个“另一套”计数
             "gates": gates,
+            "machine_p1": machine_p1,
+            "machine_p2": machine_p2,
+            "repair_rounds": repair_rounds,
+            "repair_history": repair_history,
+            "needs_attention": needs_attention,
+            "auto_adopted": auto_adopted,
+            "adopted_to": adopted_to,
+            "auto_apply_blocked": auto_apply_blocked,
+            "auto_apply_note": (
+                "质检仍有 P1，草稿已保留，未自动写入正文；请人工复核后再采纳"
+                if auto_apply_blocked and ((not check.get("ok")) or p1_remaining)
+                else ("机检有不可用项/执行失败，草稿已保留，未自动写入正文；请人工复核后再采纳"
+                      if auto_apply_blocked and machine_failed
+                      else ("机检仍有 P1，草稿已保留，未自动写入正文；请人工复核后再采纳"
+                            if auto_apply_blocked else ""))
+            ),
         }
         if hooks.cancelled():
             return _cancel_and_cleanup("用户取消（记结果前）")
@@ -679,7 +799,8 @@ async def generate_chapter_async(
         "generate_chapter",
         book_id,
         {"user_id": user.id, "chapter": number, "book_id": book_id,
-         "instruction": body.instruction or "", "idem_key": idem_key},
+         "instruction": body.instruction or "", "idem_key": idem_key,
+         "repair_rounds": body.repair_rounds},
         timeout_s=900,
     )
     if not r.get("ok"):
@@ -687,6 +808,103 @@ async def generate_chapter_async(
     return {"ok": True, "task_id": r["task_id"],
             "poll": f"/api/tasks/{r['task_id']}",
             "note": "已入队，后台执行。轮询 poll 地址看进度；可 POST /api/tasks/{id}/cancel 取消"}
+
+
+@router.post("/{book_id}/next-chapter/generate-async")
+async def generate_next_chapter_async(
+    book_id: str,
+    body: GenerateIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """一键下一章：定位下一章 → 生成 → 自动修复 → 质检/机检 → 自动写入正文。
+
+    安全边界：
+    - 只写“下一章”；下一章已有正文时直接 409，绝不覆盖。
+    - 有章纲卡才写；没有章纲卡且没给指令时，要求先补卡（不生成空壳）。
+    - 自动写入走 adopt_draft 同一套备份/读回逻辑；写入前会再检查一次。
+    """
+    from server.services import task_worker
+
+    _register_runners_once()
+    task_worker.start_worker()
+    book = await _own_book(book_id, user, session)
+
+    from server.services import quota_service
+
+    await quota_service.assert_quota(session, user)
+    await _ensure_model_ready(user, "writer")
+
+    last = (
+        await session.execute(
+            select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.number.desc())
+        )
+    ).scalars().first()
+    number = (last.number + 1) if last is not None else 1
+
+    existing = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if existing is not None:
+        p = safe_join(Path(book.content_root), existing.rel_path)
+        if p.is_file() and p.stat().st_size > 0:
+            raise HTTPException(
+                status_code=409,
+                detail=f"第 {number} 章已经有正文，不能一键覆盖。请先清空/删除这一章，或直接在当前章使用「整章生成」。",
+            )
+
+    # 没有章纲卡、也没给指令 → 不生成空壳，直接给可操作提示
+    if not (body.instruction or "").strip():
+        pre = await assemble_context(book_id, number, DEFAULT_BUDGET, user, session)
+        has_card = any(
+            str(p.get("label") or "").startswith("章纲卡") and str(p.get("text") or "").strip()
+            for p in pre.get("parts", [])
+        )
+        if not has_card:
+            raise HTTPException(
+                status_code=400,
+                detail=f"第 {number} 章还没有章纲卡。先补章纲卡再一键下一章；或在生成框里写一句这一章要写什么。",
+            )
+
+    from server.services import idempotency_service as idem
+
+    idem_key = idem.compute_key(book_id, number, body.instruction or "", "", {"next": True})
+    if body.force:
+        idem_key = f"{idem_key}:force:{datetime.now().strftime('%Y%m%d%H%M%S%f')}"
+    hit = idem.replay(idem_key)
+    if hit is not None and hit.get("status") == "succeeded" and hit.get("result", {}).get("auto_adopted"):
+        hit["ok"] = True
+        hit["chapter"] = int(hit.get("result", {}).get("chapter") or number)
+        hit["note"] = "命中幂等缓存，回放首次一键下一章结果"
+        return hit
+    if hit is not None and hit.get("status") == "already_running":
+        hit["ok"] = True
+        hit["chapter"] = number
+        return hit
+
+    r = await task_worker.submit_async(
+        "generate_chapter",
+        book_id,
+        {
+            "user_id": user.id,
+            "chapter": number,
+            "book_id": book_id,
+            "instruction": body.instruction or "",
+            "idem_key": idem_key,
+            "auto_apply": True,
+            "repair_rounds": body.repair_rounds if body.repair_rounds else 2,
+        },
+        timeout_s=1200,
+    )
+    if not r.get("ok"):
+        raise HTTPException(status_code=429, detail=r.get("error") or "任务提交失败")
+    return {
+        "ok": True,
+        "task_id": r["task_id"],
+        "chapter": number,
+        "poll": f"/api/tasks/{r['task_id']}",
+        "note": f"已入队：写第 {number} 章，生成后自动修复并写入正文；可在任务列表取消。",
+    }
 
 
 @router.post("/{book_id}/chapters/{number}/generate")
@@ -952,12 +1170,20 @@ async def continue_at_cursor_route(
     return result
 
 
-# ---------------- 通用 AI 文本处理（去AI味 / 生成标题 / 自定义指令） ----------------
+# ---------------- 通用 AI 文本处理（去AI味 / 生成标题 / 自定义指令 / 选中段改写） ----------------
+
+REWRITE_MAX_SELECTED = 2000      # 选中段上限（字）
+REWRITE_MAX_INSTRUCTION = 200    # 改写要求上限（字）
+REWRITE_MAX_OUTPUT_FLOOR = 4000  # 改写输出长度下限阈值（防整章返回）
+
 
 class TextTaskIn(BaseModel):
-    kind: str = Field(default="custom", max_length=32)  # deai | title | custom
+    kind: str = Field(default="custom", max_length=32)  # deai | title | custom | rewrite_selection
     text: str = Field(default="", max_length=60000)
     instruction: str = Field(default="", max_length=2000)
+    # 选中段改写专用：选区前后文（只供模型理解，不许改写）
+    before: str = Field(default="", max_length=2000)
+    after: str = Field(default="", max_length=2000)
 
 
 _TEXT_TASKS = {
@@ -979,6 +1205,11 @@ _TEXT_TASKS = {
 }
 
 
+def _prompt_meta(asset) -> dict:
+    """prompt 身份（契约要能核对到具体版本/指纹）。"""
+    return {"id": asset.id, "version": asset.version, "fingerprint": asset.fingerprint}
+
+
 @router.post("/{book_id}/ai/text-task")
 async def ai_text_task(
     book_id: str,
@@ -986,30 +1217,78 @@ async def ai_text_task(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """通用 AI 文本处理：去AI味 / 生成标题 / 自定义指令。
+    """通用 AI 文本处理：去AI味 / 生成标题 / 自定义指令 / 选中段局部改写。
 
     **不写文件**（T1：结果返回给前端，人确认后自己保存）。
+    局部改写复用本路由（kind=rewrite_selection），不另造 /rewrite 平行接口。
     """
-    from server.services import llm_service
+    from server.services import llm_service, quota_service
 
     await _own_book(book_id, user, session)
-    if not body.text.strip():
+
+    selected = body.text.strip()
+    if body.kind == "rewrite_selection":
+        # 边界口径对齐任务卡 DB-02 §3.2：一律 400 + 人话
+        if not selected:
+            raise HTTPException(status_code=400, detail="选中段为空，无法改写")
+        if len(selected) > REWRITE_MAX_SELECTED:
+            raise HTTPException(
+                status_code=400,
+                detail=f"选中段过长（{len(selected)} 字，上限 {REWRITE_MAX_SELECTED} 字），请分段改写",
+            )
+        if len(body.instruction or "") > REWRITE_MAX_INSTRUCTION:
+            raise HTTPException(
+                status_code=400,
+                detail=f"改写要求过长（{len(body.instruction)} 字，上限 {REWRITE_MAX_INSTRUCTION} 字），请精简后再试",
+            )
+    elif not selected:
         raise HTTPException(status_code=400, detail="正文为空")
-    from server.services import quota_service
 
     await quota_service.assert_quota(session, user)
+
+    llm_service.set_user_context(user.id)
+    llm_service.set_book_context(book_id)
+    # 复用已有角色（不做改写专用角色，避免改动角色体系）
+    role = "writer"
+    model = await llm_service.resolve_model_for_role(user.id, role)
+    temp = await llm_service.resolve_temperature_for_role(user.id, role)
+
+    if body.kind == "rewrite_selection":
+        asset = get_prompt("rewrite.selection")
+        prompt = asset.render(
+            selected=selected,
+            before=(body.before or "").strip() or "（无）",
+            after=(body.after or "").strip() or "（无）",
+            instruction=(body.instruction or "").strip() or "按你的判断改写这一段，保持原意与口吻",
+        )
+        t0 = time.perf_counter()
+        r = llm_service._chat(role, [{"role": "user", "content": prompt}],
+                              max_tokens=4000, model=model, allow_web=False,
+                              temperature=temp)
+        if not r.get("ok"):
+            raise HTTPException(status_code=502, detail=f"改写失败：{r.get('error') or '模型无返回'}")
+        out = llm_service.strip_code_fence(r.get("text") or "")
+        if not out:
+            raise HTTPException(status_code=502, detail="改写失败：模型返回为空，请重试")
+        # 不允许整章返回：输出规模明显超出选中段时判异常，不静默把整章回给前端
+        if len(out) > max(REWRITE_MAX_OUTPUT_FLOOR, len(selected) * 3 + 200):
+            raise HTTPException(
+                status_code=502,
+                detail="模型返回内容异常（疑似整章输出），请缩小选区后重试",
+            )
+        return {
+            "ok": True, "kind": body.kind, "text": out,
+            "model": r.get("model"), "tier": r.get("tier_used"),
+            "latency": round(time.perf_counter() - t0, 1),
+            "prompt": _prompt_meta(asset),
+            "note": "未写正文；是否采纳由人确认",
+        }
 
     tpl = _TEXT_TASKS.get(body.kind)
     if tpl is None:
         raise HTTPException(status_code=400, detail=f"不支持的任务类型：{body.kind}")
     prompt = tpl.format(text=body.text[:40000], instruction=body.instruction or "按你的判断处理这段正文")
 
-    llm_service.set_user_context(user.id)
-    llm_service.set_book_context(book_id)
-    # 复用已有角色（不做去AI味专用角色，避免改动角色体系）：去AI味用 writer 的低温柔性
-    role = "writer"
-    model = await llm_service.resolve_model_for_role(user.id, role)
-    temp = await llm_service.resolve_temperature_for_role(user.id, role)
     if body.kind == "deai" and temp is None:
         temp = 0.3  # 去AI味要低温，减少模型自己发挥
     r = llm_service._chat(role, [{"role": "user", "content": prompt}],
@@ -1020,3 +1299,163 @@ async def ai_text_task(
     out = (r.get("text") or "").strip()
     return {"ok": True, "kind": body.kind, "text": out,
             "model": r.get("model"), "tier": r.get("tier_used")}
+
+
+# ---------------- AI 审稿（章节级 structured review，只读不改稿） ----------------
+
+REVIEW_MAX_CHARS = 60000  # 超过直接 400，不静默截断（写进 DB-02 接口契约）
+REVIEW_MAX_ITEMS = 8
+
+_REVIEW_WRAPPERS = "「」『』“”‘’\"'《》<>【】[]`"
+_QUOTED_IN_BASIS = re.compile(r"(?:「|『|\"|“|‘)([^」』\"”’]{6,80})(?:」|』|\"|”|’)")
+_MD_SEP_CELL = re.compile(r":?-{2,}:?")
+
+
+class ReviewIn(BaseModel):
+    text: str = Field(default="", max_length=200000)
+    max_items: int = Field(default=REVIEW_MAX_ITEMS, ge=1, le=REVIEW_MAX_ITEMS)
+
+
+def _strip_quote_wrappers(q: str) -> str:
+    """模型常给原句套多层引号/书名号，反复剥壳。"""
+    q = (q or "").strip()
+    for _ in range(3):
+        q2 = q.strip(_REVIEW_WRAPPERS).strip()
+        if q2 == q:
+            break
+        q = q2
+    return q
+
+
+def _norm_review_cat(raw: str) -> tuple[int, str]:
+    """分类归一：0=明确冲突、1=需作者确认、2=表达建议。"""
+    s = (raw or "").strip()
+    if "明确" in s or "冲突" in s:
+        return 0, "明确冲突"
+    if "确认" in s or "疑点" in s:
+        return 1, "需作者确认"
+    return 2, "表达建议"
+
+
+def parse_review_output(raw: str, chapter_text: str,
+                        max_items: int = REVIEW_MAX_ITEMS) -> tuple[list[dict], str]:
+    """把「分类|原句|依据|建议」逐行解析成结构化 items。
+
+    返回 (items, warning)。warning 非空 = 模型没按格式给，调用方返回
+    ok:true + items:[] + warning（不 500），并留一行日志。
+    """
+    items: list[dict] = []
+    for line in (raw or "").splitlines():
+        line = line.strip()
+        if not line or "|" not in line:
+            continue
+        cells = [c.strip() for c in line.split("|")]
+        # 容忍模型仍用 Markdown 表格：去掉首尾空单元格
+        while cells and not cells[0]:
+            cells.pop(0)
+        while cells and not cells[-1]:
+            cells.pop()
+        if len(cells) < 3:
+            continue
+        if all(_MD_SEP_CELL.fullmatch(c or "") for c in cells[:3]):
+            continue  # 表格分隔行 |---|---|
+        if cells[0] in ("分类", "类别") and ("原句" in cells[1] or "原文" in cells[1]):
+            continue  # 表头行
+        cat_i, cat = _norm_review_cat(cells[0])
+        quote = _strip_quote_wrappers(cells[1])
+        basis = cells[2].strip()
+        suggest = cells[3].strip() if len(cells) > 3 else ""
+        if not quote and not basis:
+            continue
+        related = [s.strip() for s in _QUOTED_IN_BASIS.findall(basis)]
+        anchor = quote[:20]
+        in_text = bool(quote) and quote in chapter_text
+        if not in_text and anchor and anchor in chapter_text:
+            in_text = True
+        items.append({
+            "idx": len(items),
+            "cat": cat,
+            "cat_i": cat_i,
+            "quote": quote,
+            "anchor": anchor,
+            "basis": basis,
+            "suggest": suggest,
+            "related": related,
+            "in_text": in_text,
+        })
+        if len(items) >= max_items:
+            break
+    warning = ""
+    if not items:
+        warning = "模型没有按「分类|原句|依据|建议」的格式返回，本次没有可展示的审稿条目"
+    return items, warning
+
+
+@router.post("/{book_id}/chapters/{number}/review")
+async def review_chapter_route(
+    book_id: str,
+    number: int,
+    body: ReviewIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """章节级 AI 审稿：只读返回结构化问题，不改正文、不写文件、不自动采纳。
+
+    - 入参 text 用编辑器当前正文（可含未保存修改），不走磁盘正文
+    - 三类：0=明确冲突、1=需作者确认、2=表达建议；最多 8 条，不评分
+    - quote 不在正文时 in_text=false，前端不高亮（anchor 为前 20 字定位串）
+    """
+    from server.services import llm_service, quota_service
+
+    await _own_book(book_id, user, session)
+    ch = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if ch is None:
+        raise HTTPException(status_code=404, detail="章节不存在")
+
+    text = body.text or ""
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="章节正文为空，无法审稿")
+    if len(text) > REVIEW_MAX_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"章节正文过长（{len(text)} 字，上限 {REVIEW_MAX_CHARS} 字），请分段审稿",
+        )
+
+    await quota_service.assert_quota(session, user)  # 与生成/改写同一额度闸门
+
+    asset = get_prompt("review.chapter")
+    max_items = max(1, min(int(body.max_items or REVIEW_MAX_ITEMS), REVIEW_MAX_ITEMS))
+    prompt = asset.render(text=text, max_items=max_items)
+
+    llm_service.set_user_context(user.id)
+    llm_service.set_book_context(book_id)
+    qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
+    temp = await llm_service.resolve_temperature_for_role(user.id, "qc")
+    t0 = time.perf_counter()
+    r = llm_service._chat("qc", [{"role": "user", "content": prompt}],
+                          max_tokens=4000, model=qc_model, allow_web=False,
+                          temperature=temp)
+    latency = round(time.perf_counter() - t0, 1)
+    if not r.get("ok"):
+        raise HTTPException(status_code=502, detail=f"审稿失败：{r.get('error') or '模型无返回'}")
+
+    raw = llm_service.strip_code_fence(r.get("text") or "")
+    items, warning = parse_review_output(raw, text, max_items)
+    if warning:
+        # 留一行可定位原因；不回显整段正文，不带密钥/路径
+        _log.warning(
+            "审稿输出无法解析：model=%s raw_len=%d head=%r",
+            r.get("model") or "?", len(raw), (raw[:60].replace("\n", " ") or "（空）"),
+        )
+    out = {
+        "ok": True,
+        "items": items,
+        "latency": latency,
+        "model": r.get("model"),
+        "prompt": _prompt_meta(asset),
+    }
+    if warning:
+        out["warning"] = warning
+    return out

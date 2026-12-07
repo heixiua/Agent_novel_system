@@ -1,6 +1,6 @@
 ---
 id: chapter_draft
-version: 1
+version: 2
 role: writer
 vars: outline_card, prev_state, voices, style, foreshadow, hard_rules, instruction
 ---
@@ -27,6 +27,16 @@ vars: outline_card, prev_state, voices, style, foreshadow, hard_rules, instructi
 
 ## 七、作者补充要求
 {{instruction}}
+
+## 八、番茄投稿前必查（官方清单，违反即降档）
+1. 比喻只留最贴切的一个；删掉没有画面感的抽象描写和过度精确的数字。
+2. 不要反复用同一关联词/句式；不要连续三句同长度短句做排比。
+3. 正文不要用清单体罗列（系统面板、任务列表除外）。
+4. 短对话要穿插动作、神态、场景，不要两个人干说。
+5. 破折号少用；对话换人必须分段，引号成对。
+6. 中文全角标点；汉字之间不留空格；正文不放 emoji/特殊符号。
+7. 不要几百字不分段，也不要三五个字就成段；一句话不要从中间回车。
+8. 分章要落在完整句或悬念点；转场省略号/分割线只用于场景或时间跳转。
 
 ---
 

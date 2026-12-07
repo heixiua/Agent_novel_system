@@ -47,7 +47,7 @@ def _target_words(book: str, meta: dict) -> int:
     返回值 0 表示「没有可用的规划值」，下游一律跳过，不误报。
     """
     try:
-        cfg_p = bc.HERMES_ROOT / "03_配置" / "books.json"
+        cfg_p = bc.PATHS.books_json
         cfg = json.loads(cfg_p.read_text(encoding="utf-8"))
         tw = int(((cfg.get("books") or {}).get(book) or {}).get("target_words") or 0)
         if tw:

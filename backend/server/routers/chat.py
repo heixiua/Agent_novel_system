@@ -295,7 +295,7 @@ async def post_message(
         raise HTTPException(status_code=502, detail=r.get("error") or "AI 回复失败")
 
     raw = (r.get("text") or "").strip()
-    clean, proposals = chat_service.parse_proposals(raw)
+    clean, proposals, proposal_errors = chat_service.parse_proposals(raw)
     clean, tool_call = chat_service.parse_tool_call(clean)
 
     # 5) 机器校验提议：非法的不给确认机会（T1）
@@ -304,6 +304,9 @@ async def post_message(
     for p in proposals:
         p = chat_service.normalize_proposal(p)
         ok, why = chat_service.validate_proposal(p, available_paths, root)
+        if ok:
+            # 内容守卫：角色改名默认阻断；伏笔条目变化生成 diff 供确认卡展示
+            p["guard"] = chat_service.guard_proposal(p, root)
         (valid if ok else rejected).append(p if ok else f"{p.get('op')} {p.get('target')}: {why}")
 
     assistant_msg = ChatMessage(
@@ -331,6 +334,8 @@ async def post_message(
         "user_message": _msg_out(user_msg),
         "message": _msg_out(assistant_msg),
         "rejected_proposals": rejected,
+        "proposal_parse_error": proposal_errors[0] if proposal_errors else "",
+        "proposal_parse_errors": proposal_errors,
         "model": r.get("model"),
         "tool_result": tool_result,
         "materials_used": {
@@ -435,9 +440,19 @@ async def confirm_proposal(
     if not ok:
         raise HTTPException(status_code=400, detail=why)
 
+    # 内容守卫（P2-04）：确认时按当前磁盘文件再跑一遍，防消息发出后文件已被改动。
+    # 角色名整体改名默认阻断；伏笔条目 diff 只进确认卡展示，不阻断写入。
+    guard = chat_service.guard_proposal(p, root)
+    if not guard["ok"]:
+        raise HTTPException(status_code=409, detail=guard["reason"])
+
     target = safe_join(root, p["target"])
     content = p["content"]
     existed_before = target.is_file()
+    old_bytes = target.read_bytes() if existed_before else b""
+
+    # 写前哈希（preview）；写后读回哈希（written），不等则回滚且不留半写文件（T3）。
+    preview_sha256 = hashlib.sha256(content.encode("utf-8")).hexdigest()
 
     # 写前备份（T3 + E3）：只备份真实存在的旧文件。
     # 新建文件不写 0 字节“假备份”，撤销时按 existed_before=False 直接删。
@@ -448,7 +463,6 @@ async def confirm_proposal(
         backup_rel = f"_backups/chat/{ts}_{target.name}"
         backup = safe_join(root, backup_rel)
         backup.parent.mkdir(parents=True, exist_ok=True)
-        old_bytes = target.read_bytes()
         backup.write_bytes(old_bytes)
         if backup.read_bytes() != old_bytes:
             raise HTTPException(status_code=500, detail="备份写入后读回不一致，已中止")
@@ -456,8 +470,15 @@ async def confirm_proposal(
 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8", newline="\n")
-    if target.read_text(encoding="utf-8") != content:
-        raise HTTPException(status_code=500, detail="写入后读回不一致")
+    written_bytes = target.read_bytes()
+    written_sha256 = hashlib.sha256(written_bytes).hexdigest()
+    if written_sha256 != preview_sha256:
+        # 不留半写文件：旧文件还原旧字节；新建文件直接删掉
+        if existed_before:
+            target.write_bytes(old_bytes)
+        elif target.exists():
+            target.unlink()
+        raise HTTPException(status_code=500, detail="写入后读回哈希不一致，已中止并还原")
 
     # 文件是真源；canon 写完后同步 assets 索引，设定视图才看得到（P1-A）。
     if p["target"].replace("\\", "/").startswith("canon/"):
@@ -484,6 +505,12 @@ async def confirm_proposal(
         "backup": backup_rel,
         "revert_id": rev.id,
         "remaining_proposals": len(remaining),
+        "preview_sha256": preview_sha256,
+        "written_sha256": written_sha256,
+        "guard": {
+            "renames": guard.get("renames", []),
+            "f_changed": guard.get("f_changed", []),
+        },
     }
 
 

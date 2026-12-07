@@ -22,9 +22,15 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 HERE = Path(__file__).resolve().parent
 SYS_ROOT = HERE.parents[2]   # checks/ → gates/ → 01_引擎/ → novel_engine
-BOOKS = SYS_ROOT / "02_书库"
+BOOKS = PATHS.library
 
 HAN = re.compile(r"[\u4e00-\u9fff]")
 NUMERALS = "〇零一二三四五六七八九十百千万两半"

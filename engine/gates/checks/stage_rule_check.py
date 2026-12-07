@@ -17,8 +17,11 @@ import argparse, json, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve()
 ENGINE = HERE.parents[2]
+if str(ENGINE) not in sys.path:
+    sys.path.insert(0, str(ENGINE))
+from paths import PATHS  # noqa: E402
 ROOT = ENGINE.parent
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 
 
 def _chapter(book: str, ch: int) -> str:

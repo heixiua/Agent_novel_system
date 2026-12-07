@@ -28,8 +28,11 @@ try:
 except Exception:
     pass
 
-E = Path(__file__).resolve().parents[1]
-BOOKS = E.parent / "02_书库"
+E = Path(__file__).resolve().parents[2]   # engine/
+if str(E) not in sys.path:
+    sys.path.insert(0, str(E))
+from paths import PATHS  # noqa: E402
+BOOKS = PATHS.library
 
 BODY_WORDS = ["手", "指", "袖", "肩", "眼", "眉", "嘴", "唇", "脸", "头", "背", "腰", "腿", "脚", "膝", "腕", "臂", "膀"]
 SENSE_WORDS = ["看", "听", "闻", "嗅", "摸", "触", "凉", "热", "冷", "暖", "疼", "痛", "酸", "腥", "香", "臭", "湿", "干", "糙", "滑"]

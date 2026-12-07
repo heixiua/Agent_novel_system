@@ -1,0 +1,451 @@
+[
+  {
+    "case": "menu_open",
+    "opened": true,
+    "menu": {
+      "rect": {
+        "x": 779,
+        "y": 54,
+        "w": 230,
+        "h": 241
+      },
+      "items": [
+        {
+          "text": "全景沉浸",
+          "disabled": false,
+          "hasCheck": false
+        },
+        {
+          "text": "极简打字",
+          "disabled": false,
+          "hasCheck": false
+        },
+        {
+          "text": "收起整个底栏",
+          "disabled": false,
+          "hasCheck": false
+        },
+        {
+          "text": "编辑提醒 / 显示提醒与标注",
+          "disabled": false,
+          "hasCheck": false
+        },
+        {
+          "text": "提醒微动效 未接入",
+          "disabled": true,
+          "hasCheck": false
+        },
+        {
+          "text": "写作分析",
+          "disabled": false,
+          "hasCheck": false
+        }
+      ]
+    }
+  },
+  {
+    "case": "immersive",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": false,
+      "asideW": 0,
+      "statusbar": false,
+      "statusbarDisplay": "none",
+      "header": false,
+      "immersive": "1",
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "hint": true,
+    "after_esc": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    }
+  },
+  {
+    "case": "focus",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "模式",
+      "aside": false,
+      "asideW": 0,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "restore": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    }
+  },
+  {
+    "case": "hide-bottom",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": false,
+      "statusbarDisplay": "none",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "menuCheck": {
+      "text": "收起整个底栏 ✓",
+      "check": true
+    },
+    "restore": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    }
+  },
+  {
+    "case": "notes",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": true,
+      "notesText": "提醒 超长段 1 重复 4 字串 风从山口×30 从山口灌×30 山口灌进×30 看节奏 →",
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "restore": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    }
+  },
+  {
+    "case": "disabled",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "menuStillOpen": true,
+    "info": {
+      "disabled": true,
+      "cls": "menu-item"
+    }
+  },
+  {
+    "case": "analysis",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": true,
+      "polishText": "写作治理 一键排版 节奏分析 投稿合规 485 字数 2 段落 243 平均段长 15 平均句长 0% 短句占比 0% 对白行占比 段落长度分布（前 24 段，上限 400 字） 平均段长 243 字偏闷：网文手机阅读一段 60–150 字更顺，建议在动作/情绪转折处断段。 平均句长 15 字、短句 0%，节奏正常。 最长一段 480 字，手机屏一屏放不下，",
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "tabs": {
+      "active": [],
+      "text": "写作治理 一键排版 节奏分析 投稿合规 485 字数 2 段落 243 平均段长 15 平均句长 0% 短句占比 0% 对白行占比 段落长度分布（前 24 段，上限 400 字） 平均段长 243 字偏闷：网文手机阅读一段 60–150 字更顺，建议在动作/情绪转折处断段。 平均句长 15 字、短句 0%，节奏正常。 最长一段 480 字，手机屏一屏放不下，拆段。"
+    }
+  },
+  {
+    "case": "statusbar_inventory",
+    "data": {
+      "text": "UI Test 第1章 起风 485 字 体检 阅读复核 写作诊断 0 总字数 1 9 4 0 字",
+      "buttons": [
+        "体检",
+        "阅读复核",
+        "写作诊断 0"
+      ]
+    }
+  },
+  {
+    "case": "bottom_health",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "panels": [
+      {
+        "aria": "搜索章节",
+        "cls": "search-box-go",
+        "text": ""
+      },
+      {
+        "aria": "搜索章节",
+        "cls": "search-box-input",
+        "text": ""
+      },
+      {
+        "aria": "新建章节",
+        "cls": "plus-btn",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "case": "bottom_read",
+    "before": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    },
+    "panels": [
+      {
+        "aria": "搜索章节",
+        "cls": "search-box-go",
+        "text": ""
+      },
+      {
+        "aria": "搜索章节",
+        "cls": "search-box-input",
+        "text": ""
+      },
+      {
+        "aria": "新建章节",
+        "cls": "plus-btn",
+        "text": ""
+      }
+    ]
+  },
+  {
+    "case": "bottom_diag",
+    "disabled": true
+  },
+  {
+    "case": "hide_bottom_reload",
+    "after": {
+      "mode": "写作",
+      "aside": true,
+      "asideW": 243,
+      "statusbar": true,
+      "statusbarDisplay": "flex",
+      "header": true,
+      "immersive": null,
+      "notesBar": false,
+      "notesText": null,
+      "polish": false,
+      "polishText": null,
+      "genPanel": false,
+      "docOverflow": 0
+    }
+  }
+]

@@ -28,6 +28,12 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -36,8 +42,8 @@ except Exception:
 HERE = Path(__file__).resolve()
 ENGINE = HERE.parents[2]           # 01_引擎（HERE=checks/，parents[2]=01_引擎）
 ROOT = HERE.parents[3]             # novel_engine（2026-11-23 从gates/移到checks/后修正层级）
-BOOKS = ROOT / "02_书库"
-CONFIG = ROOT / "03_配置" / "books.json"
+BOOKS = PATHS.library
+CONFIG = PATHS.books_json
 
 WINDOW = 300
 # 只收"压力词组"，不收高频单字（单字会假阳：'日/两/文/来/去/交' 在布景句里到处都是）
@@ -91,7 +97,7 @@ def load_names(book: str) -> set[str]:
 
 def load_protagonists(book: str) -> set[str]:
     """主角级名字（characters.json tier=A）。读不到就退回全部人名，避免因缺配置判死。"""
-    p = ROOT / "02_书库" / book / "canon" / "characters.json"
+    p = PATHS.library / book / "canon" / "characters.json"
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001

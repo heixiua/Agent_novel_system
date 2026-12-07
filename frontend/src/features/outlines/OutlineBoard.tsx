@@ -8,6 +8,7 @@ import type {
 } from "@/api/types";
 import {
   IconChevronDown,
+  IconClose,
   IconDoc,
   IconInfo,
   IconMore,
@@ -15,6 +16,7 @@ import {
   IconPlus,
 } from "@/components/icons";
 import { ContextMenu, type MenuItem } from "@/components/menu/ContextMenu";
+import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
  * 章纲 tab · 卡片式（权威规格第六节，唯一还标 ⬜ 的大块）
@@ -93,8 +95,16 @@ export function OutlineBoard({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; vol: number } | null>(null);
   const [notice, setNotice] = useState("");
-  // 马良实测：章纲 tab 有「搜索章纲」框 + 「章纲工具说明」帮助按钮
+  // 旧稿实测：章纲 tab 有「搜索章纲」框 + 「章纲工具说明」帮助按钮
   const [q, setQ] = useState("");
+  // 「添加草纲」：真建卡（此前只弹提示，主路径不可用）
+  const [reloadKey, setReloadKey] = useState(0);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addVol, setAddVol] = useState(0);
+  const [addNo, setAddNo] = useState(1);
+  const [addTitle, setAddTitle] = useState("");
+  const [addBusy, setAddBusy] = useState(false);
+  const [addErr, setAddErr] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -131,39 +141,101 @@ export function OutlineBoard({
     return () => {
       alive = false;
     };
-  }, [bookId]);
+  }, [bookId, reloadKey]);
 
   const volumes = useMemo(() => {
     const v = board?.volumes ?? [];
     return reverse ? [...v].reverse() : v;
   }, [board, reverse]);
 
-  const volMenuItems: MenuItem[] = useMemo(
-    () => [
-      {
-        kind: "item",
-        key: "rename-vol",
-        label: "重命名卷",
-        icon: IconPen,
-        onClick: () => setNotice("重命名卷：卷名来自卷纲文件标题，需编辑 outlines/卷纲_第N卷.md") },
-      { kind: "separator", key: "s1" },
-      {
-        kind: "item",
-        key: "add-card",
-        label: "添加章纲到此卷",
-        icon: IconPlus,
-        onClick: () => setNotice("添加章纲：需在 outlines/02_章纲卡/ 新建对应章号的 md 文件"),
-      },
-      {
-        kind: "item",
-        key: "edit-vol",
-        label: "编辑卷纲",
-        icon: IconPen,
-        onClick: () => setNotice("编辑卷纲：需编辑 outlines/卷纲_第N卷.md"),
-      },
-    ],
-    [],
-  );
+  const volMenuItems: MenuItem[] = [
+    {
+      kind: "item",
+      key: "rename-vol",
+      label: "重命名卷",
+      icon: IconPen,
+      onClick: () => setNotice("重命名卷：卷名来自卷纲文件标题，需编辑 outlines/卷纲_第N卷.md") },
+    { kind: "separator", key: "s1" },
+    {
+      kind: "item",
+      key: "add-card",
+      label: "添加章纲到此卷",
+      icon: IconPlus,
+      onClick: () => openAdd(menu?.vol ?? 0),
+    },
+    {
+      kind: "item",
+      key: "edit-vol",
+      label: "编辑卷纲",
+      icon: IconPen,
+      onClick: () => setNotice("编辑卷纲：需编辑 outlines/卷纲_第N卷.md"),
+    },
+  ];
+
+  /** 打开「添加草纲」：默认章号取全板最大章号 + 1 */
+  function openAdd(vol: number) {
+    const nums = (board?.volumes ?? []).flatMap((v) => (v.cards ?? []).map((c) => c.no));
+    setAddVol(vol);
+    setAddNo((nums.length ? Math.max(...nums) : 0) + 1);
+    setAddTitle("");
+    setAddErr("");
+    setAddOpen(true);
+  }
+
+  /** 真建章纲卡：写 outlines/02_章纲卡/第NN章.md，成功后刷新卡片板 */
+  async function createCard() {
+    const no = Number(addNo);
+    const title = addTitle.trim();
+    if (!Number.isInteger(no) || no < 1 || no > 9999) {
+      setAddErr("章号需为 1–9999 的整数");
+      return;
+    }
+    if (!title) {
+      setAddErr("请填写章名");
+      return;
+    }
+    if ((board?.volumes ?? []).some((v) => (v.cards ?? []).some((c) => c.no === no))) {
+      setAddErr(`第${no}章已有章纲卡，请换一个章号`);
+      return;
+    }
+    setAddBusy(true);
+    setAddErr("");
+    try {
+      const nn = String(no).padStart(2, "0");
+      const rel = `02_章纲卡/第${nn}章.md`;
+      const text = [
+        `# 章纲卡 · 第${nn}章《${title}》`,
+        "",
+        "## 章节作用",
+        "（待补充）",
+        "",
+        "## 章节梗概",
+        "（待补充）",
+        "",
+        "## 硬规则",
+        "（待补充）",
+        "",
+        "## 场景拍",
+        "（待补充）",
+        "",
+        "## 伏笔",
+        "（待补充）",
+        "",
+        "## 元数据",
+        "悬念：中",
+        "转折：低",
+        "",
+      ].join("\n");
+      await api.createOutline(bookId, rel, text);
+      setAddOpen(false);
+      setNotice(`已添加第${nn}章《${title}》章纲卡`);
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setAddErr(e instanceof Error ? e.message : "创建失败");
+    } finally {
+      setAddBusy(false);
+    }
+  }
 
   function toggleExpand(no: number) {
     setExpanded((prev) => {
@@ -204,7 +276,7 @@ export function OutlineBoard({
         </div>
       </div>
 
-      {/* 搜索框 + 帮助（马良实测：搜索章纲 / 章纲工具说明） */}
+      {/* 搜索框 + 帮助（旧稿实测：搜索章纲 / 章纲工具说明） */}
       <div className="flex shrink-0 items-center gap-1.5 px-3 pb-1 pt-2">
         <input
           value={q}
@@ -248,7 +320,16 @@ export function OutlineBoard({
         {err && <p className="px-1 py-2 text-xs text-danger">{err}</p>}
         {loading && <p className="px-1 py-2 text-xs text-ink-3">加载中…</p>}
         {!loading && !err && board && volumes.length === 0 && (
-          <p className="px-1 py-4 text-xs text-ink-3">暂无卷纲，点击下方「添加草纲」开始</p>
+          <div className="px-1 py-4">
+            <p className="text-xs text-ink-3">暂无卷纲，点下方「添加草纲」开始</p>
+            <button
+              onClick={() => openAdd(0)}
+              className="mt-2 flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-line py-1.5 text-2xs text-ink-3 transition-colors hover:bg-line/40 hover:text-accent"
+            >
+              <IconPlus size={12} />
+              添加草纲
+            </button>
+          </div>
         )}
 
         {volumes.map((v) => {
@@ -367,7 +448,7 @@ export function OutlineBoard({
 
               {/* 添加草纲（虚线框） */}
               <button
-                onClick={() => setNotice(`添加草纲到第${v.volume_no}卷 → 在 outlines/02_章纲卡/ 新建对应章号 md`)}
+                onClick={() => openAdd(v.volume_no)}
                 className="mt-2 flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-line py-1.5 text-2xs text-ink-3 transition-colors hover:bg-line/40 hover:text-accent"
               >
                 <IconPlus size={12} />
@@ -377,6 +458,69 @@ export function OutlineBoard({
           );
         })}
       </div>
+
+      {addOpen && (
+        <div
+          className="scrim z-[60] flex items-center justify-center p-3"
+          onClick={() => {
+            if (!addBusy) setAddOpen(false);
+          }}
+        >
+          <div
+            className="dlg w-[min(420px,calc(100vw-24px))]"
+            role="dialog"
+            aria-label="添加章纲"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <EscToClose onClose={() => { if (!addBusy) setAddOpen(false); }} />
+            <div className="dlg-head">
+              <h3 className="dlg-title">添加章纲</h3>
+              <span className="dlg-sub">第{addVol}卷 · 写到 outlines/02_章纲卡/</span>
+              <button
+                className="tool-btn ml-auto"
+                onClick={() => { if (!addBusy) setAddOpen(false); }}
+                aria-label="关闭"
+              >
+                <IconClose size={15} />
+              </button>
+            </div>
+            <div className="space-y-2.5 px-4 py-3">
+              <label className="block text-xs text-ink-2">
+                章号
+                <input
+                  id="newCardNo"
+                  type="number"
+                  min={1}
+                  max={9999}
+                  value={addNo}
+                  onChange={(e) => setAddNo(Number(e.target.value))}
+                  className="field field-xs mt-1 w-full"
+                />
+              </label>
+              <label className="block text-xs text-ink-2">
+                章名
+                <input
+                  id="newCardTitle"
+                  value={addTitle}
+                  onChange={(e) => setAddTitle(e.target.value)}
+                  placeholder="如：夜行"
+                  className="field field-xs mt-1 w-full"
+                />
+              </label>
+              {addErr && <p className="text-2xs text-danger" role="alert">{addErr}</p>}
+              <p className="text-2xs leading-relaxed text-ink-3">
+                只新建章纲卡文件，不生成正文；创建后可在卡片板点开编辑。
+              </p>
+            </div>
+            <div className="dlg-foot">
+              <button className="btn-quiet" onClick={() => { if (!addBusy) setAddOpen(false); }}>取消</button>
+              <button className="btn-primary" disabled={addBusy} onClick={() => void createCard()}>
+                {addBusy ? "创建中…" : "创建章纲卡"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ContextMenu
         open={menu !== null}

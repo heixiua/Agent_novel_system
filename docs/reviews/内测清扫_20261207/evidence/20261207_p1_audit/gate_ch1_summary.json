@@ -1,0 +1,657 @@
+{
+ "book": "我在南梁写死法",
+ "chapter": 1,
+ "ts": "2026-12-07T16:51:26",
+ "md5": "69545F08152A",
+ "p2_max": 20,
+ "p2_over": 0,
+ "p2_gate": 18,
+ "p2_cap_per_check": 8,
+ "noisy_checks": [],
+ "body_path": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\library\\我在南梁写死法\\chapters\\第01章.md",
+ "frozen": false,
+ "tot": {
+  "p0": 0,
+  "p1": 14,
+  "p2": 28,
+  "global_p2": 0,
+  "human_p2": 11
+ },
+ "effective_p1": 14,
+ "verdict": "不可放行",
+ "exit": 2,
+ "ran": 36,
+ "declared": 36,
+ "uncovered": [],
+ "unverified": [],
+ "rows": [
+  {
+   "tool": "return_fix_check.py",
+   "check": "return_fix",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 6,
+   "global_p2": 0,
+   "human_p2": 6,
+   "nonblocking": false,
+   "tail": [
+    "  [P2] 数字指代提示 写「这三个字」，就近引文字数 [12, 2, 2]（合计16）——请人工核对是否相符（分两次说的对答要合并算）",
+    "  [P2] 数字指代提示 写「这三个字」，就近引文字数 [9, 8, 3, 5]（合计25）——请人工核对是否相符（分两次说的对答要合并算）",
+    "  [P2] 数字指代提示 写「这三个字」，就近引文字数 [2, 6, 6, 11]（合计25）——请人工核对是否相符（分两次说的对答要合并算）"
+   ]
+  },
+  {
+   "tool": "expand_dup_check.py",
+   "check": "expand_dup",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 1,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "=== 扩写防复述 · 第1章 · 第01章.md ===",
+    "P1: 1　结论: 有信息重复，先清再交",
+    "  [P1] 跨段重复: 2 个 8-gram 跨段重复（已排除远距离意象呼应），例：「横在砚台上笔尖朝」在[93, 80]段；「在砚台上笔尖朝外」在[93, 80]段"
+   ]
+  },
+  {
+   "tool": "world_check.py",
+   "check": "world",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 3,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "}",
+    "",
+    "✅ 检查完成"
+   ]
+  },
+  {
+   "tool": "consistency_gate.py",
+   "check": "consistency",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "无",
+    "--- P2 ---",
+    "无"
+   ]
+  },
+  {
+   "tool": "物逻辑配平.py",
+   "check": "物逻辑",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "============================================================================",
+    "",
+    "P1: 0  P2: 0  结论: 物理上成立"
+   ]
+  },
+  {
+   "tool": "time_anchor_check.py",
+   "check": "time_anchor",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "无",
+    "--- P2 ---",
+    "无"
+   ]
+  },
+  {
+   "tool": "readability_check.py",
+   "check": "readability",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 2,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "P1: 2  P2: 0　结论: 剧本化，不是小说，先改再送",
+    "  [P1] 段长中位 18.0 汉字（下限 20，均值 21.3）：144 段撑 3063 字，镜头切得比情节快，读者来不及在任何一个地方站住",
+    "  [P1] ≥60 汉字的叙述段只有 3 处（至少 5）：缺骨架。小说靠叙述块承重，靠对答只能承短篇"
+   ]
+  },
+  {
+   "tool": "fingerprint_check.py",
+   "check": "fingerprint",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": true,
+   "tail": [
+    "P1: 0  P2: 3（只报P2；假阴性以质检遮名双测表为准）",
+    "",
+    "合计 P2: 3　exit=0（行为指纹不阻塞 gate）"
+   ]
+  },
+  {
+   "tool": "chapter_hygiene_check.py",
+   "check": "chapter_hygiene",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 5,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "P1: 0  P2: 5　结论: 可放行",
+    "",
+    "合计 P1: 0  P2: 5　exit=0"
+   ]
+  },
+  {
+   "tool": "fanqie_check.py",
+   "check": "fanqie",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "  未发现可确定性判的排版/句式问题",
+    "P2 建议: 0",
+    "合计 P2: 0"
+   ]
+  },
+  {
+   "tool": "ledger_check.py",
+   "check": "ledger",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "",
+    "合计 P1: 0  P2: 0　exit=0",
+    "（本查不判「账通不通」——账通不通要看是不是同一条账，机器判不了，那是质检的活）"
+   ]
+  },
+  {
+   "tool": "space_check.py",
+   "check": "space",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 1,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "",
+    "合计 P1: 0  P2: 1  exit=0",
+    "（只报可疑处，不判剧情；引号内地名不计在场）"
+   ]
+  },
+  {
+   "tool": "stage_rule_check.py",
+   "check": "stage",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "=== 场景制度 · 《我在南梁写死法》第1章 ===",
+    "  公堂/姿态规则未命中",
+    "P0=0 P1=0 P2=0"
+   ]
+  },
+  {
+   "tool": "deadline_check.py",
+   "check": "deadline",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "",
+    "合计 P1: 0  P2: 0  exit=0",
+    "（只认硬事件词族；命中不等于定案，人判）"
+   ]
+  },
+  {
+   "tool": "dialogue_wall_check.py",
+   "check": "dialogue_wall",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 6,
+   "p2": 8,
+   "global_p2": 0,
+   "human_p2": 4,
+   "nonblocking": false,
+   "tail": [
+    "",
+    "合计 P1: 6  P2: 8  exit=1",
+    "（本查判的是'读起来是不是机器'，不判内容对不对；R3/R4 命中含专名、账数的必要复现，人判）"
+   ]
+  },
+  {
+   "tool": "prose_quota_check.py",
+   "check": "戏检",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 2,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "   [P2] SENT 平均句长 10.8 字（实测区间 11–18）",
+    "",
+    "合计 P1=0 P2=2"
+   ]
+  },
+  {
+   "tool": "character_voice_check.py",
+   "check": "character_voice",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 1,
+   "p2": 1,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "[第01章.md] 沈砚/吴掌柜 声纹不可分（重合75%）：句长中位差0.0字;文白差1.2点;标志词互串",
+    "--- 两两重合明细（≤0.60视为可分）---",
+    "[第01章.md] 沈砚/吴掌柜 重合75%｜句长8.0/8｜称呼25%｜文白0.0/1.2"
+   ]
+  },
+  {
+   "tool": "cast_check.py",
+   "check": "cast",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "=== 在场名单一致性 · 我在南梁写死法 第1章 ===",
+    "  ✓ 名单章号与本章一致",
+    "P0=0 P1=0 P2=0"
+   ]
+  },
+  {
+   "tool": "cast_quota_check.py",
+   "check": "cast_quota",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 1,
+   "p2": 1,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "  · A·顾阿绫: 台词段 0/48（提及段 1 不计）",
+    "  [P1] B级「吴掌柜」台词段 15 > 预算 8（台词段 ≤8（动作段不计））",
+    "P0=0 P1=1 P2=1"
+   ]
+  },
+  {
+   "tool": "state_check.py",
+   "check": "state",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "· 第1章 人物状态：滚动层合法，无旧字段，在场 5 人",
+    "合计 P1: 0  P2: 0（P2 只报不判；缺起点状态请补，不要拿未来章补）"
+   ]
+  },
+  {
+   "tool": "beat_check.py",
+   "check": "beat",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 1,
+   "nonblocking": false,
+   "tail": [
+    "· 第1章 翻转表：4 维，有效 4，进/出均不同",
+    "合计 P1: 0  P2: 0（P1=交代章/假翻转；P2=相似/单薄/未落地，交人判）"
+   ]
+  },
+  {
+   "tool": "foreshadow_check.py",
+   "check": "foreshadow",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "· 第1章相关伏笔 1 条：结构与章号口径无硬伤",
+    "合计 P1: 0  P2: 0（P1=结构/章号硬伤；P2=口径待确认/无卷纲/无基准）"
+   ]
+  },
+  {
+   "tool": "chapter_dup_check.py",
+   "check": "chapter_dup",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "第1章 P0=0 P1=0 （对比 []）"
+   ]
+  },
+  {
+   "tool": "ai_tone_check.py",
+   "check": "ai_tone",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    " \"hard_rule\": \"只报告不改写。改写时守住信息守恒：改写后每个实词都要能在原文指出出处。\"",
+    "}",
+    "P1: 0  P2: 0"
+   ]
+  },
+  {
+   "tool": "syntax_check.py",
+   "check": "syntax",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "=== 句法层检查 · 我在南梁写死法 第1章（提示级）===",
+    "  ✓ 未发现句法层疑似（多数角色无 syntax_ban，属正常）",
+    "P0=0 P1=0 P2=0"
+   ]
+  },
+  {
+   "tool": "schema_check.py",
+   "check": "schema",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "  [INFO] 顾父(B): 缺 voice",
+    "  共 4 条提示（INFO，不进闸门计数）。旧人物不强制回填，新人物按统一schema建。",
+    "[NOCOUNT] 纯提示级检查器：不产出 P0/P1/P2 判据（2026-11-26 C45 显式声明）"
+   ]
+  },
+  {
+   "tool": "叠字检查.py",
+   "check": "叠字",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": true,
+   "tail": [
+    "P1: 0  P2: 0（只报P2；刻意排比以人眼为准）",
+    "",
+    "合计 P2: 0　exit=0（不阻塞 gate）"
+   ]
+  },
+  {
+   "tool": "structure_check.py",
+   "check": "structure",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "",
+    "合计 P1: 0  P2: 0（只报不判；结构问题不等同缺陷，须人眼结合细纲判）",
+    "（本查不评文笔；本查绿 ≠ 这一章有戏——「有没有戏」目前只能人眼看）"
+   ]
+  },
+  {
+   "tool": "字数(内联)",
+   "status": "OK",
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "exit": 0,
+   "tail": [
+    "3063 字，区间 2600-3100"
+   ]
+  },
+  {
+   "tool": "void_check.py",
+   "check": "void_check",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 1,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "[P2] VOID_REGISTRY_MISSING 未建 canon/_void_registry.json：本书暂无旧稿痕迹，仅提示；一旦删改过章必须建表，否则上面那条会升级 P1",
+    "P0= 0 P1= 0 P2= 1"
+   ]
+  },
+  {
+   "tool": "style_baseline_check.py",
+   "check": "style_baseline",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 1,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "       段105：沈砚把纸铺在膝上，蘸墨。",
+    "     改法：给该段一个「变化」——人物做了决定、局面被推翻、信息被揭示。",
+    "P0: 0  P1: 1  P2: 0"
+   ]
+  },
+  {
+   "tool": "turn_check.py",
+   "check": "turn",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 1,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "       「朱笔横着，笔尖朝外」→「笔尖朝外，悬空不落」",
+    "       「他不看沈砚，看纸」→「他不看人，只看纸，说明他早有答案」",
+    "P0: 0  P1: 1  P2: 0"
+   ]
+  },
+  {
+   "tool": "para_split_check.py",
+   "check": "para_split",
+   "status": "BLOCK",
+   "exit": 1,
+   "p0": 0,
+   "p1": 1,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "     改法：把相邻的短叙述段**合并成块**（不删字、只重排段落边界），",
+    "           遇到对白段就断开。实测合并后转折率 +5.5pt、悬空设景减半。",
+    "P0: 0  P1: 1  P2: 0"
+   ]
+  },
+  {
+   "tool": "cliches_check.py",
+   "check": "cliches",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "汉字 3063｜认知动词 0（0.00/万字，神作上限 0.57）｜陈词 0（0.00/万字，神作上限 0.85）",
+    "OK 在神作区间内",
+    "P0: 0  P1: 0  P2: 0"
+   ]
+  },
+  {
+   "tool": "opening_person_check.py",
+   "check": "opening_person",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "=== 开局具名 · 《我在南梁写死法》第1章（前300字）===",
+    "  [OK] 前300字具名：沈砚（第128字符）",
+    "P0=0 P1=0 P2=0"
+   ]
+  },
+  {
+   "tool": "opening_check.py",
+   "check": "opening",
+   "status": "OK",
+   "exit": 0,
+   "p0": 0,
+   "p1": 0,
+   "p2": 0,
+   "global_p2": 0,
+   "human_p2": 0,
+   "nonblocking": false,
+   "tail": [
+    "",
+    "结论：**可放行**（前 300 字三条齐）",
+    "P0=0 P1=0 P2=0"
+   ]
+  }
+ ],
+ "summary": {
+  "p0": 0,
+  "p1": 14,
+  "p2": 28,
+  "p2_gate": 18,
+  "p2_over": 0,
+  "p2_max": 20,
+  "exit": 2,
+  "verdict": "不可放行",
+  "blocking": true,
+  "requires_human_accept": false,
+  "checks_ran": 36,
+  "checks_declared": 36,
+  "checks_blocking": [
+   "expand_dup",
+   "readability",
+   "dialogue_wall",
+   "character_voice",
+   "cast_quota",
+   "style_baseline",
+   "turn",
+   "para_split"
+  ],
+  "infra_errors": [],
+  "uncovered": [],
+  "unverified": []
+ }
+}
+[backfill] continuity=已写｜entities=无db·未回填｜items/locations=无db·未回填

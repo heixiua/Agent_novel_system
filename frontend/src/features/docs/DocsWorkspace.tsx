@@ -3,10 +3,10 @@ import { IconClose, IconDoc } from "@/components/icons";
 import { getOfficialDoc } from "@/features/docs/officialDocs";
 
 /**
- * 文档多开 tab 详情区（照马良文档 tab 实测 2026-12-01）
+ * 文档多开 tab 详情区（照旧稿文档 tab 实测 2026-12-01）
  *
- * 马良实测：点开多个文档后，详情区顶部是多开 tab 栏
- *   `番茄文风 ×` `孙茂 ×` `001-第1章 诈冒 ×` `时间线 ×` —— 可切换、可 × 关闭。
+ * 旧稿实测：点开多个文档后，详情区顶部是多开 tab 栏
+ *   `直白开篇 ×` `孙茂 ×` `001-第1章 诈冒 ×` `时间线 ×` —— 可切换、可 × 关闭。
  * 我方复用 ArchivePanel 渲染每个 tab 的内容（章节档案/角色档案），只加一层 tab 栏容器。
  */
 export type ArchiveTab =
@@ -33,7 +33,7 @@ export function DocsWorkspace({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {/* 多开 tab 栏（马良：可切换 + × 关闭） */}
+      {/* 多开 tab 栏（旧稿：可切换 + × 关闭） */}
       {tabs.length > 0 && (
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-sidebar px-2 py-1.5">
           {tabs.map((t, i) => (
@@ -81,7 +81,7 @@ export function DocsWorkspace({
   );
 }
 
-/** 官方文档只读内容（番茄文风用抓到的真源全文；其余诚实标注未抓到） */
+/** 文风样张（内置自撰内容，只读） */
 function OfficialDoc({ name }: { name: string }) {
   const doc = getOfficialDoc(name);
   return (
@@ -90,11 +90,11 @@ function OfficialDoc({ name }: { name: string }) {
         <IconDoc size={15} />
         <span className="text-[15px] font-medium text-ink">{name}</span>
         <span className="rounded bg-input px-1.5 py-0.5 text-2xs text-ink-3">只读</span>
-        {doc?.captured && <span className="text-2xs text-accent">真源</span>}
+        {doc?.captured && <span className="text-2xs text-accent">内置</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <p className="whitespace-pre-wrap font-serif text-sm leading-relaxed text-ink">
-          {doc?.content ?? "（未找到该官方文档内容）"}
+          {doc?.content ?? "（该样张暂未收录）"}
         </p>
       </div>
     </div>

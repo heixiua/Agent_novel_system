@@ -32,6 +32,12 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -40,7 +46,7 @@ except Exception:
 HERE = Path(__file__).resolve()
 ENGINE = HERE.parents[2]           # 01_引擎
 ROOT = HERE.parents[3]             # novel_engine
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 
 WINDOW = 300
 META_LINE = re.compile(r"^(写作元信息|#\s*第\s*\d+\s*章|---|>)")

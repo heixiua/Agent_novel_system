@@ -165,7 +165,7 @@ def scan_chapter(text: str, chapter: int, book: str | None = None) -> dict:
         try:
             import json as _json
             from pathlib import Path as _P
-            bd = _P(__file__).resolve().parents[3] / "02_书库" / book / "canon" / "locations.json"
+            bd = bc.LIBRARY_DIR / book / "canon" / "locations.json"
             if bd.is_file():
                 names = [x.get("name") for x in _json.loads(bd.read_text(encoding="utf-8")).get("items", [])]
         except Exception:

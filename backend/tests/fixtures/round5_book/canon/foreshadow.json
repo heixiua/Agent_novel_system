@@ -1,0 +1,118 @@
+{
+  "generated_by": "round5-deterministic-archive",
+  "generated_at": "2026-12-06T03:53:26",
+  "items": [
+    {
+      "id": "F1",
+      "content": "**五人签名的同一只手**。埋设：卷一沈砚整理旧档时发现五名失踪者入住签名的起笔、收笔顿点与「日」字横折弧度如出一辙。回收：卷三司法级笔迹鉴定确认代笔者身份。指向真相：失踪者入住时已「被安排」，登记由旅馆内部多人协作完成。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F2",
+      "content": "**周敬堂的三本未归档登记簿**。埋设：卷一开场沈砚在值班室发现离职前任「忘」了归档近三个月的三本簿子。回收：卷三周敬堂以证人身份归来，交代「忘」是刻意——他要找一个查得下去的接班人。指向真相：沈砚的接手从第一天起就是被安排的。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F3",
+      "content": "**封皮夹层的暗记**。埋设：卷一末，沈砚在登记簿封皮夹层发现一串房号缩写与「别查白天的人」六字。回收：卷二沈砚依房号缩写找到对应房间的旧物痕迹；「白天的人」在卷二末反转中另有所指。指向真相：警告基于恐惧而非误导，旅馆之上有更大的手。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F4",
+      "content": "**林晚的棕色旅行袋**。埋设：卷一追查林晚时，行李寄存在四楼布草间无人认领。回收：卷三开袋，内有她触到旧案线索的直接物证（内容待确认）。指向真相：五名失踪者住店前都接触过与旧案相关的人或物，不是随机旅客。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F5",
+      "content": "**「老码头仓库怎么走」的问话**。埋设：卷一通过大堂侍应的模糊记忆转述林晚入住时的这句问路。回收：卷二追出三十年前旧案的物证藏在老港区苏式仓库一带。指向真相：林晚来雾港的目的与旧案直接相关，她因此被清除。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F6",
+      "content": "**307 房抽屉内壁的划痕**。埋设：卷一沈砚检查 307 房，发现写字台抽屉内壁有深浅不一的指甲刻痕。回收：卷二确认为某位失踪者留下的求救暗记（归属待确认），并与其他暗记串成证据链。指向真相：失踪者在房内曾有挣扎与自救，房是「处理点」。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F7",
+      "content": "**苏婆婆钥匙串上的防火梯门钥匙**。埋设：卷一写苏婆婆那一大串旧钥匙时带出三楼防火梯门的钥匙。回收：卷二沈砚在 307 房设饵遇险，靠防火梯脱身，与 F3 暗记中的预警呼应。指向真相：307 房的进出不走正门，是一条被内部人维护的隐秘通道。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    },
+    {
+      "id": "F8",
+      "content": "**阿棠的那通电话**。埋设：卷一沈砚翻旧档当天，阿棠第一时间打了某个电话（内容不明）。回收：卷二末「入职即安排」反转时，这通电话的接收方指向旅馆之上的地方势力。指向真相：阿棠是被人拿捏的知情者（其弟在装卸队），可疑举动另有隐情，嫌疑翻转成协助位。",
+      "planted_chapter": 0,
+      "planned_recover_chapter": 0,
+      "status": "已回收",
+      "empty": false,
+      "source": {
+        "path": "canon/伏笔.md",
+        "chapter": 0,
+        "sha256": "094a19edeaafa2d98946f38e125a93c8d465101166ffab8b9fd517df4d59dd76",
+        "generated_at": "2026-12-06T03:53:26"
+      }
+    }
+  ]
+}

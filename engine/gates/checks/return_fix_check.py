@@ -29,6 +29,12 @@ consistency_gate 查跨文件一致性，都查不到「同一动作写两遍」
 from __future__ import annotations
 import argparse, json, re, sys
 from pathlib import Path
+
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
 import sys as _sys
 from pathlib import Path as _P
 _sys.path.insert(0, str(_P(__file__).resolve().parents[2]))  # 01_引擎
@@ -55,9 +61,9 @@ def load_subjects(book: str = "") -> list[str]:
     names: list[str] = []
     if book:
         # 2026-11-24：canon 为真源，书根是过期镜像（无 tier/debut）
-        p = ROOT / "02_书库" / book / "canon" / "characters.json"
+        p = PATHS.library / book / "canon" / "characters.json"
         if not p.is_file():
-            p = ROOT / "02_书库" / book / "characters.json"
+            p = PATHS.library / book / "characters.json"
         try:
             d = json.loads(read(p))
             items = d.get("characters", d) if isinstance(d, dict) else d
@@ -201,7 +207,7 @@ def main() -> int:
         # 2026-11-26 C37：取稿走统一入口（原来自己拼三处路径，章目录稿看不见）
         p = _locate(a.book, a.chapter)
         if p is None:
-            bd = ROOT / "02_书库" / a.book / "chapters"
+            bd = PATHS.library / a.book / "chapters"
             p = bd / f"第{a.chapter:02d}章.md"   # 只用于下面的报错文案
     if not p.exists():
         print(f"ERROR: 文件不存在 {p}", file=sys.stderr)
@@ -211,7 +217,7 @@ def main() -> int:
     if a.book:
         try:
             # 2026-11-23：唯一台账在 canon/，书根镜像已废弃
-            cc = json.loads(read(ROOT / "02_书库" / a.book / "canon" / "chapter_continuity.json"))
+            cc = json.loads(read(PATHS.library / a.book / "canon" / "chapter_continuity.json"))
             cdate = (cc.get("chapters", {}).get(str(a.chapter), {}) or {}).get("date", "")
         except Exception:
             pass

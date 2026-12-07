@@ -1,4 +1,4 @@
-"""统一 AI 会话服务（借鉴马良 session：读全书 + 写逐条确认 + 可撤销）。
+"""统一 AI 会话服务（参考旧稿 session：读全书 + 写逐条确认 + 可撤销）。
 
 设计：
 - 材料确定性装配（复用 production.assemble_context），不靠 AI 自觉读什么
@@ -10,6 +10,7 @@ T1：所有写操作必须人逐条确认；AI 只在 proposed 里提方案。
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -53,9 +54,15 @@ def parse_tool_call(text: str) -> tuple[str, dict | None]:
     return clean, (found[0] if found else None)
 
 
-def parse_proposals(text: str) -> tuple[str, list[dict[str, str]]]:
-    """从回复里剥出 PROPOSE 块，返回 (干净正文, 提议列表)。解析失败不静默。"""
+def parse_proposals(text: str) -> tuple[str, list[dict[str, str]], list[str]]:
+    """从回复里剥出 PROPOSE 块，返回 (干净正文, 提议列表, 解析错误列表)。
+
+    解析失败不静默（P2-04）：每个无法解析成 JSON 对象、或 op 不在白名单的
+    PROPOSE 块都记一条错误，含原始片段前 200 字；未闭合（缺 <<END>>）的
+    <<PROPOSE>> 同样记错误，不允许原样留在正文里被当成普通文本忽略。
+    """
     proposals: list[dict[str, str]] = []
+    errors: list[str] = []
     clean = text
 
     def _sub(m: re.Match) -> str:
@@ -70,10 +77,24 @@ def parse_proposals(text: str) -> tuple[str, list[dict[str, str]]]:
                     "reason": str(parsed.get("reason") or "")[:300],
                 }
             )
-        return ""  # 从正文里移除 PROPOSE 块
+            return ""  # 从正文里移除 PROPOSE 块
+        snippet = raw[:200]
+        if not isinstance(parsed, dict):
+            errors.append(f"PROPOSE 块不是可解析的 JSON 对象：{snippet}")
+        else:
+            errors.append(f"PROPOSE 块 op 非法（{parsed.get('op')}）：{snippet}")
+        return ""
 
     clean = PROPOSE_RE.sub(_sub, clean).strip()
-    return clean, proposals
+
+    # 未闭合的 <<PROPOSE>>（缺 <<END>> 或正则未匹配）：同样记错误并剥除标记。
+    if "<<PROPOSE>>" in clean:
+        idx = clean.find("<<PROPOSE>>")
+        snippet = clean[idx : idx + 200]
+        errors.append(f"PROPOSE 块缺少 <<END>> 闭合或无法解析：{snippet}")
+        clean = clean.replace("<<PROPOSE>>", "").strip()
+
+    return clean, proposals, errors
 
 
 def _canonical_card_target(target: str) -> str:
@@ -131,6 +152,89 @@ def validate_proposal(
     if not p.get("content", "").strip():
         return False, "提议内容为空"
     return True, ""
+
+
+_CHAR_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
+_FORESHADOW_NO_RE = re.compile(r"F\s*0*(\d+)")
+
+
+def _strip_heading_paren(name: str) -> str:
+    """角色标题去末尾括号补充：`沈砚（主角，夜班经理）` → `沈砚`。"""
+    return re.sub(r"[（(][^）)]*[）)]\s*$", "", name).strip(" ·-—")
+
+
+def character_names_from_md(text: str) -> set[str]:
+    """从角色卡 Markdown 提取角色名集合（## 标题行，去末尾括号）。"""
+    names: set[str] = set()
+    for line in text.splitlines():
+        m = _CHAR_HEADING_RE.match(line.strip())
+        if not m:
+            continue
+        nm = _strip_heading_paren(m.group(1))
+        if nm:
+            names.add(nm)
+    return names
+
+
+def foreshadow_entries_from_md(text: str) -> dict[str, str]:
+    """从伏笔.md 提取 {F1: 整行条目, ...}；按 F 编号归一化。"""
+    entries: dict[str, str] = {}
+    for line in text.splitlines():
+        m = _FORESHADOW_NO_RE.search(line)
+        if m:
+            entries[f"F{int(m.group(1))}"] = line.strip()
+    return entries
+
+
+def guard_proposal(p: dict[str, str], book_root: Path | None) -> dict[str, Any]:
+    """写操作内容守卫（T1：确定性代码，不靠模型自觉）。
+
+    返回：
+    - ok=False：默认阻断（角色名整体改名），reason 给人确认提示；
+    - f_changed：已有伏笔条目正文变化，仅供确认卡展示 diff，不阻断；
+    - preview_sha256 / old_sha256：写入前后内容哈希，供写回校验。
+    """
+    target = str(p.get("target") or "").replace("\\", "/")
+    content = str(p.get("content") or "")
+    preview_sha256 = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    result: dict[str, Any] = {
+        "ok": True,
+        "reason": "",
+        "renames": [],
+        "f_changed": [],
+        "old_sha256": "",
+        "preview_sha256": preview_sha256,
+    }
+
+    old_text = ""
+    if book_root is not None:
+        existing = book_root / target
+        if existing.is_file():
+            try:
+                old_text = existing.read_text(encoding="utf-8", errors="replace")
+                result["old_sha256"] = hashlib.sha256(old_text.encode("utf-8")).hexdigest()
+            except OSError:
+                old_text = ""
+
+    if target == "canon/角色.md":
+        old_names = character_names_from_md(old_text)
+        new_names = character_names_from_md(content)
+        removed = sorted(old_names - new_names)
+        added = sorted(new_names - old_names)
+        if removed and added:
+            result["ok"] = False
+            result["renames"] = [{"old": o, "new": n} for o in removed for n in added]
+            pairs = "、".join(f"{o}→{n}" for o in removed for n in added[:1])
+            result["reason"] = f"疑似角色改名：{pairs}；如确需改名，请先明确确认"
+    elif target == "canon/伏笔.md":
+        old_entries = foreshadow_entries_from_md(old_text)
+        new_entries = foreshadow_entries_from_md(content)
+        for fid, old_body in old_entries.items():
+            new_body = new_entries.get(fid)
+            if new_body is not None and new_body != old_body:
+                result["f_changed"].append({"f": fid, "old": old_body, "new": new_body})
+
+    return result
 
 
 def build_system_prompt(book_title: str, materials_text: str, history_hint: str) -> str:

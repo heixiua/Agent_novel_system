@@ -33,7 +33,8 @@ except Exception:
     pass
 
 ROOT = Path(__file__).resolve().parents[3]
-LIB = ROOT / "02_书库"
+from paths import PATHS  # noqa: E402
+LIB = PATHS.library
 
 REL_VAGUE = ["前几日", "前几天", "前些日子", "前些日", "几日前", "前日", "上回"]
 REL_NEAR = ["昨儿", "昨日", "昨天", "昨夜", "昨晚"]
@@ -87,13 +88,9 @@ def read(p: Path) -> str:
 
 
 def body_path(root: Path, ch: int):
-    # 2026-11-23：书1 归档名带 _最终定稿，书2 不带；两种都要试
-    for d in (root / "chapters/定稿归档", root / "chapters"):
-        for nm in (f"第{ch:02d}章_最终定稿.md", f"第{ch:02d}章.md"):
-            p = d / nm
-            if p.exists():
-                return p
-    return None
+    """2026-12-07：取稿一律走 chapter_locator，禁止再自拼 chapters 路径。
+    旧实现只认根部/归档，章目录稿（第01章/第01章.md）会被漏掉并假绿。"""
+    return _locate(root, ch)
 
 
 def outline_path(root: Path, ch: int):

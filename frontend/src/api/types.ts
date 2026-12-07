@@ -12,6 +12,10 @@ export type Book = {
   slug: string;
   name: string;
   genre: string;
+  /** 作品风格标签（可选，空串=未设） */
+  style: string;
+  /** 目标总字数（0=未设） */
+  target_words: number;
   phase: string;
   flow: string;
   content_root: string;
@@ -38,7 +42,7 @@ export type Asset = {
   summary: string;
   hidden_from_ai: boolean;
   reveal_volume: number;
-  /** 设定卡结构化字段（马良 +别名 / +标签 / 核心属性） */
+  /** 设定卡结构化字段（旧稿 +别名 / +标签 / 核心属性） */
   aliases?: string[];
   tags?: string[];
   attributes?: { k: string; v: string }[];
@@ -282,7 +286,7 @@ export type GateHistory = {
   records: GateHistoryRecord[];
 };
 
-/** 统一 AI 会话（借鉴马良 session：多次 run + 撤销 + 材料挂载） */
+/** 统一 AI 会话（参考旧稿 session：多次 run + 撤销 + 材料挂载） */
 export type ChatSession = {
   id: string;
   title: string;
@@ -293,6 +297,14 @@ export type ChatSession = {
   updated_at: string | null;
 };
 
+export type ChatProposalGuard = {
+  ok: boolean;
+  reason: string;
+  renames: { old: string; new: string }[];
+  f_changed: { f: string; old: string; new: string }[];
+  preview_sha256: string;
+};
+
 export type ChatProposal = {
   op: string;
   target: string;
@@ -301,6 +313,8 @@ export type ChatProposal = {
   /** 写章纲卡时被规范化前的原路径 */
   normalized_from?: string;
   note?: string;
+  /** 内容守卫（P2-04）：改名阻断提示 / 伏笔条目 diff / 写前哈希 */
+  guard?: ChatProposalGuard;
 };
 
 export type ChatMaterial = {
@@ -333,7 +347,7 @@ export type ChatRevert = {
   created_at: string | null;
 };
 
-/** 定向续写意图（借鉴 AI-Novel 6 种 + 马良创作交接语义） */
+/** 定向续写意图（借鉴 AI-Novel 6 种 + 旧稿创作交接语义） */
 export type ContinueIntent =
   | "continue"
   | "transition"
@@ -364,7 +378,45 @@ export type ContinueResult = {
   raw?: string;
 };
 
-/** 资产关系边（马良设定卡的「关系」tab） */
+/** 选中段局部改写（复用 ai/text-task kind=rewrite_selection，不写文件） */
+export type RewriteSelectionResult = {
+  ok: boolean;
+  kind: string;
+  text: string;
+  model?: string;
+  tier?: string;
+  latency?: number;
+  prompt?: { id: string; version: string; fingerprint: string };
+  note?: string;
+};
+
+/** AI 审稿条目：三类问题，只读，不改正文 */
+export type ReviewItem = {
+  idx: number;
+  /** 0=明确冲突 1=需作者确认 2=表达建议 */
+  cat_i: 0 | 1 | 2;
+  cat: string;
+  quote: string;
+  /** quote 前 20 字，整句找不到时用于定位 */
+  anchor?: string;
+  basis: string;
+  suggest: string;
+  related: string[];
+  /** false=原句不在正文，只列条目，不硬高亮 */
+  in_text: boolean;
+};
+
+export type ReviewResult = {
+  ok: boolean;
+  items: ReviewItem[];
+  latency?: number;
+  model?: string;
+  prompt?: { id: string; version: string; fingerprint: string };
+  /** 模型乱格式时给普通提示，不当失败弹窗 */
+  warning?: string;
+};
+
+/** 资产关系边（旧稿设定卡的「关系」tab） */
 export type AssetRelation = {
   id: string;
   direction: "in" | "out";

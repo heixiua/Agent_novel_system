@@ -297,6 +297,131 @@ def foreshadow_status_text(meta: dict) -> str:
     return " · ".join(bits)
 
 
+# ---------- 伏笔共享解析（装配 / 档案构建 / 档案查看 单一出口，禁止两套正则） ----------
+
+_FID_RE = re.compile(r"F(\d+)")
+_CARD_HEAD_RE = re.compile(r"^##\s+[【[]?本章伏笔[】\]]?\s*$")
+
+
+def _foreshadow_ids_in_card(text: str) -> set[str]:
+    """只读章纲卡的 `## 【本章伏笔】` 段，提取其中出现的 F 编号。
+
+    其它段（章目标/场景节拍/衔接）里提到的 F 前置氛围不算“本章埋设”，
+    必须隔离开，避免把氛围铺垫误记成 planted_chapter。
+    """
+    ids: set[str] = set()
+    in_section = False
+    for line in text.splitlines():
+        if _CARD_HEAD_RE.match(line):
+            in_section = True
+            continue
+        if in_section and re.match(r"^##\s+", line):
+            in_section = False
+        if in_section:
+            for m in _FID_RE.finditer(line):
+                ids.add(f"F{int(m.group(1))}")
+    return ids
+
+
+def _scan_chapter_cards(root: Path) -> dict[str, tuple[int, str]]:
+    """扫描全部章纲卡，返回 {F编号: (最早出现章号, 带锚点的相对路径)}。
+
+    路径优先 `outlines/02_章纲卡/第NN章.md`，兼容旧书 `outlines/第NN章.md`。
+    按章号升序扫描，同一 F 以最早出现的章为准。
+    """
+    cards: list[Path] = []
+    seen: set[Path] = set()
+    for d in (root / "outlines" / "02_章纲卡", root / "outlines"):
+        if d.is_dir():
+            for p in d.glob("第*章.md"):
+                if p not in seen:
+                    seen.add(p)
+                    cards.append(p)
+
+    def _no(p: Path) -> int:
+        m = re.match(r"^第0*(\d+)章\.md$", p.name)
+        return int(m.group(1)) if m else 9999
+
+    cards.sort(key=_no)
+    hits: dict[str, tuple[int, str]] = {}
+    for p in cards:
+        no = _no(p)
+        if no == 9999:
+            continue
+        rel = p.relative_to(root).as_posix()
+        for fid in _foreshadow_ids_in_card(p.read_text(encoding="utf-8", errors="replace")):
+            if fid not in hits:
+                hits[fid] = (no, f"{rel}#本章伏笔")
+    return hits
+
+
+def load_foreshadow_items(content_root: Path) -> list[dict]:
+    """装配 / 档案共用的伏笔条目解析（单一出口）。
+
+    口径（P2-09 / P2-10）：
+    - `canon/伏笔.md` 存在时以它为唯一人源；md 存在但 0 条 F 时，**不**回落
+      stale/旧 `foreshadow.json`；
+    - `foreshadow.json` 只在 md 不存在（或派生快照 stale）时兜底；
+    - 显式 `埋设：第N章` 的 planted_chapter 优先；只有 0 时才用章纲卡
+      「本章伏笔」段最早出现章号回填；`planted_volume` 保留；
+    - 每条带 `planted_source` 便于追溯（章纲卡锚点 / 伏笔.md 显式埋设 / 空）。
+    """
+    root = Path(content_root)
+    canon = root / "canon"
+    md_p = canon / "伏笔.md"
+    items: list[dict] = []
+
+    if md_p.is_file():
+        text = md_p.read_text(encoding="utf-8", errors="replace")
+        for it in parse_foreshadow_md(text):
+            meta = parse_foreshadow_meta(it["body"])
+            items.append({
+                "id": it["id"],
+                "content": it["body"],
+                **meta,
+                "empty": not bool(it["body"]),
+                "source": FORESHADOW_SOURCE,
+            })
+    else:
+        data = _load(canon / FORESHADOW_DERIVED)
+        stale = isinstance(data, dict) and bool(data.get("stale"))
+        if not stale:
+            for it in _items_of(data):
+                fid = str(it.get("id") or it.get("name") or "").strip()
+                if not fid:
+                    continue
+                content = flat(it.get("content") or it.get("summary") or it.get("desc"))
+                meta = parse_foreshadow_meta(content)
+                items.append({
+                    "id": fid,
+                    "content": content,
+                    "planted_chapter": int(it.get("planted_chapter") or 0) or meta["planted_chapter"],
+                    "planted_volume": int(it.get("planted_volume") or 0) or meta["planted_volume"],
+                    "planned_recover_chapter": int(it.get("planned_recover_chapter")
+                                                   or it.get("recover_chapter") or 0)
+                    or meta["planned_recover_chapter"],
+                    "planned_recover_volume": int(it.get("planned_recover_volume") or 0)
+                    or meta["planned_recover_volume"],
+                    "status": flat(it.get("status")) or meta["status"],
+                    "empty": not bool(content),
+                    "source": FORESHADOW_DERIVED,
+                })
+
+    card_hits = _scan_chapter_cards(root)
+    for it in items:
+        explicit_ch = int(it.get("planted_chapter") or 0)
+        if explicit_ch:
+            it["planted_source"] = FORESHADOW_SOURCE
+            continue
+        hit = card_hits.get(it["id"])
+        if hit:
+            it["planted_chapter"] = hit[0]
+            it["planted_source"] = hit[1]
+        else:
+            it["planted_source"] = ""
+    return items
+
+
 def _asset_row(book_id: str, kind: str, name: str, rel: str, summary: str, extra: dict | None = None) -> dict:
     return {
         "book_id": book_id,
@@ -368,52 +493,31 @@ def collect_from_canon(content_root: Path) -> list[dict]:
         rows.append(_asset_row("", "item", nm, "canon/items.json", "｜".join(x for x in bits if x)))
 
     # ④ 悬念/伏笔：`伏笔.md` 是唯一人源；`foreshadow.json` 只是档案构建的
-    #    派生快照。源文件存在时绝不回退 json（否则删/清空源文件后卡片复活）；
-    #    源文件不存在且快照未 stale 时，才兼容只有结构化 json 的旧书。
-    md_fores: list[dict] = []
-    fore_md_p = canon / "伏笔.md"
-    fore_md_exists = fore_md_p.is_file()
-    if fore_md_exists:
-        md_fores = parse_foreshadow_md(fore_md_p.read_text(encoding="utf-8", errors="replace"))
-
-    data = _load(canon / "foreshadow.json")
-    fore_json_stale = isinstance(data, dict) and bool(data.get("stale"))
-    json_items = [] if fore_json_stale else [
-        x for x in _items_of(data) if str(x.get("id") or x.get("name") or "").strip()
-    ]
-    if fore_md_exists:
-        for it in md_fores:
-            # 卡片必须显示与 foreshadow.json 一致的状态，不能只给原始正文
-            # （第五轮 8 张卡全部看起来像“已回收”的根因之一）。
-            meta = parse_foreshadow_meta(it["body"])
-            summary = f"{foreshadow_status_text(meta)}｜{it['body'] or '（正文为空）'}"
-            rows.append(_asset_row("", "suspense", f"伏笔：{it['id']}",
-                                   "canon/伏笔.md", summary))
-    else:
-        for it in json_items:
-            nm = str(it.get("id") or it.get("name") or "").strip()
-            content = flat(it.get("content") or it.get("summary") or it.get("desc"))
-            kind = flat(it.get("type") or it.get("kind"))
-            bits = []
-            meta = {
-                "status": flat(it.get("status")) or "待回收",
-                "planted_chapter": it.get("planted_chapter") or 0,
-                "planted_volume": it.get("planted_volume") or 0,
-                "planned_recover_chapter": it.get("planned_recover_chapter") or it.get("recover_chapter") or 0,
-                "planned_recover_volume": it.get("planned_recover_volume") or 0,
-            }
-            bits.append(foreshadow_status_text(meta))
-            if kind:
-                bits.append("类型：" + kind)
-            if content:
-                bits.append(content)
-            planted = it.get("planted_chapter")
-            recover = it.get("planned_recover_chapter") or it.get("recover_chapter")
-            if planted:
-                bits.append(f"埋于第{flat(planted)}章")
-            if recover:
-                bits.append(f"回收第{flat(recover)}章")
-            rows.append(_asset_row("", "suspense", nm, "canon/foreshadow.json", "｜".join(x for x in bits if x)))
+    #    派生快照。解析口径走共享出口 load_foreshadow_items（P2-09/10），
+    #    不在此处另写一套正则。
+    for it in load_foreshadow_items(content_root):
+        meta = {
+            "status": it.get("status") or "待回收",
+            "planted_chapter": it.get("planted_chapter") or 0,
+            "planted_volume": it.get("planted_volume") or 0,
+            "planned_recover_chapter": it.get("planned_recover_chapter") or 0,
+            "planned_recover_volume": it.get("planned_recover_volume") or 0,
+        }
+        content = it.get("content") or ""
+        bits = [foreshadow_status_text(meta)]
+        kind = flat(it.get("type") or it.get("kind"))
+        if kind:
+            bits.append("类型：" + kind)
+        if content:
+            bits.append(content)
+        planted = meta["planted_chapter"]
+        recover = meta["planned_recover_chapter"]
+        if planted:
+            bits.append(f"埋于第{flat(planted)}章")
+        if recover:
+            bits.append(f"回收第{flat(recover)}章")
+        rows.append(_asset_row("", "suspense", f"伏笔：{it['id']}", it["source"],
+                               "｜".join(x for x in bits if x)))
 
     # ⑤ seeds（悬置线索）
     data = _load(canon / "seeds.json")
@@ -463,9 +567,12 @@ def collect_from_canon(content_root: Path) -> list[dict]:
 def _parse_canon_md(text: str, kind: str) -> list[tuple[str, str]]:
     """把自由文本 canon md 拆成卡片索引（只读，不写回）。
 
-    - 角色/设定：按 `## 标题` 段落拆，段首正文作简述。
+    分段口径（P2-03 写死）：
+    - 文件里存在 `## ` 时，按 `##` 分段；`###` 只作段内子标题，不单独出卡；
+    - 没有 `## ` 时，才按 `### ` 每节一卡；
+    - 标题去末尾括号补充，同名小节合并去重；
+    - 只有完全无标题、且确有正文时，才退化成单张“全文”卡。
     - 伏笔：按 `- F1 …` 列表项拆，整条作简述。
-    解析不出结构时退化成一个“全文”卡，保证文件不会在界面上消失。
     """
     out: list[tuple[str, str]] = []
     if kind == "suspense":
@@ -477,19 +584,45 @@ def _parse_canon_md(text: str, kind: str) -> list[tuple[str, str]]:
                 out.append(("全文", body[:600]))
         return out
 
-    current = ""
-    buf: list[str] = []
-    for line in text.splitlines():
-        m = re.match(r"^##\s+(.+?)\s*$", line)
-        if m:
-            if current:
-                out.append((current, _md_summary(buf)))
-            current = re.sub(r"（[^）]*）$", "", m.group(1).strip())
-            buf = []
-        elif current:
-            buf.append(line)
-    if current:
-        out.append((current, _md_summary(buf)))
+    lines = text.splitlines()
+    has_h2 = any(re.match(r"^##\s+", ln) for ln in lines)
+    has_h3 = any(re.match(r"^###\s+", ln) for ln in lines)
+    head_re: re.Pattern[str] | None
+    if has_h2:
+        head_re = re.compile(r"^##\s+(.+?)\s*$")
+    elif has_h3:
+        head_re = re.compile(r"^###\s+(.+?)\s*$")
+    else:
+        head_re = None
+
+    if head_re is not None:
+        sections: list[tuple[str, list[str]]] = []
+        current = ""
+        buf: list[str] = []
+        for line in lines:
+            m = head_re.match(line)
+            if m:
+                if current:
+                    sections.append((current, buf))
+                current = re.sub(r"（[^）]*）$", "", m.group(1).strip())
+                buf = []
+            elif current:
+                buf.append(line)
+        if current:
+            sections.append((current, buf))
+
+        # 同名小节合并去重（DB 键是 kind+name，重复标题只会互相覆盖）
+        merged: dict[str, list[str]] = {}
+        order: list[str] = []
+        for title, sbuf in sections:
+            if not title:
+                continue
+            if title not in merged:
+                merged[title] = []
+                order.append(title)
+            merged[title].extend(sbuf)
+        out = [(t, _md_summary(merged[t])) for t in order]
+
     if not out:
         body = " ".join(x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#"))
         if body:

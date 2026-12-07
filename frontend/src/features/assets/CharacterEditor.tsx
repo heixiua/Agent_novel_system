@@ -6,7 +6,7 @@ import { toggleWithViewTransition } from "@/components/ui/viewTransition";
 import { CardFootActions, CardToolbar, CardWindowButtons } from "./CardToolbar";
 
 /**
- * 角色专用悬浮卡（照马良「新建角色」弹窗实测 2026-12-01）
+ * 角色专用悬浮卡（照旧稿「新建角色」弹窗实测 2026-12-01）
  *
  * 实测字段（browser_snapshot 真源）：
  *   `角色定位` combobox / `一两句话的简短总结` / `容貌、穿着、气质` / `身世、经历` /

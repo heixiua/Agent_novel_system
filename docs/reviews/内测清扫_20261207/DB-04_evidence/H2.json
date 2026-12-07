@@ -1,0 +1,40 @@
+{
+  "rows": [
+    {
+      "控件": "设置",
+      "操作": "打开并等到模型分配",
+      "点击前": "编辑器",
+      "点击后": "加载 142ms",
+      "结果": "PASS",
+      "证据": "H2_01_settings_loaded.png"
+    },
+    {
+      "控件": "自定义模型",
+      "操作": "全新新增 Ollama（未启动）",
+      "点击前": "0 个",
+      "点击后": "pSeek 网页版\nDeepSeek 网页版·推理\nKimi 网页版 K3\nKimi 网页版 K2.8\nKimi 网页版 K2.6\n通义千问网页版 3.7\n通义千问网页版 3.8 Max\n通义千问网页版 3.8 Omni\n智谱清言网页版 5.3\n智谱清言网页版 5.3 Flash\nct-deepseek-v4.1-flash\nct-glm-5.3-flash\nct-claude-haiku-5.5\nct-gpt-6-luna\nct-mimo-v2.6-flash\nct-hy3\n本地 Ollama\n降级链：Agnes（主档） → AMD（末档）\n\n自定义模型\n\n1 个\n+ 添加\n\n未验证（URLError: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>），生成时可能失败\n\n本地 Ollama(ollama)\n未验证\n删除\n\nAI 通道\n\nv · 就绪 0 个账号\n\n用网页版 AI 当生成引擎（不烧 API 额度）。登录一次凭证持久保存，之后不再驱动浏览器。\n\n未启用。启动后端前设环境变量 NOVEL_WEB_GATEWAY=1 即可启用\n\n数据目录：D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261207_DB-04\\data（环境变量）\n\n打开数据目录\n取消\n保存设置",
+      "结果": "PASS",
+      "证据": "H2_02_model_added_fresh.png"
+    },
+    {
+      "控件": "自定义模型",
+      "操作": "删除并确认",
+      "点击前": "1 个",
+      "点击后": "ror: <urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>），生成时可能失败\n\n还没有自定义模型。加一个就能在上面的模型分配里选到。\n\nAI 通道\n\nv · 就绪 0 个账号\n\n用网页版 AI 当生成引擎（不烧 API 额度）。登录一次凭证持久保存，之后不再驱动浏览器。\n\n未启用。启动后端前设环境变量 NOVEL_WEB_GATEWAY=1 即可启用\n\n数据目录：D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261207_DB-04\\data（环境变量）\n\n打开数据目录\n取消\n保存设置",
+      "结果": "PASS",
+      "证据": "DOM"
+    },
+    {
+      "控件": "排版设置",
+      "操作": "切楷体后刷新",
+      "点击前": "{\"typo\":{\"font\":\"kai\",\"weight\":400,\"size\":0,\"line\":1.9,\"para",
+      "点击后": "{\"typo\":{\"font\":\"kai\",\"weight\":400,\"size\":0,\"line\":1.9,\"para font=\"LXGW WenKai\", \"Kaiti SC\", \"KaiTi\", \"STK",
+      "结果": "PASS",
+      "证据": "H2_03_typo_persist.png"
+    }
+  ],
+  "console": [],
+  "net_4xx_5xx": [],
+  "page_errors": [],
+  "elapsed": 17.0
+}

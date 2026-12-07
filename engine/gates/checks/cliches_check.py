@@ -22,7 +22,7 @@
 | 绍宋 | 0.10 | 0.00 |
 | 那年那蝉 | 0.57 | 0.19 |
 | 雪中悍刀行 | 0.48 | 0.48 |
-| 马良《建康生死簿》 | **0.00** | **0.00** |
+| 参考样本 B | **0.00** | **0.00** |
 | **writer 新规程实测产出** | **22.94** | **45.87** |
 
 → 神作上限 0.57，我们实测产出 22.94，**差 40 倍**；陈词差 54 倍。
@@ -50,6 +50,12 @@ from __future__ import annotations
 import argparse, re, sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -64,7 +70,7 @@ try:
 except Exception:
     _locate = None
 
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 HAN = re.compile(r"[\u4e00-\u9fff]")
 
 # 认知动词：主语 + 最多3字 + 认知动词

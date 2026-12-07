@@ -27,6 +27,12 @@ import re
 import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
+
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
 import sys as _sys
 from pathlib import Path as _P
 _sys.path.insert(0, str(_P(__file__).resolve().parents[2]))
@@ -38,7 +44,7 @@ except Exception:
     pass
 
 ROOT = Path(__file__).resolve().parents[3]
-LIB = ROOT / "02_书库"
+LIB = PATHS.library
 
 # ---------------------------------------------------------------
 # 道具词表：可数状态物。只放真的会「离手/回手」的实体道具。

@@ -69,6 +69,16 @@ def _md5(text: str) -> str:
     return hashlib.md5(text.encode("utf-8")).hexdigest()
 
 
+def _backup_if_nonempty(path: Path) -> Path | None:
+    """写前备份：源文件存在且非空才复制；0 字节/不存在不产 .bak（P2-06 口径）。"""
+    if not path.is_file() or path.stat().st_size <= 0:
+        return None
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    bak = path.with_name(f"{path.name}.{ts}.bak")
+    shutil.copy2(path, bak)
+    return bak
+
+
 async def _own_book(book_id: str, user: User, session: AsyncSession) -> Book:
     book = (await session.execute(select(Book).where(Book.id == book_id))).scalar_one_or_none()
     if book is None or book.owner_id != user.id:
@@ -214,10 +224,8 @@ async def update_outline(
         target = safe_join(root, str(Path(rel_path).parent / body.new_name))
 
     if body.text is not None:
-        # 写前备份（可回滚）
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        bak = path.with_name(f"{path.name}.{ts}.bak")
-        shutil.copy2(path, bak)
+        # 写前备份（可回滚）；0 字节源文件不产空 .bak
+        _backup_if_nonempty(path)
         target.write_text(body.text, encoding="utf-8", newline="\n")
         if target.read_text(encoding="utf-8") != body.text:  # T3
             raise HTTPException(status_code=500, detail="写入后读回不一致")
@@ -310,10 +318,8 @@ async def patch_card_fields(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
     if changed:
-        # 写前备份
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        bak = path.with_name(f"{path.name}.{ts}.bak")
-        shutil.copy2(path, bak)
+        # 写前备份；0 字节源文件不产空 .bak
+        _backup_if_nonempty(path)
         path.write_text(new, encoding="utf-8", newline="\n")
         back = path.read_text(encoding="utf-8")
         if back != new:  # T3
@@ -485,9 +491,8 @@ async def roll_detail(
             continue
 
         target = plan / f"细纲_第{n:02d}章.md"
-        if target.is_file():  # 覆盖前备份
-            ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-            shutil.copy2(target, target.with_name(f"{target.name}.{ts}.bak"))
+        # 覆盖前备份；0 字节源文件不产空 .bak
+        _backup_if_nonempty(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
         back = target.read_text(encoding="utf-8")
@@ -509,7 +514,7 @@ async def roll_detail(
     }
 
 
-# ============ 章纲卡片板（马良 UI 规格第六节：全局大纲卡 + 卷卡 + 章纲条目） ============
+# ============ 章纲卡片板（旧稿 UI 规格第六节：全局大纲卡 + 卷卡 + 章纲条目） ============
 
 
 def _first_para(text: str, limit: int = 200) -> str:

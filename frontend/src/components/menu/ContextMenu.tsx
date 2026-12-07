@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactElement } from "react";
 
 /**
- * 操作菜单（规格源：马良目录侧栏拆解.md 二/三节 + 浏览器实测）
+ * 操作菜单（规格源：旧稿目录侧栏规格 二/三节 + 浏览器实测）
  *
  * 实测尺寸：容器 190 宽 / 项 180×34 / fontSize 12px / padding 6px 8px
  * 容器：bg rgb(250,247,241)、radius 9px、padding 4px

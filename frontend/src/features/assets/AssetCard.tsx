@@ -4,7 +4,7 @@ import type { Asset, AssetRelation } from "@/api/types";
 import { suspenseStatus } from "./status";
 
 /**
- * 设定卡（对标马良「新设定」弹窗）
+ * 设定卡（对标旧稿「新设定」弹窗）
  * 两个 tab：详情 / 关系
  * 详情：名称、简述、正文（无边框流式）、AI 可见性（对AI隐藏 + 按卷渐进）
  * 关系：出入关系边，可添加/删除

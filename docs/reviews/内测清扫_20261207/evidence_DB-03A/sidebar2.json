@@ -1,0 +1,379 @@
+[
+  {
+    "case": "storage_tip",
+    "ui": {
+      "msg": null,
+      "msgTitle": null,
+      "err": null,
+      "dlgs": [
+        "存储说明 正文存 chapters/第NN章.md，文件即真源；索引只记章号与状态。 保存时自动留一份 .bak 版本，章节菜单 →「版本历史 / 恢复」可回滚。 顶栏备份按钮可整"
+      ],
+      "menus": [],
+      "archiveTabs": [
+        "设定",
+        "章纲",
+        "目录",
+        "文档"
+      ],
+      "h1": "起风",
+      "title": "墨案 · 小说创作工作台"
+    }
+  },
+  {
+    "case": "archive_panel",
+    "panel": {
+      "text": "全书档案 档案员按正文整理 · 点名字看那份档案 整理全书档案 现状 随章变化 数值 书里的角色、设定还没有档案。点下面按钮从当前正文整理（不会改写正文）。 整理全书档案",
+      "closable": true
+    }
+  },
+  {
+    "case": "archive_close",
+    "closed": true
+  },
+  {
+    "case": "chapter_menu",
+    "open": true,
+    "items": [
+      {
+        "text": "重命名章节",
+        "danger": false
+      },
+      {
+        "text": "生成章节标题",
+        "danger": false
+      },
+      {
+        "text": "本章档案",
+        "danger": false
+      },
+      {
+        "text": "在此章上方添加",
+        "danger": false
+      },
+      {
+        "text": "在此章下方添加",
+        "danger": false
+      },
+      {
+        "text": "去AI味",
+        "danger": false
+      },
+      {
+        "text": "基准对比（文风）",
+        "danger": false
+      },
+      {
+        "text": "AI 检测历史",
+        "danger": false
+      },
+      {
+        "text": "导出本章 txt 免费",
+        "danger": false
+      },
+      {
+        "text": "版本历史 / 恢复",
+        "danger": false
+      },
+      {
+        "text": "章节回收站",
+        "danger": false
+      },
+      {
+        "text": "删除章节",
+        "danger": false
+      }
+    ]
+  },
+  {
+    "case": "chapter_menu_effects",
+    "effects": [
+      {
+        "item": "重命名章节",
+        "changed": {
+          "msg": false,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": null,
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          }
+        ]
+      },
+      {
+        "item": "生成章节标题",
+        "changed": {
+          "msg": true,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": "已取消",
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "本章档案",
+        "changed": {
+          "msg": false,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": true
+        },
+        "after": {
+          "msg": null,
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "在此章上方添加",
+        "changed": {
+          "msg": true,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": true
+        },
+        "after": {
+          "msg": "已插入第 1 章（后续 5 章顺延，正文全部保留）",
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "在此章下方添加",
+        "changed": {
+          "msg": true,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": "已插入第 2 章（后续 5 章顺延，正文全部保留）",
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "去AI味",
+        "changed": {
+          "msg": false,
+          "err": true,
+          "dlg": false,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": null,
+          "err": "当前章节没有内容",
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "基准对比（文风）",
+        "changed": {
+          "msg": false,
+          "err": false,
+          "dlg": true,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": null,
+          "err": null,
+          "dlgs": [
+            "文风检查 第 1 章 · 查已保存正文 比四项：中位句长 / 短句占比 / 文白度 / 对白占比，外加第一人称与 AI 味词。 关闭 开始检查"
+          ]
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "AI 检测历史",
+        "changed": {
+          "msg": false,
+          "err": false,
+          "dlg": true,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": null,
+          "err": null,
+          "dlgs": [
+            "AI 检测历史 第 1 章 时间 结论 P0 P1 P2 字数 耗时 记录文件 2026-12-07 14:22:20 p2 0 0 4 485 0ms gate_第01章_202",
+            "AI 检测历史 第 1 章 时间 结论 P0 P1 P2 字数 耗时 记录文件 2026-12-07 14:22:20 p2 0 0 4 485 0ms gate_第01章_202"
+          ]
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "导出本章 txt 免费",
+        "status": "MISSING"
+      },
+      {
+        "item": "版本历史 / 恢复",
+        "changed": {
+          "msg": true,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": "本章暂无历史版本（每次保存会自动备份）",
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "章节回收站",
+        "changed": {
+          "msg": false,
+          "err": false,
+          "dlg": true,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": null,
+          "err": null,
+          "dlgs": [
+            "章节回收站 删掉的章节在这里，可一键恢复 章号 标题 字数 删除时间 操作 第 5 章 （无标题） 0 2026-12-07 14:23:22 恢复 文件在书的 chapters/",
+            "章节回收站 删掉的章节在这里，可一键恢复 章号 标题 字数 删除时间 操作 第 5 章 （无标题） 0 2026-12-07 14:23:22 恢复 文件在书的 chapters/"
+          ]
+        },
+        "dialogs": [
+          {
+            "type": "prompt",
+            "message": "章节标题"
+          },
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          }
+        ]
+      },
+      {
+        "item": "删除章节",
+        "changed": {
+          "msg": false,
+          "err": false,
+          "dlg": false,
+          "tabs": false,
+          "h1": false
+        },
+        "after": {
+          "msg": null,
+          "err": null,
+          "dlgs": []
+        },
+        "dialogs": [
+          {
+            "type": "confirm",
+            "message": "建议标题：山口风掀旧纸页\n\n采用并保存？"
+          },
+          {
+            "type": "confirm",
+            "message": "确定删除「第1章」？\n正文会移入「章节回收站」，可在 章节菜单 → 章节回收站 一键恢复。"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "case": "foot_archive",
+    "panel": "全书档案 档案员按正文整理 · 点名字看那份档案 整理全书档案 现状 随章变化 数值 书里的角色、设定还没有档案。点下面按钮从当前正文整理（不会改写正文）。 整理全书档案"
+  }
+]

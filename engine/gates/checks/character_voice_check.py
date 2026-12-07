@@ -29,8 +29,13 @@ try:
 except Exception:
     pass
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+
 ROOT = Path(__file__).resolve().parents[3]
-LIB = ROOT / "02_书库"
+from paths import PATHS  # noqa: E402
+LIB = PATHS.library
 LQ, RQ = chr(0x201C), chr(0x201D)
 QUOTE_RE = re.compile(LQ + r"([^" + RQ + r"]{1,200})" + RQ)
 

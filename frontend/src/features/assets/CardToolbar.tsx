@@ -3,9 +3,9 @@ import { createPortal } from "react-dom";
 import { IconClose, IconGear, IconMaximize, IconMinus, IconRestore, IconSparkle } from "@/components/icons";
 
 /**
- * 设定 / 角色 / 悬念 三张卡共用的操作行（照马良点击响应实测 2026-12-04）
+ * 设定 / 角色 / 悬念 三张卡共用的操作行（照旧稿点击响应实测 2026-12-04）
  *
- * 马良的四个按钮都是「先弹小窗，再决定」，不是点一下直接跑：
+ * 旧稿的四个按钮都是「先弹小窗，再决定」，不是点一下直接跑：
  *   `?` / 「X卡怎么填」→ 288×199 帮助卡（三句话 + 查看字段说明）
  *   「交给助手」     → 242×229 五项菜单，「选择后先填入右侧助手，检查后再发送」
  *   「AI 智能补全」  → 320×122 要求输入窗：输入要求 → Enter 生成；生成中 Escape 停止；
@@ -41,7 +41,7 @@ export function CardToolbar({
   onHandoff?: (text: string) => void;
   aiTitle: string;
   aiHint: string;
-  /** 模型名（马良显示「深度探索者V4闪电版」）；不传则显示"默认模型" */
+  /** 模型名（旧稿显示「深度探索者V4闪电版」）；不传则显示"默认模型" */
   aiModel?: string;
   /** 用户填的要求 → 真实生成（成功后由调用方把文本填进卡片） */
   onAi: (instruction: string) => Promise<void>;
@@ -254,7 +254,7 @@ export function CardFootActions({
   );
 }
 
-/** 卡片右上角的三个窗口按钮（马良：最小化 / 最大化 / 关闭，各 30×30） */
+/** 卡片右上角的三个窗口按钮（旧稿：最小化 / 最大化 / 关闭，各 30×30） */
 export function CardWindowButtons({
   maximized,
   onToggleMax,

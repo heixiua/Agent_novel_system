@@ -51,6 +51,12 @@ from __future__ import annotations
 import argparse, re, sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -65,7 +71,7 @@ try:
 except Exception:
     _locate = None
 
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 HAN = re.compile(r"[\u4e00-\u9fff]")
 TOC = re.compile(r"^(第[一二三四五六七八九十百零〇\d]+[章节回卷]|目录|Contents|楔子|序章|尾声)")
 META = re.compile(r"^(作者|简介|内容简介|出版社|字数|更新)")

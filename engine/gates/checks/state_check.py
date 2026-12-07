@@ -18,11 +18,13 @@ import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent          # 01_引擎/gates/checks
-ENGINE = HERE.parent.parent.parent              # novel_engine 根（checks→gates→01_引擎→根）
-sys.path.insert(0, str(ENGINE / "01_引擎"))     # character_state.py
+HERE = Path(__file__).resolve().parent          # engine/gates/checks
+ENGINE = HERE.parents[1]                        # engine/
+if str(ENGINE) not in sys.path:
+    sys.path.insert(0, str(ENGINE))             # character_state.py / paths.py
+from paths import PATHS  # noqa: E402
 
-BOOKS = ENGINE / "02_书库"
+BOOKS = PATHS.library
 
 
 def load_chars(book: str) -> list[dict]:

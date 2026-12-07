@@ -5,13 +5,13 @@ import { IconClose, IconMinus, IconPen, IconSparkle } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
- * 光标级定向续写悬浮面板（借鉴 AI-Novel + 马良创作交接）
+ * 光标级定向续写悬浮面板（借鉴 AI-Novel + 旧稿创作交接）
  *
  * 入口：正文头「续写本章」按钮（权威规格 §8.1，位置不动）。
  * 面板：悬浮可拖动，不占正文区（正文是主角，无右栏）。
  * 交互：6 意图胶囊 → 生成 2-3 候选 → 人挑一个插入光标 → 人确认保存（T1：不自动落盘）。
  *
- * 实测马良续写形态（本地 bundle creativeHandoff-Csw5b9L4.js）：
+ * 实测旧稿续写形态（本地 bundle creativeHandoff-Csw5b9L4.js）：
  *   continue_scene / reuse_clue / opponent_move / write_chapter 四种交接任务 + 可拖动浮窗。
  * AI-Novel 真相核查：6 意图 + 2-3 候选 + 人工确认插入。两者融合。
  */

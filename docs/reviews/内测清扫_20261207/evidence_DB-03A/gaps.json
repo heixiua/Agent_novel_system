@@ -1,0 +1,75 @@
+[
+  {
+    "case": "assets_plus",
+    "items": [
+      "新建设定",
+      "新建角色",
+      "新建悬念"
+    ]
+  },
+  {
+    "case": "assets_new_editor",
+    "editor": {
+      "text": "新设定 拖动 · 双击收起 新设定 拖放设定到此处添加标签页 详情 关系 ? 交给助手 AI 智能补全 生成或上传插图 角色 地点 物品 背景知识 组织·势力 事件 概念·规则 生物·种族 魔法体系 悬念 设定 大纲 + 别名 + 标签 设"
+    }
+  },
+  {
+    "case": "storage_popover",
+    "pop": {
+      "lines": 4,
+      "textLen": 122,
+      "rect": [
+        134,
+        179,
+        300,
+        165
+      ],
+      "inView": true
+    }
+  },
+  {
+    "case": "storage_esc",
+    "closed": true
+  },
+  {
+    "case": "narrow_1024",
+    "m": {
+      "editorBottom": 736,
+      "statusTop": 736,
+      "overlap": 0,
+      "asideRight": 243,
+      "editorLeft": 243,
+      "editorRight": 1024,
+      "docOverflow": 0
+    }
+  },
+  {
+    "case": "narrow_1280",
+    "m": {
+      "editorBottom": 768,
+      "statusTop": 768,
+      "overlap": 0,
+      "asideRight": 243,
+      "editorLeft": 243,
+      "editorRight": 1280,
+      "docOverflow": 0
+    }
+  },
+  {
+    "case": "dblclick",
+    "dbl": {
+      "dialogs": [],
+      "editable": false
+    }
+  },
+  {
+    "case": "mode_menu_1024",
+    "rect": {
+      "x": 599,
+      "y": 54,
+      "w": 224,
+      "h": 241,
+      "inView": true
+    }
+  }
+]

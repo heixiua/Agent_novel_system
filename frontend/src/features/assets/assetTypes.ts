@@ -1,4 +1,4 @@
-/** 马良设定类型体系（规格源：马良设定类型体系_深挖实测_20261130.md）
+/** 旧稿设定类型体系（规格源：旧稿设定类型体系_深挖实测_20261130.md）
  *
  * 9 大类 + 「背景知识」8 子类。两级分类。
  */
@@ -26,7 +26,7 @@ export const ASSET_KINDS: { key: string; label: string; children?: { key: string
   { key: "concept", label: "概念·规则" },
   { key: "species", label: "生物·种族" },
   { key: "magic", label: "魔法体系" },
-  // 后端已有但不在马良 9 大类里的（canon 同步产物）
+  // 后端已有但不在旧稿 9 大类里的（canon 同步产物）
   { key: "suspense", label: "悬念" },
   { key: "setting", label: "设定" },
   { key: "outline", label: "大纲" },

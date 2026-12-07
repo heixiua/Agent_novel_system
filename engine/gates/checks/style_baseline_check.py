@@ -8,7 +8,7 @@
 「多少算超标」的参照——`ai_tone` 的阈值是拍脑袋定的，所以五本公认神作全被判 P0
 （见执行记录 10.1）。这是「指标被单向优化」的典型。
 
-2026-11-27 侦察马良写作的「文风特征检查」发现它的做法：
+2026-11-27 侦察旧稿写作的「文风特征检查」发现它的做法：
 **统计真人语料的密度分布，给出基准区间，再拿目标章比超标倍数。**
 实测它在 3063 字章节上给的是：
   1-2 字独词句 4 处（18.4/万字，真人带 0.1~2.1）
@@ -23,7 +23,7 @@
 ## 判据（本文件只判「悬空设景短段」）
 
 ⚠ 只判这一条，原因：把「1-2字独词句」修好引号切分后，神作与我方**都归零**，
-说明我们没复现到马良那条规则的判断条件，**该条无判别力，不接入闸门**。
+说明我们没复现到旧稿那条规则的判断条件，**该条无判别力，不接入闸门**。
 （判据不误报才用；宁可少一条，不拿假判据去卡稿。）
 
 悬空设景短段定义（启发式，已在神作上校准零误报）：
@@ -50,6 +50,12 @@ from __future__ import annotations
 import argparse, json, re, sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -64,7 +70,7 @@ try:
 except Exception:
     _locate = None
 
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 # 基准带文件：优先 workbench 下的实测结果；没有则用兜底
 BASELINE_CANDIDATES = [
     ROOT.parent / "workbench" / "_style_baseline.json",

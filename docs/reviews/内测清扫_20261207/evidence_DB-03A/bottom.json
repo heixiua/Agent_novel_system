@@ -1,0 +1,71 @@
+[
+  {
+    "case": "inventory",
+    "data": {
+      "text": "UI Test 第1章 起风 645 字 体检 阅读复核 写作诊断 0 总字数 2 2 2 0 字",
+      "html": 2398,
+      "buttons": [
+        {
+          "text": "体检",
+          "disabled": false,
+          "title": "体检（用引擎判据检查当前章）"
+        },
+        {
+          "text": "阅读复核",
+          "disabled": false,
+          "title": "阅读复核：在面板里通读当前章（不落文件；导出在面板内操作）"
+        },
+        {
+          "text": "写作诊断 0",
+          "disabled": true,
+          "title": "写作诊断：查看上次生成/质检的结果"
+        }
+      ],
+      "mechDigits": [
+        "ph-mech inline-flex items-baseline gap-1 text-[12px]",
+        "mech-roll",
+        "mech-roll-digit",
+        "mech-roll-digit",
+        "mech-roll-digit",
+        "mech-roll-digit"
+      ]
+    }
+  },
+  {
+    "case": "health",
+    "visible": [],
+    "apiCalls": [
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters/1/gate-run",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters/1/gate-status",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters",
+      "books/ccacc8f2367c4a0fa36543663b9da9fd/chapters"
+    ]
+  },
+  {
+    "case": "review",
+    "dialog": {
+      "text": "阅读复核 · 第1章 起风 645 字 · 只读通读，未改动文件 第一章 起风 风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口灌进来，纸页被掀起一角。风从山口",
+      "hasClose": true
+    }
+  },
+  {
+    "case": "review_close",
+    "closed": true
+  },
+  {
+    "case": "diagnose",
+    "btn": {
+      "disabled": true,
+      "text": "写作诊断 0"
+    }
+  },
+  {
+    "case": "console",
+    "console": []
+  }
+]

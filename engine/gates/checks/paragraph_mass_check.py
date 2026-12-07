@@ -4,14 +4,14 @@
 
 ## 为什么要有这一件
 
-2026-11-27 拿马良《建康生死簿》第1章与我们第1章逐段对照：
+2026-11-27 拿参考样本 B第1章与我们第1章逐段对照：
 
-| 指标 | 马良 | 我们 |
+| 指标 | 旧稿 | 我们 |
 |---|---|---|
 | 段长中位 | 46 | **18** |
 | 长段(≥60字) | 22 | **3** |
 
-看着像"我们碎片化、马良有叙述块"。**但第一版阈值是我拍脑袋定的**（中位<25、
+看着像"我们碎片化、旧稿有叙述块"。**但第一版阈值是我拍脑袋定的**（中位<25、
 长段<H/180、对白>20%），拿五本神作一验——**全报 P2，判据废了**。
 
 这跟 `ai_tone` 五本神作全判 P0 是同一个错误：**拍阈值而不看真人语料分布**。
@@ -37,7 +37,7 @@
 
 ## 校准（v2）
 神作随机切片 20 个：全部通过（因为阈值 = 神作 p5）
-马良章：中位46 / 长段密度 7.5 / 对白8.9% → 全过
+旧稿章：中位46 / 长段密度 7.5 / 对白8.9% → 全过
 我们第1章：中位18 / 长段密度 0.98 / 对白29.1% → 中位与长段两项报 P2
 
 ## 退出码
@@ -53,15 +53,16 @@ except Exception:
     pass
 
 HERE = Path(__file__).resolve().parent
-ENGINE = HERE.parents[1]
-ROOT = HERE.parents[2]
+ENGINE = HERE.parents[2]          # engine/
+ROOT = ENGINE.parent              # 工作区根
 sys.path.insert(0, str(ENGINE))
 try:
     from chapter_locator import locate as _locate
 except Exception:
     _locate = None
+from paths import PATHS  # noqa: E402
 
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 HAN = re.compile(r"[\u4e00-\u9fff]")
 QUOTE = re.compile(r"[“]([^”]*)[”]")
 TOC = re.compile(r"^(第[一二三四五六七八九十百零〇\d]+[章节回卷]|目录|Contents|楔子|序章|尾声)")
@@ -165,7 +166,7 @@ def main() -> int:
     if notes:
         for x in notes:
             print(f"[P2·提示] {x}")
-        print("     参考：马良《建康生死簿》第1章 中位46 / 7.5每千字 / 对白8.9%")
+        print("     参考：参考样本 B第1章 中位46 / 7.5每千字 / 对白8.9%")
         print("     改法：把「问一句答一句」压成「问一句 + 三段观察推理」，"
               "每段结尾把代价落到人物身上。")
         print("     ⚠ 本项为提示级：神作内部波动大（中位17~49），不拦闸门，交人判断。")

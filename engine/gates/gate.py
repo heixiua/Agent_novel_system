@@ -65,6 +65,9 @@ CHECK_SPEC: dict[str, tuple[str | None, list[str] | None]] = {
     "readability":     ("readability_check.py",     ["--book", "{b}", "--chapter", "{c}"]),
     "fingerprint":     ("fingerprint_check.py",     ["--book", "{b}", "--chapter", "{c}"]),
     "chapter_hygiene": ("chapter_hygiene_check.py", ["--book", "{b}", "--chapter", "{c}"]),
+    # 2026-12-07 番茄「投稿前必查」：乱分行/短句排比/清单罗列/特殊符号空格/章末断句
+    # 只报 P2 建议，不阻塞 gate；语义项（比喻贴切度）仍走 LLM 审稿。
+    "fanqie":          ("fanqie_check.py",          ["--book", "{b}", "--chapter", "{c}"]),
     "ledger":          ("ledger_check.py",          ["--book", "{b}", "--chapter", "{c}"]),
     "space":           ("space_check.py",           ["--book", "{b}", "--chapter", "{c}"]),
     # 2026-11-26 第29查：场景制度（公堂座次）。规则真源 canon/stage_rules.json，
@@ -110,7 +113,7 @@ CHECK_SPEC: dict[str, tuple[str | None, list[str] | None]] = {
     # 2026-11-27 第33查：叙述转折率（「不对劲」密度）。
     # 四拍法的第二拍是整段的发动机：没有"哪里不对"，段就只是静物陈列。
     # 校准：五本神作 30 个 3 万字切片实测 最低45.7% / p5=45.9% / 中位56.6%；
-    #       我方六章 0~3.8%；马良《建康生死簿》30.8%。
+    #       我方六章 0~3.8%；参考样本 B30.8%。
     # → 神作最低与我方最高差 12 倍且零重叠，是当前区分度最强的判据。
     "turn":            ("turn_check.py",            ["--book", "{b}", "--chapter", "{c}"]),
     # 2026-11-27 第34查：段落切分过碎（叙述段密度）。
@@ -320,7 +323,10 @@ def parse_counts(out: str) -> dict:
             if got:
                 return res
             iss = d.get("issues") or []
-            if iss:
+            # 2026-12-07 修：`{"issues": []}` 是合法零判据，不是“输出与闸门脱钩”。
+            # 旧实现只在 iss 非空时 return，空列表会落到 _unparsed=True → 被记 P1，
+            # 于是“没发现问题”的检查器反而把整章判死。
+            if isinstance(iss, list):
                 for i in iss:
                     lv = str(i.get("level") or i.get("severity") or "").upper()
                     if lv.startswith("P0"): res["p0"] += 1
@@ -386,6 +392,54 @@ def classify_output(out: str, chapter: int) -> dict:
     return res
 
 
+def build_summary(res: dict) -> dict:
+    """给下游（前端/任务系统/自动写入门禁）一份稳定、可机读的结论。
+
+    约定：
+      · `p0/p1/p2` 是本章计入口径；`p1` 就是 effective_p1（真实硬伤）。
+      · `blocking=True` 当且仅当 exit != 0 —— 下游只看这一格，不再自己猜状态。
+      · `infra_errors` 单独列出“工具没跑起来/路径漂移/输出脱钩”，与正文硬伤分开；
+        它们仍计入 p1（fail-closed），但不该被人误读成“作者写错了”。
+      · `requires_human_accept` 表示 exit=0 但需人审签字（P2 超量 / UNVER）。
+    """
+    rows = res.get("rows") or []
+    infra_markers = (
+        "书库不存在", "ModuleNotFoundError", "找不到正文目录", "缺角色档案或正文",
+        "无档案", "文件不存在", "无法导入", "Traceback", "ERROR:",
+    )
+    infra = []
+    for r in rows:
+        if int(r.get("p1") or 0) <= 0:
+            continue
+        tail = "".join(r.get("tail") or [])
+        if r.get("status") in ("CRASH", "TIMEOUT", "BROKEN") or any(m in tail for m in infra_markers):
+            infra.append({"check": r.get("check"), "tool": r.get("tool"),
+                          "status": r.get("status"), "reason": tail[-180:]})
+    hard = [r for r in rows if int(r.get("p0") or 0) > 0 or int(r.get("p1") or 0) > 0
+            or r.get("status") in ("CRASH", "TIMEOUT", "BROKEN", "BLOCK")]
+    reasons = [r.get("check") or r.get("tool") or "未命名检查" for r in hard]
+    if int(res.get("effective_p1") or 0) > 0 and not reasons:
+        reasons = ["正文不存在" if not rows else "未归属 P1"]
+    return {
+        "p0": int((res.get("tot") or {}).get("p0") or 0),
+        "p1": int(res.get("effective_p1") or 0),
+        "p2": int((res.get("tot") or {}).get("p2") or 0),
+        "p2_gate": int(res.get("p2_gate") or 0),
+        "p2_over": int(res.get("p2_over") or 0),
+        "p2_max": int(res.get("p2_max") or 0),
+        "exit": int(res.get("exit") or 0),
+        "verdict": res.get("verdict") or "",
+        "blocking": int(res.get("exit") or 0) != 0,
+        "requires_human_accept": bool(res.get("p2_over")) or bool(res.get("unverified")),
+        "checks_ran": int(res.get("ran") or 0),
+        "checks_declared": int(res.get("declared") or 0),
+        "checks_blocking": reasons,
+        "infra_errors": infra,
+        "uncovered": list(res.get("uncovered") or []),
+        "unverified": list(res.get("unverified") or []),
+    }
+
+
 def run(book: str, chapter: int, p2_max: int) -> dict:
     chap = chapter_path(book, chapter)
     # 2026-11-25 修（正文链盘查发现）：无正文时不要跑 23 查。实测无稿空跑，
@@ -393,7 +447,7 @@ def run(book: str, chapter: int, p2_max: int) -> dict:
     # 九个查会返回 exit=0 判「通过」（无稿却报绿），ai_tone 空转到 180s 超时，
     # chapter_dup 直接 KeyError 崩。这里一票拦死，省 3 分钟并避免假绿。
     if chap is None:
-        return {
+        res = {
             "book": book, "chapter": chapter,
             "ts": datetime.now().isoformat(timespec="seconds"),
             "md5": "", "p2_max": p2_max, "p2_over": 0,
@@ -402,10 +456,13 @@ def run(book: str, chapter: int, p2_max: int) -> dict:
             "effective_p1": 1,
             "verdict": f"不可放行(第{chapter}章正文不存在)",
             "exit": 2, "ran": 0,
-            "declared": len(book_checks(book)) + (1 if chapter == 1 else 0),
+            "declared": (len(book_checks(book)) + len(EVERY_CHAPTER)
+                         + (len(FIRST_CHAPTER_ONLY) if chapter == 1 else 0)),
             "uncovered": [], "rows": [],
             "note": "正文文件不存在：23 查全部不跑（防无稿假绿/空转超时）",
         }
+        res["summary"] = build_summary(res)
+        return res
     rows, uncovered = [], []
     for name, tool, tmpl in build_cmds(book, chapter):
         # 内联项：字数
@@ -508,7 +565,8 @@ def run(book: str, chapter: int, p2_max: int) -> dict:
     gate_p2 = sum(min(c, _cap) for _, c in _per)
     p2_over = max(0, gate_p2 - p2_max)
     effective_p1 = tot["p1"]          # 真实硬伤数，不含 P2
-    declared = len(book_checks(book)) + (1 if chapter == 1 else 0)
+    declared = (len(book_checks(book)) + len(EVERY_CHAPTER)
+                + (len(FIRST_CHAPTER_ONLY) if chapter == 1 else 0))
     if tot["p0"] > 0 or any(r["status"] in ("CRASH", "TIMEOUT", "BROKEN", "BLOCK") for r in rows):
         verdict, code = "不可放行", 2
     elif effective_p1 > 0:
@@ -530,7 +588,7 @@ def run(book: str, chapter: int, p2_max: int) -> dict:
     # 否则「可放行」会被人当成 24 项全验过。approve.py 另有 --accept-unverified 硬门。
     if code == 0 and unverified:
         verdict = f"可放行（{len(unverified)} 项未验证：{'、'.join(unverified)}）"
-    return {"book": book, "chapter": chapter, "ts": datetime.now().isoformat(timespec="seconds"),
+    res = {"book": book, "chapter": chapter, "ts": datetime.now().isoformat(timespec="seconds"),
             "md5": chapter_md5(book, chapter), "p2_max": p2_max, "p2_over": p2_over,
             "p2_gate": gate_p2, "p2_cap_per_check": _cap, "noisy_checks": noisy,
             # C6（2026-11-26）：只记 md5 不够——封版后 chapters/ 无稿时 gate 会兜归档稿，
@@ -541,6 +599,8 @@ def run(book: str, chapter: int, p2_max: int) -> dict:
             "tot": tot, "effective_p1": effective_p1, "verdict": verdict, "exit": code,
             "ran": len(rows), "declared": declared, "uncovered": uncovered,
             "unverified": unverified, "rows": rows}
+    res["summary"] = build_summary(res)
+    return res
 
 
 def save_evidence(res: dict) -> Path:
@@ -632,6 +692,10 @@ def main() -> int:
                   f"{'、'.join(res['uncovered'])}")
         print(f"覆盖 {res['ran']}/{res['declared']}")
         print(f"结论：**{res['verdict']}** exit={res['exit']}")
+        _sum = res.get("summary") or {}
+        print(f"机读：blocking={_sum.get('blocking')} p0={_sum.get('p0')} p1={_sum.get('p1')} "
+              f"p2={_sum.get('p2')} 阻断项={len(_sum.get('checks_blocking') or [])} "
+              f"基础设施错误={len(_sum.get('infra_errors') or [])}")
         if res.get("frozen"):
             print(f"⚠ 第{a.chapter}章已冻结（{cfg[a.book].get('frozen_reason', '')}）"
                   f"—— 上面这份结果只归档，不作返修依据。")

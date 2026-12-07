@@ -1,6 +1,6 @@
-"""章节档案：把 canon 里的分散数据装配成「马良式档案」。
+"""章节档案：把 canon 里的分散数据装配成「旧稿式档案」。
 
-马良档案的真实结构（用户截图 2026-11-30）：
+旧稿档案的真实结构（用户截图 2026-11-30）：
   标题：第1章·第1章诈冒·档案
   对应：[第1章 第1章 诈冒]
   tab：时间线(N) / 数值与物品
@@ -20,7 +20,7 @@ import json
 import re
 from pathlib import Path
 
-TAG_ORDER = ["梗概", "变化", "状态", "关系", "位置", "时间", "伏笔", "故事线", "数值与物品"]
+TAG_ORDER = ["梗概", "变化", "状态", "关系", "出场人物", "位置", "时间", "伏笔", "故事线", "数值与物品"]
 
 
 def _items_for(book_root: Path, chapter_no: int | None = None, name: str | None = None) -> list[str]:
@@ -174,18 +174,16 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
                     {"tag": "时间", "text": f"{s or '?'} → {e or '?'}", "source": "canon/chapter_continuity.json"}
                 )
 
-    # ---------- ④ 伏笔（foreshadow.json 本章埋/收） ----------
-    # A 口径：`伏笔.md` 是唯一人源，foreshadow.json 只是派生快照。源文件被撤销
-    # 删除后快照会标 stale，档案不能再把它当成有效数据（否则章节档案仍显示伏笔）。
-    fs = _load(canon / "foreshadow.json")
-    if isinstance(fs, dict) and fs.get("stale"):
-        fs = None
-    if fs:
-        items = fs.get("items") if isinstance(fs, dict) else fs
+    # ---------- ④ 伏笔（本章埋/收） ----------
+    # 解析口径走共享出口 load_foreshadow_items：伏笔.md 是人源，json 仅在 md
+    # 缺失/stale 时兜底；章纲卡回填的 planted_chapter 在这里一并生效（P2-09/10）。
+    from server.services.canon_sync import load_foreshadow_items
+
+    fore_items = load_foreshadow_items(book_root)
+    if fore_items:
         lines = []
-        for it in items or []:
-            if not isinstance(it, dict):
-                continue
+        fore_source = "canon/伏笔.md" if (canon / "伏笔.md").is_file() else "canon/foreshadow.json"
+        for it in fore_items:
             planted = str(it.get("planted_chapter") or "")
             recover = str(it.get("planned_recover_chapter") or it.get("recover_chapter") or "")
             fid = it.get("id") or ""
@@ -195,22 +193,32 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
             elif recover == str(chapter_no):
                 lines.append(f"{fid}（回收）{content[:120]}")
         if lines:
-            sections.append({"tag": "伏笔", "text": "\n".join(lines), "source": "canon/foreshadow.json"})
-            sources.append("foreshadow.json")
+            sections.append({"tag": "伏笔", "text": "\n".join(lines), "source": fore_source})
+            sources.append("foreshadow")
 
     # ---------- ⑤ 关系（在场名单表格） ----------
     cast_p = canon / f"chapter_cast_第{chapter_no:02d}章.md"
     if cast_p.is_file():
         txt = cast_p.read_text(encoding="utf-8", errors="replace")
-        rows = []
+        rel_rows: list[str] = []
+        identity_rows: list[str] = []
         for line in txt.splitlines():
             m = re.match(r"^\|\s*([^|]+?)\s*\|\s*([A-Z])\s*\|\s*([^|]*)\|", line)
-            if m:
-                rows.append(f"{m.group(1).strip()}（{m.group(2)}级）{m.group(3).strip()}")
-        if rows:
-            sections.append(
-                {"tag": "关系", "text": "\n".join(rows), "source": f"canon/chapter_cast_第{chapter_no:02d}章.md"}
-            )
+            if not m:
+                continue
+            name_, level, desc = m.group(1).strip(), m.group(2).strip(), m.group(3).strip()
+            row = f"{name_}（{level}级）{desc}"
+            # P2-11：身份描述不冒充关系，单列「出场人物」段。
+            if desc.startswith("身份："):
+                identity_rows.append(row)
+            else:
+                rel_rows.append(row)
+        cast_rel = f"canon/chapter_cast_第{chapter_no:02d}章.md"
+        if rel_rows:
+            sections.append({"tag": "关系", "text": "\n".join(rel_rows), "source": cast_rel})
+            sources.append(f"chapter_cast_第{chapter_no:02d}章.md")
+        if identity_rows:
+            sections.append({"tag": "出场人物", "text": "\n".join(identity_rows), "source": cast_rel})
             sources.append(f"chapter_cast_第{chapter_no:02d}章.md")
 
     # ---------- ⑥ 数值与物品（canon/items.json 本章相关） ----------
@@ -236,7 +244,7 @@ def build_chapter_archive(book_root: Path, chapter_no: int) -> dict:
 
 
 def build_character_archive(book_root: Path, name: str, upto_chapter: int | None = None) -> dict:
-    """角色档案：马良那种「对应 XXX」+ 状态/变化/关系/位置 条目。"""
+    """角色档案：旧稿那种「对应 XXX」+ 状态/变化/关系/位置 条目。"""
     canon = book_root / "canon"
     sections: list[dict] = []
     sources: list[str] = []
@@ -347,7 +355,7 @@ def build_character_archive(book_root: Path, name: str, upto_chapter: int | None
 
 
 def build_whole_archive(book_root: Path) -> dict:
-    """全书档案（马良目录工具行「全书档案」弹窗：现状/随章变化/数值 3 tab）。
+    """全书档案（旧稿目录工具行「全书档案」弹窗：现状/随章变化/数值 3 tab）。
 
     复用 build_character_archive 逐角色装配，按 tag 分装到三栏；不新造数据。
     只收有档案数据的角色（empty=False），避免空条目刷屏。

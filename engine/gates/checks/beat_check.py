@@ -25,9 +25,15 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent.parent.parent
-BOOKS = ENGINE / "02_书库"
+BOOKS = PATHS.library
 
 HEAD = re.compile(r"^#{1,6}\s")
 # 归一化：空白 + 常见中英标点全去掉，只留字

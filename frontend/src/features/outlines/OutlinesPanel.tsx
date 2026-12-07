@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { OutlineCounts, OutlineItem } from "@/api/types";
 
-/** 大纲分组顺序与中文名（对标马良：全局大纲 → 卷 → 章纲） */
+/** 大纲分组顺序与中文名（对标旧稿：全局大纲 → 卷 → 章纲） */
 const GROUPS: { kind: OutlineItem["kind"]; label: string }[] = [
   { kind: "master", label: "全局大纲" },
   { kind: "volume", label: "卷纲" },

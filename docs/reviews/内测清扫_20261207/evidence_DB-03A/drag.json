@@ -1,0 +1,107 @@
+[
+  {
+    "aside": 400,
+    "toolsOverflow": 0,
+    "maxRightGap": 1,
+    "mainW": 1040,
+    "editorW": 1040,
+    "docOverflow": 0,
+    "labels": [
+      "block",
+      "block",
+      "block"
+    ],
+    "target": 400,
+    "selection": 0
+  },
+  {
+    "aside": 243,
+    "toolsOverflow": 0,
+    "maxRightGap": 1,
+    "mainW": 1197,
+    "editorW": 1197,
+    "docOverflow": 0,
+    "labels": [
+      "none",
+      "none",
+      "none"
+    ],
+    "target": 243,
+    "selection": 0
+  },
+  {
+    "aside": 320,
+    "toolsOverflow": 0,
+    "maxRightGap": 1,
+    "mainW": 1120,
+    "editorW": 1120,
+    "docOverflow": 0,
+    "labels": [
+      "block",
+      "block",
+      "block"
+    ],
+    "target": 320,
+    "selection": 0
+  },
+  {
+    "aside": 380,
+    "toolsOverflow": 0,
+    "maxRightGap": 1,
+    "mainW": 1060,
+    "editorW": 1060,
+    "docOverflow": 0,
+    "labels": [
+      "block",
+      "block",
+      "block"
+    ],
+    "target": 380,
+    "selection": 0
+  },
+  {
+    "aside": 196,
+    "toolsOverflow": 0,
+    "maxRightGap": 1,
+    "mainW": 1244,
+    "editorW": 1244,
+    "docOverflow": 0,
+    "labels": [
+      "none",
+      "none",
+      "none"
+    ],
+    "target": 196,
+    "selection": 0
+  },
+  {
+    "clamp_min": {
+      "aside": 196,
+      "toolsOverflow": 0,
+      "maxRightGap": 1,
+      "mainW": 1244,
+      "editorW": 1244,
+      "docOverflow": 0,
+      "labels": [
+        "none",
+        "none",
+        "none"
+      ]
+    }
+  },
+  {
+    "clamp_max": {
+      "aside": 400,
+      "toolsOverflow": 0,
+      "maxRightGap": 1,
+      "mainW": 1040,
+      "editorW": 1040,
+      "docOverflow": 0,
+      "labels": [
+        "block",
+        "block",
+        "block"
+      ]
+    }
+  }
+]

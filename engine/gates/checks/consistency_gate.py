@@ -45,10 +45,11 @@ try:
 except Exception:  # 极端情况下仍能跑
     bc = None
 
-SYS = Path(__file__).resolve().parents[3]          # novel_engine 根
-LIB = SYS / "02_书库"
+SYS = Path(__file__).resolve().parents[3]          # 工作区根
+from paths import PATHS  # noqa: E402
+LIB = PATHS.library
 # 范式目录共用一份、但只按该书 style_bind.json 的 style_skill 取单个文件，不混读其他书。
-STYLE_DIR = SYS / "07_资料" / "风格范式"
+STYLE_DIR = PATHS.style_paradigms
 # 报告与共识一律按书：报告进该书 evidence/，共识读该书 canon/共识.json（全局旧路径已废弃）
 ACTIVE = SYS / "active_book.json"
 

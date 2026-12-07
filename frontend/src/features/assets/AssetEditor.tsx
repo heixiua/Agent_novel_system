@@ -8,7 +8,7 @@ import { suspenseStatus } from "./status";
 import { ASSET_KINDS } from "./assetTypes";
 
 /**
- * 新设定 / 编辑设定 悬浮卡（照马良「新设定」弹窗实测 2026-11-30）
+ * 新设定 / 编辑设定 悬浮卡（照旧稿「新设定」弹窗实测 2026-11-30）
  *
  * 实测结构：
  *   顶栏：`新设定` + `拖动 · 双击收起` + [－][⤢][×]
@@ -46,7 +46,7 @@ export function AssetEditor({
     tags?: string[];
     attributes?: { k: string; v: string }[];
   } | null;
-  /** 新建时的默认类型（马良新建设定/新建角色菜单项区分） */
+  /** 新建时的默认类型（旧稿新建设定/新建角色菜单项区分） */
   initialKind?: string;
   onClose: () => void;
   onSaved: () => void;
@@ -77,7 +77,7 @@ export function AssetEditor({
   const [collapsed, setCollapsed] = useState(false);
   /** AI 补全进行中 */
   const [aiBusy, setAiBusy] = useState(false);
-  // 最大化（马良顶栏 ⤢：展开到近全屏，再点还原）
+  // 最大化（旧稿顶栏 ⤢：展开到近全屏，再点还原）
   const [maximized, setMaximized] = useState(false);
   // 共享 canon 文件（characters.json 等）→ 详述只读，避免覆写整份数据
   const [readonlyDetail, setReadonlyDetail] = useState(false);
@@ -213,7 +213,7 @@ export function AssetEditor({
     setMsg("");
     setErr("");
     setNameInvalid(false);
-    // 空行不落库（马良：别名/标签/属性都是可空数组）
+    // 空行不落库（旧稿：别名/标签/属性都是可空数组）
     const cleanAliases = aliases.map((s) => s.trim()).filter(Boolean);
     const cleanTags = tags.map((s) => s.trim()).filter(Boolean);
     const cleanAttrs = attrs.map((a) => ({ k: a.k.trim(), v: a.v.trim() })).filter((a) => a.k);
@@ -502,7 +502,7 @@ export function AssetEditor({
               />
             </Section>
 
-            {/* 核心属性（马良：+ 新增属性，可增删） */}
+            {/* 核心属性（旧稿：+ 新增属性，可增删） */}
             <Section
               title="核心属性"
               meta={`${attrs.filter((a) => a.k.trim() || a.v.trim()).length} 项`}
@@ -587,7 +587,7 @@ export function AssetEditor({
                       value={revealVol}
                       onChange={(e) => setRevealVol(Number(e.target.value))}
                       className="w-14 rounded px-1.5 py-0.5 text-2xs outline-none"
-                      style={{ background: "rgb(245 244 239)" }}
+                      style={{ background: "rgb(var(--well))" }}
                     />
                     <span className="text-2xs text-ink-3">卷起可见</span>
                   </div>

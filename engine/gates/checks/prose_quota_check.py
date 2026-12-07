@@ -15,7 +15,11 @@
 """
 import argparse, json, pathlib, re, sys
 
-SYS = pathlib.Path(__file__).resolve().parents[3]   # checks/ → gates/ → 01_引擎/ → novel_engine
+SYS = pathlib.Path(__file__).resolve().parents[3]   # checks/ → gates/ → engine/ → 工作区根
+_ENGINE = pathlib.Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
 CJK = re.compile(r"[\u4e00-\u9fa5]")
 SENT = re.compile(r"[^。！？…]+[。！？…]?")
 QUOTE = re.compile(r"“[^”]*”")
@@ -108,7 +112,7 @@ def main():
     ap.add_argument("--book", required=True)
     ap.add_argument("--chapter", type=int, action="append", required=True)
     a = ap.parse_args()
-    root = SYS / "02_书库" / a.book / "chapters"
+    root = PATHS.library / a.book / "chapters"
     fdir = root / "定稿归档"
     tp1 = tp2 = 0
     for n in a.chapter:

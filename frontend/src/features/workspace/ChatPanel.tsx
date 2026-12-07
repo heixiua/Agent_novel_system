@@ -4,7 +4,7 @@ import type { ChatMaterial, ChatMessage, ChatRevert, ChatSession } from "@/api/t
 import { IconClose, IconDoc, IconPlus, IconSparkle } from "@/components/icons";
 
 /**
- * 统一 AI 会话 · 右侧面板（照马良：可拖宽，写作时默认收起）
+ * 统一 AI 会话 · 右侧面板（照旧稿：可拖宽，写作时默认收起）
  *
  * 能力：读全书材料 + 写逐条确认 + 可撤销（用户 2026-12-01 拍板）。
  * 会话挂载当前章 + 正文草稿 → 装配 6 件注入（后端确定性，不靠 AI 自觉）。
@@ -31,7 +31,7 @@ export function ChatPanel({
   /** 窄屏抽屉模式：宽度交给外层（100%），不参与拖拽 */
   widthOverride?: string;
   /**
-   * 外部预填输入框（马良「交给助手」的语义：只填入，不自动发送，人检查后再发）。
+   * 外部预填输入框（旧稿「交给助手」的语义：只填入，不自动发送，人检查后再发）。
    * at 用于区分同一段文字被多次塞入。
    */
   seed?: { text: string; at: number } | null;
@@ -44,17 +44,19 @@ export function ChatPanel({
   const [mats, setMats] = useState<ChatMaterial[]>([]);
   const [matsInfo, setMatsInfo] = useState({ budget: 24000, used_chars: 0, included_count: 0 });
   const [matsOpen, setMatsOpen] = useState(false);
-  // 动效 #75「文本展开」：记录默认折叠成一行，新增改动时短暂展开，不长期占满会话面板。
+  // P2-12：撤销列表默认收起，只保留手动展开/收起。
+  // 原「新增改动自动展开 3.2s 再自动收起」会让表头/「撤销最近一次」随 0fr→1fr 动画位移
+  // （实测表头 y +130px），破坏性按钮在指针附近移动——已从根上取消自动展开/收起。
   const [revertsOpen, setRevertsOpen] = useState(false);
-  const lastRevertCount = useRef(0);
-  const revertAutoClose = useRef<number | null>(null);
   const [input, setInput] = useState("");
-  // 「交给助手」只预填，不自动发送（马良文案：选择后先填入右侧助手，检查后再发送）
+  // 「交给助手」只预填，不自动发送（旧稿文案：选择后先填入右侧助手，检查后再发送）
   useEffect(() => {
     if (seed?.text) setInput(seed.text);
   }, [seed?.at, seed?.text]);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
+  // 确认卡：待写入全文是否展开（长文默认折叠，可展开看全文，P2-04）
+  const [fullOpen, setFullOpen] = useState<Record<string, boolean>>({});
   const [width, setWidth] = useState(() => {
     // 初始 360，但给正文区留至少 380px（窗口窄时自动收窄）
     const maxByWindow = Math.max(280, window.innerWidth - 320 - 380);
@@ -213,36 +215,10 @@ export function ChatPanel({
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   // 切会话时先收起，避免上一会话的撤销列表带过来。
   useEffect(() => {
-    if (revertAutoClose.current) {
-      window.clearTimeout(revertAutoClose.current);
-      revertAutoClose.current = null;
-    }
     setRevertsOpen(false);
   }, [sid]);
 
-  // 新增改动时展开 3.2s 让人看见，随后自动收起；不把整列“撤销”常驻在消息流底部。
-  useEffect(() => {
-    if (reverts.length > lastRevertCount.current) {
-      setRevertsOpen(true);
-      revertAutoClose.current = window.setTimeout(() => {
-        setRevertsOpen(false);
-        revertAutoClose.current = null;
-      }, 3200);
-      lastRevertCount.current = reverts.length;
-      return () => {
-        if (revertAutoClose.current) window.clearTimeout(revertAutoClose.current);
-        revertAutoClose.current = null;
-      };
-    }
-    lastRevertCount.current = reverts.length;
-  }, [reverts.length]);
-
   function toggleReverts() {
-    // 人手动点过就取消自动收起，避免看到一半被关掉。
-    if (revertAutoClose.current) {
-      window.clearTimeout(revertAutoClose.current);
-      revertAutoClose.current = null;
-    }
     setRevertsOpen((v) => !v);
   }
   useEffect(() => {
@@ -271,7 +247,7 @@ export function ChatPanel({
 
   const cur = sessions.find((s) => s.id === sid);
 
-  // 4 个技能快捷入口（对齐马良 AI 会话：开书/续写同步/去AI味/章节诊断）
+  // 4 个技能快捷入口（对齐旧稿 AI 会话：开书/续写同步/去AI味/章节诊断）
   // 只预填消息，不自动发送——人可改、可确认，符合 T1。
   const SKILLS: { key: string; label: string; prompt: string; title: string }[] = [
     {
@@ -313,7 +289,7 @@ export function ChatPanel({
           onMouseDown={() => { drag.current = true; document.body.style.cursor = "col-resize"; }}
         />
       )}
-      {/* 顶栏（照马良：智能体 + 模型 + 会话历史 + 新建 + 关闭） */}
+      {/* 顶栏（照旧稿：智能体 + 模型 + 会话历史 + 新建 + 关闭） */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
         <IconSparkle size={14} />
         <span className="truncate text-xs font-medium text-ink">{cur?.persona || "默认智能体"}</span>
@@ -355,7 +331,7 @@ export function ChatPanel({
         </div>
       )}
 
-      {/* 4 技能快捷入口（照马良，点击预填消息，不自动发送） */}
+      {/* 4 技能快捷入口（照旧稿，点击预填消息，不自动发送） */}
       <div className="flex shrink-0 flex-wrap gap-1 border-b border-line px-2.5 py-1.5">
         <span className="self-center text-2xs text-ink-3">技能</span>
         {SKILLS.map((s) => (
@@ -439,21 +415,56 @@ export function ChatPanel({
               className={`whitespace-pre-wrap rounded-md px-3 py-2 text-xs leading-relaxed ${
                 m.role === "user" ? "bg-active text-ink" : m.role === "tool" ? "bg-line/40 text-ink-2" : "bg-white text-ink"
               }`}
-              style={{ border: "1px solid rgb(238 236 230)" }}
+              style={{ border: "1px solid rgb(var(--well))" }}
             >
               {m.content}
             </div>
             {/* 待确认写操作（逐条） */}
-            {m.proposed?.length > 0 && (
+            {m.proposed?.length > 0 && (() => {
+              const prop = m.proposed[0];
+              const guard = prop.guard;
+              const open = !!fullOpen[m.id];
+              const tooLong = prop.content.length > 400;
+              return (
               <div className="mt-1.5 rounded-md border border-accent/40 bg-active/40 px-3 py-2">
                 <div className="mb-1 text-2xs font-medium text-accent">
-                  待确认写操作 · {m.proposed[0].op} → {m.proposed[0].target}
+                  待确认写操作 · {prop.op} → {prop.target}
                 </div>
-                {m.proposed[0].reason && <div className="mb-1.5 text-2xs text-ink-2">理由：{m.proposed[0].reason}</div>}
-                {m.proposed[0].note && <div className="mb-1.5 text-2xs text-accent">{m.proposed[0].note}</div>}
+                {prop.reason && <div className="mb-1.5 text-2xs text-ink-2">理由：{prop.reason}</div>}
+                {prop.note && <div className="mb-1.5 text-2xs text-accent">{prop.note}</div>}
+
+                {/* 角色改名守卫：后端默认阻断，确认卡先把风险摆出来 */}
+                {guard && !guard.ok && (
+                  <div className="mb-1.5 rounded border border-danger/40 bg-danger/10 px-2 py-1.5 text-2xs text-danger">
+                    {guard.reason || "检测到角色名整体变化，需明确确认后才能写入"}
+                  </div>
+                )}
+                {/* 伏笔条目 diff：已有 F 编号正文变化逐条列出，不静默替换 */}
+                {guard?.f_changed?.length ? (
+                  <div className="mb-1.5 space-y-1 rounded border border-line bg-white/60 px-2 py-1.5 text-2xs">
+                    <div className="font-medium text-ink-2">伏笔条目变化（{guard.f_changed.length}）：</div>
+                    {guard.f_changed.map((f) => (
+                      <div key={f.f} className="text-ink-2">
+                        <span className="font-medium text-accent">{f.f}</span>
+                        <div className="text-ink-3">旧：{f.old}</div>
+                        <div className="text-ink-2">新：{f.new}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
                 <div className="max-h-24 overflow-y-auto whitespace-pre-wrap font-serif text-2xs text-ink-2">
-                  {m.proposed[0].content.slice(0, 400)}{m.proposed[0].content.length > 400 ? "…" : ""}
+                  {open ? prop.content : `${prop.content.slice(0, 400)}${tooLong ? "…" : ""}`}
                 </div>
+                {tooLong && (
+                  <button
+                    type="button"
+                    onClick={() => setFullOpen((s) => ({ ...s, [m.id]: !open }))}
+                    className="mt-1 text-2xs text-accent hover:underline"
+                  >
+                    {open ? "收起全文" : `展开全文（${prop.content.length} 字）`}
+                  </button>
+                )}
                 <div className="mt-2 flex gap-2">
                   <button
                     onClick={() => void confirm(m.id)}
@@ -465,16 +476,18 @@ export function ChatPanel({
                   >忽略</button>
                 </div>
               </div>
-            )}
+              );
+            })()}
           </div>
         ))}
 
         <div ref={bottomRef} />
       </div>
 
-      {/* 撤销记录：固定在输入区上方，不占消息流；动效 #75「文本展开」0fr→1fr / 箭头 180° */}
+      {/* 撤销记录：表头行固定在原位；列表是向上浮出的浮层，不参与文档流，
+          展开/收起只改浮层可见性，外层高度恒为表头行高度（P2-12 位移修复）。 */}
       {reverts.length > 0 && (
-        <div className="shrink-0 border-t border-line bg-paper px-3 py-1.5">
+        <div className="relative shrink-0 border-t border-line bg-paper px-3 py-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -501,30 +514,25 @@ export function ChatPanel({
               className="shrink-0 rounded px-1.5 py-0.5 text-2xs text-danger hover:bg-danger/10"
             >撤销最近一次</button>
           </div>
-          <div
-            id="chat-revert-list"
-            className="grid"
-            style={{
-              gridTemplateRows: revertsOpen ? "1fr" : "0fr",
-              transition: "grid-template-rows 420ms cubic-bezier(0.22,1,0.36,1)",
-            }}
-            aria-hidden={!revertsOpen}
-          >
-            <div className="overflow-hidden">
-              <div className="max-h-40 overflow-y-auto pt-1">
+          {revertsOpen && (
+            <div
+              id="chat-revert-list"
+              role="menu"
+              className="absolute bottom-full left-0 right-0 z-20 mb-1 rounded-md border border-line bg-paper/95 p-2 shadow-[0_-8px_24px_rgba(0,0,0,0.10)]"
+            >
+              <div className="max-h-40 overflow-y-auto">
                 {reverts.map((r) => (
-                  <div key={r.id} className="mb-1 flex items-center gap-2 text-2xs text-ink-2">
+                  <div key={r.id} className="mb-1 flex items-center gap-2 text-2xs text-ink-2 last:mb-0">
                     <span className="min-w-0 flex-1 truncate" title={r.target_path}>{r.target_path}</span>
                     <button
                       onClick={() => void undo(r.id)}
-                      tabIndex={revertsOpen ? 0 : -1}
                       className="shrink-0 rounded px-1.5 py-0.5 text-danger hover:bg-danger/10"
                     >撤销</button>
                   </div>
                 ))}
               </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 

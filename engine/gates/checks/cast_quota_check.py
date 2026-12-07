@@ -45,6 +45,12 @@ import re
 import sys
 from pathlib import Path
 
+_ENGINE = Path(__file__).resolve().parents[2]
+if str(_ENGINE) not in sys.path:
+    sys.path.insert(0, str(_ENGINE))
+from paths import PATHS  # noqa: E402
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
@@ -53,7 +59,7 @@ except Exception:
 HERE = Path(__file__).resolve()
 ENGINE = HERE.parents[2]        # 01_引擎
 ROOT = HERE.parents[3]          # novel_engine
-BOOKS = ROOT / "02_书库"
+BOOKS = PATHS.library
 
 # 口径表 §五 的预算常量（改口径改这里，且必须同步改口径表，两处不一致 selfcheck 应报）
 BUDGET_B = 8

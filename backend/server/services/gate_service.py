@@ -147,6 +147,62 @@ def gate_config() -> dict[str, Any]:
     return default
 
 
+def run_fanqie_check(text: str) -> dict[str, Any]:
+    """番茄「投稿前必查」里可确定性判的排版/句式项（2026-12-07 新增）。
+
+    只报 P2 建议，不阻塞 gate；比喻贴切度等语义项仍交给 LLM 审稿。
+    """
+    m = _load("gates.checks.fanqie_check")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        issues = m.check(text)
+        return {"ok": True, "result": issues, "p2": len(issues), "p1": 0}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"fanqie_check 执行失败：{e}"}
+
+
+def count_gate_levels(gates: dict[str, Any]) -> tuple[int, int]:
+    """统计机检里的 P1/P2 条数（供自动写入门禁用，不能只看 LLM 质检）。
+
+    2026-12-07：优先读 `summary`/`level_summary` 这一格；没有才回退扫 results。
+    这样引擎 gate.py 与 backend gate_service 共用一套机读口径，下游不再各写一份。
+    """
+    for key in ("summary", "level_summary"):
+        s = gates.get(key)
+        if isinstance(s, dict) and ("p1" in s or "p2" in s):
+            try:
+                return int(s.get("p1") or 0), int(s.get("p2") or 0)
+            except (TypeError, ValueError):
+                break
+    p1 = p2 = 0
+    for r in (gates.get("results") or {}).values():
+        if not isinstance(r, dict):
+            continue
+        items = r.get("result")
+        if isinstance(items, list):
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                level = str(it.get("level") or "").upper()
+                if level == "P1":
+                    p1 += 1
+                elif level == "P2":
+                    p2 += 1
+            continue
+        for key in ("p1", "p1_count"):
+            try:
+                p1 += int(r.get(key) or 0)
+            except (TypeError, ValueError):
+                pass
+        for key in ("p2", "p2_count"):
+            try:
+                p2 += int(r.get(key) or 0)
+            except (TypeError, ValueError):
+                pass
+    return p1, p2
+
+
 def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str = "") -> dict[str, Any]:
     """跑全部机检。返回统一结构，明确标出哪项失败/不可用（不静默当通过）。
 
@@ -163,6 +219,11 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
     results["positive_check"] = pc
     if not pc.get("ok"):
         problems.append(f"正判据不可用：{pc.get('error')}")
+
+    fq = run_fanqie_check(text)
+    results["fanqie"] = fq
+    if not fq.get("ok"):
+        problems.append(f"番茄必查不可用：{fq.get('error')}")
 
     if baseline.strip():
         sg = run_style_guard(baseline, text)
@@ -186,11 +247,22 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
         else:
             checks[name] = "ok"
     duration_ms = round((time.perf_counter() - t0) * 1000, 1)
+    p1, p2 = count_gate_levels({"results": results})
+    level_summary = {
+        "p0": 0,
+        "p1": p1,
+        "p2": p2,
+        "exit": 2 if (p1 or problems) else 0,
+        "blocking": bool(p1 or problems),
+        "verdict": "不可放行" if (p1 or problems) else "可放行",
+        "source": "gate_service",
+    }
 
     return {
         "ok": not problems,
         "problems": problems,
         "results": results,
+        "level_summary": level_summary,
         "all_available": all(r.get("ok") for r in results.values()),
         "checks": checks,
         "passed": [k for k, v in checks.items() if v == "ok"],

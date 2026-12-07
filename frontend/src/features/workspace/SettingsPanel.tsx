@@ -4,7 +4,7 @@ import { IconClose, IconGear } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
- * 设置面板（借鉴马良/Nove：不同身份 agent 用不同模型）
+ * 设置面板（参考旧稿/Nove：不同身份 agent 用不同模型）
  *
  * 模型候选来自后端 /settings/models（读 engine/config/providers.json 真源）；
  * 用户选择存 DB /settings，key=model.<role>。
@@ -494,10 +494,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{
                           background: ch.state === "已验证可用"
-                            ? "rgb(52 84 71)"
+                            ? "rgb(var(--accent))"
                             : ch.state === "已登录未验证"
-                              ? "rgb(176 132 58)"
-                              : "rgb(200 197 190)",
+                              ? "rgb(var(--warn))"
+                              : "rgb(var(--line-strong))",
                         }}
                       />
                       <div className="min-w-0 flex-1">
@@ -513,7 +513,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                         </div>
                         {ch.note && <div className="text-2xs text-ink-4">{ch.note}</div>}
                         {ch.why && ch.state !== "已验证可用" && (
-                          <div className="text-2xs" style={{ color: "rgb(140 92 46)" }}>{ch.why}</div>
+                          <div className="text-2xs" style={{ color: "rgb(var(--warn))" }}>{ch.why}</div>
                         )}
                       </div>
                       <button

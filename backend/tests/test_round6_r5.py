@@ -1,6 +1,7 @@
 """第六轮 targeted：R5-A3 伏笔状态 / R5-A4 上下文装配 / R5-A1 三态。
 
-只读第五轮 fixture，写操作全部发生在 pytest 的临时 data_dir（conftest 保证）。
+只读 `backend/tests/fixtures/round5_book`（从第五轮证据归档提取的 25 文件精简 fixture），
+写操作全部发生在 pytest 的临时 data_dir（conftest 保证）。
 """
 from __future__ import annotations
 
@@ -11,11 +12,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-FIX = ROOT / (
-    r"_e2e_demo_0to1_round5_20261206\data\clean_env\localappdata\MoAn"
-    r"\ff21d17928d24faf969bfd0e997f305d\E6_0到1_雾港旅馆"
-)
+FIX = Path(__file__).resolve().parent / "fixtures" / "round5_book"
 
 
 def _copy_fixture(dst: Path) -> None:

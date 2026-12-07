@@ -4,29 +4,29 @@ export default {
   theme: {
     extend: {
       // 设计 token —— 与 styles/index.css 的 :root 保持一致（单一事实源）
-      // 实测来源：马良浏览器抓取 2026-11-30
+      // 色值来自 styles/index.css 的主题变量，改色只改那一处
+      // 颜色一律走 CSS 变量，调色时不用逐个组件改字面量
       colors: {
-        bg: "rgb(250 249 245)",
+        bg: "rgb(var(--bg) / <alpha-value>)",
         // 弹窗/卡片底色。之前模板里一直写 bg-paper，但这个色没注册过 →
         // Tailwind 直接不生成类，弹窗等于没有背景，浮在灰色遮罩上像"白底白字"。
-        // 比页面底(250)略亮一档，弹窗才"浮"得起来；不要用纯白，会破坏纸感。
-        paper: "rgb(253 252 249)",
-        sidebar: "rgb(252 251 247)", // 原键名 left 与内置 text-left/bg-left 撞车，必须改名
-        input: "rgb(245 244 239)",
-        active: "rgb(220 232 224)",
-        "active-row": "rgb(232 242 236)",
+        paper: "rgb(var(--paper) / <alpha-value>)",
+        sidebar: "rgb(var(--bg-sidebar) / <alpha-value>)", // 原键名 left 与内置 text-left/bg-left 撞车，必须改名
+        input: "rgb(var(--well) / <alpha-value>)",
+        active: "rgb(var(--accent-soft) / <alpha-value>)",
+        "active-row": "rgb(var(--accent-row) / <alpha-value>)",
         ink: {
-          DEFAULT: "rgb(51 52 56)", // 马良主字色
-          "2": "rgb(92 93 97)",
-          "3": "rgb(122 123 128)",
-          "4": "rgb(152 150 143)",
+          DEFAULT: "rgb(var(--ink) / <alpha-value>)",
+          "2": "rgb(var(--ink-2) / <alpha-value>)",
+          "3": "rgb(var(--ink-3) / <alpha-value>)",
+          "4": "rgb(var(--ink-4) / <alpha-value>)",
         },
-        well: "rgb(245 242 235)",
-        line: "rgb(229 226 219)",
-        "line-strong": "rgb(211 205 193)",
-        accent: "rgb(52 84 71)", // 马良强调绿
-        "accent-soft": "rgb(220 232 224)",
-        danger: "rgb(164 67 80)", // 马良危险色
+        well: "rgb(var(--well) / <alpha-value>)",
+        line: "rgb(var(--line) / <alpha-value>)",
+        "line-strong": "rgb(var(--line-strong) / <alpha-value>)",
+        accent: "rgb(var(--accent) / <alpha-value>)",
+        "accent-soft": "rgb(var(--accent-soft) / <alpha-value>)",
+        danger: "rgb(var(--danger) / <alpha-value>)",
       },
       fontSize: {
         // 字号跟视口走（与 styles/index.css 的 --fs-* 同一条曲线）：
@@ -46,7 +46,7 @@ export default {
         leftcol: "var(--left-w)",
       },
       maxWidth: {
-        reading: "1500px", // 马良实测 min(1500px, 100%)
+        reading: "1500px", // 正文行宽上限
       },
       fontFamily: {
         serif: ['"Lora"', '"Noto Serif SC"', '"Songti SC"', "SimSun", "serif"],

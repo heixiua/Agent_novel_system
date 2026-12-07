@@ -23,7 +23,10 @@ except Exception:
     pass
 
 E = Path(__file__).resolve().parents[2]
-BOOKS = E.parent / "02_书库"
+if str(E) not in sys.path:
+    sys.path.insert(0, str(E))
+from paths import PATHS  # noqa: E402
+BOOKS = PATHS.library
 
 # 从自然语言 syntax_ban 抽可匹配关键词（保守，只取明确的短语）
 BAN_KEYWORDS = {
@@ -83,16 +86,17 @@ def main() -> int:
                                            "detail": f"禁用『{ban}』，但附近出现匹配模式 {pat}",
                                            "hint": "人工核对：这句像不像这个角色说的话？不像就改句法，不是改词"})
                             break
+    p2 = sum(1 for i in issues if i.get("level") == "P2")
     if a.json:
-        print(json.dumps({"book": a.book, "chapter": a.chapter, "issues": issues},
-                         ensure_ascii=False, indent=1))
+        print(json.dumps({"book": a.book, "chapter": a.chapter, "p0": 0, "p1": 0, "p2": p2,
+                          "issues": issues}, ensure_ascii=False, indent=1))
     else:
         print(f"=== 句法层检查 · {a.book} 第{a.chapter}章（提示级）===")
         if not issues:
             print("  ✓ 未发现句法层疑似（多数角色无 syntax_ban，属正常）")
         for i in issues[:15]:
             print(f"  [P2] {i['role']}: {i['kind']} — {i['detail']}")
-    print("[NOCOUNT] 纯提示级检查器：不产出 P0/P1/P2 判据（2026-11-26 C45 显式声明）")
+    print(f"P0=0 P1=0 P2={p2}")
     return 0  # 提示级，永不拦
 
 

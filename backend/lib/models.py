@@ -49,6 +49,9 @@ class Book(Base):
     slug: Mapped[str] = mapped_column(String(128))  # 目录名
     name: Mapped[str] = mapped_column(String(200))
     genre: Mapped[str] = mapped_column(String(64), default="")
+    # P2-02：作品风格标签（可选，空串=未设）；目标总字数（0=未设，不许负数）
+    style: Mapped[str] = mapped_column(String(128), default="")
+    target_words: Mapped[int] = mapped_column(default=0)
     phase: Mapped[str] = mapped_column(String(32), default="drafting")  # 对应 ainovel 的 Phase
     flow: Mapped[str] = mapped_column(String(32), default="idle")  # 对应 ainovel 的 Flow
     # 第七轮 O1：物理列仍叫 content_root，存**相对 data_dir** 的 <owner>/<slug>；
@@ -117,7 +120,7 @@ class Asset(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     hidden_from_ai: Mapped[bool] = mapped_column(default=False)  # C89 语义
     reveal_volume: Mapped[int] = mapped_column(default=0)  # 按卷渐进开放，0=不限制
-    # 设定卡结构化字段（马良：+别名 / +标签 / 核心属性）。JSON 文本，只进索引不进正文。
+    # 设定卡结构化字段（旧稿：+别名 / +标签 / 核心属性）。JSON 文本，只进索引不进正文。
     aliases: Mapped[str] = mapped_column(Text, default="[]")      # ["老陈", ...]
     tags: Mapped[str] = mapped_column(Text, default="[]")         # ["主角", ...]
     attributes: Mapped[str] = mapped_column(Text, default="[]")   # [{"k": "年龄", "v": "42"}]
@@ -170,7 +173,7 @@ class Setting(Base):
 
 
 class ChatSession(Base):
-    """统一 AI 会话容器（借鉴马良 session：多次 run + 可撤销 + 材料挂载）。
+    """统一 AI 会话容器（参考旧稿 session：多次 run + 可撤销 + 材料挂载）。
 
     一次 session 含多条 message；每次 assistant 回复可关联一个 Task(run)。
     正文真源仍在文件，这里只存会话元数据。
@@ -203,7 +206,7 @@ class ChatMessage(Base):
 
 
 class ChatRevert(Base):
-    """撤销留痕（马良 reverts/undone_runs）：谁在什么时候撤销了哪次写操作。"""
+    """撤销留痕（旧稿 reverts/undone_runs）：谁在什么时候撤销了哪次写操作。"""
     __tablename__ = "chat_reverts"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
@@ -219,7 +222,7 @@ class ChatRevert(Base):
 
 
 class AssetRelation(Base):
-    """资产之间的关系边（对应马良设定卡的「关系」tab）。
+    """资产之间的关系边（对应旧稿设定卡的「关系」tab）。
 
     from/to 存 Asset.id；label 是关系名（如 师徒/父子/敌对/隶属）；
     note 是补充说明。双向关系存两条，或由前端按 symmetric 处理。

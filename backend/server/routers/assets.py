@@ -1,6 +1,6 @@
 """资产：设定 / 角色 / 悬念（文件真源 + 索引）。
 
-对应马良的设定体系（9大类 + 子类），kind 存大类，extra 可存子类。
+对应旧稿的设定体系（9大类 + 子类），kind 存大类，extra 可存子类。
 C89 的 hidden_from_ai / reveal_volume 直接进模型。
 """
 from __future__ import annotations
@@ -23,6 +23,15 @@ from server.auth import get_current_user
 router = APIRouter()
 
 KINDS = {"setting", "character", "suspense", "outline", "item", "place", "org", "event", "concept"}
+
+# 悬念卡命名 `伏笔：F<数字>`（兼容半角冒号/空格）。只对这类条目按编号自然升序，
+# 其它 kind 与非 F 条目排序不变（P2-05）。
+_FORESHADOW_NAME_RE = re.compile(r"^伏笔[：:]\s*F(\d+)\b")
+
+
+def _suspense_f_key(name: str) -> int | None:
+    m = _FORESHADOW_NAME_RE.match(name or "")
+    return int(m.group(1)) if m else None
 
 
 class AssetIn(BaseModel):
@@ -101,8 +110,14 @@ async def list_assets(
     stmt = select(Asset).where(Asset.book_id == book_id)
     if kind:
         stmt = stmt.where(Asset.kind == kind)
-    rows = (await session.execute(stmt.order_by(Asset.updated_at.desc()))).scalars().all()
-    # 分类计数（对齐马良"设定 N · 角色 N · 悬念 N"）
+    rows = list((await session.execute(stmt.order_by(Asset.updated_at.desc()))).scalars().all())
+    # P2-05：悬念卡按 F 编号自然升序（F1→Fn）；非 F 条目保持原相对顺序排后；
+    # 其它 kind 完全不动。DB 层仍按 updated_at.desc，这里只做稳定重排。
+    f_rows = [a for a in rows if a.kind == "suspense" and _suspense_f_key(a.name) is not None]
+    other_rows = [a for a in rows if not (a.kind == "suspense" and _suspense_f_key(a.name) is not None)]
+    f_rows.sort(key=lambda a: _suspense_f_key(a.name))
+    rows = f_rows + other_rows
+    # 分类计数（对齐旧稿"设定 N · 角色 N · 悬念 N"）
     counts: dict[str, int] = {}
     for a in rows:
         counts[a.kind] = counts.get(a.kind, 0) + 1
@@ -355,7 +370,7 @@ async def update_asset(
     await session.refresh(a)
     return {"ok": True, "asset": _asset_dict(a)}
 
-# ============ 关系（对应马良设定卡的「关系」tab） ============
+# ============ 关系（对应旧稿设定卡的「关系」tab） ============
 
 
 @router.get("/{book_id}/assets/{asset_id}/relations")

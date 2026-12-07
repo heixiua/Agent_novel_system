@@ -4,10 +4,10 @@
 !define APP_VERSION "0.1.0"
 !define APP_EXE "MoAn.exe"
 !define APP_ICON "moan.ico"
-; Default dist dir: dist75 (current build). Override: makensis /DDIST_DIR=distXX installer.nsi
-; Never default to dist61 again; old installers stay in _old.
+; Default dist dir: dist85 (current build). Override: makensis /DDIST_DIR=distXX installer.nsi
+; Never default to dist75 again; old installers stay in _old.
 !ifndef DIST_DIR
-  !define DIST_DIR "dist75"
+  !define DIST_DIR "dist85"
 !endif
 !if /FileExists "${DIST_DIR}\MoAn\MoAn.exe"
 !else
@@ -57,4 +57,5 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoAn"
   ; Keep %LOCALAPPDATA%\MoAn (user data / manuscripts)
 SectionEnd
+
 

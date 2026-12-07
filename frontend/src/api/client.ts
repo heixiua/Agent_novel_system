@@ -153,8 +153,11 @@ export const api = {
   // 书
   listBooks: (onUnauthorized?: () => void) =>
     request<{ ok: boolean; books: import("./types").Book[] }>("/books", { onUnauthorized }),
-  createBook: (name: string, genre = "") =>
-    request<{ ok: boolean; book: import("./types").Book }>("/books", { method: "POST", body: { name, genre } }),
+  createBook: (name: string, genre = "", style = "", targetWords = 0) =>
+    request<{ ok: boolean; book: import("./types").Book }>("/books", {
+      method: "POST",
+      body: { name, genre, style, target_words: targetWords },
+    }),
   getBook: (id: string) => request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`),
   deleteBook: (id: string) =>
     request<{ ok: boolean; archived_to: string }>(`/books/${id}`, { method: "DELETE" }),
@@ -247,6 +250,24 @@ export const api = {
       `/books/${bookId}/ai/text-task`,
       { method: "POST", body: { kind, text, instruction } },
     ),
+  /** 选中段局部改写：只回候选，不写正文；采纳由人点 */
+  rewriteSelection: (
+    bookId: string,
+    text: string,
+    instruction = "",
+    before = "",
+    after = "",
+  ) =>
+    request<import("./types").RewriteSelectionResult>(`/books/${bookId}/ai/text-task`, {
+      method: "POST",
+      body: { kind: "rewrite_selection", text, instruction, before, after },
+    }),
+  /** AI 审稿：只读；正文传编辑器当前内容，不读磁盘 */
+  reviewChapter: (bookId: string, n: number, text: string, maxItems = 8) =>
+    request<import("./types").ReviewResult>(`/books/${bookId}/chapters/${n}/review`, {
+      method: "POST",
+      body: { text, max_items: Math.max(1, Math.min(8, maxItems)) },
+    }),
   /** 文风检查：本章 vs 文风基准样本（engine style_guard 判据） */
   styleCheck: (bookId: string, n: number, text?: string) =>
     request<import("./types").StyleCheckResult>(`/books/${bookId}/chapters/${n}/style-check`, {
@@ -447,6 +468,11 @@ export const api = {
     request<{ ok: boolean; task_id: string; poll: string; note: string }>(
       `/books/${bookId}/chapters/${n}/generate-async`,
       { method: "POST", body: { instruction, check, model: "", force } },
+    ),
+  generateNextChapterAsync: (bookId: string, instruction = "", repairRounds = 2, force = true) =>
+    request<{ ok: boolean; task_id: string; chapter: number; poll: string; note: string }>(
+      `/books/${bookId}/next-chapter/generate-async`,
+      { method: "POST", body: { instruction, check: true, model: "", force, repair_rounds: repairRounds } },
     ),
   cancelTask: (taskId: string) =>
     request<{ ok: boolean; task: { status: string }; idem_released: boolean; note: string }>(

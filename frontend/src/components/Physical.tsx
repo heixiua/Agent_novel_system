@@ -245,7 +245,7 @@ export function Knob({
           <path d={arc(start, start + SWEEP)} fill="none" stroke="rgb(190 181 163 / 0.55)" strokeWidth="2" strokeLinecap="round" />
           {/* 进度弧 */}
           {ratio > 0.001 ? (
-            <path d={arc(start, end)} fill="none" stroke="rgb(70 99 86)" strokeWidth="2.4" strokeLinecap="round" />
+            <path d={arc(start, end)} fill="none" stroke="rgb(var(--accent-2))" strokeWidth="2.4" strokeLinecap="round" />
           ) : null}
           {/* 指针 */}
           <line
@@ -253,7 +253,7 @@ export function Knob({
             y1={c}
             x2={c + (r - 9) * Math.cos(((angle - 90) * Math.PI) / 180)}
             y2={c + (r - 9) * Math.sin(((angle - 90) * Math.PI) / 180)}
-            stroke="rgb(52 84 71)"
+            stroke="rgb(var(--accent))"
             strokeWidth="2.2"
             strokeLinecap="round"
           />

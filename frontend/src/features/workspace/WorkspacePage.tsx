@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/api/client";
-import type { Asset, Book, Chapter, ChapterGateStatus, OutlineItem, User } from "@/api/types";
+import type { Asset, Book, Chapter, ChapterGateStatus, OutlineItem, ReviewItem, User } from "@/api/types";
 import {
   IconChart,
   IconCheck,
@@ -55,12 +55,18 @@ import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
 import { GateHistoryPanel } from "@/features/workspace/GateHistoryPanel";
 import { ChapterTrashDialog } from "@/features/workspace/ChapterTrashDialog";
 import { PolishPanel } from "@/features/workspace/PolishPanel";
+import {
+  SelectionRewritePanel,
+  type SelectionRewriteMode,
+} from "@/features/workspace/SelectionRewritePanel";
+import { ReviewPanel, reviewItemHits } from "@/features/workspace/ReviewPanel";
+import { ReviewHighlightLayer } from "@/features/workspace/ReviewHighlightLayer";
 import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
 
-/** 模式条（马良顶栏中段：纯图标，激活绿底） */
+/** 顶栏模式条的语义：纯图标，激活态用主色底 */
 type Mode = "write" | "structure" | "tasks" | "tools" | "catalog" | "outline" | "assets" | "search" | "focus";
 
-/** 顶栏模式条（规格源：马良目录侧栏拆解.md —— 带文字按钮，不是纯图标） */
+/** 顶栏模式条（规格源：旧稿目录侧栏规格 —— 带文字按钮，不是纯图标） */
 const MODES: { key: Mode; label: string; icon: (p: { size?: number }) => ReactElement; w: number }[] = [
   { key: "write", label: "写作", icon: IconPen, w: 82 },
   { key: "structure", label: "小说架构", icon: IconGrid, w: 110 },
@@ -162,17 +168,17 @@ export function WorkspacePage({ user }: { user: User }) {
   const [asset, setAsset] = useState<Asset | null>(null);
   const [volOpen, setVolOpen] = useState(true);
   const [outlineView, setOutlineView] = useState<"files" | "arcmap">("files");
-  // 操作菜单（卷 / 章）—— 规格：马良目录侧栏拆解.md
+  // 操作菜单（卷 / 章）—— 规格：旧稿目录侧栏规格
   const [menu, setMenu] = useState<{ kind: "vol" | "ch" | "newasset"; x: number; y: number; ch?: number } | null>(null);
   // 设定悬浮编辑卡（null=关闭；{asset:null,kind}=新建）
   const [editorTarget, setEditorTarget] = useState<
     { asset: Asset | null; kind?: string } | null
   >(null);
-  // 悬念专用悬浮卡（照马良新建悬念弹窗：阶段/强度/章节选择器）
+  // 悬念专用悬浮卡（照旧稿新建悬念弹窗：阶段/强度/章节选择器）
   const [suspenseTarget, setSuspenseTarget] = useState<
     { asset: Asset | null } | null
   >(null);
-  // 角色专用悬浮卡（照马良新建角色弹窗：定位/外貌/身世/多值字段）
+  // 角色专用悬浮卡（照旧稿新建角色弹窗：定位/外貌/身世/多值字段）
   const [characterTarget, setCharacterTarget] = useState<
     { asset: Asset | null } | null
   >(null);
@@ -188,8 +194,10 @@ export function WorkspacePage({ user }: { user: User }) {
   const [usageOpen, setUsageOpen] = useState(false);
   // 顶栏「工具」下拉
   const [toolsOpen, setToolsOpen] = useState(false);
-  // 顶栏「模式」下拉（马良实测是 8 项菜单，不是一个视图切换）
+  // 顶栏「模式」下拉（旧稿实测是 8 项菜单，不是一个视图切换）
   const [modeMenu, setModeMenu] = useState<{ x: number; y: number } | null>(null);
+  // 侧栏「存储说明」浮层：顶栏 msg 只有 24ch，说明会被截成半句，单独给可读浮层
+  const [storageTip, setStorageTip] = useState<{ x: number; y: number } | null>(null);
   const [bottomHidden, setBottomHidden] = useState(false);
   // 章头 Aa 排版面板 / 文风检查面板（P0-4）
   const [typoOpen, setTypoOpen] = useState(false);
@@ -200,6 +208,12 @@ export function WorkspacePage({ user }: { user: User }) {
   const [notesOpen, setNotesOpen] = useState(false);
   // AI 检测历史（P1-B：章节菜单 → evidence 全量记录）
   const [gateHistoryOpen, setGateHistoryOpen] = useState(false);
+  // P2-08：阅读复核只读面板（打开不写任何文件；导出 TXT 是面板内独立动作）
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewText, setReviewText] = useState("");
+  const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewWords, setReviewWords] = useState(0);
+  const [reviewBusy, setReviewBusy] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
@@ -207,7 +221,7 @@ export function WorkspacePage({ user }: { user: User }) {
   const [multiMode, setMultiMode] = useState(false);
   const [multiSel, setMultiSel] = useState<Set<number>>(new Set());
 
-  // 文档/档案多开 tab（马良：顶部可切换+×关闭）
+  // 文档/档案多开 tab（旧稿：顶部可切换+×关闭）
   const [archiveTabs, setArchiveTabs] = useState<ArchiveTab[]>([]);
   const [activeArchive, setActiveArchive] = useState(0);
 
@@ -220,8 +234,8 @@ export function WorkspacePage({ user }: { user: User }) {
       return [...prev, tab];
     });
   }
-  const [inspectorOpen, setInspectorOpen] = useState(false); // 装配快照默认收起（马良正文区无右栏）
-  // 统一 AI 会话右侧面板（照马良：顶栏 AI 按钮开关，默认收起）
+  const [inspectorOpen, setInspectorOpen] = useState(false); // 装配快照默认收起（旧稿正文区无右栏）
+  // 统一 AI 会话右侧面板（照旧稿：顶栏 AI 按钮开关，默认收起）
   const [chatOpen, setChatOpen] = useState(false);
   // 「交给助手」预填（只填不发，人检查后再发）
   const [chatSeed, setChatSeed] = useState<{ text: string; at: number } | null>(null);
@@ -290,7 +304,7 @@ export function WorkspacePage({ user }: { user: User }) {
     return () => { alive = false; };
   }, [bookId, settingsOpen]);
 
-  const leftMin = vw < 1100 ? 180 : 196;  // 左栏随屏长：1440 → 320（马良真值），1920 → 340，2560 → 380。
+  const leftMin = vw < 1100 ? 180 : 196;  // 左栏随屏长：1440 → 320（旧稿真值），1920 → 340，2560 → 380。
   // 上限放开到 400，否则 27" 上拖不动（原来 min(360,...) 把上限焊死）。
   const leftMax = Math.round(Math.min(400, Math.max(240, vw * 0.32)));
   const [leftWidth, setLeftWidth] = useState(() => {
@@ -298,32 +312,44 @@ export function WorkspacePage({ user }: { user: User }) {
       try { return Number(localStorage.getItem("moan:leftWidth")) || 0; } catch { return 0; }
     })();
     if (saved > 0) return Math.max(168, Math.min(400, saved));
-    // 马良左栏固定 320；窄屏按比例收；大屏自然长到 340/380。
+    // 旧稿左栏固定 320；窄屏按比例收；大屏自然长到 340/380。
     if (window.innerWidth >= 2400) return 380;
     if (window.innerWidth >= 1700) return 340;
     return window.innerWidth >= 1360 ? 320 : Math.round(Math.max(196, window.innerWidth * 0.19));
   });
   const leftDrag = useRef(false);
+  // 拖拽监听只挂一次：effect 若依赖 [leftWidth,leftMin,leftMax]，每拉一格都会卸载重挂，
+  // 快速拖动时 mousemove 会落在重挂空档里丢掉。边界与当前宽度走 ref，监听保持稳定。
+  const leftRange = useRef({ min: 196, max: 400 });
+  leftRange.current = { min: leftMin, max: leftMax };
+  const leftWidthRef = useRef(leftWidth);
+  leftWidthRef.current = leftWidth;
   useEffect(() => {
     const move = (e: MouseEvent) => {
       if (!leftDrag.current) return;
-      setLeftWidth(Math.max(leftMin, Math.min(leftMax, e.clientX)));
+      const { min, max } = leftRange.current;
+      setLeftWidth(Math.max(min, Math.min(max, e.clientX)));
     };
     const up = () => {
       if (!leftDrag.current) return;
       leftDrag.current = false;
       document.body.style.cursor = "";
-      try { localStorage.setItem("moan:leftWidth", String(leftWidth)); } catch { /* ignore */ }
+      document.body.style.userSelect = "";
+      try { localStorage.setItem("moan:leftWidth", String(leftWidthRef.current)); } catch { /* ignore */ }
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
-    return () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
-  }, [leftWidth, leftMax, leftMin]);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.style.userSelect = "";
+    };
+  }, []);
   // 右栏（AI 会话 / 装配快照）：宽屏占位，窄屏改浮层，不挤正文
   const rightWidth = Math.round(Math.max(260, Math.min(360, vw * 0.21)));
   const rightAsOverlay = vw < 1180;
 
-  // 全景沉浸（马良「模式 → 全景沉浸」）：只留正文，Esc 退出
+  // 全景沉浸（旧稿「模式 → 全景沉浸」）：只留正文，Esc 退出
   const [immersive, setImmersive] = useState(false);
   useEffect(() => {
     if (!immersive) return;
@@ -361,6 +387,14 @@ export function WorkspacePage({ user }: { user: User }) {
       p2_gate?: number;
       results?: Record<string, unknown>;
     } | null;
+    autoAdopted?: boolean;
+    adoptedTo?: string;
+    repairRounds?: number;
+    repairHistory?: { round: number; ok: boolean; before_words?: number; after_words?: number; p1?: number; pass?: boolean; error?: string }[];
+    needsAttention?: boolean;
+    autoApplyNote?: string;
+    machineP1?: number;
+    machineP2?: number;
   } | null>(null);
   const [genPanelOpen, setGenPanelOpen] = useState(false);
   // 整章生成的指令（留空则按章纲卡写）
@@ -373,11 +407,55 @@ export function WorkspacePage({ user }: { user: User }) {
   const [continueOpen, setContinueOpen] = useState(false);
   const [continueCursor, setContinueCursor] = useState(0);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+
+  // 选中段改写：浮动条 → 对照面板 → 人点采用才替换选区
+  const [selMenu, setSelMenu] = useState<{ start: number; end: number; text: string; x: number; y: number } | null>(null);
+  const [rwOpen, setRwOpen] = useState(false);
+  const [rwMode, setRwMode] = useState<SelectionRewriteMode>("polish");
+  const [rwSelected, setRwSelected] = useState("");
+  const [rwStart, setRwStart] = useState(0);
+  const [rwEnd, setRwEnd] = useState(0);
+  const [rwInstruction, setRwInstruction] = useState("");
+  const [rwCandidate, setRwCandidate] = useState("");
+  const [rwRunning, setRwRunning] = useState(false);
+  const [rwError, setRwError] = useState("");
+  const [rewriteUndo, setRewriteUndo] = useState<{ start: number; end: number; before: string } | null>(null);
+
+  // AI 审稿：只读，三类高亮；点条目定位正文
+  const [aiReviewOpen, setAiReviewOpen] = useState(false);
+  const [aiReviewItems, setAiReviewItems] = useState<ReviewItem[]>([]);
+  const [aiReviewActive, setAiReviewActive] = useState<number | null>(null);
+  const [aiReviewCats, setAiReviewCats] = useState<Set<number>>(new Set());
+  const [aiReviewRunning, setAiReviewRunning] = useState(false);
+  const [aiReviewError, setAiReviewError] = useState("");
+  const [aiReviewWarning, setAiReviewWarning] = useState("");
+  const [aiReviewLatency, setAiReviewLatency] = useState<number | undefined>(undefined);
+  const [aiReviewModel, setAiReviewModel] = useState<string | undefined>(undefined);
+  const rwSeq = useRef(0);
+  const aiReviewSeq = useRef(0);
   /** 章正文加载序号：连点章节时只认最后一次（P2-10） */
   const hydrateSeq = useRef(0);
   /** 异步回调里读"用户现在停在哪一章"（闭包里的 activeCh 是旧的） */
   const activeChRef = useRef<number | null>(null);
   activeChRef.current = activeCh;
+
+  // 切章/换书：选区浮条、改写预览、审稿结果都只属于原章，必须清掉，不能把上一章的高亮盖到新章
+  useEffect(() => {
+    setSelMenu(null);
+    setRwOpen(false);
+    setRwCandidate("");
+    setRwError("");
+    setRewriteUndo(null);
+    setReviewOpen(false);
+    setAiReviewOpen(false);
+    setAiReviewItems([]);
+    setAiReviewActive(null);
+    setAiReviewCats(new Set());
+    setAiReviewError("");
+    setAiReviewWarning("");
+    setAiReviewLatency(undefined);
+    setAiReviewModel(undefined);
+  }, [activeCh, bookId]);
 
   function openContinue() {
     if (activeCh == null) return;
@@ -402,6 +480,247 @@ export function WorkspacePage({ user }: { user: User }) {
         ta.setSelectionRange(end, end);
       }
     });
+  }
+
+  /** 选中段的默认指令：可被输入框里的自定义要求覆盖 */
+  function defaultRewriteInstruction(mode: SelectionRewriteMode): string {
+    if (mode === "rewrite") return "换一种更自然的说法，保留原意、人物口吻与事实。";
+    if (mode === "compress") return "压缩冗余，保留关键信息与动作，不丢情节。";
+    if (mode === "expand") return "补充细节、动作或心理，不新增情节，不改变事实。";
+    return "只顺句子，改掉拗口和重复，不改变事实、口吻和情节。";
+  }
+
+  /** 鼠标/键盘选完一段后，在选区所在行附近给出浮动条 */
+  /** 用镜像 div 测选区起点的屏幕坐标；textarea 没有 caret 坐标 API，按行号估算会在自动换行时飘走。 */
+  function caretPoint(ta: HTMLTextAreaElement, value: string, pos: number) {
+    const cs = getComputedStyle(ta);
+    const rect = ta.getBoundingClientRect();
+    const mirror = document.createElement("div");
+    const copy = [
+      "font-family", "font-size", "font-weight", "font-style", "line-height",
+      "letter-spacing", "word-spacing", "text-indent", "text-align", "text-transform",
+      "padding-top", "padding-right", "padding-bottom", "padding-left",
+      "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+      "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+      "box-sizing", "white-space", "overflow-wrap", "word-break", "tab-size",
+    ];
+    for (const key of copy) mirror.style.setProperty(key, cs.getPropertyValue(key));
+    mirror.style.position = "fixed";
+    mirror.style.left = `${rect.left}px`;
+    mirror.style.top = `${rect.top}px`;
+    mirror.style.width = `${ta.offsetWidth}px`;
+    mirror.style.height = "auto";
+    mirror.style.visibility = "hidden";
+    mirror.style.pointerEvents = "none";
+    mirror.style.zIndex = "-1";
+    mirror.style.overflow = "visible";
+    mirror.textContent = value.slice(0, pos);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const mr = marker.getBoundingClientRect();
+    mirror.remove();
+    return { x: mr.left, y: mr.top - ta.scrollTop };
+  }
+
+  function captureSelection() {
+    const ta = editorRef.current;
+    if (!ta || activeCh == null) return;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    if (end - start < 2) {
+      setSelMenu(null);
+      return;
+    }
+    if (end - start > 2000) {
+      setSelMenu(null);
+      setMsg("选中段过长（上限 2000 字），请分段改写");
+      return;
+    }
+    const point = caretPoint(ta, text, start);
+    const y = Math.max(64, Math.min(window.innerHeight - 56, point.y - 46));
+    // 横向固定在正文左缘：镜像 div 与 textarea 的长文换行会有 1–2 字漂移，横向跟 caret 会飘到行尾
+    const x = Math.max(12, Math.min(window.innerWidth - 292, ta.getBoundingClientRect().left + 24));
+    setSelMenu({ start, end, text: text.slice(start, end), x, y });
+  }
+
+  async function runSelectionRewrite(
+    mode: SelectionRewriteMode,
+    selected: string,
+    start: number,
+    end: number,
+    instruction: string,
+  ) {
+    if (!selected.trim()) {
+      setRwError("先选中要改写的一段");
+      return;
+    }
+    if (selected.replace(/\s/g, "").length > 2000) {
+      setRwError("选中段过长（上限 2000 字），请分段改写");
+      return;
+    }
+    if (!bookId || activeCh == null) return;
+    const seq = ++rwSeq.current;
+    setRwMode(mode);
+    setRwSelected(selected);
+    setRwStart(start);
+    setRwEnd(end);
+    setRwRunning(true);
+    setRwError("");
+    setRwCandidate("");
+    try {
+      const r = await api.rewriteSelection(
+        bookId,
+        selected,
+        instruction.trim() || defaultRewriteInstruction(mode),
+        text.slice(Math.max(0, start - 500), start),
+        text.slice(end, Math.min(text.length, end + 500)),
+      );
+      if (seq !== rwSeq.current) return;
+      setRwCandidate((r.text || "").trim());
+    } catch (e) {
+      if (seq !== rwSeq.current) return;
+      setRwError(e instanceof Error ? e.message : "改写失败");
+    } finally {
+      if (seq === rwSeq.current) setRwRunning(false);
+    }
+  }
+
+  function openSelectionRewrite(mode: SelectionRewriteMode) {
+    if (!selMenu) return;
+    const sel = selMenu;
+    const instruction = defaultRewriteInstruction(mode);
+    setRwOpen(true);
+    setRwInstruction(instruction);
+    setRwCandidate("");
+    setRwError("");
+    setSelMenu(null);
+    void runSelectionRewrite(mode, sel.text, sel.start, sel.end, instruction);
+  }
+
+  function changeRewriteMode(mode: SelectionRewriteMode) {
+    setRwMode(mode);
+    void runSelectionRewrite(mode, rwSelected, rwStart, rwEnd, rwInstruction);
+  }
+
+  function applySelectionRewrite() {
+    if (!rwCandidate.trim()) return;
+    const before = text.slice(rwStart, rwEnd);
+    const next = text.slice(0, rwStart) + rwCandidate + text.slice(rwEnd);
+    setText(next);
+    setDirty(true);
+    setMsg("已替换选区，改动未保存");
+    setRwOpen(false);
+    setRewriteUndo({ start: rwStart, end: rwStart + rwCandidate.length, before });
+    const end = rwStart + rwCandidate.length;
+    requestAnimationFrame(() => {
+      const ta = editorRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(end, end);
+      }
+    });
+  }
+
+  function undoSelectionRewrite() {
+    if (!rewriteUndo) return;
+    const { start, end, before } = rewriteUndo;
+    setText(text.slice(0, start) + before + text.slice(end));
+    setDirty(true);
+    setMsg("已撤回上次选区改写（仍未保存）");
+    setRewriteUndo(null);
+    requestAnimationFrame(() => {
+      const ta = editorRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(start, start + before.length);
+      }
+    });
+  }
+
+  async function runReview() {
+    if (activeCh == null) return;
+    if (!text.trim()) {
+      setAiReviewOpen(true);
+      setAiReviewItems([]);
+      setAiReviewError("当前章没有正文，先写一点再审稿。");
+      return;
+    }
+    if (text.length > 60000) {
+      setAiReviewOpen(true);
+      setAiReviewItems([]);
+      setAiReviewError(`章节正文过长（${text.length} 字，上限 60000 字），请分段审稿。`);
+      return;
+    }
+    const ch = activeCh;
+    const seq = ++aiReviewSeq.current;
+    setAiReviewOpen(true);
+    setAiReviewRunning(true);
+    setAiReviewError("");
+    setAiReviewWarning("");
+    setAiReviewActive(null);
+    try {
+      const r = await api.reviewChapter(bookId, ch, text, 8);
+      if (seq !== aiReviewSeq.current || activeChRef.current !== ch) return;
+      setAiReviewItems(r.items || []);
+      setAiReviewWarning(r.warning || "");
+      setAiReviewLatency(r.latency);
+      setAiReviewModel(r.model);
+      setAiReviewCats(new Set());
+    } catch (e) {
+      if (seq !== aiReviewSeq.current || activeChRef.current !== ch) return;
+      setAiReviewItems([]);
+      setAiReviewError(e instanceof Error ? e.message : "审稿失败");
+    } finally {
+      if (seq === aiReviewSeq.current) setAiReviewRunning(false);
+    }
+  }
+
+  function openAiReview() {
+    // 已有一轮结果时先展开面板看结果，不重复烧 Token；要重跑用面板里的“重新审稿”
+    if (aiReviewItems.length > 0) {
+      setAiReviewOpen(true);
+      return;
+    }
+    void runReview();
+  }
+
+  function selectReviewItem(idx: number) {
+    setAiReviewActive(idx);
+    const it = aiReviewItems.find((x) => x.idx === idx);
+    if (!it) return;
+    const hit = reviewItemHits(text, it);
+    if (!hit) return;
+    const ta = editorRef.current;
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(hit.start, hit.end);
+    // 用高亮层里同一条 mark 的实测位置滚动；没有 mark 时退回按换行数估算
+    requestAnimationFrame(() => {
+      const mark = document.querySelector<HTMLElement>(`mark[data-review-idx="${idx}"]`);
+      if (mark) {
+        const tr = ta.getBoundingClientRect();
+        const mr = mark.getBoundingClientRect();
+        ta.scrollTop = Math.max(0, ta.scrollTop + (mr.top - tr.top) - ta.clientHeight / 3);
+        return;
+      }
+      const cs = getComputedStyle(ta);
+      const lh = parseFloat(cs.lineHeight) || 24;
+      const padTop = parseFloat(cs.paddingTop) || 0;
+      const lineIndex = text.slice(0, hit.start).split("\n").length - 1;
+      ta.scrollTop = Math.max(0, padTop + lineIndex * lh - ta.clientHeight / 3);
+    });
+  }
+
+  function toggleReviewCat(i: 0 | 1 | 2) {
+    setAiReviewCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+    setAiReviewActive(null);
   }
 
   /** 生成正文：走后台 worker（提交即返回，轮询进度，可取消）。 */
@@ -491,6 +810,109 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
+  /** 一键下一章：生成 → 自动修 2 轮 → 质检/机检 → 后端自动写入；失败不覆盖。 */
+  async function runGenerateNext(instruction = "") {
+    if (genRunning) return;
+    if (dirty) {
+      setErr("当前章还有未保存修改。先保存，再生成下一章；否则下一章读不到你刚写的内容。");
+      return;
+    }
+    if (modelReady === false) {
+      setErr("还没有可用的模型通道，先去设置里配置模型");
+      setSettingsOpen(true);
+      return;
+    }
+    setGenChapter(null);
+    setCancelRequested(false);
+    setGenRunning(true);
+    setGenResult(null);
+    setGenFullText(null);
+    setGenPanelOpen(true);
+    setErr("");
+    setMsg("");
+    setGenProgress({ step: "定位下一章…", pct: 0 });
+    setGenTaskId("");
+    try {
+      const sub = await api.generateNextChapterAsync(bookId, instruction, 2);
+      if (!sub.ok || !sub.task_id) {
+        setErr(sub.note || "提交失败");
+        return;
+      }
+      const chapter = sub.chapter;
+      setGenChapter(chapter);
+      setGenTaskId(sub.task_id);
+      const deadline = Date.now() + 20 * 60 * 1000;
+      let final: { status: string; result: string; error: string } | null = null;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const t = await api.getTask(sub.task_id);
+        if (!t.ok) continue;
+        const task = t.task;
+        setGenProgress({ step: `第 ${chapter} 章 · ${task.step || "…"}`, pct: task.progress });
+        if (["succeeded", "failed", "cancelled"].includes(task.status)) {
+          final = task;
+          break;
+        }
+      }
+      if (!final) {
+        setErr("生成超时（20 分钟），任务仍在后台跑，可稍后在任务列表查看");
+        return;
+      }
+      if (final.status === "cancelled") {
+        setMsg(`已取消本次生成（第 ${chapter} 章没有改动）`);
+        setGenPanelOpen(false);
+        return;
+      }
+      if (final.status !== "succeeded") {
+        setErr(final.error || `生成失败（任务状态 ${final.status}）`);
+        return;
+      }
+      let res: Record<string, unknown> = {};
+      try { res = JSON.parse(final.result || "{}"); } catch { res = {}; }
+      setGenResult({
+        draft: res.draft as string | undefined,
+        words: res.words as number | undefined,
+        model: res.model as string | undefined,
+        pass: res.check_pass as boolean | undefined,
+        p1: res.p1 as number | undefined,
+        p2: res.p2 as number | undefined,
+        summary: (res.summary as string | undefined) ?? "",
+        preview: (res.preview as string | undefined) ?? "",
+        issues: (res.issues as { level: string; why: string }[] | undefined) ?? [],
+        gates: (res.gates as NonNullable<typeof genResult>["gates"]) ?? null,
+        autoAdopted: res.auto_adopted as boolean | undefined,
+        adoptedTo: res.adopted_to as string | undefined,
+        repairRounds: res.repair_rounds as number | undefined,
+        repairHistory: res.repair_history as NonNullable<typeof genResult>["repairHistory"],
+        needsAttention: res.needs_attention as boolean | undefined,
+        autoApplyNote: res.auto_apply_note as string | undefined,
+        machineP1: res.machine_p1 as number | undefined,
+        machineP2: res.machine_p2 as number | undefined,
+      });
+      const list = await api.listChapters(bookId);
+      setChapters(list.chapters);
+      const adopted = !!res.auto_adopted;
+      if (adopted) {
+        setActiveCh(chapter);
+        setTextChapter(null);
+        await hydrateChapter(chapter);
+      }
+      setMsg(
+        adopted
+          ? `第 ${chapter} 章已生成并自动写入${res.needs_attention ? "（仍有 P1，已标待处理，请复核）" : "，可直接接着改"}`
+          : `第 ${chapter} 章生成完成，但未自动写入：${
+              res.auto_apply_note ? String(res.auto_apply_note) : res.error ? String(res.error) : "见任务详情"
+            }`,
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "生成下一章失败");
+    } finally {
+      setGenRunning(false);
+      setGenProgress(null);
+      setGenTaskId("");
+    }
+  }
+
   /** 取消正在跑的生成任务 */
   async function cancelGenerate() {
     if (!genTaskId) return;
@@ -522,6 +944,8 @@ export function WorkspacePage({ user }: { user: User }) {
       }
       const ch = await api.listChapters(bookId);
       setChapters(ch.chapters);
+      // P2-07：采纳后按后端 gate-status 刷新该章 percent 与字数，不本地猜 100%
+      void refreshGateFor(target);
       setGenPanelOpen(false);
       setGenResult(null);
     } catch (e) {
@@ -722,6 +1146,8 @@ export function WorkspacePage({ user }: { user: User }) {
       clearLocalDraft(activeCh);
       const ch = await api.listChapters(bookId);
       setChapters(ch.chapters);
+      // P2-07：保存成功后同样按后端 gate-status 刷新，无 evidence 仍保持 0%
+      void refreshGateFor(activeCh);
       setSavePhase("saved");
       saveTimer.current = window.setTimeout(() => {
         setSavePhase("idle");
@@ -789,6 +1215,21 @@ export function WorkspacePage({ user }: { user: User }) {
     setChapters(r.chapters);
     return r.chapters;
   };
+
+  /**
+   * P2-07：按后端 GET /chapters/{n}/gate-status 的 percent 定向刷新该章检测徽标。
+   * 不本地猜 100%；无 evidence 后端返回 0%，这里原样保留；接口失败也不改写既有状态。
+   */
+  async function refreshGateFor(n: number) {
+    try {
+      const gate = await api.getChapterGateStatus(bookId, n);
+      if (gate && gate.ok !== false) {
+        setGateStatus((prev) => new Map(prev).set(n, gate));
+      }
+    } catch {
+      /* 网络抖动下保持原徽标，不伪装通过 */
+    }
+  }
 
   /** 多章编辑：导出选中章为一份 txt（本地拼，不写库） */
   async function batchExport() {
@@ -1040,10 +1481,7 @@ export function WorkspacePage({ user }: { user: User }) {
           (r.evidence ? ` · 证据 ${r.evidence}` : ""),
       );
       // 章节行的检测徽标读 gateStatus（落盘后刷新，⟳ 才会从 0% 变 100%）
-      const gate = await api.getChapterGateStatus(bookId, activeCh).catch(() => null);
-      if (gate) {
-        setGateStatus((prev) => new Map(prev).set(activeCh, gate));
-      }
+      await refreshGateFor(activeCh);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "体检失败");
     }
@@ -1111,6 +1549,54 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
+  /** 从正文取标题：第一个 # 标题行，否则第一个非空行；去掉章号前缀 */
+  function reviewBodyTitle(body: string): string {
+    for (const raw of body.split(/\r?\n/)) {
+      const t = raw.trim();
+      if (!t) continue;
+      const h = t.startsWith("#") ? t.replace(/^#+\s*/, "") : t;
+      return stripChapterNo(h).slice(0, 200);
+    }
+    return "";
+  }
+
+  /** P2-08：打开应用内只读复核面板。只读取正文，不调导出接口、不落任何文件。 */
+  async function openReview() {
+    if (activeCh == null || reviewBusy) return;
+    setReviewBusy(true);
+    setErr("");
+    try {
+      const rc = await api.readChapter(bookId, activeCh);
+      // 编辑区正文确实属于本章时，复核看到的是当前稿；否则用磁盘正文
+      const body = textChapter === activeCh && text ? text : (rc.text ?? "");
+      setReviewText(body);
+      setReviewTitle(reviewBodyTitle(body));
+      setReviewWords(body.replace(/\s/g, "").length);
+      setReviewOpen(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "读取章节失败");
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  /** 面板内独立动作：导出 TXT。标题含「章纲」或为空时，先用正文标题修正索引。 */
+  async function exportReviewChapter() {
+    if (activeCh == null) return;
+    const cur = chapters.find((c) => c.number === activeCh);
+    const bodyTitle = reviewBodyTitle(reviewText);
+    const stored = (cur?.title || "").trim();
+    if (bodyTitle && (stored.includes("章纲") || !stored)) {
+      try {
+        await api.updateChapter(bookId, activeCh, { title: bodyTitle });
+        await reloadChapters();
+      } catch {
+        /* 索引修正失败不阻断导出，后端仍按现有标题落盘 */
+      }
+    }
+    await exportActiveChapter();
+  }
+
   /** 在资源管理器里定位刚导出的文件（打不开也不算失败，路径已经给用户了） */
   async function revealLastExport() {
     if (!lastExport) return;
@@ -1163,7 +1649,7 @@ export function WorkspacePage({ user }: { user: User }) {
     suspenseTarget !== null ||
     characterTarget !== null;
 
-  /** 卷菜单（规格：马良目录侧栏拆解.md 二节 —— 5 项）
+  /** 卷菜单（规格：旧稿目录侧栏规格 二节 —— 5 项）
    *  说明：卷是文件真源（outlines/卷弧_第N卷.md + 卷纲_第N卷.md）解析出来的，不是 DB 表；
    *  增删卷要改文件，涉及章号整体重排，风险高，暂不提供一键操作，给准确指引。 */
   const volMenuItems: MenuItem[] = [
@@ -1181,7 +1667,7 @@ export function WorkspacePage({ user }: { user: User }) {
       onClick: () => setMsg("删除卷：需手动删除卷弧/卷纲文件，并处理该卷下章节（不提供一键删除）") },
   ];
 
-  /** 设定加号三选项（规格：马良新设定弹窗_深挖实测 —— 新建设定/新建角色/新建悬念） */
+  /** 设定加号三选项（规格：旧稿新设定弹窗规格 —— 新建设定/新建角色/新建悬念） */
   const newAssetMenuItems: MenuItem[] = [
     { kind: "item", key: "new-setting", label: "新建设定", icon: IconDoc,
       onClick: () => setEditorTarget({ asset: null, kind: "setting" }) },
@@ -1191,7 +1677,7 @@ export function WorkspacePage({ user }: { user: User }) {
       onClick: () => setSuspenseTarget({ asset: null }) },
   ];
 
-  /** 章节菜单（规格：马良目录侧栏拆解.md 三节 —— 9 项 + 本章档案） */
+  /** 章节菜单（规格：旧稿目录侧栏规格 三节 —— 9 项 + 本章档案） */
   const chapterMenuItems: MenuItem[] = [
     { kind: "item", key: "rename-ch", label: "重命名章节", icon: IconPen,
       onClick: () => void renameActiveChapter() },
@@ -1234,7 +1720,7 @@ export function WorkspacePage({ user }: { user: User }) {
   return (
     <div className="flex h-full flex-col bg-bg" data-immersive={immersive ? "1" : undefined}>
       {immersive && <span className="wb-exit-hint">全景沉浸 · Esc 退出</span>}
-      {/* ========== 顶栏（马良：左作品名 / 中模式条 / 右状态） ========== */}
+      {/* ========== 顶栏（旧稿：左作品名 / 中模式条 / 右状态） ========== */}
       <header className="wb-topbar flex h-topbar shrink-0 items-center gap-2 px-3 lg:px-4">
         {/* 左段：作品名（衬线，像书脊上的字） */}
         <Link
@@ -1290,7 +1776,7 @@ export function WorkspacePage({ user }: { user: User }) {
                     setToolsOpen((v) => !v);
                     return;
                   }
-                  // 「模式」是下拉（马良实测 8 项），不是一个视图状态
+                  // 「模式」是下拉（旧稿实测 8 项），不是一个视图状态
                   if (m.key === "focus") {
                     if (mode === "focus") {
                       setMode("write");
@@ -1307,7 +1793,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 className="mode-pill px-3"
                 style={{
                   height: "calc(var(--topbar-h) - 16px)",
-                  // 宽度按马良实测（82/110/82/112/82/82）；不写死会被内容压窄，
+                  // 宽度按旧稿实测（82/110/82/112/82/82）；不写死会被内容压窄，
                   // 之前实测只有 66/92/66/83/66/66，一列按钮参差不齐。
                   minWidth: m.w,
                 }}
@@ -1378,9 +1864,16 @@ export function WorkspacePage({ user }: { user: User }) {
             <div
               className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize hover:bg-accent/60"
               title="拖动调整左栏宽度"
-              onMouseDown={() => { leftDrag.current = true; document.body.style.cursor = "col-resize"; }}
+              onMouseDown={(e) => {
+                // 不 preventDefault 会顺手选中侧栏文字：第二次按在同一条边上，
+                // 浏览器会把它当成「拖动选中的文字」，mousemove 直接不派发，拖动像失效。
+                e.preventDefault();
+                leftDrag.current = true;
+                document.body.style.cursor = "col-resize";
+                document.body.style.userSelect = "none";
+              }}
             />
-            {/* Tab 行（马良：横向 tab，激活绿底） */}
+            {/* Tab 行（旧稿：横向 tab，激活绿底） */}
             <div className="flex items-center gap-1 px-2 pt-2">
               {(
                 [
@@ -1433,31 +1926,38 @@ export function WorkspacePage({ user }: { user: User }) {
               </div>
             )}
 
-            {/* 工具行（马良实测：54×28 带短文字）——高频三项带字，低频三项只留图标 */}
-            <div className="flex items-center gap-1 px-3 pb-2.5">
+            {/* 工具行：6 个按钮按侧栏宽度均分；窄栏只留图标，避免这一行顶出侧栏 */}
+            <div className="sidebar-tools">
               <button
-                className="lbtn"
-                title={`排序：${chapterSortDesc ? "章号倒序" : "章号正序"}（点击切换）`}
+                className="lbtn disabled:cursor-not-allowed disabled:opacity-40"
+                title={
+                  mode === "catalog"
+                    ? `排序：${chapterSortDesc ? "章号倒序" : "章号正序"}（点击切换）`
+                    : "排序只作用于「目录」的章节列表"
+                }
+                disabled={mode !== "catalog"}
                 onClick={() => setChapterSortDesc((v) => !v)}
               >
                 <IconSort size={13} />
-                <span>排序</span>
+                <span className={leftWidth < 316 ? "hidden" : ""}>排序</span>
               </button>
               <button className="lbtn" title="新建章节（接在最后一章后）" onClick={() => void createNextChapter()}>
                 <IconPlus size={13} />
-                <span>新建</span>
+                <span className={leftWidth < 316 ? "hidden" : ""}>新建</span>
               </button>
               <button className="lbtn" title="全书档案" onClick={() => setWholeArchiveOpen(true)}>
                 <IconDoc size={13} />
-                <span>档案</span>
+                <span className={leftWidth < 316 ? "hidden" : ""}>档案</span>
               </button>
-              <span className="mx-0.5 h-4 w-px shrink-0 bg-line" aria-hidden />
               <button
-                className="tool-btn"
+                className="tool-btn sidebar-tools-sep"
                 title="说明：文件即真源，章节存 chapters/第NN章.md；保存会留 .bak 版本，可在章节菜单「版本历史」恢复"
                 aria-label="存储说明"
-                onClick={() => setMsg("说明：正文存 chapters/第NN章.md（文件是真源）；保存会自动留 .bak 版本，" +
-                  "章节菜单「版本历史/恢复」可回滚；顶栏备份按钮可整书打包/恢复")}
+                onClick={(e) => {
+                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setStorageTip((v) => (v ? null : { x: r.left, y: r.bottom + 6 }));
+                  setMsg("");
+                }}
               >
                 <IconInfo size={14} />
               </button>
@@ -1652,7 +2152,7 @@ export function WorkspacePage({ user }: { user: User }) {
                       </button>
                     </div>
                   )}
-                  {/* 卷分组行（马良实测：228×38 / 16px） */}
+                  {/* 卷分组行（旧稿实测：228×38 / 16px） */}
                   <div className="group volume-row mt-1">
                     <button
                       onClick={() => setVolOpen((v) => !v)}
@@ -1685,7 +2185,7 @@ export function WorkspacePage({ user }: { user: User }) {
                     </button>
                   </div>
 
-                  {/* 章节行（马良实测：38.1 高 / 12px / 激活浅绿底 + 左竖条） */}
+                  {/* 章节行（旧稿实测：38.1 高 / 12px / 激活浅绿底 + 左竖条） */}
                   <div className="list-reveal" data-open={volOpen || q.trim().length > 0}>
                     <div className="list-reveal-inner">
                       <ul className="pb-3">
@@ -1870,7 +2370,7 @@ export function WorkspacePage({ user }: { user: User }) {
             />
           ) : (
             <>
-              {/* 正文头（马良：大号灰章号 + 章名 + 右侧图标文字按钮）
+              {/* 正文头（旧稿：大号灰章号 + 章名 + 右侧图标文字按钮）
                   两行：上行「章号 + 章名」同一基线，下行「卷/字数/保存态 + 动作条」 */}
               <header className="chap-head reading-area">
                 <div className="chap-line">
@@ -1914,6 +2414,15 @@ export function WorkspacePage({ user }: { user: User }) {
                     文风检查
                   </button>
                   <button
+                    onClick={() => openAiReview()}
+                    disabled={activeCh == null || aiReviewRunning}
+                    className="abtn"
+                    title="AI 审稿：按明确冲突/需作者确认/表达建议三类只读检查，点击条目定位正文"
+                  >
+                    <IconSparkle size={13} />
+                    AI 审稿
+                  </button>
+                  <button
                     onClick={() => {
                       if (activeCh != null) {
                         const ch = chapters.find((c) => c.number === activeCh);
@@ -1954,7 +2463,7 @@ export function WorkspacePage({ user }: { user: User }) {
                     }}
                     disabled={genRunning || activeCh == null}
                     className="tool-btn disabled:opacity-40"
-                    title="整章生成草稿（先填一句要求，出草稿预览，你确认才进正文）"
+                    title="整章生成 / 一键下一章（当前章出草稿；下一章自动修复并写入）"
                   >
                     <IconMore size={14} />
                   </button>
@@ -2085,7 +2594,7 @@ export function WorkspacePage({ user }: { user: User }) {
                   高度用 flex 撑满：原来给 textarea 挂 min-h-full（min-height:100%），
                   父级是 flex 计算出的高度而不是显式 height，百分比解析不出来，
                   结果编辑框只有内容那三四行高，27" 屏上下面一大片空白。 */}
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
                 <textarea
                   ref={editorRef}
                   value={text}
@@ -2096,10 +2605,14 @@ export function WorkspacePage({ user }: { user: User }) {
                     setText(v);
                     setDirty(true);
                     setMsg("");
+                    setSelMenu(null);
                     // 本地暂存（审查 P2 #8）：刷新/崩溃后能捞回来。
                     // 必须挂在 textChapter 上，不能挂 activeCh——否则会把上一章正文存成这一章的草稿。
                     if (textChapter != null) stashLocalDraft(textChapter, v);
                   }}
+                  onMouseUp={captureSelection}
+                  onKeyUp={captureSelection}
+                  onScroll={() => setSelMenu(null)}
                   spellCheck={false}
                   placeholder={
                     activeCh == null
@@ -2110,7 +2623,43 @@ export function WorkspacePage({ user }: { user: User }) {
                   }
                   className="prose-read reading-area block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent pb-24 outline-none placeholder:text-ink-3"
                 />
+                {aiReviewItems.length > 0 && (
+                  <ReviewHighlightLayer
+                    text={text}
+                    items={aiReviewItems}
+                    activeIdx={aiReviewActive}
+                    cats={aiReviewCats}
+                    textareaRef={editorRef}
+                  />
+                )}
               </div>
+
+              {/* 选中段浮动条：只给动作，不自动改文；点动作后进对照面板 */}
+              {selMenu && (
+                <div
+                  className="fixed z-[66] flex items-center gap-1 rounded-md border border-line bg-paper px-1.5 py-1 shadow-lg"
+                  style={{ left: selMenu.x, top: selMenu.y }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  role="toolbar"
+                  aria-label="选中段 AI 改写"
+                >
+                  <span className="shrink-0 px-1 text-2xs text-ink-3">选中 {selMenu.text.replace(/\s/g, "").length} 字</span>
+                  {([
+                    ["rewrite", "AI 改写"],
+                    ["polish", "润色"],
+                    ["compress", "压缩"],
+                    ["expand", "扩写"],
+                  ] as [SelectionRewriteMode, string][]).map(([m, label]) => (
+                    <button
+                      key={m}
+                      className="rounded px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-accent-soft hover:text-accent"
+                      onClick={() => openSelectionRewrite(m)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* 生成结果面板（底部滑出） */}
               {genPanelOpen && (
@@ -2122,13 +2671,13 @@ export function WorkspacePage({ user }: { user: User }) {
                         title={genRunning
                           ? `第 ${genChapter ?? activeCh} 章 · 正在生成…`
                           : genResult
-                            ? `第 ${genChapter ?? activeCh} 章生成完成（下面是草稿正文，未进正文）`
+                            ? `第 ${genChapter ?? activeCh} 章${genResult.autoAdopted ? "已自动写入正文" : "生成完成（下面是草稿正文，未进正文）"}`
                             : `整章生成${activeCh != null ? ` · 第 ${activeCh} 章` : ""}`}
                       >
                         {genRunning
                           ? `第 ${genChapter ?? activeCh} 章 · 正在生成…`
                           : genResult
-                            ? `第 ${genChapter ?? activeCh} 章生成完成（下面是草稿正文，未进正文）`
+                            ? `第 ${genChapter ?? activeCh} 章${genResult.autoAdopted ? "已自动写入正文" : "生成完成（下面是草稿正文，未进正文）"}`
                             : `整章生成${activeCh != null ? ` · 第 ${activeCh} 章` : ""}`}
                       </span>
                       {genChapter != null && genChapter !== activeCh && (
@@ -2184,6 +2733,21 @@ export function WorkspacePage({ user }: { user: User }) {
                           <span className="whitespace-nowrap text-xs text-ink-3">
                             {genResult.words} 字 · {genResult.model}
                           </span>
+                          {genResult.autoAdopted && (
+                            <span className="whitespace-nowrap rounded bg-accent/10 px-1.5 py-0.5 text-2xs text-accent">
+                              已自动写入正文
+                            </span>
+                          )}
+                          {genResult.needsAttention && (
+                            <span className="whitespace-nowrap rounded bg-[rgb(246_232_233)] px-1.5 py-0.5 text-2xs text-danger">
+                              仍有 P1，待人工复核
+                            </span>
+                          )}
+                          {!!genResult.repairRounds && (
+                            <span className="whitespace-nowrap text-2xs text-ink-3">
+                              自动修复 {genResult.repairHistory?.filter((h) => h.ok).length ?? 0}/{genResult.repairRounds} 轮
+                            </span>
+                          )}
                           <div className="grid min-w-[300px] flex-1 grid-cols-2 gap-1.5 text-2xs" data-testid="quality-two-track">
                             <div className="rounded-[5px] bg-well/55 px-2 py-1.5">
                               <div className="text-ink-3">LLM 质检</div>
@@ -2200,8 +2764,8 @@ export function WorkspacePage({ user }: { user: User }) {
                                   result?: { level?: string }[];
                                 };
                                 const items = Array.isArray(pc.result) ? pc.result : [];
-                                const p1 = Number(g.effective_p1 ?? items.filter((i) => String(i.level).toUpperCase() === "P1").length);
-                                const p2 = Number(g.p2_gate ?? items.filter((i) => String(i.level).toUpperCase() === "P2").length);
+                                const p1 = Number(genResult.machineP1 ?? g.effective_p1 ?? items.filter((i) => String(i.level).toUpperCase() === "P1").length);
+                                const p2 = Number(genResult.machineP2 ?? g.p2_gate ?? items.filter((i) => String(i.level).toUpperCase() === "P2").length);
                                 return (
                                   <div className={p1 > 0 ? "text-danger" : "text-accent"}>
                                     {g.verdict_cn || g.verdict || "已运行"} · P1 {p1} · P2 {p2}
@@ -2257,7 +2821,7 @@ export function WorkspacePage({ user }: { user: User }) {
                           placeholder="这一章要写什么？留空则按章纲卡/设定写。例：主角在夜市摆摊遇到老同学，口语化，结尾留钩子"
                           className="w-full resize-none rounded-md border border-line bg-paper px-3 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-3 focus:border-accent/40"
                         />
-                        <div className="mt-2 flex items-center gap-3">
+                        <div className="mt-2 flex flex-wrap items-center gap-3">
                           <button
                             onClick={() => void runGenerate(genInstruction.trim())}
                             disabled={activeCh == null || !curBelongs}
@@ -2266,8 +2830,16 @@ export function WorkspacePage({ user }: { user: User }) {
                           >
                             开始生成
                           </button>
+                          <button
+                            onClick={() => void runGenerateNext(genInstruction.trim())}
+                            disabled={genRunning}
+                            title="自动定位下一章：生成 → 自动修 2 轮 → 质检/机检 → 写入正文；下一章已有正文时不会覆盖"
+                            className="rounded-md border border-accent/40 px-3 py-1 text-xs text-accent hover:bg-accent/10 disabled:opacity-40"
+                          >
+                            一键下一章（自动写入）
+                          </button>
                           <span className="text-2xs text-ink-3">
-                            只出草稿，你确认「采纳」才写进正文
+                            「开始生成」只出草稿；「一键下一章」质检后自动写入
                           </span>
                         </div>
                       </div>
@@ -2298,6 +2870,11 @@ export function WorkspacePage({ user }: { user: User }) {
                             status?: string;
                             available?: boolean;
                           };
+                          const fq = (genResult.gates.results?.fanqie ?? {}) as {
+                            result?: { level?: string; kind?: string; detail?: string }[];
+                            p2?: number;
+                          };
+                          const fqItems = Array.isArray(fq.result) ? fq.result : [];
                           const styleMissing = !sg.ok || sg.skipped === true || sg.status === "unavailable";
                           const rangeMissing = wr.status === "unavailable" || wr.available === false;
                           return (
@@ -2318,6 +2895,9 @@ export function WorkspacePage({ user }: { user: User }) {
                               )}
                               <span className={rangeMissing ? "text-ink-3" : wr.drift_count ? "text-danger" : "text-accent"}>
                                 {rangeMissing ? "区间未配置" : `区间漂移 ${wr.drift_count ?? 0}`}
+                              </span>
+                              <span className={fqItems.length > 0 ? "text-ink-2" : "text-accent"}>
+                                番茄必查 {fqItems.length > 0 ? `P2×${fqItems.length}` : "通过"}
                               </span>
                               {(genResult.gates.problems?.length ?? 0) > 0 && (
                                 <span className="text-danger">
@@ -2382,7 +2962,7 @@ export function WorkspacePage({ user }: { user: User }) {
           )}
         </main>
 
-        {/* 右栏：AI 会话（照马良）与装配快照互斥，专注模式全隐藏；
+        {/* 右栏：AI 会话（照旧稿）与装配快照互斥，专注模式全隐藏；
             窗口 <1180 改成浮层，避免把正文挤成竖排 */}
         {chatOpen && mode !== "focus" && !showingCard && (
           <div
@@ -2426,10 +3006,11 @@ export function WorkspacePage({ user }: { user: User }) {
         )}
       </div>
 
-      {/* ========== 底栏 32px（规格：马良目录侧栏拆解.md 底部状态栏）
+      {/* ========== 底栏 32px（规格：旧稿目录侧栏规格 底部状态栏）
           三段：左(头像/工具) | 中(章节状态·体检) | 右(阅读复核·写作诊断·总字数) ========== */}
       <footer
         className={`${bottomHidden || !prefs.view.showBottom ? "hidden" : "flex"} statusbar shrink-0`}
+        style={{ display: bottomHidden || !prefs.view.showBottom ? "none" : "flex" }}
       >
         <span className="text-ink-3">{user.display_name || user.username}</span>
         <span className="h-3 w-px bg-line" aria-hidden />
@@ -2461,9 +3042,9 @@ export function WorkspacePage({ user }: { user: User }) {
         <span className="ml-auto flex items-center gap-2">
           <button
             className="bbtn"
-            title="阅读复核：导出当前章纯文本通读"
-            disabled={activeCh == null}
-            onClick={() => void exportActiveChapter()}
+            title="阅读复核：在面板里通读当前章（不落文件；导出在面板内操作）"
+            disabled={activeCh == null || reviewBusy}
+            onClick={() => void openReview()}
           >
             阅读复核
           </button>
@@ -2489,7 +3070,7 @@ export function WorkspacePage({ user }: { user: User }) {
         </span>
       </footer>
 
-      {/* 设定悬浮编辑卡（马良「新设定」弹窗规格） */}
+      {/* 设定悬浮编辑卡（旧稿「新设定」弹窗规格） */}
       {editorTarget && (
         <AssetEditor
           bookId={bookId}
@@ -2511,7 +3092,7 @@ export function WorkspacePage({ user }: { user: User }) {
         />
       )}
 
-      {/* 悬念专用悬浮卡（马良「新建悬念」弹窗：阶段/强度/埋设/回收章节） */}
+      {/* 悬念专用悬浮卡（旧稿「新建悬念」弹窗：阶段/强度/埋设/回收章节） */}
       {suspenseTarget && (
         <SuspenseEditor
           bookId={bookId}
@@ -2531,7 +3112,7 @@ export function WorkspacePage({ user }: { user: User }) {
         />
       )}
 
-      {/* 角色专用悬浮卡（马良「新建角色」弹窗：定位/外貌/身世/多值字段/AI可见性） */}
+      {/* 角色专用悬浮卡（旧稿「新建角色」弹窗：定位/外貌/身世/多值字段/AI可见性） */}
       {characterTarget && (
         <CharacterEditor
           bookId={bookId}
@@ -2579,8 +3160,45 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {usageOpen && <UsagePanel onClose={() => setUsageOpen(false)} />}
 
-      {/* 工具面板：照马良「创作小工具」三分组（资料与规划 / 质量与检测 / 安全与备份）
+      {/* 工具面板：照旧稿「创作小工具」三分组（资料与规划 / 质量与检测 / 安全与备份）
           只放我方真有动作的项：没有的能力不摆出来，不做死按钮。 */}
+      {/* P2-08：阅读复核只读面板（打开不落任何文件；导出 TXT 是面板内独立动作） */}
+      {reviewOpen && activeCh != null && (
+        <div className="scrim z-40 flex items-center justify-center p-3" onClick={() => setReviewOpen(false)}>
+          <div
+            className="dlg flex w-[min(720px,calc(100vw-24px))] flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={`阅读复核 · 第${activeCh}章`}
+            style={{ maxHeight: "min(720px, 88vh)" }}
+          >
+            <EscToClose onClose={() => setReviewOpen(false)} />
+            <div className="dlg-head">
+              <h3 className="dlg-title">
+                阅读复核 · 第{activeCh}章{reviewTitle ? ` ${reviewTitle}` : ""}
+              </h3>
+              <span className="dlg-sub">{reviewWords.toLocaleString()} 字 · 只读通读，未改动文件</span>
+              <button className="tool-btn ml-auto" onClick={() => setReviewOpen(false)} aria-label="关闭">
+                <IconClose size={15} />
+              </button>
+            </div>
+            <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
+              <article className="prose-read whitespace-pre-wrap">
+                {reviewText || "（本章暂无正文）"}
+              </article>
+            </div>
+            <div className="dlg-foot">
+              <button type="button" className="btn-quiet" onClick={() => setReviewOpen(false)}>
+                关闭
+              </button>
+              <button type="button" className="btn-primary" onClick={() => void exportReviewChapter()}>
+                导出 TXT
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {toolsOpen && (
         <div className="scrim z-40 flex items-center justify-center p-3" onClick={() => setToolsOpen(false)}>
           <div
@@ -2686,6 +3304,59 @@ export function WorkspacePage({ user }: { user: User }) {
         />
       )}
 
+      {/* 选中段改写：对照原文/候选，只有「采用」才替换选区 */}
+      {rwOpen && (
+        <SelectionRewritePanel
+          mode={rwMode}
+          onMode={changeRewriteMode}
+          selected={rwSelected}
+          candidate={rwCandidate}
+          instruction={rwInstruction}
+          onInstruction={setRwInstruction}
+          onRun={() => void runSelectionRewrite(rwMode, rwSelected, rwStart, rwEnd, rwInstruction)}
+          onApply={applySelectionRewrite}
+          onClose={() => setRwOpen(false)}
+          running={rwRunning}
+          error={rwError}
+        />
+      )}
+
+      {/* 选区改写后的应用内撤回（Ctrl+Z 在受控 textarea 下不可靠） */}
+      {rewriteUndo && (
+        <div className="fixed bottom-12 right-4 z-[65] flex items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-xs text-ink-2 shadow-lg">
+          已替换选区，改动未保存
+          <button className="text-accent underline underline-offset-2" onClick={undoSelectionRewrite}>
+            撤回
+          </button>
+          <button className="text-ink-3 hover:text-ink" onClick={() => setRewriteUndo(null)} aria-label="关闭">
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* AI 审稿：三类只读，点条目定位正文；不改正文 */}
+      {aiReviewOpen && (
+        <ReviewPanel
+          items={aiReviewItems}
+          activeIdx={aiReviewActive}
+          cats={aiReviewCats}
+          onToggleCat={toggleReviewCat}
+          onShowAll={() => {
+            setAiReviewCats(new Set());
+            setAiReviewActive(null);
+          }}
+          onSelect={selectReviewItem}
+          onRun={() => void runReview()}
+          onClose={() => setAiReviewOpen(false)}
+          running={aiReviewRunning}
+          error={aiReviewError}
+          warning={aiReviewWarning}
+          latency={aiReviewLatency}
+          model={aiReviewModel}
+          chars={text.replace(/\s/g, "").length}
+        />
+      )}
+
       {/* 章头 Aa 排版面板 */}
       {typoOpen && <TypographyPanel onClose={() => setTypoOpen(false)} />}
 
@@ -2715,8 +3386,29 @@ export function WorkspacePage({ user }: { user: User }) {
         />
       )}
 
-      {/* 顶栏「模式」下拉（马良实测 8 项）。
-          能真做的接真（多章/单章/全景沉浸/极简打字/收起底栏/编辑提醒/展开底部分析），
+      {/* 侧栏「存储说明」浮层：正文、备份、回滚三条，顶栏 msg 装不下 */}
+      {storageTip && (
+        <>
+          <div className="fixed inset-0 z-[68]" onClick={() => setStorageTip(null)} />
+          <div
+            className="menu-pop fixed z-[70] w-[300px] max-w-[calc(100vw-24px)] px-3 py-2.5 text-xs leading-relaxed text-ink-2"
+            style={{ left: Math.max(12, Math.min(storageTip.x, window.innerWidth - 312)), top: storageTip.y }}
+            role="dialog"
+            aria-label="存储说明"
+          >
+            <EscToClose onClose={() => setStorageTip(null)} selfSelector=".menu-pop" />
+            <p className="ph-emboss pb-1.5">存储说明</p>
+            <p className="pb-1.5">
+              正文存 <span className="mono-num text-ink">chapters/第NN章.md</span>，文件即真源；索引只记章号与状态。
+            </p>
+            <p className="pb-1.5">保存时自动留一份 .bak 版本，章节菜单 →「版本历史 / 恢复」可回滚。</p>
+            <p>顶栏备份按钮可整书打包 / 恢复；删除的章节进「章节回收站」，可一键恢复。</p>
+          </div>
+        </>
+      )}
+
+      {/* 顶栏「模式」下拉（旧稿实测 6 项）。
+          能真做的接真（全景沉浸/极简打字/收起底栏/编辑提醒/写作分析），
           只有「提醒微动效」保留 disabled：动效依赖标注层，单独做只是无意义的闪烁。 */}
       {modeMenu && (
         <>
@@ -2731,14 +3423,12 @@ export function WorkspacePage({ user }: { user: User }) {
             <p className="ph-emboss px-2.5 pb-1 pt-1">写作模式</p>
             {(
               [
-                ["多章编辑", "目录里一次选多章批量导出/删除", "multi", false],
-                ["单章切换", "回到单章写作", "switch-one", false],
                 ["全景沉浸", "只留正文，Esc 退出", "immersive", false],
                 ["极简打字", "收起左右栏，专心写", "focus", false],
                 ["收起整个底栏", "底栏让给正文", "hide-bottom", false],
                 ["编辑提醒 / 显示提醒与标注", "正文上方挂提醒条：超长段/重复词/AI味词", "notes", false],
                 ["提醒微动效", "依赖正文标注层，当前只提供提醒条", null, true],
-                ["展开底部分析", "打开写作诊断面板", "analysis", false],
+                ["写作分析", "打开节奏/排版/合规分析面板", "analysis", false],
               ] as [string, string, string | null, boolean][]
             ).map(([label, tip, act, disabled]) => (
               <button
@@ -2748,14 +3438,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 title={disabled ? tip : undefined}
                 onClick={() => {
                   if (disabled || !act) return;
-                  if (act === "multi") {
-                    setMultiMode(true);
-                    setMode("write");
-                    setVolOpen(true);
-                  } else if (act === "switch-one") {
-                    setImmersive(false);
-                    setMode("write");
-                  } else if (act === "immersive") {
+                  if (act === "immersive") {
                     setImmersive(true);
                   } else if (act === "focus") {
                     setMode(mode === "focus" ? "write" : "focus");
@@ -2764,7 +3447,8 @@ export function WorkspacePage({ user }: { user: User }) {
                   } else if (act === "notes") {
                     setNotesOpen((v) => !v);
                   } else if (act === "analysis") {
-                    setGenPanelOpen(true);
+                    setGenPanelOpen(false);
+                    setPolishTab("rhythm");
                   }
                   setModeMenu(null);
                 }}
@@ -2773,8 +3457,6 @@ export function WorkspacePage({ user }: { user: User }) {
                 <span className="flex-1">{label}</span>
                 {disabled ? (
                   <span className="shrink-0 text-[10px] text-ink-3">未接入</span>
-                ) : act === "multi" && multiMode ? (
-                  <span className="text-accent">✓</span>
                 ) : act === "immersive" && immersive ? (
                   <span className="text-accent">✓</span>
                 ) : act === "focus" && mode === "focus" ? (
@@ -2790,7 +3472,7 @@ export function WorkspacePage({ user }: { user: User }) {
         </>
       )}
 
-      {/* 操作菜单（规格：马良目录侧栏拆解.md） */}
+      {/* 操作菜单（规格：旧稿目录侧栏规格） */}
       <ContextMenu
         open={menu !== null}
         x={menu?.x ?? 0}
@@ -2807,3 +3489,4 @@ export function WorkspacePage({ user }: { user: User }) {
     </div>
   );
 }
+

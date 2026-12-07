@@ -14,7 +14,7 @@ import {
 } from "@/features/workspace/editorPrefs";
 
 /**
- * 编辑器设置面板（马良 9 分类里的「编辑器设置」）。
+ * 编辑器设置面板（旧稿 9 分类里的「编辑器设置」）。
  *
  * 三组：排版 / 显示 / 保存。全部落到 editorPrefs 单一真源，改完立刻生效。
  *

@@ -38,11 +38,16 @@ def _slug(name: str) -> str:
 class BookIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     genre: str = Field(default="", max_length=64)
+    # P2-02：风格（可选）/ 目标总字数（可选，0=未设；ge=0 拒绝负数）
+    style: str = Field(default="", max_length=128)
+    target_words: int = Field(default=0, ge=0)
 
 
 class BookPatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     genre: str | None = Field(default=None, max_length=64)
+    style: str | None = Field(default=None, max_length=128)
+    target_words: int | None = Field(default=None, ge=0)
     phase: str | None = Field(default=None, max_length=32)
     flow: str | None = Field(default=None, max_length=32)
 
@@ -53,6 +58,8 @@ def _book_dict(b: Book) -> dict:
         "slug": b.slug,
         "name": b.name,
         "genre": b.genre,
+        "style": b.style,
+        "target_words": b.target_words,
         "phase": b.phase,
         "flow": b.flow,
         "content_root": b.content_root,
@@ -102,7 +109,10 @@ async def create_book(
     for sub in ("chapters", "outlines", "canon", "materials"):
         (root / sub).mkdir(exist_ok=True)
 
-    book = Book(owner_id=user.id, slug=slug, name=body.name, genre=body.genre, content_root=str(root))
+    book = Book(
+        owner_id=user.id, slug=slug, name=body.name, genre=body.genre,
+        style=body.style, target_words=body.target_words, content_root=str(root),
+    )
     session.add(book)
     await session.commit()
     await session.refresh(book)
@@ -319,7 +329,7 @@ async def patch_book(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     book = await _own_book(book_id, user, session)
-    for field in ("name", "genre", "phase", "flow"):
+    for field in ("name", "genre", "style", "target_words", "phase", "flow"):
         val = getattr(body, field)
         if val is not None:
             setattr(book, field, val)

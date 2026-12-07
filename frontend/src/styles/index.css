@@ -15,7 +15,7 @@
       这样组件类能压住零散的 bg-white / rounded-md，而不需要 !important。
       Tailwind 的 `!` 前缀工具类仍然最高优先，留给个别需要现场覆盖的地方。
 
-   密度：所有尺寸 token 用 clamp 跟视口走。1440 保持马良几何（不回退），
+   密度：所有尺寸 token 用 clamp 跟视口走。1440 保持旧稿几何（不回退），
    1920 起逐步放大，2560 达到「chrome 主字号 14 / 控件 34–44」的目标。
    ========================================================================= */
 
@@ -413,7 +413,7 @@ body[data-width-cap="1"] .reading-area {
   color: rgb(var(--accent));
 }
 
-/* 章头动作钮：马良 32/11/r5 —— 基线不动，字号随视口长到 13.5 */
+/* 章头动作钮：旧稿 32/11/r5 —— 基线不动，字号随视口长到 13.5 */
 .abtn {
   display: inline-flex;
   align-items: center;
@@ -467,6 +467,39 @@ body[data-width-cap="1"] .reading-area {
 .bbtn:disabled {
   opacity: 0.38;
   cursor: not-allowed;
+}
+
+/* 左栏工具行：按侧栏宽度均分，禁止这一行顶出侧栏。
+   243px 侧栏（1264 默认）只留图标；拖到 316px 以上恢复“排序/新建/档案”文字。
+   316 是算出来的：26(内边距+间距) + 1.25fr 分到 49px 时才放得下「图标13+gap4+文字24+内边距8」，
+   再窄就只剩图标被 flex 压扁成一条，比不显示文字更难看。 */
+.sidebar-tools {
+  display: grid;
+  grid-template-columns: 1.25fr 1.25fr 1.25fr 1fr 1fr 1fr;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 10px;
+}
+.sidebar-tools .lbtn,
+.sidebar-tools .tool-btn {
+  width: 100%;
+  min-width: 0;
+}
+/* 图标不参与收缩：文字显隐只由上面的宽度阈值决定，图标永远是正方形 */
+.sidebar-tools .lbtn > svg,
+.sidebar-tools .tool-btn > svg {
+  flex-shrink: 0;
+}
+.sidebar-tools .lbtn {
+  justify-content: center;
+  padding-inline: 4px;
+}
+.sidebar-tools .tool-btn {
+  justify-content: center;
+}
+.sidebar-tools .sidebar-tools-sep {
+  box-shadow: inset 1px 0 0 rgb(var(--line));
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
 }
 
 /* 左栏行内小工具 */

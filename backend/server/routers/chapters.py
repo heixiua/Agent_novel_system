@@ -561,10 +561,14 @@ async def restore_chapter_version(
     bak = path.parent / name
     if not bak.is_file():
         raise HTTPException(status_code=404, detail="备份不存在")
+    # P2-06：空备份直接拒绝，绝不把空正文写进章节
+    if bak.stat().st_size == 0:
+        raise HTTPException(status_code=400, detail="备份为空，无法恢复")
 
     text = bak.read_text(encoding="utf-8")
-    # 恢复前把当前版本也备份
-    if path.is_file():
+    # 恢复前把当前版本也备份（与 adopt / 保存路径同口径：空文件不备份，
+    # 0 字节 .bak 没有信息量）。
+    if path.is_file() and path.stat().st_size > 0:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
         path.with_name(f"{path.stem}.{ts}{path.suffix}.bak").write_bytes(path.read_bytes())
     # 原子替换

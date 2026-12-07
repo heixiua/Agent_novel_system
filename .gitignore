@@ -14,6 +14,7 @@ build/
 
 # 运行时数据
 storage/
+storage/logs/
 *.db
 *.db-shm
 *.db-wal
@@ -100,3 +101,11 @@ _poc_exe/_old/
 _ui_rework_20261204/artifacts3/
 _ui_rework_20261204/install_test*/
 _ui_rework_20261204/交付_20261204/截图_第三轮/
+
+# 临时过程产物（默认可清理）
+temp/
+
+# 验收证据（本地保留，不入库）
+_e2e_beta_*/
+_e2e_*/
+_r3_shot/

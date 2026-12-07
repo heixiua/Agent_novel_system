@@ -18,7 +18,10 @@ except Exception:
     pass
 
 E = Path(__file__).resolve().parents[2]
-BOOKS = E.parent / "02_书库"
+if str(E) not in sys.path:
+    sys.path.insert(0, str(E))
+from paths import PATHS  # noqa: E402
+BOOKS = PATHS.library
 REQUIRED = {"A": ["name", "tier", "span", "voice", "trigger", "debut", "want", "fear", "wont", "arc"],
             "B": ["name", "tier", "span", "voice", "trigger", "debut"],
             "C": ["name", "tier", "span"]}

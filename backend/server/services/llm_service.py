@@ -699,13 +699,62 @@ def strip_code_fence(text: str) -> str:
     return (m.group(1) if m else t).strip()
 
 
+def _repair_smart_quote_values(text: str) -> str:
+    """把模型把 JSON 字符串边界写成中文弯引号的常见畸形修回 ASCII。
+
+    只处理“键: “值””整行形态，值内部的弯引号保持原样（它们不是 JSON 边界）。
+    典型：`"quote": “我要搬鱼。”沈砚说，“筐太重了。”`
+    """
+    out: list[str] = []
+    pat = re.compile(r'^(\s*"(?:[^"\\]|\\.)*"\s*:\s*)“(.+)”(\s*[,}]?\s*)$')
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        m = pat.match(line)
+        if not m:
+            out.append(line)
+            continue
+        inner = m.group(2).replace('"', '\\"')
+        suffix = m.group(3)
+        if not suffix.strip():
+            # 原模型经常漏掉字符串后的逗号；只有下一行还是键时才补，避免尾逗号。
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            if j < len(lines) and re.match(r'\s*"', lines[j]):
+                suffix = ","
+        out.append(f'{m.group(1)}"{inner}"{suffix}')
+    return "\n".join(out)
+
+
+def _repair_unclosed_json_lines(text: str) -> str:
+    """模型经常在长句 why/fix 末尾漏掉 ASCII 引号/逗号；按行补齐。"""
+    lines = text.splitlines()
+    out: list[str] = []
+    key_re = re.compile(r'^\s*"(?:[^"\\]|\\.)*"\s*:')
+    for i, line in enumerate(lines):
+        if key_re.match(line) and line.count('"') % 2 == 1:
+            line += '"'
+        if key_re.match(line) and not line.rstrip().endswith((",", "}")):
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            if j < len(lines) and re.match(r'\s*"(?:[^"\\]|\\.)*"\s*:', lines[j]):
+                line = line.rstrip() + ","
+        out.append(line)
+    return "\n".join(out)
+
+
 def parse_json_loose(text: str) -> Any:
     """宽容解析模型返回的 JSON（剥 fence → 直接 loads → 抓第一个完整 JSON 值）。
 
     同时支持 **对象 `{...}` 和数组 `[...]`**（2026-11-30 修：原来只抓花括号，
     导致关系抽取返回数组时解析成 None）。
+    2026-12-07：修模型用中文弯引号当 JSON 字符串边界（Agnes 实测会把
+    `"quote": “原文”` 写成非法 JSON，导致整章质检被判 failed）。
     """
     t = strip_code_fence(text)
+    t = _repair_smart_quote_values(t)
+    t = _repair_unclosed_json_lines(t)
     try:
         return json.loads(t)
     except json.JSONDecodeError:
@@ -796,33 +845,168 @@ def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
     }
 
 
+def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = "",
+                   cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """按质检 P1 修稿（自动修复循环用）。
+
+    只修 issues 指出的硬伤，输出完整修订稿；不新增剧情。失败返回 ok=False，
+    由调用方决定保留上一稿还是标记 needs_attention。
+    """
+    from server.prompting.registry import get_prompt
+
+    parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
+
+    def pick(*keys: str) -> str:
+        for k in keys:
+            for label, text in parts.items():
+                if k in label and text.strip():
+                    return text
+        return "（无）"
+
+    lines = []
+    for i, it in enumerate(issues[:20], 1):
+        if not isinstance(it, dict):
+            continue
+        quote = str(it.get("quote") or "").strip()
+        why = str(it.get("why") or it.get("detail") or "").strip()
+        fix = str(it.get("fix") or "").strip()
+        typ = str(it.get("type") or it.get("kind") or "问题").strip()
+        lines.append(f"{i}. [{typ}] 原文：{quote[:80]}｜原因：{why[:120]}｜改法：{fix[:120]}")
+    issues_text = "\n".join(lines) or "（质检未给出可读条目，按硬约束自查）"
+
+    prompt = get_prompt("chapter_repair").render(
+        outline_card=pick("章纲卡"),
+        draft_text=draft_text[:24000],
+        issues=issues_text,
+        hard_rules=pick("口径表"),
+    )
+    r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
+              cancel_check=cancel_check)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error") or "修稿失败",
+                "cancelled": bool(r.get("cancelled"))}
+    text = strip_code_fence((r.get("text") or "").strip())
+    return {
+        "ok": bool(text),
+        "text": text,
+        "model": r.get("model"),
+        "tier": r.get("tier_used"),
+        "prompt_tokens": r.get("prompt_tokens"),
+        "completion_tokens": r.get("completion_tokens"),
+        "error": "" if text else "修稿返回空文本",
+    }
+
+
+# ---- P2-1：质检返回文本的结论化清洗（确定性代码闭环，不靠 prompt 自觉）----
+
+_QC_TEXT_LIMIT = 300  # why/fix/summary 硬上限（Python len 计，含标点）
+_QC_FALLBACK = "未给出可读结论"
+
+# 元话语审视类强动词。必须“代词 + 可选状语 + 本类动词”整组命中才算元话语，
+# 否则像“我们走进档案馆”这种正文主语句不许误删。
+# 裸“看”不在强动词表内：“看到/看见/看清”是正文组合，会被误吃成残句；
+# 裸“看”只在带量词(+短宾语)、或带短宾语且后接冒号/句末时才算元话语（见 _QC_META_KAN）。
+_QC_META_VERBS = (
+    "重读", "复读", "回看", "回溯", "对照", "核对", "查看", "考量", "推敲",
+    "审视", "检查", "看看", "梳理", "确认", "分析", "判断", "想想", "想",
+)
+_QC_META_ADVERBS = ("先", "再", "重新", "仔细", "来", "一起", "需要", "应该", "可以", "要", "又", "应当")
+# 裸“看”的元话语形态：
+#   1) 看+量词(一遍/一下…) [+短宾语]，宾语后可接冒号/句末/逗号；
+#   2) 看+短宾语(章纲/原文)，只认冒号/句末（逗号留给正文，防“看到…”被误吃）。
+_QC_META_KAN = (
+    r"看(?:一遍|一下|一番|一回|几次)[^\s，,。：:！？!?；;]{0,6}"
+    r"(?:[：:]|(?=[，,。！？!?；;\s]*$)|(?=[，,]))"
+    r"|看[^\s，,。：:！？!?；;]{0,6}(?:[：:]|(?=[，,。！？!?；;\s]*$))"
+)
+_QC_META_RE = re.compile(
+    r"(?:让我们|让我|我们|我)"
+    r"(?:" + "|".join(_QC_META_ADVERBS) + r")*"
+    r"(?:"
+    + "|".join(sorted(_QC_META_VERBS, key=len, reverse=True))
+    + r"|" + _QC_META_KAN
+    + r")"
+    r"(?:一遍|一下|一番|一回|几次)?"
+    r"(?:[^\s，,。：:]{0,6}(?:[：:]|(?=[。！？!?；;\s]*$)))"
+    r"?"
+    r"\s*[：:，,。]?\s*"
+)
+_QC_LEAD_PHRASES = ("实际上", "事实上", "等等", "说白了", "老实说")
+_QC_LEAD_RE = re.compile(r"(?:" + "|".join(_QC_LEAD_PHRASES) + r")\s*[，,：:]?\s*")
+_QC_OPEN_RE = re.compile(r"^(?:嗯+|呃+|好的?|okay|ok)\s*[，,。：:]\s*", re.I)
+_QC_CONNECTOR_RE = re.compile(r"^(?:首先|接下来|然后|不过|但是|然而)\s*[，,：:]?\s*")
+_QC_CONCLUSION_LEADS = ("修正思路", "结论", "判定", "核心", "问题")
+# 连接标点（句首/句尾可剥）；终结符 。！？ 属结论句本身，必须保留
+_QC_CONNECTOR_CHARS = " ，,、；;：:"
+_QC_TERMINAL_CHARS = "。！？!?"
+_QC_ALL_STRIP = _QC_CONNECTOR_CHARS + _QC_TERMINAL_CHARS
+_QC_SENTENCE_RE = re.compile(r"(?<=[。！？!?；;])")
+_QC_BOUNDARY_RE = re.compile(r"(?<=[，、；;：:。！？!?])")
+
+
+def _strip_qc_meta(sentence: str) -> str:
+    """去掉单句内的元话语前缀/插入语，保留其后的事实结论与句末终结符。"""
+    s = sentence
+    for _ in range(3):
+        n = _QC_META_RE.sub("", s)
+        n = _QC_LEAD_RE.sub("", n)
+        n = _QC_CONNECTOR_RE.sub("", n)
+        n = re.sub(r"\s+", " ", n).strip(_QC_CONNECTOR_CHARS)
+        if n == s:
+            break
+        s = n
+    return s
+
+
+def _truncate_qc(text: str, limit: int = _QC_TEXT_LIMIT) -> str:
+    """按标点边界截到 ≤limit；不切半句，不以连接标点结尾；句末终结符保留。"""
+    if len(text) <= limit:
+        return text
+    parts = _QC_BOUNDARY_RE.split(text)
+    out = ""
+    for part in parts:
+        if len(out) + len(part) <= limit:
+            out += part
+        else:
+            break
+    out = out.rstrip(_QC_CONNECTOR_CHARS)
+    if not out:
+        out = text[:limit].rstrip(_QC_CONNECTOR_CHARS)
+    if len(out) < len(text) and not out.endswith(_QC_TERMINAL_CHARS) and len(out) + 1 <= limit:
+        out += "…"
+    return out
+
+
 def _clean_qc_text(text: Any) -> str:
     """把质检模型的自言自语收敛成结论化说明（P2-1）。
 
-    模型偶尔违反“只输出 JSON”的约束，在 why/summary 里写“让我们重新审视…”
-    “实际上…”等推理过程。UI 只该看到结论，不应该把推理过程当问题说明。
-    这里做确定性清洗（不依赖 prompt 自觉）：去掉元话语前缀/插入语，保留其后
-    真正的判断；清洗后为空则给中性兜底，绝不把原文重新塞回去。
+    模型偶尔违反“只输出 JSON”的约束，在 why/fix/summary 里写“让我们重新审视…”
+    “实际上…”等整段推理。UI 只该看到结论：这里确定性地去掉元话语，优先取结论句，
+    硬上限 300 字符；清洗后为空给中性兜底，绝不把原文塞回去。
     """
     s = re.sub(r"\s+", " ", str(text or "")).strip()
     if not s:
         return ""
-    # 句首语气词/口头禅
-    s = re.sub(r"^(?:嗯+|呃+|好的?|okay|ok)\s*[，,。：:]\s*", "", s, flags=re.I)
-    # 元话语 + 审视动词（可带“重新/再/先/一起”等状语）
-    s = re.sub(
-        r"(?:让我们|让我|我们|我)"
-        r"(?:先|再|重新|仔细|来|一起|需要|应该|可以|要)?"
-        r"(?:审视|检查|看看|看|梳理|确认|分析|判断|想|想想)"
-        r"\s*[：:，,。]?\s*",
-        "",
-        s,
-    )
-    # 转折/口头禅；只去标记本身，保留后面的事实结论
-    s = re.sub(r"(?:实际上|事实上|等等|说白了|老实说)\s*[，,：:]?\s*", "", s)
-    s = re.sub(r"^(?:首先|接下来|然后|不过|但是|然而)\s*[，,：:]\s*", "", s)
-    s = re.sub(r"\s+", " ", s).strip(" ，,；;")
-    return s or "未给出可读结论"
+    s = _QC_OPEN_RE.sub("", s)
+
+    sentences = [_strip_qc_meta(x) for x in _QC_SENTENCE_RE.split(s)]
+    sentences = [x for x in sentences if x.strip(_QC_ALL_STRIP)]
+    if not sentences:
+        return _QC_FALLBACK
+
+    # 优先取结论引导词所在句；否则取末尾完整结论句（推理链最后一句通常是结论）
+    picked = ""
+    for sent in reversed(sentences):
+        if sent.startswith(_QC_CONCLUSION_LEADS):
+            picked = sent
+            break
+    if not picked:
+        picked = sentences[-1]
+
+    picked = _strip_qc_meta(picked)
+    picked = _truncate_qc(picked)
+    picked = picked.strip(_QC_CONNECTOR_CHARS)
+    return picked or _QC_FALLBACK
 
 
 def _clean_qc_issue(issue: Any) -> Any:
@@ -889,7 +1073,7 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
     }
 
 
-# ---- 定向续写（光标级 + 多候选，借鉴 AI-Novel + 马良创作交接）----
+# ---- 定向续写（光标级 + 多候选，借鉴 AI-Novel + 旧稿创作交接）----
 
 CONTINUE_INTENTS: dict[str, str] = {
     "continue": "继续写下一段：顺着当前场景自然往下推进，保持节奏。",
@@ -898,7 +1082,7 @@ CONTINUE_INTENTS: dict[str, str] = {
     "description": "描写：聚焦环境、物件、身体感知的细节，动作要可感知。",
     "inner_thought": "内心：写人物的判断、盘算与认知翻层，不写成空泛抒情。",
     "conflict": "冲突：引入或升级对抗、阻力与危机感，推进矛盾。",
-    # 兼容马良 creativeHandoff 的语义
+    # 兼容旧稿 creativeHandoff 的语义
     "continue_scene": "继续当前场景：顺着当前场景自然往下推进。",
     "reuse_clue": "回收旧线索：优先考虑伏笔，让一条已埋的线索在此处派上用场。",
     "opponent_move": "对手下一步：从对手/阻力一方的视角推进，写他的动作与打算。",

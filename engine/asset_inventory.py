@@ -8,10 +8,10 @@
   ③ 临时/备份区清单（99_临时 与 98_归档 各子区文件数/体积）
   ④ 两书注入件数核对（CTX_FILES 各岗件数 + 缺/薄）
 
-接进 scheduler --audit-all：每轮出一份，写到 06_日志/asset_inventory_YYYYMMDD.md。
+接进 scheduler --audit-all：每轮出一份，写到运行日志目录/asset_inventory_YYYYMMDD.md。
 CLI:
   python asset_inventory.py                 # 打印到 stdout
-  python asset_inventory.py --save          # 另存 06_日志/asset_inventory_YYYYMMDD.md
+  python asset_inventory.py --save          # 另存运行日志目录/asset_inventory_YYYYMMDD.md
   python asset_inventory.py --json          # JSON 输出
 """
 from __future__ import annotations
@@ -27,12 +27,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent
 CHECKS = HERE / "gates" / "checks"
-BOOKS = ENGINE / "02_书库"
-CONFIG = ENGINE / "03_配置" / "books.json"
-LOGDIR = ENGINE / "06_日志"
 
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(CHECKS))
+
+from paths import PATHS, log_dir  # noqa: E402
+
+# 书库/配置走 paths 唯一出口（旧布局已迁移到 library/ 与 engine/config/）
+BOOKS = PATHS.library
+CONFIG = PATHS.books_json
+
+# 运行日志目录：MOAN_LOG_DIR > DATA_DIR/logs > storage/logs（见 paths.log_dir）
+LOGDIR = log_dir()
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -202,7 +208,7 @@ def fmt(rep: dict) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="资产盘点：py分类/孤儿/临时区/注入件数")
-    ap.add_argument("--save", action="store_true", help="另存 06_日志/asset_inventory_YYYYMMDD.md")
+    ap.add_argument("--save", action="store_true", help="另存运行日志目录/asset_inventory_YYYYMMDD.md")
     ap.add_argument("--json", action="store_true", help="JSON 输出")
     a = ap.parse_args()
     rep = build_report()
