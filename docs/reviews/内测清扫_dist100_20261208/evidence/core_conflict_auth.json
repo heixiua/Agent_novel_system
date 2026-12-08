@@ -1,0 +1,28 @@
+[
+  {
+    "key": "A5.two_window_conflict",
+    "status": "PASS",
+    "detail": {
+      "first_save": 200,
+      "stale_save": 409,
+      "stale_detail": "{\"detail\":\"这一章已被其它窗口修改过（版本不一致）。请刷新后再改，否则你的修改会覆盖掉别人的内容。\"}",
+      "restore": 200
+    },
+    "evidence": "",
+    "at": "2026-12-08T13:33:30"
+  },
+  {
+    "key": "A7.unauth_and_idor",
+    "status": "PASS",
+    "detail": {
+      "anon_books": 401,
+      "other_user_book": 404,
+      "other_user_chapter": 404,
+      "other_user_delete": 404,
+      "other_user": "audit_other_1796708010",
+      "detail": "{\"detail\":\"小说不存在\"}"
+    },
+    "evidence": "",
+    "at": "2026-12-08T13:33:31"
+  }
+]

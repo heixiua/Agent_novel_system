@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
+import { appConfirm, appPrompt } from "@/features/ui/appDialogs";
 import { IconClose, IconGear } from "@/components/icons";
 import { EscToClose } from "@/components/ui/EscToClose";
 
@@ -151,7 +152,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   }
 
   async function removeCustomModel(provider: string, model: string) {
-    if (!window.confirm(`删除自定义模型 ${model}？`)) return;
+    if (!(await appConfirm(`删除自定义模型 ${model}？`, {
+      title: "删除模型",
+      confirmText: "删除",
+      tone: "danger",
+    }))) return;
     setErr(""); setMsg("");
     try {
       await api.deleteCustomModel(provider, model);
@@ -207,7 +212,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   /** AI 通道：填 Key（cantrust 等免登录平台） */
   async function channelSetKey(ch: { id: string; label: string }) {
-    const key = window.prompt(`${ch.label}：请输入 API Key（ctai_ 开头）`);
+    const key = await appPrompt(`${ch.label}：请输入 API Key（ctai_ 开头）`, "", {
+      title: `${ch.label} API Key`,
+      confirmText: "保存",
+      placeholder: "ctai_…",
+    });
     if (!key) return;
     setWebBusy(`key-${ch.id}`); setErr(""); setMsg("");
     try {

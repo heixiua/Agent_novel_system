@@ -1,0 +1,18 @@
+{
+  "status": "PASS",
+  "url": "http://127.0.0.1:8795/books/a33dacbcc9dc4d54a12c11b4825c7f83",
+  "panel_text": "AI 通道  v0.1.53 · 就绪 0 个账号  用网页版 AI 当生成引擎（不烧 API 额度）。登录一次凭证持久保存，之后不再驱动浏览器。  DeepSeek 未添加 登录 Kimi 未添加 登录 通义千问 未添加 登录 智谱清言 未添加 登录 CanTrustAI 未添加 API 网关，只需填 ctai_ 开头的 Key 填 Key",
+  "has_heading": true,
+  "load_error": false,
+  "cards": {
+    "DeepSeek": true,
+    "Kimi": true,
+    "通义千问": true,
+    "智谱清言": true,
+    "CanTrustAI": true
+  },
+  "requests": [
+    "http://127.0.0.1:8795/api/ai-channels-mine"
+  ],
+  "console": []
+}

@@ -180,6 +180,19 @@ Replicate_anything/
 
 **2026-11-30 架构升级（用户拍板：自研单页不能交付给别人用）**
 
+**2026-12-08 交付 dist100（一键开书/机检/装配三件）**：
+- 机检闸口 4→8 项：接 `ai_tone` / `character_voice` / `dialogue_wall` / `cliches`；P0 进入 summary 并阻断自动写入；体检路由统一走 `collect_issues`（番茄项不再被丢）。
+- 一键开书：世界观改七节（力量/势力/地理/资源/规则/禁忌/切口），另生成结构化图谱 `canon/世界观图谱.json`（realms/rules/factions/forces/locations/relations/resources/entries，数量与 id 引用代码校验）；文件名对齐 `outline_audit`：`总纲_定稿.md` → `卷纲_第1卷.md` → `卷弧_第1卷.md`。
+- 图谱拆三块生成（力量/势力关系/地点资源），单块校验失败只重试该块；避免长 JSON 一次写崩或超时。
+- 装配 7→13 块：补世界观、总纲、卷纲、卷弧、风格范式+正面样本、`canon/clock.md`；旧书 `总纲_第1卷.md` 作总纲兜底，不与卷纲重复喂。
+- P1 阻断自动采纳时，一键开书仍把草稿落成 `chapters/第01章.md`（status=draft），不再留 0 章空书；`check_pass=false` 与 issues 原样回传。
+- `parse_json_loose` 修模型把 `$\le$` / `$\rightarrow$` 写进 JSON 导致的非法转义/CR；`_write_verified` 统一换行后再读回。
+- `canon_sync` 支持 `{"locations":[...]}` 顶层键，设定面板地点不再为 0。
+- 阅读复核已删（dist94），底栏只剩 体检/写作诊断/总字数。
+- 实包验收：`图谱验收-676045` 开书成功，1 章 2143 字（draft），13 块上下文，8 项 gate（P0=1/P1=1/P2=7），图谱 realms5/rules5/factions3/forces4/locations5/relations4/resources4/entries2；旧书《差评要有理有据》13 块 + 8 项同样通过。
+- 后端回归：`250 passed, 1 skipped`。`_poc_exe` 只保留 `dist100` + 当前安装包（31,960,461 字节）。
+- DB-05 复跑（2026-12-08）：dist100 包内前端 23 屏 903 控件（PASS 764 / SKIP 84 / REVIEW 10 / FAIL 20 / ERROR 25，45 条非 PASS 已逐条判定为导航卸载、折叠视觉、代理 502、空态无反馈等，无新增 P0/P1/P2）；布局 16/16、真实拖拽 4/4、品牌 source/dist 均 `hits=0`、包内 exe 启动 health 200；P0=0/P1=0/P2=3，准予进入内测。报告 `docs/reviews/内测清扫_DB-05_dist100_复跑_20261208.md`。
+
 **已完成**：
 - ✅ **backend/ FastAPI 骨架跑通**（E2E 20 项全通过）：JWT鉴权、多用户隔离、文件即真源、落盘读回、路径穿越防护、C89隐藏标记、task step级checkpoint
 - ✅ **目录重排完成**：novel_engine_local→engine/ + library/；workbench→workbench-legacy；_refs 436MB 移出工作区到 `D:\AI sandbox\dsh-sandbox\novel-research\`

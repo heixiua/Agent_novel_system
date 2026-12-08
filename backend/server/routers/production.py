@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
-from lib.models import Book, Chapter, User
+from lib.models import Asset, Book, Chapter, User
 from lib.path_safety import safe_join
 from server.auth import get_current_user
 from server.prompting.registry import get_prompt
@@ -45,6 +45,24 @@ class DraftIn(BaseModel):
 
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def _current_volume(root: Path, chapter: int) -> int:
+    """按 book.json 的 chapters_per_volume 算当前卷；缺文件按 100 章一卷。
+
+    2026-12-08：装配要按章取对应卷纲/卷弧，不能再固定读第 1 卷。
+    """
+    meta = _read(root / "outlines" / "00_元数据" / "book.json")
+    cpv = 0
+    if meta.strip():
+        try:
+            data = json.loads(meta)
+            cpv = int(data.get("chapters_per_volume") or 0)
+        except Exception:  # noqa: BLE001
+            cpv = 0
+    if cpv <= 0:
+        cpv = 100
+    return max(1, (int(chapter) - 1) // cpv + 1)
 
 
 def _flat(v: object) -> str:
@@ -264,6 +282,83 @@ async def assemble_context(
     # ⑥ 硬约束（口径表）——新书可未配置，标 optional
     parts.append(_part("口径表（硬约束）", "canon/口径表.md", _read(root / "canon" / "口径表.md"), optional=True))
 
+    # ⑦ 已确认设定（3A 人工勾选入库的 7 类资产；DB 索引即可，不必再扫全 canon）
+    #    只带非人物/非伏笔/非大纲：人物走声纹，伏笔走上面的章节相关伏笔，避免重复喂。
+    #    这是“候选入库 → 下一章生成真的用上”的闭环；没有就 optional_missing，不报错。
+    setting_lines: list[str] = []
+    try:
+        rows = (
+            await session.execute(
+                select(Asset)
+                .where(
+                    Asset.book_id == book_id,
+                    Asset.hidden_from_ai.is_(False),
+                    Asset.kind.in_(("setting", "place", "item", "org", "event", "concept")),
+                )
+                .order_by(Asset.updated_at.desc())
+                .limit(40)
+            )
+        ).scalars().all()
+        for a in rows:
+            summary = _flat(a.summary)[:140]
+            setting_lines.append(f"- [{a.kind}] {a.name}：{summary}")
+    except Exception as e:  # noqa: BLE001
+        _log.warning("装配已确认设定失败：%s", e)
+        setting_lines = []
+    parts.append(
+        _part(
+            "已确认设定（人勾选入库）",
+            "DB assets / canon/<kind>/*.md",
+            "\n".join(setting_lines),
+            optional=True,
+        )
+    )
+
+    # ⑧ 世界观设定（书级真源；0→1 新书七节，旧书可能只有三节，照读）
+    #    之前装配根本没有这一块：写手只拿到 274 字卷纲和 4 行口径表，
+    #    “世界”从未进入上下文——这是第 1 章不像玄幻的直接原因（2026-12-08）。
+    parts.append(
+        _part("世界观设定（世界本身）", "outlines/01_大纲与规划/世界观设定.md",
+              _read(root / "outlines" / "01_大纲与规划" / "世界观设定.md"), optional=True)
+    )
+
+    # ⑨ 总纲（书级）：新书叫 总纲_定稿.md；旧书写的是 总纲_第1卷.md
+    outline_src, outline_txt = "", ""
+    for rel in ("outlines/01_大纲与规划/总纲_定稿.md", "outlines/01_大纲与规划/总纲_第1卷.md"):
+        txt = _read(root / rel)
+        if txt.strip():
+            outline_src, outline_txt = rel, txt
+            break
+    parts.append(_part("总纲（书级卖点/冲突引擎/主角弧）", outline_src or "outlines/01_大纲与规划/总纲_定稿.md",
+                       outline_txt, optional=True))
+
+    # ⑩ 卷纲 / ⑪ 卷弧（按当前章算卷，缺 chapters_per_volume 按 100 章一卷）
+    volume = _current_volume(root, number)
+    volume_src = f"outlines/01_大纲与规划/卷纲_第{volume}卷.md"
+    volume_txt = _read(root / volume_src)
+    if not volume_txt.strip() and volume == 1 and outline_src.endswith("总纲_第1卷.md"):
+        volume_txt = ""  # 同一份文件不在两块里重复喂，下面标 optional_missing
+    parts.append(_part(f"卷纲（第{volume}卷目标与弧表）", volume_src, volume_txt, optional=True))
+
+    arc_src = f"outlines/01_大纲与规划/卷弧_第{volume}卷.md"
+    parts.append(_part(f"卷弧（第{volume}卷逐情节拍）", arc_src, _read(root / arc_src), optional=True))
+
+    # ⑫ 风格范式 + 正面样本（旧作家岗 18 件里的两件，新管线漏了）
+    style_parts: list[str] = []
+    style_srcs: list[str] = []
+    for rel in ("bible/风格范式.md", "materials/正面样本.md"):
+        txt = _read(root / rel)
+        if txt.strip():
+            style_parts.append(txt.strip())
+            style_srcs.append(rel)
+    style_norm = "\n\n".join(style_parts)
+    parts.append(_part("风格范式与正面样本", " + ".join(style_srcs) or "bible/风格范式.md + materials/正面样本.md",
+                       style_norm, optional=True))
+
+    # ⑬ 时间线/谁知道什么（clock）：旧作家岗必带，防“人物知道了不该知道的事”
+    parts.append(_part("时间线与信息差（clock）", "canon/clock.md",
+                       _read(root / "canon" / "clock.md"), optional=True))
+
     total = sum(p["bytes"] for p in parts)
     missing = [p["label"] for p in parts if p["missing"]]
     optional_missing = [p["label"] for p in parts if p.get("optional_missing")]
@@ -422,8 +517,23 @@ async def adopt_draft(
     ch.md5 = hashlib.md5(text.encode("utf-8")).hexdigest()
     await session.commit()
 
+    # 正文落盘后立刻重建档案并同步资产索引：下一章装配要用
+    # chapter_continuity / chapter_cast / character_state；不刷新的话，
+    # 一键下一章只能退到“上一章开头 600 字”，设定面板也仍是一片 0。
+    archive: dict = {}
+    assets_sync: dict = {}
+    try:
+        from server.services.archive_build_service import build_archive
+        from server.services.canon_sync import sync_assets
 
-    return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number}
+        archive = build_archive(root)
+        assets_sync = await sync_assets(session, book)
+    except Exception as e:  # noqa: BLE001
+        archive = {"ok": False, "error": str(e)[:300]}
+        assets_sync = {"ok": False, "error": str(e)[:300]}
+
+    return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number,
+            "archive": archive, "assets_sync": assets_sync}
 
 # ============ 真实生成（LLM） ============
 
@@ -461,7 +571,7 @@ async def _set_step(
 
 def _register_worker_runners() -> None:
     """把生成任务注册到后台 worker（豆包审查 B-P0：真消费端）。"""
-    from server.services import task_worker
+    from server.services import book_bootstrap_service, task_worker
 
     def _run_generate(payload: dict, hooks) -> dict:
         """后台线程里执行的生成任务：装配 → 生成 → 落盘草稿 → 质检。"""
@@ -469,7 +579,22 @@ def _register_worker_runners() -> None:
 
         return asyncio.run(_async_generate(payload, hooks))
 
+    def _run_bootstrap(payload: dict, hooks) -> dict:
+        """后台线程里执行的一键开书：开书材料 → 第 1 章 → 质检/采纳。"""
+        import asyncio
+
+        return asyncio.run(book_bootstrap_service.run(payload, hooks))
+
     task_worker.register("generate_chapter", _run_generate)
+    task_worker.register("book_bootstrap", _run_bootstrap)
+
+
+def ensure_generation_worker() -> None:
+    """给书库等路由用：确保 worker 和两类 runner 都已注册/启动。"""
+    from server.services import task_worker
+
+    _register_runners_once()
+    task_worker.start_worker()
 
 
 async def _async_generate(payload: dict, hooks) -> dict:
@@ -485,6 +610,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
     idem_key = payload.get("idem_key") or ""
     user_id = payload.get("user_id") or ""
     auto_apply = bool(payload.get("auto_apply"))
+    expand_short = bool(payload.get("expand_short"))
+    auto_card = bool(payload.get("auto_card"))
     try:
         repair_rounds = max(0, min(3, int(payload.get("repair_rounds") or 0)))
     except Exception:
@@ -525,6 +652,27 @@ async def _async_generate(payload: dict, hooks) -> dict:
 
         if hooks.cancelled():
             return _cancel()
+
+        # 1A：一键下一章缺章纲卡时，先在 worker 里补卡并落盘。
+        # 不覆盖已有卡；卡的结构校验/读回都在 chapter_card_service 内。
+        auto_card_info: dict = {"generated": False}
+        if auto_card:
+            from server.services.chapter_card_service import ensure_chapter_card
+
+            auto_card_info = await ensure_chapter_card(book, number, instruction, hooks)
+            if not auto_card_info.get("ok"):
+                if auto_card_info.get("cancelled") or hooks.cancelled():
+                    return _cancel("用户取消（自动章纲卡）")
+                return {
+                    "_failed": True,
+                    "error": str(auto_card_info.get("error") or "自动生成章纲卡失败"),
+                    "auto_card": auto_card_info,
+                }
+            if auto_card_info.get("generated"):
+                hooks.checkpoint({
+                    "chapter": number,
+                    "auto_card": auto_card_info,
+                })
 
         hooks.progress("plan", 10, "装配上下文…")
         ctx = await assemble_context(book_id, number, DEFAULT_BUDGET, user, session)
@@ -579,6 +727,39 @@ async def _async_generate(payload: dict, hooks) -> dict:
         if hooks.cancelled():
             return _cancel_and_cleanup("用户取消（草稿已撤）")
 
+        # 一键开书：首稿低于 2200 字时只扩写一轮；扩写稿必须重新走
+        # LLM 质检 + 机检，质量不合格就不自动采纳，不用短稿凑“完成”。
+        expand_history: list[dict] = []
+        expand_target = 2200
+        if expand_short and words < expand_target:
+            if hooks.cancelled():
+                return _cancel_and_cleanup("用户取消（扩写前）")
+            hooks.progress("draft", 76, f"字数不足：{words}，扩写中…")
+            before_words = words
+            exp = llm_service.expand_chapter(
+                ctx, text, target_words=expand_target, model=writer_model,
+                cancel_check=hooks.cancelled,
+            )
+            if exp.get("cancelled") or hooks.cancelled():
+                return _cancel_and_cleanup("用户取消（扩写中止）")
+            if exp.get("ok"):
+                exp_text = str(exp.get("text") or "").strip()
+                exp_words = llm_service.word_count(exp_text)
+                if exp_text and exp_words > before_words:
+                    text = exp_text
+                    words = exp_words
+                    expand_history.append({
+                        "ok": True, "before_words": before_words,
+                        "after_words": exp_words, "model": exp.get("model"),
+                    })
+                else:
+                    expand_history.append({"ok": False, "error": "扩写没有增加字数"})
+            else:
+                expand_history.append({"ok": False, "error": exp.get("error") or "扩写失败"})
+            dpayload.update({"text": text, "words": words,
+                             "expand_history": expand_history})
+            draft_path = llm_service.save_draft_file(root, rel, dpayload)
+
         hooks.progress("check", 85, "质检中…")
         if hooks.cancelled():
             return _cancel_and_cleanup("用户取消（质检未开始）")
@@ -588,6 +769,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             return _cancel_and_cleanup("用户取消（质检中止）")
         dpayload["check"] = check
         dpayload["repair_history"] = []
+        dpayload["expand_history"] = expand_history
         draft_path = llm_service.save_draft_file(root, rel, dpayload)
 
         # 自动修复：只修 LLM 质检的 P1；最多 repair_rounds 轮，每轮重新质检。
@@ -646,7 +828,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
             baseline = next((p["text"] for p in ctx.get("parts", [])
                              if p["label"].startswith("文风")), "")
             gates = gate_service.run_all(text=text, task=task_card, book_dir=root,
-                                         book_slug=book.slug, baseline=baseline)
+                                         book_slug=book.slug, baseline=baseline,
+                                         chapter=number)
             if hooks.cancelled():
                 return _cancel_and_cleanup("用户取消（机检后）")
             dpayload["gates"] = gates
@@ -661,10 +844,14 @@ async def _async_generate(payload: dict, hooks) -> dict:
         # 草稿保留待人工复核；只有“两条轨道都无 P1”才自动写入。
         # 写入前再查一次目标章，防并发覆盖。
         machine_p1, machine_p2 = gate_service.count_gate_levels(gates)
+        machine_p0 = gate_service.count_gate_p0(gates)
         # 机检本身失败/不可用也必须阻断自动写入：不能把“没跑起来”当成“没问题”。
         machine_failed = not bool(gates.get("ok"))
         p1_remaining = 0 if (check.get("ok") and check.get("pass")) else int(check.get("p1_count") or 0)
-        needs_attention = (not check.get("ok")) or bool(p1_remaining) or bool(machine_p1) or machine_failed
+        length_short = bool(expand_short and words < expand_target)
+        needs_attention = ((not check.get("ok")) or bool(p1_remaining)
+                           or bool(machine_p0) or bool(machine_p1)
+                           or machine_failed or length_short)
         auto_adopted = False
         adopted_to = ""
         auto_apply_blocked = bool(auto_apply and needs_attention)
@@ -706,6 +893,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "machine_p2": machine_p2,
             "repair_rounds": repair_rounds,
             "repair_history": repair_history,
+            "expand_history": expand_history,
+            "auto_card": auto_card_info,
             "needs_attention": needs_attention,
             "auto_adopted": auto_adopted,
             "adopted_to": adopted_to,
@@ -713,10 +902,12 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "auto_apply_note": (
                 "质检仍有 P1，草稿已保留，未自动写入正文；请人工复核后再采纳"
                 if auto_apply_blocked and ((not check.get("ok")) or p1_remaining)
-                else ("机检有不可用项/执行失败，草稿已保留，未自动写入正文；请人工复核后再采纳"
-                      if auto_apply_blocked and machine_failed
-                      else ("机检仍有 P1，草稿已保留，未自动写入正文；请人工复核后再采纳"
-                            if auto_apply_blocked else ""))
+                else ("扩写后字数仍低于 2200，草稿已保留，未自动写入正文；请人工复核后再采纳"
+                      if auto_apply_blocked and length_short
+                      else ("机检有不可用项/执行失败，草稿已保留，未自动写入正文；请人工复核后再采纳"
+                            if auto_apply_blocked and machine_failed
+                            else ("机检仍有 P1，草稿已保留，未自动写入正文；请人工复核后再采纳"
+                                  if auto_apply_blocked else "")))
             ),
         }
         if hooks.cancelled():
@@ -729,7 +920,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
 def _register_runners_once() -> None:
     from server.services import task_worker
 
-    if "generate_chapter" not in task_worker.status()["registered_kinds"]:
+    need = {"generate_chapter", "book_bootstrap"}
+    if need - set(task_worker.status()["registered_kinds"]):
         _register_worker_runners()
 
 
@@ -817,11 +1009,12 @@ async def generate_next_chapter_async(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """一键下一章：定位下一章 → 生成 → 自动修复 → 质检/机检 → 自动写入正文。
+    """一键下一章：定位下一章 → 缺卡先自动补章纲卡 → 生成 → 自动修复 → 质检/机检 → 自动写入正文。
 
     安全边界：
     - 只写“下一章”；下一章已有正文时直接 409，绝不覆盖。
-    - 有章纲卡才写；没有章纲卡且没给指令时，要求先补卡（不生成空壳）。
+    - 没有章纲卡时自动生成并落盘（1A）；已有卡以人的文件为准，不覆盖。
+    - 首稿低于 2200 字自动扩写一次（2A），扩写后仍要重新质检/机检。
     - 自动写入走 adopt_draft 同一套备份/读回逻辑；写入前会再检查一次。
     """
     from server.services import task_worker
@@ -853,18 +1046,11 @@ async def generate_next_chapter_async(
                 detail=f"第 {number} 章已经有正文，不能一键覆盖。请先清空/删除这一章，或直接在当前章使用「整章生成」。",
             )
 
-    # 没有章纲卡、也没给指令 → 不生成空壳，直接给可操作提示
-    if not (body.instruction or "").strip():
-        pre = await assemble_context(book_id, number, DEFAULT_BUDGET, user, session)
-        has_card = any(
-            str(p.get("label") or "").startswith("章纲卡") and str(p.get("text") or "").strip()
-            for p in pre.get("parts", [])
-        )
-        if not has_card:
-            raise HTTPException(
-                status_code=400,
-                detail=f"第 {number} 章还没有章纲卡。先补章纲卡再一键下一章；或在生成框里写一句这一章要写什么。",
-            )
+    # 缺章纲卡不再 400：入队后先自动生成卡并落盘（1A）。已有卡一律以人的文件为准。
+    root = Path(book.content_root)
+    from server.services.chapter_card_service import has_chapter_card
+
+    auto_card = not has_chapter_card(root, number)
 
     from server.services import idempotency_service as idem
 
@@ -892,6 +1078,8 @@ async def generate_next_chapter_async(
             "instruction": body.instruction or "",
             "idem_key": idem_key,
             "auto_apply": True,
+            "auto_card": auto_card,
+            "expand_short": True,
             "repair_rounds": body.repair_rounds if body.repair_rounds else 2,
         },
         timeout_s=1200,
@@ -902,8 +1090,15 @@ async def generate_next_chapter_async(
         "ok": True,
         "task_id": r["task_id"],
         "chapter": number,
+        "auto_card": auto_card,
+        "expand_short": True,
         "poll": f"/api/tasks/{r['task_id']}",
-        "note": f"已入队：写第 {number} 章，生成后自动修复并写入正文；可在任务列表取消。",
+        "note": (
+            f"已入队：第 {number} 章缺章纲卡，先用写作模型自动生成并落盘，再写正文；"
+            "生成后自动修复/扩写/质检并写入正文。可在任务列表取消。"
+            if auto_card
+            else f"已入队：写第 {number} 章，生成后自动修复/扩写/质检并写入正文；可在任务列表取消。"
+        ),
     }
 
 
@@ -1038,19 +1233,19 @@ async def generate_chapter_route(
                 task_card = next((p["text"] for p in ctx.get("parts", []) if p["label"].startswith("章纲卡")), "")
                 baseline = next((p["text"] for p in ctx.get("parts", []) if p["label"].startswith("文风")), "")
                 gates = gate_service.run_all(text=text, task=task_card, book_dir=root,
-                                             book_slug=book.slug, baseline=baseline)
+                                             book_slug=book.slug, baseline=baseline,
+                                             chapter=number)
                 payload["gates"] = gates
                 llm_service.save_draft_file(root, rel, payload)
-                gg = gates.get("results", {})
-                pc = gg.get("positive_check", {})
-                pc_items = pc.get("result") if isinstance(pc.get("result"), list) else []
-                p1g = sum(1 for i in pc_items if str(i.get("level", "")).upper() == "P1")
+                gate_items = gate_service.collect_issues(gates)
+                p1g = sum(1 for i in gate_items if i["level"] == "P1")
+                p0g = sum(1 for i in gate_items if i["level"] == "P0")
                 ckpt["gates"] = {
-                    "available": gates.get("all_available"), "p1": p1g,
-                    "items": len(pc_items), "problems": gates.get("problems", []),
+                    "available": gates.get("all_available"), "p1": p1g, "p0": p0g,
+                    "items": len(gate_items), "problems": gates.get("problems", []),
                 }
                 await _set_step(session, tid, "check", 95, ckpt,
-                                f"机检：正判据 {len(pc_items)} 条（P1 {p1g}）"
+                                f"机检：8 项共 {len(gate_items)} 条（P0 {p0g} / P1 {p1g}）"
                                 + (f"，异常：{';'.join(gates.get('problems', []))}" if gates.get("problems") else ""))
             except Exception as e:
                 ckpt["gates"] = {"error": str(e)[:200]}

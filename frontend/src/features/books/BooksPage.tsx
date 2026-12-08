@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/api/client";
 import type { Book, User } from "@/api/types";
 import { ImportPanel } from "@/features/books/ImportPanel";
+import { OneClickPanel } from "@/features/books/OneClickPanel";
 import { IconClose, IconPlus, IconTrash } from "@/components/icons";
 
 type TrashItem = { slug: string; name: string; genre: string; deleted_at: string | null; bytes: number };
@@ -54,6 +55,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   const [confirmDel, setConfirmDel] = useState("");
   const [trashOpen, setTrashOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [oneClickOpen, setOneClickOpen] = useState(false);
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [busy, setBusy] = useState("");
 
@@ -206,9 +208,13 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             <button onClick={() => setImportOpen(true)} className="btn-ghost">
               导入旧稿
             </button>
-            <button onClick={() => setCreating(true)} className="btn-primary">
+            <button onClick={() => setCreating(true)} className="btn-ghost">
               <IconPlus size={15} />
               新建小说
+            </button>
+            <button onClick={() => setOneClickOpen(true)} className="btn-primary">
+              <IconPlus size={15} />
+              一键开书
             </button>
           </div>
         </div>
@@ -472,6 +478,13 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             setImportOpen(false);
             void load();
           }}
+        />
+      )}
+
+      {oneClickOpen && (
+        <OneClickPanel
+          onClose={() => setOneClickOpen(false)}
+          onCreated={(bookId) => navigate(`/books/${bookId}`)}
         />
       )}
     </div>

@@ -1,0 +1,20 @@
+{
+  "port": 8791,
+  "pid": 33824,
+  "health": 200,
+  "version": "0.1.0",
+  "exe_sha256": "F7C0115B49AC474C80B97652C16A27D28E649F72F0C882D4AB79F191462E78ED",
+  "anonymous": {
+    "/api/ai-channels/state": 401,
+    "/api/ai-channels/providers": 401,
+    "/api/ai-channels/v1/models": 401
+  },
+  "real_db": {
+    "path": "%LOCALAPPDATA%/MoAn/app.db",
+    "size": 339968,
+    "mtime": "2026-12-08T05:12:04.1067303+08:00",
+    "sha256": "21E056880AB99E6ED2BCC0519FE2A2EF41F33FF7276430C9F82170617858D2BE",
+    "user_files": 93,
+    "file_list_diff": 0
+  }
+}

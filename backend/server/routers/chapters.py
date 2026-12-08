@@ -832,34 +832,17 @@ async def chapter_gate_run(
     task_card, task_src = _find_task_card(root, number)
     baseline, baseline_src = _style_baseline_text(root)
 
-    r = gate_service.run_all(text=text, task=task_card, book_dir=root, book_slug=book.slug, baseline=baseline)
+    r = gate_service.run_all(text=text, task=task_card, book_dir=root, book_slug=book.slug,
+                             baseline=baseline, chapter=number)
 
-    issues: list[dict] = []
-    p0 = p1 = p2 = 0
-    pc = r["results"].get("positive_check") or {}
-    for i in (pc.get("result") or []) if pc.get("ok") else []:
-        lv = str(i.get("level") or "P2").upper()
-        if lv == "P0":
-            p0 += 1
-        elif lv == "P1":
-            p1 += 1
-        else:
-            p2 += 1
-        issues.append({"level": lv, "kind": str(i.get("kind") or ""), "detail": str(i.get("detail") or ""),
-                       "hint": str(i.get("hint") or ""), "from": "正判据"})
+    # 2026-12-08：统一汇总，不再只读正判据/文风/区间三份输出。
+    # 原来番茄必查跑完被丢掉，ai_tone 等新项更是无处分发。
+    issues = gate_service.collect_issues(r)
+    p0 = sum(1 for i in issues if i["level"] == "P0")
+    p1 = sum(1 for i in issues if i["level"] == "P1")
+    p2 = sum(1 for i in issues if i["level"] == "P2")
     sg = r["results"].get("style_guard") or {}
-    if sg.get("ok"):
-        sg_issues, _b, _a = sg["result"]
-        for i in sg_issues:
-            if "灌水" in str(i.get("kind", "")):
-                continue  # 基准样本与整章长度不同，灌水判据不适用
-            p2 += 1
-            issues.append({"level": "P2", "kind": str(i.get("kind") or ""), "detail": str(i.get("detail") or ""),
-                           "hint": str(i.get("hint") or ""), "from": "文风"})
     wr = r["results"].get("word_range") or {}
-    for d in (wr.get("drift") or []) if wr.get("ok") else []:
-        p2 += 1
-        issues.append({"level": "P2", "kind": "数字区间漂移", "detail": str(d), "hint": "", "from": "区间"})
 
     if p0:
         verdict, verdict_cn = "p0", "不通过（P0）"

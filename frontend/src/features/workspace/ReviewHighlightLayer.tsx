@@ -91,6 +91,12 @@ export function ReviewHighlightLayer({
     if (!ta || !layer) return;
     const cs = getComputedStyle(ta);
     for (const key of COPY_STYLE) layer.style.setProperty(key, cs.getPropertyValue(key));
+    // textarea 有纵向滚动条时，clientWidth 比 offsetWidth 窄一个滚动条；
+    // 高亮层铺满外层容器，必须把这段宽度补到右 padding，否则长段会提前换行、框错行。
+    const borderX =
+      (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const scrollbarW = Math.max(0, ta.offsetWidth - ta.clientWidth - borderX);
+    layer.style.paddingRight = `${(parseFloat(cs.paddingRight) || 0) + scrollbarW}px`;
     layer.style.color = "transparent";
     layer.style.background = "transparent";
     layer.style.setProperty("border-color", "transparent");
@@ -139,12 +145,12 @@ export function ReviewHighlightLayer({
               style={{
                 background: n.color,
                 color: "transparent",
-                borderRadius: 2,
-                textDecoration: "underline",
-                textDecorationColor: n.line,
-                textDecorationThickness: n.strong ? "3px" : "2px",
-                textUnderlineOffset: "3px",
-                boxShadow: n.strong ? `inset 0 -2px 0 ${n.line}` : undefined,
+                borderRadius: 3,
+                // 只画下划线会被误读成“没框住”；这里给完整描边，短句、长段都能看到边界。
+                boxShadow: n.strong ? `0 0 0 2px ${n.line}` : `0 0 0 1.5px ${n.line}`,
+                boxDecorationBreak: "clone",
+                WebkitBoxDecorationBreak: "clone",
+                padding: "2px 0",
               }}
             >
               {n.t}

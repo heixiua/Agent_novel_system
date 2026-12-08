@@ -110,10 +110,47 @@ class NativeApi:
             return False
 
 
+def _single_instance_guard() -> bool:
+    """Windows 单实例锁：避免旧进程未退时再起一个完整应用。
+
+    历史现象：连点两次快捷方式，第二个进程的 uvicorn 抢 8791 失败，
+    但 WebView2 仍去连旧端口，出现白屏 / 0x800700AA resource in use。
+    已有实例时给出明确提示并退出，不再开第二个窗口。
+    """
+    if os.name != "nt":
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    handle = kernel32.CreateMutexW(None, False, "Local\\MoAn.NovelStudio.SingleInstance")
+    if not handle:
+        return True
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        try:
+            ctypes.windll.user32.MessageBoxW(
+                0,
+                "墨案已经在运行。\n请切换到已打开的窗口；如果看不到窗口，先在任务管理器结束 MoAn.exe 再重开。",
+                "墨案",
+                0x40,
+            )
+        except Exception:
+            pass
+        return False
+    # 句柄必须活到进程结束，否则 mutex 会提前释放
+    globals()["_MOAN_MUTEX_HANDLE"] = handle
+    return True
+
+
 def main() -> None:
     import time
     import urllib.request
     import webview
+
+    if not _single_instance_guard():
+        return
 
     print(f"[v3] frozen={FROZEN} MEIPASS={MEIPASS}")
     print(f"[v3] DATA_DIR_NAME={DATA_DIR.name} source={DATA_DIR_SOURCE}")
@@ -148,8 +185,14 @@ def main() -> None:
     #   · 登录 token 没了 → 每次启动都要重登
     #   · 未保存正文的本地草稿没了 → 强杀后没法提示恢复
     # 单机版必须固定 storage_path，让登录态和草稿跨启动保留。
-    webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))
-    print("[v3] 退出")
+    try:
+        webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))
+    finally:
+        # 用户关窗后必须彻底退出：残留的 Python/uvicorn/WebView2 会把
+        # DATA_DIR/webview 锁住，下一次启动就报 0x800700AA 白屏。
+        print("[v3] 退出")
+        sys.stdout.flush()
+        os._exit(0)
 
 
 def run_login_helper(account_id: str) -> None:

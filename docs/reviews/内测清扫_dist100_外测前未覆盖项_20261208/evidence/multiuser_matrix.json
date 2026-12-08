@@ -1,0 +1,864 @@
+{
+  "summary": {
+    "setup": {
+      "A_book": "805762373aad49308a0e3c0fd7c0cb2e",
+      "asset": "733363cfc7934ce48482b841b4f38eec",
+      "sid": "6271ac9741b541dcab6a8a9cb73fbea0",
+      "task": "c95da5dae06a4c7d87a92f59d76cbfea"
+    },
+    "get_checked": 31,
+    "mut_checked": 29,
+    "total_checks": 81,
+    "categories": {
+      "匿名": {
+        "total": 2,
+        "fail": 0
+      },
+      "列表隔离": {
+        "total": 1,
+        "fail": 0
+      },
+      "GET扫描": {
+        "total": 31,
+        "fail": 0
+      },
+      "变更越权": {
+        "total": 29,
+        "fail": 0
+      },
+      "模型接口抽检": {
+        "total": 4,
+        "fail": 0
+      },
+      "状态复核": {
+        "total": 1,
+        "fail": 0
+      },
+      "任务隔离": {
+        "total": 7,
+        "fail": 0
+      },
+      "全局接口": {
+        "total": 5,
+        "fail": 0
+      },
+      "设置隔离": {
+        "total": 1,
+        "fail": 0
+      }
+    },
+    "failures": []
+  },
+  "rows": [
+    {
+      "cat": "匿名",
+      "method": "GET",
+      "path": "/api/books",
+      "actor": "anon",
+      "status": 401,
+      "expect": "401",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "匿名",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e",
+      "actor": "anon",
+      "status": 401,
+      "expect": "401",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "列表隔离",
+      "method": "GET",
+      "path": "/api/books",
+      "actor": "B",
+      "status": 200,
+      "expect": "200且不含A",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/export",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/backup",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/backups",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/backup/download",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=400"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/trash",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/versions",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/export",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/gate-status",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/gate-history",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/canon-preview",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/733363cfc7934ce48482b841b4f38eec",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/733363cfc7934ce48482b841b4f38eec/relations",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines/read",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=404"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines/card",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=404"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines/arc-map",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines/locate",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines/board",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/archive/chapter/1",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/archive/whole",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/archive/character/A%E8%A7%92%E8%89%B2",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=404"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/context",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/drafts",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/drafts/A%E8%A7%92%E8%89%B2",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=404"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions/6271ac9741b541dcab6a8a9cb73fbea0",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "GET扫描",
+      "method": "GET",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions/6271ac9741b541dcab6a8a9cb73fbea0/materials",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": "A=200"
+    },
+    {
+      "cat": "变更越权",
+      "method": "PATCH",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/insert",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "PATCH",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/draft",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/style-baseline",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/style-check",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/gate-run",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1/restore",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/trash/restore",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "DELETE",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/1",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "PATCH",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/733363cfc7934ce48482b841b4f38eec",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "DELETE",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/733363cfc7934ce48482b841b4f38eec",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/733363cfc7934ce48482b841b4f38eec/relations",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "DELETE",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/733363cfc7934ce48482b841b4f38eec/relations/rel_fake",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/assets/sync-canon",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "DELETE",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/outlines",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/archive/rebuild",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "PATCH",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions/6271ac9741b541dcab6a8a9cb73fbea0",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions/6271ac9741b541dcab6a8a9cb73fbea0/messages",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "DELETE",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/sessions/6271ac9741b541dcab6a8a9cb73fbea0",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/messages/msg_x/confirm",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chat/reverts/rev_x/undo",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/restore-backup",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/reindex",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "变更越权",
+      "method": "DELETE",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e",
+      "actor": "B",
+      "status": 404,
+      "expect": "404",
+      "pass": true,
+      "extra": "{\"detail\":\"小说不存在\"}"
+    },
+    {
+      "cat": "模型接口抽检",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/999/review",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "模型接口抽检",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/999/continue",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "模型接口抽检",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/999/generate-async",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "模型接口抽检",
+      "method": "POST",
+      "path": "/api/books/805762373aad49308a0e3c0fd7c0cb2e/chapters/999/draft",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "状态复核",
+      "method": "-",
+      "path": "A book/chapter/assets/chat/outlines",
+      "actor": "A",
+      "status": 0,
+      "expect": "全部一致",
+      "pass": true,
+      "extra": "{\"book_exists\": 200, \"book_name\": \"越权矩阵A-679\", \"chapter_text\": \"这是 A 的正文，B 不\", \"assets\": 1, \"sessions\": 1, \"outlines\": 1, \"chapters\": 1}"
+    },
+    {
+      "cat": "任务隔离",
+      "method": "GET",
+      "path": "/api/tasks",
+      "actor": "B",
+      "status": 200,
+      "expect": "不含A任务",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "任务隔离",
+      "method": "GET",
+      "path": "/api/tasks/c95da5dae06a4c7d87a92f59d76cbfea",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "任务隔离",
+      "method": "PATCH",
+      "path": "/api/tasks/c95da5dae06a4c7d87a92f59d76cbfea",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "任务隔离",
+      "method": "POST",
+      "path": "/api/tasks/c95da5dae06a4c7d87a92f59d76cbfea/cancel",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "任务隔离",
+      "method": "POST",
+      "path": "/api/tasks/c95da5dae06a4c7d87a92f59d76cbfea/resume",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "任务隔离",
+      "method": "POST",
+      "path": "/api/tasks",
+      "actor": "B",
+      "status": 404,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "任务隔离",
+      "method": "POST",
+      "path": "/api/tasks",
+      "actor": "B",
+      "status": 403,
+      "expect": "403/404",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "cat": "全局接口",
+      "method": "GET",
+      "path": "/api/usage/users",
+      "actor": "B",
+      "status": 403,
+      "expect": "403",
+      "pass": true,
+      "extra": "管理员看板"
+    },
+    {
+      "cat": "全局接口",
+      "method": "GET",
+      "path": "/api/usage/summary?scope=all",
+      "actor": "B",
+      "status": 403,
+      "expect": "403",
+      "pass": true,
+      "extra": "全站用量"
+    },
+    {
+      "cat": "全局接口",
+      "method": "GET",
+      "path": "/api/settings",
+      "actor": "B",
+      "status": 200,
+      "expect": "200",
+      "pass": true,
+      "extra": "B 自己设置"
+    },
+    {
+      "cat": "全局接口",
+      "method": "GET",
+      "path": "/api/prompts",
+      "actor": "B",
+      "status": 200,
+      "expect": "200",
+      "pass": true,
+      "extra": "全局提示词只读"
+    },
+    {
+      "cat": "全局接口",
+      "method": "POST",
+      "path": "/api/prompts/reload",
+      "actor": "B",
+      "status": 403,
+      "expect": "403",
+      "pass": true,
+      "extra": "全局提示词重载（管理员专属）"
+    },
+    {
+      "cat": "设置隔离",
+      "method": "PATCH",
+      "path": "/api/settings",
+      "actor": "B->A/admin",
+      "status": 200,
+      "expect": "A/admin 不变，B=0.1",
+      "pass": true,
+      "extra": "admin=0.9->0.9 A=None->None B=0.1"
+    }
+  ]
+}

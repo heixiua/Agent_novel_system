@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "before_len": 228,
+  "after_len": 348,
+  "editor_len": 348,
+  "file_len": 348,
+  "file_matches_editor": true,
+  "file_md5": "9cd8353cd46734ce1153f41ebbd2fc0a",
+  "model": "Gemma-4-31B-IT",
+  "writer_latency_sec": 248.03,
+  "saved_label": "已保存",
+  "note": "A2 候选插入后弹窗自动关闭，脚本末尾取 panel 文本报错；以编辑器与文件一致性为准"
+}

@@ -1,0 +1,22 @@
+{
+  "version": "dist101",
+  "build_script": "scripts/build_release.ps1 -Version dist101 -Overwrite",
+  "backend_tests": "251 passed, 1 skipped",
+  "brand_gate": {"source": "hits=0", "dist": "hits=0"},
+  "exe": {
+    "path": "_poc_exe/dist101/MoAn/MoAn.exe",
+    "size": 15159902,
+    "sha256": "F7C0115B49AC474C80B97652C16A27D28E649F72F0C882D4AB79F191462E78ED"
+  },
+  "setup": {
+    "path": "_poc_exe/dist101/MoAn-Setup-0.1.0_dist101.exe",
+    "size": 31956608,
+    "sha256": "75EEFECA8BB190E176D628BCA08364FEE6146129D246A0FC16020E311FD60D46"
+  },
+  "smoke": {"data_dir": "temp/dist101_smoke/data", "port": 8796, "health": 200, "env": "dev"},
+  "installed_exe": {
+    "path": "%LOCALAPPDATA%/Programs/MoAn/MoAn.exe",
+    "sha256": "F7C0115B49AC474C80B97652C16A27D28E649F72F0C882D4AB79F191462E78ED",
+    "install_exit": 0
+  }
+}

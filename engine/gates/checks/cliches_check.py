@@ -74,10 +74,21 @@ BOOKS = PATHS.library
 HAN = re.compile(r"[\u4e00-\u9fff]")
 
 # 认知动词：主语 + 最多3字 + 认知动词
-COG = re.compile(
-    r"(他|她|沈砚|顾阿绫|吴掌柜|裴县令|徐昭)[^，。！？；、]{0,3}"
-    r"(想起|明白|意识到|发现|注意到|感觉到|察觉到|恍然|醒悟|省悟)"
-)
+# 2026-12-08：人物名不再写死。原来只认 5 个旧书人名，换一本书（陆簿评）
+# 整条判据静默失效 —— 和「prompt 里写了、代码没实现」同类。
+# 现在默认名单留给 CLI，服务侧按 characters.json 传真实人名。
+DEFAULT_NAMES = ["沈砚", "顾阿绫", "吴掌柜", "裴县令", "徐昭"]
+
+
+def _cog_re(names=None):
+    names = [n for n in (names or []) if n and n not in ("他", "她")]
+    head = "他|她"
+    if names:
+        head += "|" + "|".join(re.escape(n) for n in names)
+    return re.compile(
+        "(" + head + r")[^，。！？；、]{0,3}"
+        r"(想起|明白|意识到|发现|注意到|感觉到|察觉到|恍然|醒悟|省悟)"
+    )
 # 公式化身体反应（陈词）
 CLICHE = re.compile(
     r"(眼神(?:空洞|复杂|深邃|闪烁|涣散)|喉结(?:滚动|上下|动了动)|嘴角(?:勾起|上扬|一勾)|"
@@ -109,6 +120,56 @@ def locate(book, n):
     return None
 
 
+def check(text, names=None):
+    """对一段正文跑认知动词/陈词判据（2026-12-08 抽出，供 gate_service 调用）。
+
+    names：本书人物名列表；不传则用 DEFAULT_NAMES（CLI 兼容行为）。
+    返回 {p0,p1,p2,issues,chars,cog,cli,cog_per_k,cli_per_k,note}。
+    """
+    text = text or ""
+    H = han(text)
+    if H < 200:
+        return {"p0": 0, "p1": 0, "p2": 0, "chars": H, "issues": [],
+                "cog": 0, "cli": 0, "cog_per_k": 0.0, "cli_per_k": 0.0,
+                "note": f"正文仅 {H} 汉字，样本过小不判"}
+    cog_re = _cog_re(names)
+    cogs = cog_re.findall(text)
+    clis = CLICHE.findall(text)
+    cog_pk = len(cogs) / H * 10000
+    cli_pk = len(clis) / H * 10000
+    short = H < 2000
+    cog_free = short and len(cogs) <= 2
+    cli_free = short and len(clis) <= 2
+    issues = []
+
+    if cog_pk > P1_COG and not cog_free:
+        issues.append({"level": "P1", "kind": "认知动词",
+                       "detail": f"{len(cogs)} 处（{cog_pk:.2f}/万字，上限 {P1_COG}）",
+                       "samples": [m.group(0) for m in cog_re.finditer(text)][:6],
+                       "hint": "认知动词外化为动作：\"他想起更夫敲梆\"→\"梆声还在耳膜里\""})
+    elif cog_pk > P2_COG and not cog_free:
+        issues.append({"level": "P2", "kind": "认知动词偏多",
+                       "detail": f"{len(cogs)} 处（{cog_pk:.2f}/万字）",
+                       "samples": [m.group(0) for m in cog_re.finditer(text)][:6],
+                       "hint": "能删就删，改动作或环境"})
+    if cli_pk > P1_CLI and not cli_free:
+        issues.append({"level": "P1", "kind": "公式化陈词",
+                       "detail": f"{len(clis)} 处（{cli_pk:.2f}/万字，上限 {P1_CLI}）",
+                       "samples": clis[:6],
+                       "hint": "陈词换具体生理细节：\"眼神空洞\"→\"他的眼没跟着笔动\""})
+    elif cli_pk > P2_CLI and not cli_free:
+        issues.append({"level": "P2", "kind": "陈词偏多",
+                       "detail": f"{len(clis)} 处（{cli_pk:.2f}/万字）",
+                       "samples": clis[:6], "hint": "同类身体反应不要复用一个模板"})
+
+    p1 = sum(1 for i in issues if i["level"] == "P1")
+    p2 = sum(1 for i in issues if i["level"] == "P2")
+    return {"p0": 0, "p1": p1, "p2": p2, "chars": H, "issues": issues,
+            "cog": len(cogs), "cli": len(clis),
+            "cog_per_k": round(cog_pk, 2), "cli_per_k": round(cli_pk, 2),
+            "note": "短章各类 ≤2 处只提示不判" if short else ""}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--book")
@@ -123,67 +184,24 @@ def main() -> int:
         return 2
 
     text = f.read_text(encoding="utf-8", errors="replace")
-    H = han(text)
-    if H < 200:
-        print(f"[P2] 正文仅 {H} 汉字，样本过小不判")
-        print("P0: 0  P1: 0  P2: 0")
-        return 0
-
-    cogs = COG.findall(text)
-    clis = CLICHE.findall(text)
-    cog_pk = len(cogs) / H * 10000
-    cli_pk = len(clis) / H * 10000
-
-    # 2026-11-27 实测修正：短章用密度判会被小样本放大。
-    # 970 字的短章里出现 1 处认知动词 = 10.31/万字，直接爆表；
-    # 但那只是一处，人读起来并不明显。
-    # → 加绝对数下限：正文 <2000 汉字时，某类出现 ≤2 处不判（只提示）。
-    short = H < 2000
-    cog_free = short and len(cogs) <= 2
-    cli_free = short and len(clis) <= 2
-
+    res = check(text)
+    H = res["chars"]
     print(f"=== 认知动词与陈词 · {f.name} ===")
-    print(f"汉字 {H}｜认知动词 {len(cogs)}（{cog_pk:.2f}/万字，神作上限 {BASE_COG}）"
-          f"｜陈词 {len(clis)}（{cli_pk:.2f}/万字，神作上限 {BASE_CLI}）")
-    if short:
-        print(f"  （短章 {H} 字：密度会被小样本放大，各类 ≤2 处只提示不判）")
-
-    p1 = p2 = False
-    if cog_pk > P1_COG and not cog_free:
-        print(f"[P1] 认知动词 {cog_pk:.2f}/万字 > {P1_COG}（神作上限 {BASE_COG}）")
-        for m in COG.finditer(text):
-            print(f"     …{text[max(0,m.start()-12):m.end()+12]}…")
-        p1 = True
-    elif cog_pk > P2_COG:
-        if cog_free:
-            print(f"[提示] 认知动词 {len(cogs)} 处（密度 {cog_pk:.2f}/万字，短章不判）")
-            for m in COG.finditer(text):
-                print(f"     …{text[max(0,m.start()-12):m.end()+12]}…")
-        else:
-            print(f"[P2] 认知动词 {cog_pk:.2f}/万字 > {P2_COG}，偏多")
-            p2 = True
-
-    if cli_pk > P1_CLI and not cli_free:
-        print(f"[P1] 陈词 {cli_pk:.2f}/万字 > {P1_CLI}（神作上限 {BASE_CLI}）")
-        for m in list(CLICHE.finditer(text))[:6]:
-            print(f"     …{text[max(0,m.start()-12):m.end()+12]}…")
-        p1 = True
-    elif cli_pk > P2_CLI:
-        if cli_free:
-            print(f"[提示] 陈词 {len(clis)} 处（密度 {cli_pk:.2f}/万字，短章不判）")
-            for m in list(CLICHE.finditer(text))[:6]:
-                print(f"     …{text[max(0,m.start()-12):m.end()+12]}…")
-        else:
-            print(f"[P2] 陈词 {cli_pk:.2f}/万字 > {P2_CLI}，偏多")
-            p2 = True
-
-    if p1:
-        print("     改法：认知动词外化为动作（\"他想起更夫敲梆\"→\"梆声还在耳膜里\"）；")
-        print("           陈词换成具体生理细节（\"眼神空洞\"→\"他的眼没跟着笔动\"）")
-        print("P0: 0  P1: 1  P2: 0")
+    print(f"汉字 {H}｜认知动词 {res['cog']}（{res['cog_per_k']:.2f}/万字，神作上限 {BASE_COG}）"
+          f"｜陈词 {res['cli']}（{res['cli_per_k']:.2f}/万字，神作上限 {BASE_CLI}）")
+    if res["note"]:
+        print(f"  （{res['note']}）")
+    for it in res["issues"]:
+        print(f"[{it['level']}] {it['kind']} {it['detail']}")
+        for s in it.get("samples") or []:
+            print(f"     …{s}…")
+        if it.get("hint"):
+            print(f"     改法：{it['hint']}")
+    if res["p1"]:
+        print(f"P0: 0  P1: {res['p1']}  P2: {res['p2']}")
         return 1
-    if p2:
-        print("P0: 0  P1: 0  P2: 1")
+    if res["p2"]:
+        print(f"P0: 0  P1: 0  P2: {res['p2']}")
         return 0
     print("OK 在神作区间内")
     print("P0: 0  P1: 0  P2: 0")

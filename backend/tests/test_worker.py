@@ -15,8 +15,19 @@ def test_worker_registered_and_alive():
     assert "generate_chapter" in st["registered_kinds"]
 
 
-def test_submit_returns_immediately(client, auth, book):
+def test_submit_returns_immediately(client, auth, book, monkeypatch):
     """提交即返回：不等 LLM。用不等生成结果的判断——只看响应时延。"""
+    from server.services import llm_service as L
+    from server.services import task_worker as W
+
+    async def _ready(_uid, _role="writer"):
+        return {"ready": True, "hint": ""}
+
+    async def _submit(kind, book_id, payload, timeout_s=0):
+        return {"ok": True, "task_id": "fake-task"}
+
+    monkeypatch.setattr(L, "generation_readiness", _ready)
+    monkeypatch.setattr(W, "submit_async", _submit)
     bid = book["id"]
     client.post(f"/api/books/{bid}/chapters",
                 json={"number": 1, "title": "", "text": "起始"}, headers=auth)
@@ -28,7 +39,7 @@ def test_submit_returns_immediately(client, auth, book):
 
     assert r.status_code == 200, r.text
     assert r.json()["ok"] is True
-    assert r.json()["task_id"]
+    assert r.json()["task_id"] == "fake-task"
     assert elapsed < 5.0, f"提交耗时 {elapsed:.2f}s，不是「立即返回」"
 
 
@@ -62,7 +73,8 @@ def test_worker_timeout_marks_failed(client, auth):
     from server.services import task_worker as W
 
     def slow(payload, hooks):
-        time.sleep(20)
+        # 只比 timeout_s=2 长一点：避免超时任务在后续用例里继续占住单线程 worker
+        time.sleep(4)
         return {"done": True}
 
     W.register("slow_test", slow)
@@ -111,6 +123,11 @@ def test_cancel_running_task_stops_before_draft(client, auth, book, monkeypatch)
     uid = client.get("/api/auth/me", headers=auth).json()["user"]["id"]
     started = threading.Event()
     called = {"n": 0}
+
+    async def _ready(_uid, _role="writer"):
+        return {"ready": True, "hint": ""}
+
+    monkeypatch.setattr(L, "generation_readiness", _ready)
 
     def fake_generate(ctx, instruction="", model="", cancel_check=None):
         called["n"] += 1

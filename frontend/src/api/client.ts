@@ -158,6 +158,18 @@ export const api = {
       method: "POST",
       body: { name, genre, style, target_words: targetWords },
     }),
+  /** 一键开书：建书 + 生成开书材料 + 写第 1 章（异步任务） */
+  oneClickBook: (name: string, genre = "", style = "", premise = "", targetWords = 0) =>
+    request<{
+      ok: boolean;
+      book: import("./types").Book;
+      task_id: string;
+      poll: string;
+      note: string;
+    }>("/books/one-click", {
+      method: "POST",
+      body: { name, genre, style, premise, target_words: targetWords },
+    }),
   getBook: (id: string) => request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`),
   deleteBook: (id: string) =>
     request<{ ok: boolean; archived_to: string }>(`/books/${id}`, { method: "DELETE" }),
@@ -633,6 +645,43 @@ export const api = {
       body: {
         chapter_limit: opts.chapterLimit ?? 6,
         max_chars: opts.maxChars ?? 6000,
+        ...(opts.accept ? { accept: opts.accept } : {}),
+      },
+    }),
+
+  // 本章设定候选（7 类；默认 dry-run，accept 才入库）
+  extractAssets: (
+    bookId: string,
+    opts: { chapter?: number; maxChars?: number; accept?: Record<string, unknown>[] },
+  ) =>
+    request<{
+      ok: boolean;
+      dry_run?: boolean;
+      mode?: string;
+      chapter?: number;
+      model?: string;
+      degraded?: boolean;
+      raw_count?: number;
+      valid_count?: number;
+      rejected_count?: number;
+      rejected?: string[];
+      candidates?: {
+        kind: string;
+        kind_label: string;
+        name: string;
+        summary: string;
+        evidence: string;
+        confidence: string;
+        chapter: number;
+      }[];
+      created?: number;
+      skipped?: number;
+      created_items?: { kind: string; name: string; rel_path: string }[];
+    }>(`/books/${bookId}/assets/extract`, {
+      method: "POST",
+      body: {
+        ...(opts.chapter ? { chapter: opts.chapter } : {}),
+        max_chars: opts.maxChars ?? 12000,
         ...(opts.accept ? { accept: opts.accept } : {}),
       },
     }),

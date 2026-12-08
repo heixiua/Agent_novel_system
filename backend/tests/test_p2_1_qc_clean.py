@@ -115,6 +115,16 @@ def test_p2_1_bare_kan_does_not_eat_body():
             assert m in out, (src, out)
 
 
+def test_p2_1_short_conclusion_with_quotes_is_not_cut_to_closer():
+    """夜抄17 实测：短 why 被“取最后一句”截成 `”`，P1 原因不可读。"""
+    from server.services import llm_service as L
+
+    why = "裴照的硬规则是每句必带称谓，此句无称谓；类似还有“第三份，宋问花那份。”"
+    fix = "给裴照这几句补上称谓，如“今夜三份，沈书吏。誊完了吗。”"
+    assert L._clean_qc_text(why) == why
+    assert L._clean_qc_text(fix) == fix
+
+
 def test_p2_1_pure_meta_falls_back_without_original():
     from server.services import llm_service as L
 
@@ -151,6 +161,12 @@ def test_p2_1_length_boundary_300_and_301():
 
 def test_p2_1_real_model_qc_why_is_conclusion_only():
     from server.services import llm_service as L
+
+    # 真实模型集成测试不能绑死默认 CI：Agnes 域名在部分网络被按域名 reset，
+    # 会把“上游不可达”误报成产品失败。默认只跑确定性用例；
+    # 手动验收时设 RUN_REAL_MODEL_TESTS=1 再跑。
+    if os.environ.get("RUN_REAL_MODEL_TESTS") != "1":
+        pytest.skip("真实模型集成测试默认跳过；设 RUN_REAL_MODEL_TESTS=1 启用")
 
     env = L._load_env()
     if not env.get("AGNES_API_KEY"):

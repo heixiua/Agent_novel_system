@@ -1,0 +1,108 @@
+{
+  "delete_chapter_msg": "moanimport 已删除第 3 章，已进回收站（第03章.20261208_141255_192.deleted.md）——可在 章节菜单 → 章节回收站 恢复 本章 0 字 保存",
+  "chapters_after_delete": [
+    {
+      "id": "8c47c12df68646278cedd882641b4f26",
+      "number": 1,
+      "title": "第一章 雨夜",
+      "rel_path": "chapters/第01章.md",
+      "md5": "deb9fa4de2478e243fd32d41c4f57b46",
+      "word_count": 228,
+      "status": "draft",
+      "updated_at": "2026-12-08T06:09:31.494375+00:00"
+    },
+    {
+      "id": "dcd9e0b62923494891ea1c05c50f7be7",
+      "number": 2,
+      "title": "第二章 旧信",
+      "rel_path": "chapters/第02章.md",
+      "md5": "0cdf4f142cb5813b3a88fb2b11ff75a6",
+      "word_count": 246,
+      "status": "draft",
+      "updated_at": "2026-12-08T05:57:42.997021+00:00"
+    }
+  ],
+  "trash_api_after_delete": {
+    "ok": true,
+    "items": [
+      {
+        "file": "第03章.20261208_141255_192.deleted.md",
+        "number": 3,
+        "title": "第三章 空屋",
+        "bytes": 774,
+        "deleted_at": "2026-12-08T14:12:55",
+        "in_subdir": true
+      }
+    ],
+    "count": 1
+  },
+  "restore_chapter_msg": "章节回收站 删掉的章节在这里，可一键恢复  已恢复第 3 章「第三章 空屋」（258 字）  回收站是空的。删除章节后会出现在这里，不会直接消失。  文件在书的 chapters/_trash/ 下，正文不删；恢复会保留删除前的标题与章号。 若该章号已被占用，会明确提示而不是覆盖。",
+  "chapters_after_restore": [
+    {
+      "id": "8c47c12df68646278cedd882641b4f26",
+      "number": 1,
+      "title": "第一章 雨夜",
+      "rel_path": "chapters/第01章.md",
+      "md5": "deb9fa4de2478e243fd32d41c4f57b46",
+      "word_count": 228,
+      "status": "draft",
+      "updated_at": "2026-12-08T06:09:31.494375+00:00"
+    },
+    {
+      "id": "dcd9e0b62923494891ea1c05c50f7be7",
+      "number": 2,
+      "title": "第二章 旧信",
+      "rel_path": "chapters/第02章.md",
+      "md5": "0cdf4f142cb5813b3a88fb2b11ff75a6",
+      "word_count": 246,
+      "status": "draft",
+      "updated_at": "2026-12-08T05:57:42.997021+00:00"
+    },
+    {
+      "id": "3de6fa1c27cd47ee9605c5254cddf3e2",
+      "number": 3,
+      "title": "第三章 空屋",
+      "rel_path": "chapters/第03章.md",
+      "md5": "4d8ad592a7eb8a00884de11d6c309f7d",
+      "word_count": 258,
+      "status": "draft",
+      "updated_at": "2026-12-08T06:12:58.767840+00:00"
+    }
+  ],
+  "books_after_delete": [],
+  "trash_after_delete": {
+    "ok": true,
+    "items": [
+      {
+        "slug": "moanimport",
+        "name": "moanimport",
+        "genre": "",
+        "deleted_at": "2026-12-08T14:13:04",
+        "bytes": 4015
+      }
+    ]
+  },
+  "book_dir_exists_after_delete": false,
+  "books_after_restore": [
+    {
+      "id": "a33dacbcc9dc4d54a12c11b4825c7f83",
+      "slug": "moanimport",
+      "name": "moanimport",
+      "genre": "",
+      "style": "",
+      "target_words": 0,
+      "phase": "drafting",
+      "flow": "idle",
+      "content_root": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261208_external\\data\\060f75df4e454b998498b09b23fcf970\\moanimport",
+      "content_root_rel": "060f75df4e454b998498b09b23fcf970/moanimport",
+      "content_root_external": false,
+      "created_at": "2026-12-08T06:13:08.568073+00:00",
+      "updated_at": "2026-12-08T06:13:08.568075+00:00"
+    }
+  ],
+  "trash_after_restore": {
+    "ok": true,
+    "items": []
+  },
+  "book_dir_exists_after_restore": true
+}

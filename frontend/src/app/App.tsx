@@ -7,6 +7,7 @@ import { BooksPage } from "@/features/books/BooksPage";
 import { TasksPage } from "@/features/tasks/TasksPage";
 import { WorkspacePage } from "@/features/workspace/WorkspacePage";
 import { ChangePasswordGate } from "@/features/auth/ChangePasswordGate";
+import { AppDialogHost } from "@/features/ui/appDialogs";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -97,6 +98,8 @@ export default function App() {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+
+    <AppDialogHost />
 
     {user && mustChange && (
       // 改密成功才关闭；点「退出登录」则清 token 回登录页

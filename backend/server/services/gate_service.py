@@ -203,11 +203,174 @@ def count_gate_levels(gates: dict[str, Any]) -> tuple[int, int]:
     return p1, p2
 
 
-def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str = "") -> dict[str, Any]:
+def _char_names(book_dir: Path) -> list[str]:
+    """读本书人物名，供 cliches 判据用。
+
+    2026-12-08：cliches_check 原来把 5 个旧书人名写死在正则里，换一本书
+    “陆簿评想起”完全不命中 —— 判据在，守卫静默失效。名字必须按书读。
+    """
+    import json
+
+    for rel in ("canon/characters.json", "characters.json"):
+        p = book_dir / rel
+        if not p.is_file():
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8-sig"))
+        except Exception:
+            continue
+        out = []
+        for e in doc.get("characters") or []:
+            if isinstance(e, dict):
+                n = str(e.get("name") or "").strip()
+                if n and n not in out:
+                    out.append(n)
+        return out
+    return []
+
+
+def run_ai_tone(text: str) -> dict[str, Any]:
+    """去 AI 味机检：翻案腔/破折号/提示语冒号/序数小标题/翻译腔等可代码化规则。"""
+    m = _load("gates.checks.ai_tone_check")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        raw = m.check(text)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"ai_tone_check 执行失败：{e}"}
+    issues = []
+    for i in raw.get("issues") or []:
+        lv = str(i.get("level") or "P1").upper()
+        issues.append({
+            "level": lv,
+            "kind": str(i.get("rule") or "AI 腔"),
+            "detail": f"{i.get('count')} 处（每千字 {i.get('per_1k')}）",
+            "hint": str(i.get("note") or ""),
+            "samples": i.get("samples") or [],
+        })
+    return {"ok": True, "result": issues,
+            "p0": sum(1 for i in issues if i["level"] == "P0"),
+            "p1": sum(1 for i in issues if i["level"] == "P1"),
+            "p2": sum(1 for i in issues if i["level"] == "P2")}
+
+
+def run_character_voice(text: str, book_slug: str, book_dir: Path,
+                        chapter: int | None = None) -> dict[str, Any]:
+    """角色声纹辨识度：口头禅串味、句长/文白/称呼同质、无卡假绿。"""
+    m = _load("gates.checks.character_voice_check")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        res = m.run(book_slug, int(chapter) if chapter else None, text=text, bd=book_dir)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"character_voice_check 执行失败：{e}"}
+    issues = []
+    for i in res.get("issues") or []:
+        issues.append({"level": str(i.get("level") or "P2"),
+                       "kind": "声纹",
+                       "detail": str(i.get("msg") or ""),
+                       "hint": ""})
+    return {"ok": True, "result": issues, "p0": 0,
+            "p1": int(res.get("p1") or 0), "p2": int(res.get("p2") or 0),
+            "stats": res.get("stats") or {}}
+
+
+def run_dialogue_wall(text: str, chapter: int | None = None) -> dict[str, Any]:
+    """对答墙/短答比/句内复读/邻行复读。"""
+    m = _load("gates.checks.dialogue_wall_check")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        res = m.check_text(text, int(chapter or 0))
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"dialogue_wall_check 执行失败：{e}"}
+    issues = []
+    import re
+
+    for lv, arr in (("P1", res.get("p1") or []), ("P2", res.get("p2") or [])):
+        for s in arr:
+            mm = re.match(r"^\[(R\d+)\s+(P\d)\]\s+(.*)", str(s))
+            issues.append({"level": lv, "kind": f"对答墙·{mm.group(1) if mm else ''}".strip(),
+                           "detail": mm.group(3) if mm else str(s), "hint": ""})
+    return {"ok": True, "result": issues, "p0": 0,
+            "p1": len(res.get("p1") or []), "p2": len(res.get("p2") or []),
+            "stats": {"lines": res.get("lines"), "dialogue": res.get("dialogue")}}
+
+
+def run_cliches(text: str, book_dir: Path) -> dict[str, Any]:
+    """认知动词与公式化陈词（人名按书读，不再写死）。"""
+    m = _load("gates.checks.cliches_check")
+    if isinstance(m, dict):
+        return {"ok": False, "error": m["__error__"]}
+    try:
+        res = m.check(text, names=_char_names(book_dir))
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"cliches_check 执行失败：{e}"}
+    return {"ok": True, "result": res.get("issues") or [],
+            "p0": int(res.get("p0") or 0), "p1": int(res.get("p1") or 0),
+            "p2": int(res.get("p2") or 0),
+            "stats": {"cog": res.get("cog"), "cli": res.get("cli"),
+                      "cog_per_k": res.get("cog_per_k"), "cli_per_k": res.get("cli_per_k")}}
+
+
+def collect_issues(gates: dict[str, Any]) -> list[dict[str, Any]]:
+    """把每项机检的输出统一成 {level,kind,detail,hint,from} 清单。
+
+    2026-12-08：体检路由原来手写三份解析（正判据/文风/区间），
+    番茄必查跑完却没人读，ai_tone 等新项更是无处分发。
+    汇总只此一处，新增判据不用再改路由。
+    """
+    out: list[dict[str, Any]] = []
+    for name, r in (gates.get("results") or {}).items():
+        if not isinstance(r, dict) or not r.get("ok"):
+            continue
+        items = r.get("result")
+        if name == "style_guard" and isinstance(items, (list, tuple)) and len(items) == 3:
+            items = items[0]
+        if isinstance(items, list):
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                lv = str(it.get("level") or "P2").upper()
+                if lv not in ("P0", "P1", "P2"):
+                    lv = "P2"
+                kind = str(it.get("kind") or name)
+                if name == "style_guard" and "灌水" in kind:
+                    continue  # 基准样本与整章长度不同，灌水判据不适用
+                out.append({
+                    "level": lv,
+                    "kind": kind,
+                    "detail": str(it.get("detail") or ""),
+                    "hint": str(it.get("hint") or ""),
+                    "from": name,
+                })
+        for d in r.get("drift") or []:
+            out.append({"level": "P2", "kind": "数字区间漂移", "detail": str(d),
+                        "hint": "", "from": name})
+    return out
+
+
+def count_gate_p0(gates: dict[str, Any]) -> int:
+    for key in ("summary", "level_summary"):
+        s = gates.get(key)
+        if isinstance(s, dict) and "p0" in s:
+            try:
+                return int(s.get("p0") or 0)
+            except (TypeError, ValueError):
+                break
+    return sum(1 for i in collect_issues(gates) if i["level"] == "P0")
+
+
+def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str = "",
+            chapter: int | None = None) -> dict[str, Any]:
     """跑全部机检。返回统一结构，明确标出哪项失败/不可用（不静默当通过）。
 
     返回值里带 duration_ms（P2-11）与 checks（通过项 / 失败项，P1-02 验收要求），
     落 evidence 时原样写进去，历史里可审计"这次跑了多久、哪项没跑"。
+
+    2026-12-08：从 4 项扩到 8 项。原来只跑 positive/fanqie/style/word_range，
+    引擎里 35 项判据大半在门外；ai_tone 的翻案腔、声纹串味、对答墙、
+    认知动词都是能判死的硬伤，必须进闸口。
     """
     import time
 
@@ -224,6 +387,26 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
     results["fanqie"] = fq
     if not fq.get("ok"):
         problems.append(f"番茄必查不可用：{fq.get('error')}")
+
+    at = run_ai_tone(text)
+    results["ai_tone"] = at
+    if not at.get("ok"):
+        problems.append(f"去 AI 味机检不可用：{at.get('error')}")
+
+    cv = run_character_voice(text, book_slug, book_dir, chapter)
+    results["character_voice"] = cv
+    if not cv.get("ok"):
+        problems.append(f"声纹判据不可用：{cv.get('error')}")
+
+    dw = run_dialogue_wall(text, chapter)
+    results["dialogue_wall"] = dw
+    if not dw.get("ok"):
+        problems.append(f"对答墙判据不可用：{dw.get('error')}")
+
+    cl = run_cliches(text, book_dir)
+    results["cliches"] = cl
+    if not cl.get("ok"):
+        problems.append(f"陈词判据不可用：{cl.get('error')}")
 
     if baseline.strip():
         sg = run_style_guard(baseline, text)
@@ -247,14 +430,17 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
         else:
             checks[name] = "ok"
     duration_ms = round((time.perf_counter() - t0) * 1000, 1)
-    p1, p2 = count_gate_levels({"results": results})
+    issues = collect_issues({"results": results})
+    p0 = sum(1 for i in issues if i["level"] == "P0")
+    p1 = sum(1 for i in issues if i["level"] == "P1")
+    p2 = sum(1 for i in issues if i["level"] == "P2")
     level_summary = {
-        "p0": 0,
+        "p0": p0,
         "p1": p1,
         "p2": p2,
-        "exit": 2 if (p1 or problems) else 0,
-        "blocking": bool(p1 or problems),
-        "verdict": "不可放行" if (p1 or problems) else "可放行",
+        "exit": 2 if (p0 or p1 or problems) else 0,
+        "blocking": bool(p0 or p1 or problems),
+        "verdict": "不可放行" if (p0 or p1 or problems) else "可放行",
         "source": "gate_service",
     }
 

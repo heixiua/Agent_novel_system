@@ -118,6 +118,20 @@ async def get_current_user(
     return user
 
 
+async def require_admin(user: User = Depends(get_current_user)) -> User:
+    """仅管理员可用的依赖（全局 AI 通道管理等管理面接口）。
+
+    2026-12-08 外测前补齐：/api/ai-channels/* 上游管理路由原来裸挂，
+    匿名/普通账号都能读写；现在由挂载处统一挂上本依赖。
+    """
+    if not bool(getattr(user, "is_admin", False)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="只有管理员能管理 AI 通道",
+        )
+    return user
+
+
 async def get_user_or_require_password_change(
     request: Request,
     user: User = Depends(get_current_user),

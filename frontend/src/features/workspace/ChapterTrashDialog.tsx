@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
+import { appConfirm } from "@/features/ui/appDialogs";
 import { EscToClose } from "@/components/ui/EscToClose";
 import { IconClose, IconTrash } from "@/components/icons";
 
@@ -50,7 +51,10 @@ export function ChapterTrashDialog({
   }, [bookId]);
 
   async function restore(it: TrashItem) {
-    if (!window.confirm(`恢复「第 ${it.number} 章 ${it.title || ""}」？\n正文会写回 chapters/第${it.number}章.md。`)) return;
+    if (!(await appConfirm(`恢复「第 ${it.number} 章 ${it.title || ""}」？\n正文会写回 chapters/第${it.number}章.md。`, {
+      title: "恢复章节",
+      confirmText: "恢复",
+    }))) return;
     setBusy(it.file);
     setErr("");
     setMsg("");

@@ -1,0 +1,14 @@
+{
+  "finished": "2026-12-08T13:27:57",
+  "total": 903,
+  "counts": {
+    "PASS": 764,
+    "SKIP": 84,
+    "ERROR": 25,
+    "REVIEW": 10,
+    "FAIL": 20
+  },
+  "screens": 23,
+  "console_errors": 3,
+  "http_4xx_5xx": 3
+}

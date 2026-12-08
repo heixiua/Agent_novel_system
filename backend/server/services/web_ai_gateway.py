@@ -71,9 +71,11 @@ def _build_core():
     return store, registry
 
 
-def mount_api(app, prefix: str = "/api/ai-channels") -> bool:
+def mount_api(app, prefix: str = "/api/ai-channels", admin_dependencies: list | None = None) -> bool:
     """只把我方需要的 JSON 接口挂上去（不含上游面板/静态资源）。
 
+    admin_dependencies：管理路由统一挂的 FastAPI 依赖（本系统要求登录 + 管理员）。
+    2026-12-08 外测前补：此前 admin 路由裸挂，匿名/普通账号可直接读写全局通道。
     **坑（实测）**：上游 `create_admin_router()` 内部 `APIRouter(prefix="/admin/api")`
     且每条 route 的 `path` 在**创建时**就带上了这个前缀（如 `/admin/api/login`），
     事后改 `router.prefix` **不会**改这些 path。
@@ -114,7 +116,12 @@ def mount_api(app, prefix: str = "/api/ai-channels") -> bool:
                 route.path = p[len(UPSTREAM_PREFIX):] or "/"
                 stripped += 1
         admin_router.prefix = ""
-        app.include_router(admin_router, prefix=prefix, tags=["ai-channels"])
+        app.include_router(
+            admin_router,
+            prefix=prefix,
+            dependencies=list(admin_dependencies or []),
+            tags=["ai-channels"],
+        )
 
         # ② OpenAI 兼容接口：/v1/models、/v1/chat/completions（path 本就无前缀）
         gw_router = create_gateway_router(store, registry, logger)

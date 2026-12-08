@@ -401,7 +401,8 @@ async def _run_chat_tool(
         draft = str(materials.get("draft_text") or "")
         task_card = next((p["text"] for p in ctx.get("parts", []) if p["label"].startswith("章纲卡")), "")
         gates = gate_service.run_all(text=draft, task=task_card, book_dir=root,
-                                     book_slug=book.slug, baseline="")
+                                     book_slug=book.slug, baseline="",
+                                     chapter=int(materials["chapter"]) if materials.get("chapter") else None)
         content = "【机检结果】\n" + json.dumps(gates.get("results", {}), ensure_ascii=False)[:8000]
         tool_msg = ChatMessage(session_id=sid, role="tool", content=content[:20000], run_id=name)
 

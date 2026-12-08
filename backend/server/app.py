@@ -14,12 +14,12 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from lib.config import settings
 from lib.db import close_db, get_session_factory, init_db
-from server.auth import ensure_default_user
+from server.auth import ensure_default_user, require_admin
 from server.error_handlers import register_error_handlers
 from server.routers import archive, assets, auth, books, chapters, chat, health, outlines, production, system, tasks
 from server.routers import user_settings, ai_channels, usage
@@ -286,6 +286,10 @@ if os.environ.get("NOVEL_WEB_GATEWAY", "").strip() in ("1", "true", "yes"):
     try:
         from server.services import web_ai_gateway
 
-        web_ai_gateway.mount_api(app, "/api/ai-channels")
+        web_ai_gateway.mount_api(
+            app,
+            "/api/ai-channels",
+            admin_dependencies=[Depends(require_admin)],
+        )
     except Exception as e:  # 网页通道是可选能力，失败不能连带主服务
         log.warning("网页 AI 通道未启用：%s", e)

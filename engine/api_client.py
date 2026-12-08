@@ -222,7 +222,7 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
                                  "skip": "WorkBuddy 未授权（本机无 vault 凭证；交付构建不启用该档）"})
                 continue
             try:
-                r = SC.workbuddy_chat(messages, model=tier["model"], timeout=timeout)
+                r = SC.workbuddy_chat(messages, model=tier["model"], timeout=timeout, max_tokens=max_tokens)
             except Exception as e:  # noqa: BLE001
                 r = {"ok": False, "error": f"WorkBuddy 通道异常：{e}"}
             rec = {"tier": tier["name"], "model": tier["model"], "role": role,

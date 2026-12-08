@@ -45,22 +45,35 @@ def test_next_chapter_endpoint_submits_auto_apply(client, auth, book, monkeypatc
     assert captured["payload"]["repair_rounds"] == 2
 
 
-def test_next_chapter_requires_outline_when_no_instruction(client, auth, book, monkeypatch):
-    """没有章纲卡、也没给指令：直接 400，不建任务。"""
+def test_next_chapter_auto_card_when_no_instruction(client, auth, book, monkeypatch):
+    """没有章纲卡、也没给指令：不再 400，入队先自动补卡（1A）+ 低字数扩写（2A）。"""
     from server.services import llm_service as L
+    from server.services import task_worker as W
 
     async def _ready(_uid, _role="writer"):
         return {"ready": True, "hint": ""}
 
+    captured = {}
+
+    async def _submit(kind, book_id, payload, timeout_s=1200):
+        captured.update({"kind": kind, "book_id": book_id, "payload": payload})
+        return {"ok": True, "task_id": "fake-task"}
+
     monkeypatch.setattr(L, "generation_readiness", _ready)
+    monkeypatch.setattr(W, "submit_async", _submit)
 
     r = client.post(
         f"/api/books/{book['id']}/next-chapter/generate-async",
         json={"instruction": "", "check": True, "force": True, "repair_rounds": 2},
         headers=auth,
     )
-    assert r.status_code == 400, r.text
-    assert "章纲卡" in r.json()["detail"]
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["auto_card"] is True
+    assert body["expand_short"] is True
+    assert captured["kind"] == "generate_chapter"
+    assert captured["payload"]["auto_card"] is True
+    assert captured["payload"]["expand_short"] is True
 
 
 def test_next_chapter_auto_repair_and_apply(client, auth, book, monkeypatch):
@@ -102,7 +115,7 @@ def test_next_chapter_auto_repair_and_apply(client, auth, book, monkeypatch):
         calls["repair"] += 1
         return {"ok": True, "text": good_text, "model": "fake", "tier": "fake"}
 
-    def fake_gates(text, task, book_dir, book_slug, baseline=""):
+    def fake_gates(text, task, book_dir, book_slug, baseline="", **kw):
         return {"ok": True, "problems": [], "results": {
             "positive_check": {"ok": True, "result": []},
             "fanqie": {"ok": True, "result": []},
@@ -176,7 +189,7 @@ def test_next_chapter_p1_remains_does_not_write(client, auth, book, monkeypatch)
         return {"ok": True, "text": "第2章修过仍有问题。沈砚推开门。",
                 "model": "fake", "tier": "fake"}
 
-    def fake_gates(text, task, book_dir, book_slug, baseline=""):
+    def fake_gates(text, task, book_dir, book_slug, baseline="", **kw):
         return {"ok": True, "problems": [], "results": {}, "all_available": True,
                 "checks": {}, "passed": [], "failed": []}
 
@@ -314,3 +327,4 @@ def test_machine_unavailable_blocks_auto_apply(client, auth, book, monkeypatch):
     assert result["needs_attention"] is True, result
     assert "机检" in result["auto_apply_note"], result
     assert not (root / "chapters" / "第02章.md").is_file(), "机检不可用却自动写了正文"
+

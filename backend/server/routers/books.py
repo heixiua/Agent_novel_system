@@ -43,6 +43,11 @@ class BookIn(BaseModel):
     target_words: int = Field(default=0, ge=0)
 
 
+class OneClickIn(BookIn):
+    """一键开书：书名/题材/风格/目标字数 + 一句话设定。"""
+    premise: str = Field(default="", max_length=4000)
+
+
 class BookPatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     genre: str | None = Field(default=None, max_length=64)
@@ -79,6 +84,46 @@ async def _own_book(book_id: str, user: User, session: AsyncSession) -> Book:
     return book
 
 
+async def _create_book_record(
+    session: AsyncSession,
+    user: User,
+    *,
+    name: str,
+    genre: str = "",
+    style: str = "",
+    target_words: int = 0,
+) -> Book:
+    """建书 + 标准目录骨架；空白书与一键开书共用同一套落盘口径。"""
+    slug = _slug(name)
+    exists = (
+        await session.execute(select(Book).where(Book.owner_id == user.id, Book.slug == slug))
+    ).scalar_one_or_none()
+    if exists is not None:
+        raise HTTPException(status_code=400, detail="同名小说已存在")
+
+    root = settings.data_path / user.id / slug
+    for sub in (
+        "chapters",
+        "outlines",
+        "outlines/02_章纲卡",
+        "outlines/01_大纲与规划",
+        "outlines/00_元数据",
+        "canon",
+        "materials",
+        "drafts",
+    ):
+        (root / sub).mkdir(parents=True, exist_ok=True)
+
+    book = Book(
+        owner_id=user.id, slug=slug, name=name, genre=genre,
+        style=style, target_words=target_words, content_root=str(root),
+    )
+    session.add(book)
+    await session.commit()
+    await session.refresh(book)
+    return book
+
+
 @router.get("")
 async def list_books(
     user: User = Depends(get_current_user),
@@ -96,27 +141,65 @@ async def create_book(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    slug = _slug(body.name)
-    exists = (
-        await session.execute(select(Book).where(Book.owner_id == user.id, Book.slug == slug))
-    ).scalar_one_or_none()
-    if exists is not None:
-        raise HTTPException(status_code=400, detail="同名小说已存在")
-
-    # 内容根：storage/<user_id>/<slug>/
-    root = settings.data_path / user.id / slug
-    root.mkdir(parents=True, exist_ok=True)
-    for sub in ("chapters", "outlines", "canon", "materials"):
-        (root / sub).mkdir(exist_ok=True)
-
-    book = Book(
-        owner_id=user.id, slug=slug, name=body.name, genre=body.genre,
-        style=body.style, target_words=body.target_words, content_root=str(root),
+    book = await _create_book_record(
+        session, user,
+        name=body.name, genre=body.genre, style=body.style,
+        target_words=body.target_words,
     )
-    session.add(book)
-    await session.commit()
-    await session.refresh(book)
     return {"ok": True, "book": _book_dict(book)}
+
+
+@router.post("/one-click")
+async def create_book_one_click(
+    body: OneClickIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """一键开书：建书 + 生成开书材料 + 写第 1 章（异步任务）。
+
+    与“新建小说”的区别：不是建空目录，而是一路跑到第 1 章草稿/正文。
+    第 1 章是否自动写入正文仍由现有质量闸门决定（P1 未清就留在 drafts 待复核）。
+    """
+    from server.routers import production as production_router
+    from server.services import quota_service, task_worker
+
+    # 先验额度/模型，再建书。否则模型没配时会留下一个空书目录，
+    # 用户看到“开书失败”却多出一本空白书，属于状态不一致。
+    await quota_service.assert_quota(session, user)
+    await production_router._ensure_model_ready(user, "writer")
+    production_router.ensure_generation_worker()
+
+    book = await _create_book_record(
+        session, user,
+        name=body.name, genre=body.genre, style=body.style,
+        target_words=body.target_words,
+    )
+
+    r = await task_worker.submit_async(
+        "book_bootstrap",
+        book.id,
+        {
+            "user_id": user.id,
+            "book_id": book.id,
+            "premise": body.premise,
+        },
+        timeout_s=2700,
+    )
+    if not r.get("ok"):
+        # 任务没入队 = 这次开书没有发生；回滚书记录和刚建的空骨架，
+        # 不留下“一本永远停在 0 字的书”。
+        root = Path(book.content_root)
+        await session.delete(book)
+        await session.commit()
+        shutil.rmtree(root, ignore_errors=True)
+        raise HTTPException(status_code=429, detail=r.get("error") or "一键开书任务提交失败")
+    return {
+        "ok": True,
+        "book": _book_dict(book),
+        "task_id": r["task_id"],
+        "poll": f"/api/tasks/{r['task_id']}",
+        "note": "已入队：先生成世界观/口径表/第1章章纲卡，再写第1章并质检",
+    }
 
 
 @router.post("/import")

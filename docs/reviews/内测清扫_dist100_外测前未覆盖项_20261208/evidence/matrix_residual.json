@@ -1,0 +1,94 @@
+{
+  "checks": [
+    {
+      "name": "A删书",
+      "status": 200,
+      "expect": 200,
+      "pass": true
+    },
+    {
+      "name": "A回收站含临时书",
+      "status": 1,
+      "expect": ">=1",
+      "pass": true
+    },
+    {
+      "name": "B回收站不含A的书",
+      "status": 0,
+      "expect": "不含",
+      "pass": true
+    },
+    {
+      "name": "B恢复A回收站书",
+      "status": 404,
+      "expect": "404/403",
+      "pass": true
+    },
+    {
+      "name": "A恢复自己的书",
+      "status": 200,
+      "expect": 200,
+      "pass": true
+    },
+    {
+      "name": "B访问/api/ai-channels/state",
+      "status": 200,
+      "expect": "403(管理员专属)",
+      "pass": false,
+      "finding": true,
+      "head": "{\"ok\":true,\"range\":\"all\",\"version\":\"0.1.53\",\"accounts\":[],\"providers\":[{\"id\":\"deepseek\",\"name\":\"Deep"
+    },
+    {
+      "name": "B访问/api/ai-channels/providers",
+      "status": 200,
+      "expect": "403(管理员专属)",
+      "pass": false,
+      "finding": true,
+      "head": "{\"ok\":true,\"builtin\":[\"deepseek\",\"chatglm\",\"kimi\",\"qwen\",\"cantrust\"],\"custom\":[]}"
+    },
+    {
+      "name": "B访问/api/ai-channels/sessions",
+      "status": 200,
+      "expect": "403(管理员专属)",
+      "pass": false,
+      "finding": true,
+      "head": "{\"ok\":true,\"accounts\":[]}"
+    },
+    {
+      "name": "B访问/api/ai-channels/risk",
+      "status": 200,
+      "expect": "403(管理员专属)",
+      "pass": false,
+      "finding": true,
+      "head": "{\"ok\":true,\"accounts\":[]}"
+    },
+    {
+      "name": "B访问/api/ai-channels/models/config",
+      "status": 200,
+      "expect": "403(管理员专属)",
+      "pass": false,
+      "finding": true,
+      "head": "{\"ok\":true,\"config\":{\"version\":1,\"models\":{\"deepseek\":[\"deepseek-chat\",\"deepseek-reasoner\"],\"chatglm"
+    },
+    {
+      "name": "B访问/api/ai-channels-mine",
+      "status": 200,
+      "expect": "403(管理员专属)",
+      "pass": false,
+      "finding": true,
+      "head": "{\"ok\":true,\"enabled\":true,\"health\":{\"status\":\"degraded\",\"version\":\"0.1.53\",\"accounts_available\":0,\"a"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "fail": 6,
+    "findings": [
+      "B访问/api/ai-channels/state",
+      "B访问/api/ai-channels/providers",
+      "B访问/api/ai-channels/sessions",
+      "B访问/api/ai-channels/risk",
+      "B访问/api/ai-channels/models/config",
+      "B访问/api/ai-channels-mine"
+    ]
+  }
+}

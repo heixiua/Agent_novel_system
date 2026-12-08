@@ -1,0 +1,42 @@
+{
+  "verdict": "PASS",
+  "fix": {
+    "files": [
+      "backend/server/auth.py",
+      "backend/server/services/web_ai_gateway.py",
+      "backend/server/app.py"
+    ],
+    "rule": "登录 + 管理员",
+    "detail": "只有管理员能管理 AI 通道"
+  },
+  "source_instance": {
+    "port": 8797,
+    "data_dir": "temp/20261208_ai_guard/data",
+    "anonymous_state": 401,
+    "anonymous_providers": 401,
+    "admin_state": 200,
+    "admin_providers": 200,
+    "admin_models_config": 200,
+    "plain_user_state": 403,
+    "plain_user_providers": 403,
+    "plain_user_models_config": 403,
+    "plain_user_detail": "只有管理员能管理 AI 通道"
+  },
+  "unaffected_paths": {
+    "/api/ai-channels-mine_admin": 200,
+    "/api/ai-channels-mine_plain_user": 200,
+    "/api/ai-channels/v1/models_anonymous": 401
+  },
+  "real_instance_8791_after_install": {
+    "anonymous_state": 401,
+    "anonymous_providers": 401,
+    "anonymous_v1_models": 401,
+    "health": 200
+  },
+  "package_ui": {
+    "dist101_settings_page": "PASS",
+    "cards": ["DeepSeek", "Kimi", "通义千问", "智谱清言", "CanTrustAI"],
+    "requests": ["/api/ai-channels-mine"],
+    "console_errors": []
+  }
+}

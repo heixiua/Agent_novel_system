@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
-import { IconCheck, IconClose, IconDoc, IconRefresh } from "@/components/icons";
+import { IconCheck, IconClose, IconDoc, IconRefresh, IconSparkle } from "@/components/icons";
+import { AssetExtractDialog } from "@/features/assets/AssetExtractDialog";
 
 /**
  * 档案面板（照旧稿「第1章·档案」「孙茂·档案」实测）
@@ -21,12 +22,14 @@ export function ArchivePanel({
   kind,
   target,
   onClose,
+  onAssetsChanged,
 }: {
   bookId: string;
   kind: "chapter" | "character";
   /** chapter 传章号；character 传角色名 */
   target: number | string;
   onClose: () => void;
+  onAssetsChanged?: () => void;
 }) {
   const [data, setData] = useState<{
     title?: string;
@@ -43,6 +46,7 @@ export function ArchivePanel({
   const [msg, setMsg] = useState("");
   // 文档大纲树（旧稿：左侧可收起的大纲导航，点条目滚动定位）
   const [outlineOpen, setOutlineOpen] = useState(true);
+  const [extractOpen, setExtractOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -132,6 +136,16 @@ export function ArchivePanel({
         >
           文档大纲
         </button>
+        {kind === "chapter" && (
+          <button
+            onClick={() => setExtractOpen(true)}
+            className="flex items-center gap-1 rounded px-2 py-0.5 text-2xs text-accent hover:bg-active"
+            title="从本章提炼设定候选（只出候选，勾选后才入库）"
+          >
+            <IconSparkle size={12} />
+            提炼设定
+          </button>
+        )}
         <button onClick={onClose} className="tool-btn" aria-label="关闭">
           <IconClose size={15} />
         </button>
@@ -246,6 +260,15 @@ export function ArchivePanel({
           {kind === "chapter" ? "章节档案" : "角色档案"}
         </span>
       </div>
+
+      {extractOpen && kind === "chapter" && (
+        <AssetExtractDialog
+          bookId={bookId}
+          chapter={Number(target)}
+          onClose={() => setExtractOpen(false)}
+          onAssetsChanged={onAssetsChanged}
+        />
+      )}
     </div>
   );
 }

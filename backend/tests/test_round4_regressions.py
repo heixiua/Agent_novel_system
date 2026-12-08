@@ -28,6 +28,23 @@ def test_canon_md_becomes_asset_rows(tmp_path: Path):
     assert names["伏笔：F2"]["rel_path"] == "canon/伏笔.md"
 
 
+def test_canon_character_dedupes_against_characters_json(tmp_path: Path):
+    """characters.json 与 角色.md 同时存在时，同名角色只能有一张卡。"""
+    from server.services.canon_sync import collect_from_canon
+
+    _write(
+        tmp_path / "canon" / "characters.json",
+        json.dumps([{"name": "林晚", "tier": "A", "voice": "冷静"}], ensure_ascii=False),
+    )
+    _write(tmp_path / "canon" / "角色.md", "# 角色\n\n## 林晚\n26，绘图员。\n")
+
+    rows = collect_from_canon(tmp_path)
+    chars = [r for r in rows if r["kind"] == "character"]
+    assert len(chars) == 1, chars
+    assert chars[0]["name"] == "林晚"
+    assert "声纹" in chars[0]["summary"]
+
+
 def test_chat_materials_zero_chapter_and_toggle(tmp_path: Path):
     from server.services.chat_materials import build_chat_materials
 

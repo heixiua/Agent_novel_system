@@ -14,17 +14,39 @@ export function reviewCatMeta(i: number) {
   return CATS.find((c) => c.i === i) ?? CATS[2];
 }
 
+/**
+ * 审稿条目只给句子片段；直接框片段会出现半截高亮，用户读不出上下文。
+ * 正文以空行分段，这里把命中片段扩到所在段，框住完整语义单元。
+ *
+ * 注意：扩边只影响“高亮/定位”，不改正文；in_text 仍以 quote/anchor 是否能找到为准。
+ */
+function paragraphRange(text: string, start: number, end: number): { start: number; end: number } {
+  // 不能用 /(?:^|\n\s*\n)([\s\S]*)$/：正则会从 ^ 起匹配整段 before，
+  // 结果 start 永远被算成 0，整章每一段都被框一遍。这里直接找最近一个空行。
+  const searchFrom = Math.max(0, start - 1);
+  const lf = text.lastIndexOf("\n\n", searchFrom);
+  const crlf = text.lastIndexOf("\r\n\r\n", searchFrom);
+  const head = Math.max(lf, crlf);
+  const s = head < 0 ? 0 : head + (text.startsWith("\r\n\r\n", head) ? 4 : 2);
+  // 找片段结束后的第一个空行；找不到就框到章末
+  const lfEnd = text.indexOf("\n\n", end);
+  const crlfEnd = text.indexOf("\r\n\r\n", end);
+  const tails = [lfEnd, crlfEnd].filter((n) => n >= 0);
+  const e = tails.length ? Math.min(...tails) : text.length;
+  return { start: s, end: Math.max(s, e) };
+}
+
 export function reviewItemHits(text: string, item: ReviewItem): { start: number; end: number } | null {
   if (!text) return null;
   const quote = (item.quote || "").trim();
   if (quote) {
     const at = text.indexOf(quote);
-    if (at >= 0) return { start: at, end: at + quote.length };
+    if (at >= 0) return paragraphRange(text, at, at + quote.length);
   }
   const anchor = (item.anchor || "").trim();
   if (anchor) {
     const at = text.indexOf(anchor);
-    if (at >= 0) return { start: at, end: Math.min(text.length, at + anchor.length) };
+    if (at >= 0) return paragraphRange(text, at, Math.min(text.length, at + anchor.length));
   }
   return null;
 }

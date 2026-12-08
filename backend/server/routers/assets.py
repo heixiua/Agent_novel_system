@@ -5,13 +5,14 @@ C89 的 hidden_from_ai / reveal_volume 直接进模型。
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
@@ -106,7 +107,20 @@ async def list_assets(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    await _own_book(book_id, user, session)
+    book = await _own_book(book_id, user, session)
+    total = (
+        await session.execute(select(func.count()).select_from(Asset).where(Asset.book_id == book_id))
+    ).scalar_one()
+    # 兼容旧书/一键开书漏同步：DB 索引为空但 canon 有真源时，首次读列表自动补索引。
+    # 只补空库，不覆盖已有资产；sync_assets 本身幂等且只读 canon。
+    if total == 0:
+        try:
+            from server.services.canon_sync import collect_from_canon, sync_assets
+
+            if collect_from_canon(Path(book.content_root)):
+                await sync_assets(session, book)
+        except Exception:
+            pass
     stmt = select(Asset).where(Asset.book_id == book_id)
     if kind:
         stmt = stmt.where(Asset.kind == kind)
@@ -546,6 +560,18 @@ class ExtractIn(BaseModel):
     )
 
 
+class AssetExtractIn(BaseModel):
+    """本章设定候选：默认只预览，accept 才写文件/DB。"""
+
+    chapter: int | None = Field(default=None, ge=1, le=9999)
+    max_chars: int = Field(default=12000, ge=1000, le=30000)
+    dry_run: bool = True
+    accept: list[dict] | None = Field(
+        default=None,
+        description="人工勾选要入库的候选（dry_run 返回的 candidates 子集）",
+    )
+
+
 @router.post("/{book_id}/relations/extract")
 async def extract_relations(
     book_id: str,
@@ -640,10 +666,21 @@ async def extract_relations(
     llm_service.set_user_context(user.id)
     llm_service.set_book_context(book.id)
     r_model = await llm_service.resolve_model_for_role(user.id, "researcher")
+    # researcher 没单独配模型时，复用 assistant 的可用通道；否则会掉进
+    # Agnes/AMD 的默认 API 链，交付机上经常既没网也没 AMD 模型，功能直接不可用。
+    if not r_model:
+        r_model = await llm_service.resolve_model_for_role(user.id, "assistant")
     r_temp = await llm_service.resolve_temperature_for_role(user.id, "researcher")
-    r = llm_service._chat("researcher", [{"role": "user", "content": prompt}],
-                          max_tokens=4000, timeout=240,
-                          model=r_model, temperature=r_temp)
+    # _chat 是同步 requests，直接放在 async 路由里会卡住整个事件循环（连 /api/health 都超时）。
+    r = await asyncio.to_thread(
+        llm_service._chat,
+        "researcher",
+        [{"role": "user", "content": prompt}],
+        max_tokens=4000,
+        timeout=240,
+        model=r_model,
+        temperature=r_temp,
+    )
     if not r.get("ok"):
         raise HTTPException(status_code=502, detail=f"LLM 抽取失败：{r.get('error')}")
 
@@ -715,4 +752,144 @@ async def extract_relations(
         "relations": valid,
         "created": created,
         "skipped": skipped,
+    }
+
+
+# ============ 本章设定候选（7 类；dry-run + 原文证据 + 人勾选入库） ============
+
+
+@router.post("/{book_id}/assets/extract")
+async def extract_assets(
+    book_id: str,
+    body: AssetExtractIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """从本章正文提炼设定候选（角色/地点/物品/组织/事件/概念/悬念）。
+
+    默认 dry_run=true：只返回候选，不写文件、不写 DB。
+    传 accept 才入库；每一条都会重新验“证据是本章原文子串”、类型白名单、同名去重。
+    """
+    from server.services import asset_extract_service as A
+    from server.services import llm_service
+
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root)
+
+    # 统一取章号：确认入库优先用 accept 自带的章号，避免前端漏传
+    chapter = int(body.chapter or 0)
+    if not chapter and body.accept:
+        for it in body.accept:
+            try:
+                chapter = int(it.get("chapter") or 0)
+            except (TypeError, ValueError):
+                chapter = 0
+            if chapter:
+                break
+    if not chapter:
+        chapter = A.latest_chapter(root)
+    if not chapter:
+        raise HTTPException(status_code=400, detail="没有正文可提炼：先写至少一章")
+
+    text = A.read_chapter_text(root, chapter)[: body.max_chars]
+    if not text.strip():
+        raise HTTPException(status_code=404, detail=f"第 {chapter} 章还没有正文")
+
+    rows = (
+        await session.execute(select(Asset.kind, Asset.name).where(Asset.book_id == book_id))
+    ).all()
+    existing = A.existing_keys([(k, n) for k, n in rows])
+
+    # 人工确认路径：不重新调模型，只校验 + 落盘 + 建索引
+    if body.accept:
+        valid, rejected = A.validate_candidates(body.accept, text, chapter, existing)
+        created = 0
+        skipped = sum(1 for x in rejected if "已存在" in x)
+        created_items: list[dict] = []
+        for cand in valid:
+            rel, path = A.reserve_asset_path(root, cand["kind"], cand["name"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            body_text = A.asset_markdown(cand)
+            path.write_text(body_text, encoding="utf-8", newline="\n")
+            if path.read_text(encoding="utf-8") != body_text:  # T3：落盘必须读回
+                raise HTTPException(status_code=500, detail=f"写入后读回不一致：{rel}")
+            session.add(
+                Asset(
+                    book_id=book_id,
+                    kind=cand["kind"],
+                    name=cand["name"],
+                    rel_path=rel,
+                    summary=cand["summary"],
+                )
+            )
+            created += 1
+            created_items.append({"kind": cand["kind"], "name": cand["name"], "rel_path": rel})
+        await session.commit()
+        return {
+            "ok": True,
+            "mode": "accept",
+            "dry_run": False,
+            "chapter": chapter,
+            "valid_count": len(valid),
+            "rejected_count": len(rejected),
+            "rejected": rejected[:20],
+            "created": created,
+            "skipped": skipped,
+            "created_items": created_items,
+        }
+
+    # dry-run：LLM 出候选，机器先过一遍，不落任何文件
+    existing_rows = (
+        await session.execute(
+            select(Asset).where(Asset.book_id == book_id).order_by(Asset.updated_at.desc())
+        )
+    ).scalars().all()
+    existing_text = "\n".join(
+        f"- [{A.KIND_LABELS.get(a.kind, a.kind)}] {a.name}：{str(a.summary or '')[:80]}"
+        for a in existing_rows[:80]
+    ) or "（无）"
+
+    from server.prompting.registry import get_prompt
+
+    prompt = get_prompt("asset_extract").render(
+        chapter_number=str(chapter),
+        chapter_text=text,
+        existing_assets=existing_text[:4000],
+    )
+    llm_service.set_user_context(user.id)
+    llm_service.set_book_context(book.id)
+    r_model = await llm_service.resolve_model_for_role(user.id, "researcher")
+    # 同 relation_extract：researcher 未单独配置时复用 assistant 通道，避免掉进不可用的默认链。
+    if not r_model:
+        r_model = await llm_service.resolve_model_for_role(user.id, "assistant")
+    r_temp = await llm_service.resolve_temperature_for_role(user.id, "researcher")
+    # 同上：同步 LLM 调用必须挪出事件循环，否则提炼期间整个后端无响应。
+    r = await asyncio.to_thread(
+        llm_service._chat,
+        "researcher",
+        [{"role": "user", "content": prompt}],
+        max_tokens=5000,
+        timeout=240,
+        model=r_model,
+        temperature=r_temp,
+    )
+    if not r.get("ok"):
+        raise HTTPException(status_code=502, detail=f"LLM 提炼失败：{r.get('error')}")
+
+    raw_parsed = llm_service.parse_json_loose(r.get("text") or "")
+    valid, rejected = A.validate_candidates(raw_parsed, text, chapter, existing)
+    return {
+        "ok": True,
+        "mode": "dry_run",
+        "dry_run": True,
+        "chapter": chapter,
+        "model": r.get("model"),
+        "degraded": r.get("degraded"),
+        "raw_count": len(raw_parsed) if isinstance(raw_parsed, list) else 0,
+        "valid_count": len(valid),
+        "rejected_count": len(rejected),
+        "rejected": rejected[:20],
+        "candidates": valid,
+        "created": 0,
+        "skipped": 0,
     }

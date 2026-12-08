@@ -127,8 +127,8 @@ def _items_of(data: Any, key: str = "items") -> list[dict]:
         arr = data.get(key)
         if isinstance(arr, list):
             return [x for x in arr if isinstance(x, dict)]
-        # characters.json 用 "characters"
-        for k in ("characters", "seeds", "items"):
+        # 兼容各文件的顶层键：characters / locations / seeds / items
+        for k in ("characters", "locations", "seeds", "items"):
             arr = data.get(k)
             if isinstance(arr, list):
                 return [x for x in arr if isinstance(x, dict)]
@@ -383,7 +383,7 @@ def load_foreshadow_items(content_root: Path) -> list[dict]:
                 "source": FORESHADOW_SOURCE,
             })
     else:
-        data = _load(canon / FORESHADOW_DERIVED)
+        data = _load(root / FORESHADOW_DERIVED)
         stale = isinstance(data, dict) and bool(data.get("stale"))
         if not stale:
             for it in _items_of(data):
@@ -467,7 +467,7 @@ def collect_from_canon(content_root: Path) -> list[dict]:
 
     # ② 地点
     data = _load(canon / "locations.json")
-    for it in _items_of(data):
+    for it in _items_of(data, "locations"):
         nm = str(it.get("name") or "").strip()
         if not nm:
             continue
@@ -547,8 +547,9 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             rows.append(_asset_row("", kind, label, f"canon/{md_name}", txt[:600].replace("\n", " ")))
 
     # ⑦ 0→1 会话写入的两本分类 canon md（设定/角色）→ 分类卡
-    #    文件是唯一真源；这里只解析成索引，不改文件。名字加“类别：”前缀，
-    #    避免与 characters.json 等同名条目撞 (kind, name) 键。
+    #    文件是唯一真源；这里只解析成索引，不改文件。名字保留“类别：”前缀，
+    #    这是既有卡片定位契约（点卡要跳到对应 ## 段）。
+    #    与 characters.json 的重复由下方 canonical 去重处理。
     #    伏笔.md 已在 ④ 按 F 行单独处理，不能再走这里生成“全文”卡。
     for md_name, kind, prefix in [
         ("设定.md", "setting", "设定"),
@@ -560,6 +561,27 @@ def collect_from_canon(content_root: Path) -> list[dict]:
         txt = p.read_text(encoding="utf-8", errors="replace")
         for name, summary in _parse_canon_md(txt, kind):
             rows.append(_asset_row("", kind, f"{prefix}：{name}", f"canon/{md_name}", summary))
+
+    # 同一角色可能同时出现在 characters.json（声纹/欲望）和 角色.md（人读设定）。
+    # DB 键是 (kind, name)，但 角色.md 的名字带“角色：”前缀，会生成第二张卡
+    # （2026-12-07 实拍：4 个角色显示 8 张）。这里按“去掉类别前缀后的名字”去重：
+    # characters.json 在 ① 先出现，信息更全，保留它；md 卡只在没有 JSON 卡时保留。
+    def _canonical_name(kind: str, name: str) -> str:
+        n = name.strip()
+        if kind in ("character", "setting", "place", "item", "org", "event", "concept", "suspense"):
+            n = re.sub(r"^(?:角色|人物|设定|地点|物品|组织|势力|事件|概念|规则|悬念)[：:]\s*", "", n)
+        return n
+
+    merged: dict[tuple[str, str], dict] = {}
+    order: list[tuple[str, str]] = []
+    for row in rows:
+        key = (row["kind"], _canonical_name(row["kind"], row["name"]))
+        if key not in merged:
+            merged[key] = row
+            order.append(key)
+        elif not merged[key].get("summary") and row.get("summary"):
+            merged[key]["summary"] = row["summary"]
+    rows = [merged[k] for k in order]
 
     return rows
 

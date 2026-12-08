@@ -3,6 +3,7 @@ import { IconCheck, IconChevronDown, IconDoc, IconInfo, IconList, IconMore } fro
 import type { Asset } from "@/api/types";
 import { SearchEmpty } from "@/components/SearchEmpty";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
+import { appConfirm, appPrompt } from "@/features/ui/appDialogs";
 import { suspenseStatus } from "@/features/assets/status";
 
 /**
@@ -300,11 +301,15 @@ export function AssetsPanel({
             className="ml-auto rounded px-2 py-1 text-danger disabled:opacity-40"
             disabled={picked.size === 0 || !onDelete}
             title={onDelete ? "删除所选" : "当前不可删除"}
-            onClick={() => {
+            onClick={async () => {
               if (!onDelete) return;
               const targets = assets.filter((a) => picked.has(a.id));
               if (!targets.length) return;
-              if (!window.confirm(`删除 ${targets.length} 条？会移入回收目录。`)) return;
+              if (!(await appConfirm(`删除 ${targets.length} 条？会移入回收目录。`, {
+                title: "删除资产",
+                confirmText: "删除",
+                tone: "danger",
+              }))) return;
               targets.forEach((a) => onDelete(a));
               setPicked(new Set());
             }}
@@ -355,8 +360,12 @@ export function AssetsPanel({
                 <MenuItem
                   label="重命名"
                   disabled={!onRename}
-                  onClick={() => {
-                    const v = window.prompt("新的名称", menu.asset.name);
+                  onClick={async () => {
+                    const v = await appPrompt("新的名称", menu.asset.name, {
+                      title: "重命名资产",
+                      confirmText: "保存",
+                      placeholder: "输入新名称",
+                    });
                     if (v && v.trim() && v.trim() !== menu.asset.name) onRename?.(menu.asset, v.trim());
                     setMenu(null);
                   }}
@@ -365,8 +374,12 @@ export function AssetsPanel({
                   label="删除"
                   danger
                   disabled={!onDelete}
-                  onClick={() => {
-                    if (window.confirm(`删除「${menu.asset.name}」？会移入回收目录。`)) onDelete?.(menu.asset);
+                  onClick={async () => {
+                    if (await appConfirm(`删除「${menu.asset.name}」？会移入回收目录。`, {
+                      title: "删除资产",
+                      confirmText: "删除",
+                      tone: "danger",
+                    })) onDelete?.(menu.asset);
                     setMenu(null);
                   }}
                 />

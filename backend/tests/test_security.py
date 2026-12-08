@@ -36,6 +36,26 @@ def test_dpapi_roundtrip():
     assert secret_store.decrypt("") == ""
 
 
+def test_require_admin_blocks_plain_user():
+    """全局管理面（AI 通道等）必须挡普通账号；2026-12-08 外测前补的回归。"""
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from lib.models import User
+    from server.auth import require_admin
+
+    plain = User(username="plain", password_hash="x", display_name="plain", is_admin=False)
+    with pytest.raises(HTTPException) as ei:
+        asyncio.run(require_admin(plain))
+    assert ei.value.status_code == 403
+    assert "只有管理员" in ei.value.detail
+
+    admin = User(username="admin", password_hash="x", display_name="admin", is_admin=True)
+    assert asyncio.run(require_admin(admin)) is admin
+
+
 def test_password_gate_blocks_business_api_before_change():
     """核心：未改密时业务接口必须 403（不靠前端自觉）。
 

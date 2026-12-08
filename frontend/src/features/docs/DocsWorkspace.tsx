@@ -21,6 +21,7 @@ export function DocsWorkspace({
   onActivate,
   onClose,
   onCloseAll,
+  onAssetsChanged,
 }: {
   bookId: string;
   tabs: ArchiveTab[];
@@ -28,6 +29,7 @@ export function DocsWorkspace({
   onActivate: (i: number) => void;
   onClose: (i: number) => void;
   onCloseAll: () => void;
+  onAssetsChanged?: () => void;
 }) {
   const cur = tabs[active];
 
@@ -74,6 +76,7 @@ export function DocsWorkspace({
             kind={cur.kind}
             target={cur.kind === "chapter" ? cur.n : cur.name}
             onClose={() => onClose(active)}
+            onAssetsChanged={onAssetsChanged}
           />
         )}
       </div>

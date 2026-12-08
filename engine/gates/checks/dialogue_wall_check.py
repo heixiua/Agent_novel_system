@@ -69,6 +69,69 @@ def load_waivers(book, ch):
     return out
 
 
+def check_text(text, chapter=0, max_run=3, max_short=40.0):
+    """对一段正文跑 R1–R4（2026-12-08 抽出，供 gate_service 直接调用）。
+
+    原来只有 main() 能跑，体检接线只能调子进程读磁盘，编辑器未保存的稿检不到。
+    chapter 只用于消息标签，0 表示“当前稿”。
+    """
+    lines = [(i + 1, s.strip()) for i, s in enumerate(text.split("\n")) if s.strip()]
+    texts = [s for _, s in lines]
+    idx = [k for k, (_, s) in enumerate(lines) if DLG.search(s)]
+    label = f"第{chapter}章" if chapter else "当前稿"
+    p1, p2 = [], []
+
+    # R1
+    runs, cur = [], []
+    prev = None
+    for i in idx:
+        if prev is not None and i == prev + 1:
+            cur.append(i)
+        else:
+            if cur:
+                runs.append(cur)
+            cur = [i]
+        prev = i
+    if cur:
+        runs.append(cur)
+    for r in runs:
+        short = sum(1 for i in r if han(texts[i]) <= 12)
+        if len(r) >= max_run and short >= 2:
+            p1.append(f"[R1 P1] {label} L{lines[r[0]][0]}–L{lines[r[-1]][0]} "
+                      f"连续 {len(r)} 轮对答，其中 {short} 轮 ≤12 汉字"
+                      f"（短答成墙，读起来是复读机）")
+
+    # R2
+    short_all = sum(1 for i in idx if han(texts[i]) <= 12)
+    ratio = short_all / len(idx) * 100 if idx else 0
+    if ratio > max_short:
+        p2.append(f"[R2 P2] {label} 短答（≤12 汉字）"
+                  f"{short_all}/{len(idx)}＝{ratio:.0f}%，超 {max_short:.0f}%")
+
+    # R3 句内复读（真实行号）
+    for no, l in lines:
+        s = re.sub(r"[^\u4e00-\u9fff]", " ", l)
+        for k in range(len(s)):
+            for L in (6, 5, 4):
+                frag = s[k:k + L]
+                if len(frag) == L and frag.count(" ") == 0 and s.count(frag) >= 2:
+                    p2.append(f"[R3 P2] {label} L{no} 同句内「{frag}」重复 "
+                              f"{s.count(frag)} 次（账数/对仗/口头禅多见，人判）｜{l[:30]}")
+                    break
+            else:
+                continue
+            break
+
+    # R4 邻行复读（真实行号）
+    for k in range(1, len(lines)):
+        cm = ngrams(texts[k - 1], 4) & ngrams(texts[k], 4)
+        if cm:
+            p2.append(f"[R4 P2] {label} L{lines[k-1][0]}→L{lines[k][0]} "
+                      f"相邻两行共有「{'、'.join(sorted(cm))}」｜{texts[k][:26]}")
+
+    return {"p1": p1, "p2": p2, "lines": len(lines), "dialogue": len(idx), "label": label}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--book", required=True)
@@ -98,71 +161,18 @@ def main():
         if not f:
             missing_ch.append(n)
             continue
-        # (文件真实行号, 文本)
-        lines = [(i + 1, s)
-                 for i, s in enumerate(f.read_text(encoding="utf-8").split("\n"))
-                 if s.strip()]
-        lines = [(no, s.strip()) for no, s in lines]
-        texts = [s for _, s in lines]
-        idx = [k for k, (_, s) in enumerate(lines) if DLG.search(s)]
+        res = check_text(f.read_text(encoding="utf-8"), n, a.max_run, a.max_short)
         print(f"=== 对答墙 · 第{n:02d}章 · {f.name} ===")
-        print(f"  非空行 {len(lines)}｜对答行 {len(idx)}"
-              f"（{len(idx)/len(lines)*100:.0f}%）｜行号为文件真实行号")
-
-        # R1
-        runs, cur = [], []
-        prev = None
-        for i in idx:
-            if prev is not None and i == prev + 1:
-                cur.append(i)
-            else:
-                if cur:
-                    runs.append(cur)
-                cur = [i]
-            prev = i
-        if cur:
-            runs.append(cur)
-        for r in runs:
-            short = sum(1 for i in r if han(texts[i]) <= 12)
-            if len(r) >= a.max_run and short >= 2:
-                p1.append(f"[R1 P1] 第{n}章 L{lines[r[0]][0]}–L{lines[r[-1]][0]} "
-                          f"连续 {len(r)} 轮对答，其中 {short} 轮 ≤12 汉字"
-                          f"（短答成墙，读起来是复读机）")
-
-        # R2
-        short_all = sum(1 for i in idx if han(texts[i]) <= 12)
-        ratio = short_all / len(idx) * 100 if idx else 0
-        if ratio > a.max_short:
-            p2.append(f"[R2 P2] 第{n}章 短答（≤12 汉字）"
-                      f"{short_all}/{len(idx)}＝{ratio:.0f}%，超 {a.max_short:.0f}%")
-
-        # R3 句内复读（真实行号）
-        for no, l in lines:
-            s = re.sub(r"[^\u4e00-\u9fff]", " ", l)
-            for k in range(len(s)):
-                for L in (6, 5, 4):
-                    frag = s[k:k + L]
-                    if len(frag) == L and frag.count(" ") == 0 and s.count(frag) >= 2:
-                        p2.append(f"[R3 P2] 第{n}章 L{no} 同句内「{frag}」重复 "
-                                  f"{s.count(frag)} 次（账数/对仗/口头禅多见，人判）｜{l[:30]}")
-                        break
-                else:
-                    continue
-                break
-
-        # R4 邻行复读（真实行号）
-        for k in range(1, len(lines)):
-            cm = ngrams(texts[k - 1], 4) & ngrams(texts[k], 4)
-            if cm:
-                p2.append(f"[R4 P2] 第{n}章 L{lines[k-1][0]}→L{lines[k][0]} "
-                          f"相邻两行共有「{'、'.join(sorted(cm))}」｜{texts[k][:26]}")
+        print(f"  非空行 {res['lines']}｜对答行 {res['dialogue']}"
+              f"（{res['dialogue']/max(res['lines'],1)*100:.0f}%）｜行号为文件真实行号")
+        p1.extend(res["p1"])
+        p2.extend(res["p2"])
 
         # 人判豁免扣减（2026-11-24）：按 waiver 声明的条数，从本章新增的 P1 里扣
         for w in load_waivers(a.book, n):
             k = int(w.get("p1_waived") or 0)
             if k <= 0:
                 continue
-            n_before = len(p1)
             this_ch = [x for x in p1 if f"第{n}章" in x]
             drop = this_ch[-k:] if len(this_ch) >= k else this_ch
             for x in drop:

@@ -1,0 +1,74 @@
+[
+  {
+    "aside_w": 196,
+    "tools_w": 195,
+    "overflow": 0,
+    "right_gap": 13,
+    "btn_count": 6,
+    "clipped": 0,
+    "labels": [
+      "排序只作用于「目",
+      "新建章节（接在最",
+      "全书档案",
+      "说明：文件即真源",
+      "删除当前章节",
+      "多章编辑：勾选多"
+    ],
+    "target": 196,
+    "shot": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261208_dist100_audit\\drag\\artifacts\\drag_196.jpg"
+  },
+  {
+    "aside_w": 243,
+    "tools_w": 242,
+    "overflow": 0,
+    "right_gap": 13,
+    "btn_count": 6,
+    "clipped": 0,
+    "labels": [
+      "排序只作用于「目",
+      "新建章节（接在最",
+      "全书档案",
+      "说明：文件即真源",
+      "删除当前章节",
+      "多章编辑：勾选多"
+    ],
+    "target": 243,
+    "shot": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261208_dist100_audit\\drag\\artifacts\\drag_243.jpg"
+  },
+  {
+    "aside_w": 320,
+    "tools_w": 319,
+    "overflow": 0,
+    "right_gap": 13,
+    "btn_count": 6,
+    "clipped": 0,
+    "labels": [
+      "排序",
+      "新建",
+      "档案",
+      "说明：文件即真源",
+      "删除当前章节",
+      "多章编辑：勾选多"
+    ],
+    "target": 320,
+    "shot": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261208_dist100_audit\\drag\\artifacts\\drag_320.jpg"
+  },
+  {
+    "aside_w": 380,
+    "tools_w": 379,
+    "overflow": 0,
+    "right_gap": 13,
+    "btn_count": 6,
+    "clipped": 0,
+    "labels": [
+      "排序",
+      "新建",
+      "档案",
+      "说明：文件即真源",
+      "删除当前章节",
+      "多章编辑：勾选多"
+    ],
+    "target": 380,
+    "shot": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261208_dist100_audit\\drag\\artifacts\\drag_380.jpg"
+  }
+]

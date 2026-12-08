@@ -1,0 +1,54 @@
+{
+  "editor_len_before": 228,
+  "file_md5_before": "deb9fa4de2478e243fd32d41c4f57b46",
+  "A3": {
+    "items_ok": true,
+    "chips": [
+      "全部 1",
+      "明确冲突 1",
+      "需作者确认 0",
+      "表达建议 0"
+    ],
+    "dialog_text": "AI 审稿 只读 · 不改正文 全部 1 明确冲突 1 需作者确认 0 表达建议 0 228 字 · 11.9s 正在审稿…长章可能需要十几秒 审稿中… Gemma-4-31B-IT 只定位/高亮，不自动采纳建议",
+    "selection": null,
+    "text_unchanged": true,
+    "file_md5_after": "deb9fa4de2478e243fd32d41c4f57b46",
+    "sec": 13.2,
+    "status": "PASS"
+  },
+  "A3_usage": [
+    {
+      "role": "qc",
+      "model": "Gemma-4-31B-IT",
+      "ok": true
+    }
+  ],
+  "A2": {
+    "candidates": true,
+    "candidate_head": "他低头看了看自己的袖口，雨水顺着布料洇开的一小块深色痕迹。屋内没有开灯，只有一道细长的月光切过地板，将门缝里的阴影拉得极长。他缓缓抬起手，指尖在冰冷的门框上轻轻",
+    "inserted": true,
+    "save_ok": true,
+    "editor_len": 329,
+    "file_len": 329,
+    "file_matches_editor": true,
+    "sec": 74.5,
+    "status": "PASS"
+  },
+  "A2_usage": [
+    {
+      "role": "qc",
+      "model": "Gemma-4-31B-IT",
+      "ok": true
+    },
+    {
+      "role": "qc",
+      "model": "Gemma-4-31B-IT",
+      "ok": true
+    },
+    {
+      "role": "writer",
+      "model": "Gemma-4-31B-IT",
+      "ok": true
+    }
+  ]
+}

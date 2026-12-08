@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
+import { appConfirm } from "@/features/ui/appDialogs";
 import type { ChatMaterial, ChatMessage, ChatRevert, ChatSession } from "@/api/types";
 import { IconClose, IconDoc, IconPlus, IconSparkle } from "@/components/icons";
 
@@ -131,7 +132,11 @@ export function ChatPanel({
   }
 
   async function deleteSession(id: string) {
-    if (!window.confirm("删除这个会话及全部消息？不可撤销。")) return;
+    if (!(await appConfirm("删除这个会话及全部消息？不可撤销。", {
+      title: "删除会话",
+      confirmText: "删除",
+      tone: "danger",
+    }))) return;
     try {
       await api.chatDeleteSession(bookId, id);
       if (sid === id) { setSid(""); setMessages([]); setReverts([]); }

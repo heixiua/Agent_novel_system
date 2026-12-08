@@ -1,0 +1,41 @@
+{
+  "chapter_text_len": 0,
+  "chapter_export_msg": "moanimport 已导出 第1章 雨夜 (2).txt（228 字）→ C:\\Users\\Administrator\\Downloads\\第1章 雨夜 (2).txt 打开所在文件夹 本章 2 2 8 字 保存",
+  "backup_msg": "备份 / 恢复 《moanimport》 moanimport_20261208_140529_402.zip 0MB · 2026-12-08 14:05 恢复这份 moanimport_20261208_140432_691.zip 0MB · 2026-12-08 14:04 恢复这份  已备份 3 个文件（0MB）→ moanimport_20261208_140529_402.zip  新建备份 导出 Markdown 导出纯文本 恢复前会自动另存当前内容",
+  "md_export_topbar": "moanimport 已导出 3 章 / 732 字 → C:\\Users\\Administrator\\Downloads\\moanimport (2).md 打开所在文件夹 本章 2 2 8 字 保存",
+  "txt_export_topbar": "moanimport 已导出 3 章 / 732 字 → C:\\Users\\Administrator\\Downloads\\moanimport.txt 打开所在文件夹 本章 2 2 8 字 保存",
+  "dialog_after_exports_closed": true,
+  "topbar_msg_after_export": "moanimport 已导出 3 章 / 732 字 → C:\\Users\\Administrator\\Downloads\\moanimport.txt 打开所在文件夹 本章 2 2 8 字 保存",
+  "saved_with_marker": true,
+  "restore_msg": "备份 / 恢复 《moanimport》 moanimport_20261208_140529_402.zip 0MB · 2026-12-08 14:05 恢复这份 moanimport_20261208_140432_691.zip 0MB · 2026-12-08 14:04 恢复这份  已恢复到 moanimport_20261208_140529_402.zip（恢复前的内容已另存）  新建备份 导出 Markdown 导出纯文本 恢复前会自动另存当前内容",
+  "reload_err": "Locator.click: Timeout 25000ms exceeded.\nCall log:\n  - waiting for locator(\".wb-aside\").get_by_role(\"button\").filter(has_text=re.compile(r\"01 雨夜\")).first\n",
+  "marker_after_restore": false,
+  "text_matches_original": false,
+  "new_download_files": [
+    "C:\\Users\\Administrator\\Downloads\\moanimport (2).md",
+    "C:\\Users\\Administrator\\Downloads\\moanimport.txt",
+    "C:\\Users\\Administrator\\Downloads\\第1章 雨夜 (2).txt"
+  ],
+  "new_file_sizes": {
+    "moanimport (2).md": 2272,
+    "moanimport.txt": 2250,
+    "第1章 雨夜 (2).txt": 684
+  },
+  "new_file_contents": {
+    "moanimport (2).md": {
+      "len": 784,
+      "head": "# moanimport  ## 第1章 雨夜  雨声在走廊尽头停了一下，像有人把呼吸也收了起来。沈砚站在门口，没有立刻",
+      "has_ch1": false
+    },
+    "moanimport.txt": {
+      "len": 762,
+      "head": " 第1章 雨夜  雨声在走廊尽头停了一下，像有人把呼吸也收了起来。沈砚站在门口，没有立刻进去。雨声在走廊尽头停了一下，像",
+      "has_ch1": false
+    },
+    "第1章 雨夜 (2).txt": {
+      "len": 228,
+      "head": "雨声在走廊尽头停了一下，像有人把呼吸也收了起来。沈砚站在门口，没有立刻进去。雨声在走廊尽头停了一下，像有人把呼吸也收了起",
+      "has_ch1": false
+    }
+  }
+}

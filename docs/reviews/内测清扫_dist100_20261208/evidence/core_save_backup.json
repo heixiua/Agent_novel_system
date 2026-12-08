@@ -1,0 +1,43 @@
+[
+  {
+    "key": "A1.save_reload_consistency",
+    "status": "PASS",
+    "detail": {
+      "checks": {
+        "save_button_shows_saved": true,
+        "ui_reload_contains_marker": true,
+        "file_equals_ui_after_reload": true,
+        "file_contains_marker": true,
+        "api_md5_matches_file": true,
+        "word_count_matches": true
+      },
+      "ui_value_len": 364,
+      "file_len": 364,
+      "api_md5": "4b61f727d51ec780f7154d6b9f6757c7",
+      "file_md5": "4b61f727d51ec780f7154d6b9f6757c7",
+      "marker": "【A1审计追加】雨声在走廊尽头停了一下，像有人把呼吸也收了起来。雨声在走廊尽头停了一下，像有人把呼吸也收了起来。雨声在走廊尽头停了一下，像有人把呼吸也收了起来。雨声在走廊尽头停了一下，像有人把呼吸也收"
+    },
+    "evidence": "artifacts/core/save_after_reload.jpg",
+    "at": "2026-12-08T13:33:03"
+  },
+  {
+    "key": "A6.backup_restore",
+    "status": "PASS",
+    "detail": {
+      "backup": {
+        "files": 1,
+        "bytes": 229,
+        "name": "备份恢复测试书_20261208_133303_645.zip"
+      },
+      "corrupt_ok": true,
+      "restore_status": 200,
+      "restored_md5": "166fd9044bf60f1a273307715dc29de0",
+      "before_md5": "166fd9044bf60f1a273307715dc29de0",
+      "restored_text_ok": true,
+      "restore_body": "{\"ok\":true,\"restored_from\":\"备份恢复测试书_20261208_133303_645.zip\",\"prerestore_copy\":\"D:\\\\AI sandbox\\\\dsh-sandbox\\\\Replicate_anything\\\\temp\\\\20261208_dist100_audit\\\\data\\\\455bf7a66e8c48e987971d0aabaf6406\\\\_",
+      "book_id": "3b7bc519ce7c4dc5a7094f25fb29f54a"
+    },
+    "evidence": "",
+    "at": "2026-12-08T13:33:04"
+  }
+]

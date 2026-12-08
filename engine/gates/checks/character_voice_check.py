@@ -185,9 +185,13 @@ def parse_voice_flags(voice):
         # 原实现整串当一条，超 8 字即丢，导致成组的官腔词/账房词全部丢失。
         for w in re.split(r"[/｜|]", q):
             w = w.strip()
+            # 2026-12-08：口头禅常带句末标点（「依据何在？」）。
+            # 原来「含句读=整句示范」直接丢弃，导致带问号的招牌台词永远成不了标志词，
+            # 串味判据（甲的口头禅由乙说）根本没有数据可判。
+            w = w.rstrip("。，！？；：")
             if not w or w.isdigit() or w in banned or w in GENERIC:
                 continue
-            # 含句读 = 整句示范（「我不去。我不去。」），不是词
+            # 含句中标点 = 整句示范（「我不去。我不去。」），不是词
             if any(ch in w for ch in "。，！？；;、"):
                 continue
             # 过长（>8字）= 解析切错
@@ -335,14 +339,19 @@ def utterances(text, names):
     return out, unattributed
 
 
-def load_chapters(bd, chapter):
+def load_chapters(bd, chapter, text=None):
     """取本章正文——**只取一份，工作位优先**（2026-11-24 修）。
+
+    2026-12-08：加 text 入参。体检跑的是编辑器当前稿（可能未保存），
+    不能只读磁盘旧稿，否则“改完再体检”永远检的是上一版。
 
     原实现先扫 定稿归档、再扫 chapters，两次都 append 进 cands：
     - 返修期工作位有返稿、归档有旧稿 → 同一章被算两遍，旧稿的 P1 把新稿的绿盖掉
       （第4章连返 5 次"不过"，真相是闸门一直在读归档旧稿；原稿本身还因此报 P1=2，同一条重复两次）
     - 只有归档没有工作位时（绝大多数章）结果与以前一致
     """
+    if text is not None:
+        return [(f"第{chapter:02d}章.md" if chapter else "输入稿", text)]
     # 2026-11-26 C37 收口：先问统一取稿入口（章目录 chapters/第NN章/第NN章.md 也认）
     if chapter is not None:
         try:
@@ -519,7 +528,7 @@ def carded_names(book: str = ""):
     return out
 
 
-def card_coverage(book, chapter, names_in_baseline, tiers=None):
+def card_coverage(book, chapter, names_in_baseline, tiers=None, bd=None):
     """在场角色是否都有声纹卡 —— 2026-11-18 新增（坑3 的机制化）。
 
     起因：第1章裴县令、吴掌柜戏份重，characters.json 已登记但**无 voice 字段**，
@@ -530,9 +539,26 @@ def card_coverage(book, chapter, names_in_baseline, tiers=None):
     不是 characters.json 的登记名册（登记不等于有卡）。
     """
     import json as _json
-    bd = book_dir(book)
+    bd = Path(bd) if bd else book_dir(book)
     issues = []
-    carded = carded_names(book)      # 真有卡的人，按书读；不是 characters.json 登记名册
+    if bd is not None and Path(bd) != book_dir(book):
+        carded = set()
+        for fn in ("人物声音硬约束.md", "人物声音硬约束_v3.md", "人物声音硬约束_v2.md"):
+            p = Path(bd) / "canon" / fn
+            if not p.is_file():
+                continue
+            t = p.read_text(encoding="utf-8", errors="replace")
+            carded |= set(re.findall(r"^##\s*([\u4e00-\u9fa5]{2,4})（[^）]*）", t, re.M))
+            carded |= set(re.findall(r"^##\s*([\u4e00-\u9fa5]{2,4})·\s*声音硬约束", t, re.M))
+        # 新开书只有 canon/角色.md（## 人名 + 声纹/禁 两行），也算有卡。
+        p = Path(bd) / "canon" / "角色.md"
+        if p.is_file():
+            t = p.read_text(encoding="utf-8", errors="replace")
+            carded |= set(re.findall(r"^##\s*([\u4e00-\u9fa5]{2,4})\s*$", t, re.M))
+        carded.discard("数据基线")
+        carded.discard("角色")
+    else:
+        carded = carded_names(book)      # 真有卡的人，按书读；不是 characters.json 登记名册
     cc = bd / "canon" / "chapter_continuity.json"  # 真源在 canon/
     if not cc.exists():
         cc = bd / "chapter_continuity.json"  # 兼容旧根镜像
@@ -581,14 +607,16 @@ def _merge_aliases(u, a2m):
     return merged
 
 
-def run(book, chapter):
-    bd = book_dir(book)
+def run(book, chapter, text=None, bd=None):
+    """bd：书根目录。后端每本书在用户数据目录，不在 engine/library，
+    必须由调用方直接给路径，否则声纹基线读不到（2026-12-08 加）。"""
+    bd = Path(bd) if bd else book_dir(book)
     names, base, flags, a2m, tiers = load_baseline(bd)
-    chapters = load_chapters(bd, chapter)
+    chapters = load_chapters(bd, chapter, text)
     issues, pairs = [], []
     stats = {"chapters": len(chapters), "attributed": 0, "unattributed": 0}
     # 无卡检查先跑：它在场但无卡，后面的相似度结论都不可信
-    issues.extend(card_coverage(book, chapter, names, tiers))
+    issues.extend(card_coverage(book, chapter, names, tiers, bd=bd))
     if not chapters:
         if chapter:
             # 2026-11-25：指定了章却拿不到正文，不能安静 exit 0 当"声纹没问题"
@@ -622,6 +650,24 @@ def run(book, chapter):
                 issues.append({"level": "P2", "chapter": cname,
                                "msg": (f"{n} 是 C 级场景人物，本章说了 {len(u[n])} 句，"
                                        f"超出预算 3 句 —— 要么升级为 B 级并补档，要么压缩戏份")})
+        # 口头禅串味（2026-12-08）：甲的口头禅出现在乙的台词里。
+        # 这是用户实读最先看出的问题（「依据何在？」是孙清衡的口头禅，第1章由陆簿评说），
+        # 原判据只查“两人声纹是否不可分”，不查“标志词归错人”，所以没报。
+        for n in names:
+            for m, lines_m in u.items():
+                if m == n:
+                    continue
+                marks_n = flags.get(n, {}).get("marks") or []
+                hits = []
+                for mark in marks_n:
+                    hs = [x for x in lines_m if mark in x]
+                    if hs:
+                        hits.append((mark, hs))
+                if hits:
+                    mark, hs = hits[0]
+                    issues.append({"level": "P2", "chapter": cname,
+                                   "msg": (f"{m} 的台词里出现 {n} 的口头禅「{mark}」×{len(hs)}："
+                                           f"{hs[0][:40]}（声纹串味；刻意引用请加引述标记）")})
         # 两两比对只纳入 A/B 级：C 级根本没有可比的长台词，拉进来必然制造假红
         active_cmp = [n for n in active if tiers.get(n, "A") in ("A", "B")]
         for i in range(len(active_cmp)):

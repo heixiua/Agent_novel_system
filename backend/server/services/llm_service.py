@@ -726,6 +726,26 @@ def _repair_smart_quote_values(text: str) -> str:
     return "\n".join(out)
 
 
+def _repair_unquoted_string_values(text: str) -> str:
+    """修模型漏写字符串起始引号的行：`"role":功能性角色",`。
+
+    只处理“键: 非引号开头 + 行尾闭合引号”的非法行；合法 JSON 行以
+    引号开头，不会被误改。
+    """
+    out: list[str] = []
+    pat = re.compile(
+        r'^(\s*"(?:[^"\\]|\\.)*"\s*:\s*)'
+        r'([^\s"\[\]{},][^"\n]*?)"(\s*[,}]?\s*)$'
+    )
+    for line in text.splitlines():
+        m = pat.match(line)
+        if m:
+            out.append(f'{m.group(1)}"{m.group(2)}"{m.group(3)}')
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def _repair_unclosed_json_lines(text: str) -> str:
     """模型经常在长句 why/fix 末尾漏掉 ASCII 引号/逗号；按行补齐。"""
     lines = text.splitlines()
@@ -734,14 +754,48 @@ def _repair_unclosed_json_lines(text: str) -> str:
     for i, line in enumerate(lines):
         if key_re.match(line) and line.count('"') % 2 == 1:
             line += '"'
-        if key_re.match(line) and not line.rstrip().endswith((",", "}")):
-            j = i + 1
-            while j < len(lines) and not lines[j].strip():
-                j += 1
-            if j < len(lines) and re.match(r'\s*"(?:[^"\\]|\\.)*"\s*:', lines[j]):
-                line = line.rstrip() + ","
+        stripped = line.rstrip()
+        # 对象/数组的开头不是“缺逗号的值行”，不能补逗号（`"protagonist": {`）。
+        if key_re.match(line) and not stripped.endswith(("{", "[")):
+            if not stripped.endswith((",", "}")):
+                j = i + 1
+                while j < len(lines) and not lines[j].strip():
+                    j += 1
+                if j < len(lines) and re.match(r'\s*"(?:[^"\\]|\\.)*"\s*:', lines[j]):
+                    line = line.rstrip() + ","
         out.append(line)
     return "\n".join(out)
+
+
+def _clean_parsed_strings(obj: Any) -> Any:
+    """清掉 JSON 里被当成转义解析出来的回车（2026-12-08 实包）。
+
+    `$\\rightarrow$` 在 JSON 里是合法转义 `\\r`，json.loads 会解析成「CR + ightarrow」，
+    写盘时再被 T3 读回校验判成不一致。这里统一把这段还原成箭头，其余裸 CR 删除。
+    """
+    if isinstance(obj, str):
+        return obj.replace("\rightarrow", "→").replace("\r", "")
+    if isinstance(obj, list):
+        return [_clean_parsed_strings(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _clean_parsed_strings(v) for k, v in obj.items()}
+    return obj
+
+
+def _repair_json_backslashes(t: str) -> str:
+    """修模型把 LaTeX 命令写进 JSON 字符串导致的非法转义（2026-12-08 实包）。
+
+    实测：章纲卡写 `$\\le$` / `$\\rightarrow$`，`JSONDecodeError` 直接判整卡失败。
+    规则：`\\` 后跟合法单字母转义（n/r/t/b/f）或 `\\u` 保持原样；其余字母串
+    （如 `\\le`、`\\rightarrow`）补成 `\\\\`，让原文按字面保留。
+    """
+    def repl(m: re.Match) -> str:
+        word = m.group(1)
+        if word in ("n", "r", "t", "b", "f", "u"):
+            return m.group(0)
+        return "\\\\" + word
+
+    return re.sub(r"\\([A-Za-z]+)", repl, t)
 
 
 def parse_json_loose(text: str) -> Any:
@@ -753,10 +807,26 @@ def parse_json_loose(text: str) -> Any:
     `"quote": “原文”` 写成非法 JSON，导致整章质检被判 failed）。
     """
     t = strip_code_fence(text)
+    # 先按原样解析：模型有时输出完全合法的 JSON，后面的“修补”反而会把它改坏。
+    # strict=False 允许字符串里的裸换行（模型长 logline 常见），但不接受缺引号/缺逗号。
+    try:
+        return _clean_parsed_strings(json.loads(t, strict=False))
+    except json.JSONDecodeError:
+        pass
     t = _repair_smart_quote_values(t)
+    t = _repair_json_backslashes(t)
+    try:
+        return _clean_parsed_strings(json.loads(t, strict=False))
+    except json.JSONDecodeError:
+        pass
+    t = _repair_unquoted_string_values(t)
+    try:
+        return _clean_parsed_strings(json.loads(t, strict=False))
+    except json.JSONDecodeError:
+        pass
     t = _repair_unclosed_json_lines(t)
     try:
-        return json.loads(t)
+        return _clean_parsed_strings(json.loads(t, strict=False))
     except json.JSONDecodeError:
         pass
 
@@ -790,10 +860,29 @@ def parse_json_loose(text: str) -> Any:
             depth -= 1
             if depth == 0:
                 try:
-                    return json.loads(t[start : i + 1])
+                    return _clean_parsed_strings(json.loads(t[start: i + 1]))
                 except json.JSONDecodeError:
                     return None
     return None
+
+
+def _hard_rules_with_settings(parts: dict[str, str]) -> str:
+    """口径表 + 3A 人工勾选入库的设定；口径表优先，避免候选覆盖硬设定。"""
+    def pick(label: str) -> str:
+        for k, v in parts.items():
+            if label in k and str(v or "").strip():
+                return str(v)
+        return ""
+
+    base = pick("口径表") or "（无）"
+    extra = pick("已确认设定")
+    if extra:
+        return (
+            base
+            + "\n\n【已确认设定（人勾选入库；与口径表冲突时以口径表为准）】\n"
+            + extra
+        )
+    return base
 
 
 def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
@@ -821,7 +910,7 @@ def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
         voices=pick("声纹"),
         style=pick("文风"),
         foreshadow=pick("伏笔"),
-        hard_rules=pick("口径表"),
+        hard_rules=_hard_rules_with_settings(parts),
         instruction=instruction or "（无额外要求）",
     )
 
@@ -878,7 +967,7 @@ def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = 
         outline_card=pick("章纲卡"),
         draft_text=draft_text[:24000],
         issues=issues_text,
-        hard_rules=pick("口径表"),
+        hard_rules=_hard_rules_with_settings(parts),
     )
     r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
               cancel_check=cancel_check)
@@ -894,6 +983,48 @@ def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = 
         "prompt_tokens": r.get("prompt_tokens"),
         "completion_tokens": r.get("completion_tokens"),
         "error": "" if text else "修稿返回空文本",
+    }
+
+
+def expand_chapter(ctx: dict, draft_text: str, target_words: int = 2200, model: str = "",
+                   cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """把偏短但剧情完整的草稿扩写到 target_words 以上。
+
+    只扩写原有场景，不新增剧情/设定；扩写结果仍要过原质检 + 机检，
+    不合格就不自动采纳。返回 ok=False 时调用方保留原稿。
+    """
+    from server.prompting.registry import get_prompt
+
+    parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
+
+    def pick(*keys: str) -> str:
+        for k in keys:
+            for label, text in parts.items():
+                if k in label and text.strip():
+                    return text
+        return "（无）"
+
+    prompt = get_prompt("chapter_expand").render(
+        outline_card=pick("章纲卡"),
+        draft_text=draft_text[:24000],
+        target_words=str(max(2000, min(4000, int(target_words or 2200)))),
+        hard_rules=_hard_rules_with_settings(parts),
+        voices=pick("声纹"),
+    )
+    r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
+              cancel_check=cancel_check)
+    if not r.get("ok"):
+        return {"ok": False, "error": r.get("error") or "扩写失败",
+                "cancelled": bool(r.get("cancelled"))}
+    text = strip_code_fence((r.get("text") or "").strip())
+    return {
+        "ok": bool(text),
+        "text": text,
+        "model": r.get("model"),
+        "tier": r.get("tier_used"),
+        "prompt_tokens": r.get("prompt_tokens"),
+        "completion_tokens": r.get("completion_tokens"),
+        "error": "" if text else "扩写返回空文本",
     }
 
 
@@ -942,6 +1073,8 @@ _QC_TERMINAL_CHARS = "。！？!?"
 _QC_ALL_STRIP = _QC_CONNECTOR_CHARS + _QC_TERMINAL_CHARS
 _QC_SENTENCE_RE = re.compile(r"(?<=[。！？!?；;])")
 _QC_BOUNDARY_RE = re.compile(r"(?<=[，、；;：:。！？!?])")
+# 句号后紧跟的收尾引号/括号会被 _QC_SENTENCE_RE 切成独立残片，必须并回前句。
+_QC_CLOSERS = "”’」』】）)]}"
 
 
 def _strip_qc_meta(sentence: str) -> str:
@@ -987,9 +1120,29 @@ def _clean_qc_text(text: Any) -> str:
     s = re.sub(r"\s+", " ", str(text or "")).strip()
     if not s:
         return ""
+
+    # 模型已经给出短结论（≤300、无元话语）时原样保留。
+    # 旧逻辑一律取“最后一句”，会把 "…如“今夜三份。誊完了吗。”" 截成 `誊完了吗。”`，
+    # 甚至把句末收尾引号当成独立句子，P1 的 why/fix 只剩一个 `”`。
+    if (
+        len(s) <= _QC_TEXT_LIMIT
+        and not _QC_META_RE.search(s)
+        and not _QC_LEAD_RE.search(s)
+        and not _QC_CONNECTOR_RE.search(s)
+        and not _QC_OPEN_RE.search(s)
+    ):
+        return s
+
     s = _QC_OPEN_RE.sub("", s)
 
-    sentences = [_strip_qc_meta(x) for x in _QC_SENTENCE_RE.split(s)]
+    raw_sentences = [_strip_qc_meta(x) for x in _QC_SENTENCE_RE.split(s)]
+    sentences: list[str] = []
+    for x in raw_sentences:
+        if x.strip() and all(ch in _QC_CLOSERS for ch in x.strip()):
+            if sentences:
+                sentences[-1] += x.strip()
+            continue
+        sentences.append(x)
     sentences = [x for x in sentences if x.strip(_QC_ALL_STRIP)]
     if not sentences:
         return _QC_FALLBACK
@@ -1041,7 +1194,7 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
         outline_card=pick("章纲卡"),
         draft_text=draft_text[:24000],
         voices=pick("声纹"),
-        hard_rules=pick("口径表"),
+        hard_rules=_hard_rules_with_settings(parts),
     )
 
     r = _chat("qc", [{"role": "user", "content": prompt}], max_tokens=4000, model=model,
@@ -1130,7 +1283,7 @@ def continue_at_cursor(
         outline_card=pick("章纲卡"),
         voices=pick("声纹"),
         style=pick("文风"),
-        hard_rules=pick("口径表"),
+        hard_rules=_hard_rules_with_settings(parts),
         foreshadow=pick("伏笔"),
         count=n,
         instruction=instruction or "（无额外要求）",

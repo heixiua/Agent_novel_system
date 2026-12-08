@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/api/client";
+import { appConfirm, appPrompt } from "@/features/ui/appDialogs";
 import type { Asset, Book, Chapter, ChapterGateStatus, OutlineItem, ReviewItem, User } from "@/api/types";
 import {
   IconChart,
@@ -59,6 +60,7 @@ import {
   SelectionRewritePanel,
   type SelectionRewriteMode,
 } from "@/features/workspace/SelectionRewritePanel";
+import { AiTextReviewDialog } from "@/features/workspace/AiTextReviewDialog";
 import { ReviewPanel, reviewItemHits } from "@/features/workspace/ReviewPanel";
 import { ReviewHighlightLayer } from "@/features/workspace/ReviewHighlightLayer";
 import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
@@ -208,12 +210,6 @@ export function WorkspacePage({ user }: { user: User }) {
   const [notesOpen, setNotesOpen] = useState(false);
   // AI 检测历史（P1-B：章节菜单 → evidence 全量记录）
   const [gateHistoryOpen, setGateHistoryOpen] = useState(false);
-  // P2-08：阅读复核只读面板（打开不写任何文件；导出 TXT 是面板内独立动作）
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewText, setReviewText] = useState("");
-  const [reviewTitle, setReviewTitle] = useState("");
-  const [reviewWords, setReviewWords] = useState(0);
-  const [reviewBusy, setReviewBusy] = useState(false);
   // 历史草稿（审查 P2 #12：刷新后草稿面板消失，磁盘上的草稿再也拿不回来）
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [draftList, setDraftList] = useState<{ name: string; bytes: number; created: string }[]>([]);
@@ -399,6 +395,13 @@ export function WorkspacePage({ user }: { user: User }) {
   const [genPanelOpen, setGenPanelOpen] = useState(false);
   // 整章生成的指令（留空则按章纲卡写）
   const [genInstruction, setGenInstruction] = useState("");
+  // AI 文本处理（去AI味/标题）：先出逐句对照，人确认后再改正文/标题
+  const [aiTextReview, setAiTextReview] = useState<null | {
+    kind: "deai" | "title";
+    chapter: number;
+    original: string;
+    candidate: string;
+  }>(null);
   // 预览：先给结果里的前 800 字，点「查看全文」再取草稿全文
   const [genFullText, setGenFullText] = useState<string | null>(null);
   const [genLoadingFull, setGenLoadingFull] = useState(false);
@@ -420,6 +423,7 @@ export function WorkspacePage({ user }: { user: User }) {
   const [rwRunning, setRwRunning] = useState(false);
   const [rwError, setRwError] = useState("");
   const [rewriteUndo, setRewriteUndo] = useState<{ start: number; end: number; before: string } | null>(null);
+  const [aiTextUndo, setAiTextUndo] = useState<string | null>(null);
 
   // AI 审稿：只读，三类高亮；点条目定位正文
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
@@ -446,7 +450,8 @@ export function WorkspacePage({ user }: { user: User }) {
     setRwCandidate("");
     setRwError("");
     setRewriteUndo(null);
-    setReviewOpen(false);
+    setAiTextUndo(null);
+    setAiTextReview(null);
     setAiReviewOpen(false);
     setAiReviewItems([]);
     setAiReviewActive(null);
@@ -695,7 +700,9 @@ export function WorkspacePage({ user }: { user: User }) {
     const ta = editorRef.current;
     if (!ta) return;
     ta.focus();
-    ta.setSelectionRange(hit.start, hit.end);
+    // 不用原生选区：原生选区会把整段文字刷成灰块，和高亮框叠在一起，
+    // 用户会看到“框没框住”的双层底色。这里只落光标，视觉完全交给高亮层。
+    ta.setSelectionRange(hit.start, hit.start);
     // 用高亮层里同一条 mark 的实测位置滚动；没有 mark 时退回按换行数估算
     requestAnimationFrame(() => {
       const mark = document.querySelector<HTMLElement>(`mark[data-review-idx="${idx}"]`);
@@ -1008,7 +1015,23 @@ export function WorkspacePage({ user }: { user: User }) {
         const first = chList[0].number;
         setActiveCh(first);
         // 与手动点章节走同一条路，本地草稿才会被提示恢复（审查 P2）
-        await hydrateChapter(first);
+        // 首次进书后端可能还没完全就绪：单次失败不能让界面永远停在
+        // “载入章节中…”，这里退避重试 3 次，再失败才报可点重试的错误。
+        let lastErr: unknown = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            await hydrateChapter(first);
+            lastErr = null;
+            break;
+          } catch (e) {
+            lastErr = e;
+            if (!alive) return;
+            await new Promise((resolve) => window.setTimeout(resolve, 350 * (attempt + 1)));
+          }
+        }
+        if (lastErr && alive) {
+          setErr(lastErr instanceof Error ? lastErr.message : "首章正文载入失败");
+        }
       }
       // 内测 P2-02：上次强杀/崩溃留下的未保存草稿，进书就先告诉用户有几章，
       // 不要等他点开那一章才弹 confirm（WebView 之前不持久，现在 private_mode=False 才留得住）
@@ -1098,7 +1121,11 @@ export function WorkspacePage({ user }: { user: User }) {
     const local = readLocalDraft(n);
     if (local && local.t !== r.text) {
       const when = local.at ? new Date(local.at).toLocaleString() : "上次编辑";
-      if (confirm(`发现未保存的本地草稿（${when}），要恢复吗？\n选「取消」则丢弃该草稿、使用磁盘内容。`)) {
+      if (await appConfirm(`发现未保存的本地草稿（${when}），要恢复吗？\n选「丢弃草稿」则丢弃该草稿、使用磁盘内容。`, {
+        title: "恢复本地草稿",
+        confirmText: "恢复",
+        cancelText: "丢弃草稿",
+      })) {
         setText(local.t);
         setTextChapter(n);
         setDirty(true);
@@ -1112,7 +1139,11 @@ export function WorkspacePage({ user }: { user: User }) {
   }
 
   async function openChapter(n: number) {
-    if (dirty && !confirm("当前章有未保存修改，确定切换？")) return;
+    if (dirty && !(await appConfirm("当前章有未保存修改，确定切换？", {
+      title: "切换章节",
+      confirmText: "切换",
+      cancelText: "留在本章",
+    }))) return;
     setActiveCh(n);
     // 正文归属先清空：读回来之前不计数、不暂存、不可保存（P2-10）
     setTextChapter(null);
@@ -1143,6 +1174,7 @@ export function WorkspacePage({ user }: { user: User }) {
       await api.updateChapter(bookId, activeCh, { text, base_md5: base || undefined });
       setMsg("已保存");
       setDirty(false);
+      setAiTextUndo(null);
       clearLocalDraft(activeCh);
       const ch = await api.listChapters(bookId);
       setChapters(ch.chapters);
@@ -1189,16 +1221,8 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
-  // 有未保存内容时拦截关闭/刷新（浏览器原生确认；配合上面的本地暂存，双保险）
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
+  // 不在关闭/刷新时弹浏览器原生确认：WebView 原生弹窗会露 127.0.0.1:端口。
+  // 未保存正文已由输入时的 stashLocalDraft 落到 localStorage，下次打开走应用内「恢复本地草稿」。
 
   const reloadAssets = async () => {    try {
       const as = await api.listAssets(bookId);
@@ -1260,7 +1284,11 @@ export function WorkspacePage({ user }: { user: User }) {
   async function batchDelete() {
     const nums = [...multiSel].sort((a, b) => a - b);
     if (!nums.length) return;
-    if (!window.confirm(`删除选中的 ${nums.length} 章（第 ${nums[0]}–${nums[nums.length - 1]} 章）？服务端会逐章留备份。`)) return;
+    if (!(await appConfirm(`删除选中的 ${nums.length} 章（第 ${nums[0]}–${nums[nums.length - 1]} 章）？服务端会逐章留备份。`, {
+      title: "删除多章",
+      confirmText: "删除",
+      tone: "danger",
+    }))) return;
     let ok = 0;
     const failed: number[] = [];
     for (const n of nums) {
@@ -1341,7 +1369,11 @@ export function WorkspacePage({ user }: { user: User }) {
   async function renameActiveChapter() {
     if (activeCh == null) return;
     const cur = chapters.find((c) => c.number === activeCh);
-    const name = window.prompt("章节标题", cur?.title ?? "");
+    const name = await appPrompt("章节标题", cur?.title ?? "", {
+      title: "重命名章节",
+      confirmText: "保存",
+      placeholder: "输入章节标题",
+    });
     if (name === null) return;
     try {
       await api.updateChapter(bookId, activeCh, { title: name });
@@ -1355,9 +1387,10 @@ export function WorkspacePage({ user }: { user: User }) {
   async function deleteActiveChapter() {
     if (activeCh == null) return;
     const cur = chapters.find((c) => c.number === activeCh);
-    if (!window.confirm(
+    if (!(await appConfirm(
       `确定删除「${cur?.title || `第${activeCh}章`}」？\n正文会移入「章节回收站」，可在 章节菜单 → 章节回收站 一键恢复。`,
-    )) return;
+      { title: "删除章节", confirmText: "删除", tone: "danger" },
+    ))) return;
     try {
       const r = await api.deleteChapter(bookId, activeCh);
       await reloadChapters();
@@ -1376,15 +1409,20 @@ export function WorkspacePage({ user }: { user: User }) {
       const r = await api.chapterVersions(bookId, n);
       if (!r.versions.length) { setMsg("本章暂无历史版本（每次保存会自动备份）"); return; }
       const lines = r.versions.map((v, i) => `${i + 1}. ${v.name} (${Math.round(v.size / 1024)}KB, ${v.mtime.slice(0, 19)})`);
-      const pick = window.prompt(
+      const pick = await appPrompt(
         `第 ${n} 章的历史版本（输入序号恢复，恢复前会备份当前版本）：\n${lines.join("\n")}\n\n输入序号：`,
+        "",
+        { title: `第 ${n} 章历史版本`, confirmText: "恢复", placeholder: "输入序号，例如 1" },
       );
       if (!pick) return;
       const idx = Number(pick) - 1;
       if (!Number.isInteger(idx) || idx < 0 || idx >= r.versions.length) {
         setErr("无效的序号"); return;
       }
-      if (!window.confirm(`确认恢复到第 ${idx + 1} 个版本？当前版本会自动备份。`)) return;
+      if (!(await appConfirm(`确认恢复到第 ${idx + 1} 个版本？当前版本会自动备份。`, {
+        title: "恢复历史版本",
+        confirmText: "恢复",
+      }))) return;
       const rr = await api.restoreChapter(bookId, n, r.versions[idx].name);
       setText(rr.text);
       setDirty(false);
@@ -1394,33 +1432,58 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
-  /** 通用 AI 文本处理（去AI味 / 生成标题）。结果让人确认后再用，不自动写文件。 */
+  /** 通用 AI 文本处理（去AI味 / 生成标题）。结果先出对照弹窗，不自动写文件。 */
   async function runAiTextTask(kind: "deai" | "title") {
     if (activeCh == null) return;
     if (!text.trim()) { setErr("当前章节没有内容"); return; }
+    const chapter = activeCh;
     setMsg(kind === "deai" ? "正在去AI味…" : "正在生成标题…");
     setGenRunning(true);
     try {
       const r = await api.aiTextTask(bookId, kind, text);
-      if (kind === "title") {
-        if (window.confirm(`建议标题：${r.text}\n\n采用并保存？`)) {
-          await api.updateChapter(bookId, activeCh, { title: r.text });
-          await reloadChapters();
-          setMsg(`标题已更新为「${r.text}」`);
-        } else setMsg("已取消");
-      } else {
-        // 去AI味：显示对比，让用户决定是否替换编辑区内容
-        const adopt = window.confirm(
-          `去AI味结果（${r.text.length} 字）：\n\n${r.text.slice(0, 800)}${r.text.length > 800 ? "\n…" : ""}\n\n替换编辑区内容？（保存仍需你点保存）`,
-        );
-        if (adopt) { setText(r.text); setDirty(true); setMsg("已填入编辑区，改动未保存"); }
-        else setMsg("已取消");
-      }
+      if (activeChRef.current !== chapter) return;
+      setAiTextReview({
+        kind,
+        chapter,
+        original: kind === "deai" ? text : stripChapterNo(curCh?.title ?? ""),
+        candidate: (r.text || "").trim(),
+      });
+      setMsg(kind === "deai" ? "已生成逐句对照，确认后再应用" : "已生成标题建议");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "AI 处理失败");
     } finally {
       setGenRunning(false);
     }
+  }
+
+  /** 应用去AI味逐句选择 / 采用标题。只有人点确认才改正文或标题。 */
+  async function applyAiTextReview(next: string) {
+    if (!aiTextReview) return;
+    const { kind, chapter } = aiTextReview;
+    if (kind === "title") {
+      await api.updateChapter(bookId, chapter, { title: next });
+      if (chapter === activeChRef.current) await reloadChapters();
+      setMsg(`标题已更新为「${next}」`);
+    } else {
+      if (chapter !== activeChRef.current) {
+        setAiTextReview(null);
+        setErr("章节已切换，已取消本次去AI味应用");
+        return;
+      }
+      setAiTextUndo(text);
+      setText(next);
+      setDirty(true);
+      setMsg("已应用去AI味改动，改动未保存");
+    }
+    setAiTextReview(null);
+  }
+
+  function undoAiTextReview() {
+    if (aiTextUndo == null) return;
+    setText(aiTextUndo);
+    setDirty(true);
+    setMsg("已撤回去AI味改动（仍未保存）");
+    setAiTextUndo(null);
   }
 
   /** 整书备份 / 恢复（豆包审查 G-P0：没有恢复入口不能交付） */
@@ -1547,54 +1610,6 @@ export function WorkspacePage({ user }: { user: User }) {
     } catch (e) {
       setErr(e instanceof Error ? e.message : "导出失败");
     }
-  }
-
-  /** 从正文取标题：第一个 # 标题行，否则第一个非空行；去掉章号前缀 */
-  function reviewBodyTitle(body: string): string {
-    for (const raw of body.split(/\r?\n/)) {
-      const t = raw.trim();
-      if (!t) continue;
-      const h = t.startsWith("#") ? t.replace(/^#+\s*/, "") : t;
-      return stripChapterNo(h).slice(0, 200);
-    }
-    return "";
-  }
-
-  /** P2-08：打开应用内只读复核面板。只读取正文，不调导出接口、不落任何文件。 */
-  async function openReview() {
-    if (activeCh == null || reviewBusy) return;
-    setReviewBusy(true);
-    setErr("");
-    try {
-      const rc = await api.readChapter(bookId, activeCh);
-      // 编辑区正文确实属于本章时，复核看到的是当前稿；否则用磁盘正文
-      const body = textChapter === activeCh && text ? text : (rc.text ?? "");
-      setReviewText(body);
-      setReviewTitle(reviewBodyTitle(body));
-      setReviewWords(body.replace(/\s/g, "").length);
-      setReviewOpen(true);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "读取章节失败");
-    } finally {
-      setReviewBusy(false);
-    }
-  }
-
-  /** 面板内独立动作：导出 TXT。标题含「章纲」或为空时，先用正文标题修正索引。 */
-  async function exportReviewChapter() {
-    if (activeCh == null) return;
-    const cur = chapters.find((c) => c.number === activeCh);
-    const bodyTitle = reviewBodyTitle(reviewText);
-    const stored = (cur?.title || "").trim();
-    if (bodyTitle && (stored.includes("章纲") || !stored)) {
-      try {
-        await api.updateChapter(bookId, activeCh, { title: bodyTitle });
-        await reloadChapters();
-      } catch {
-        /* 索引修正失败不阻断导出，后端仍按现有标题落盘 */
-      }
-    }
-    await exportActiveChapter();
   }
 
   /** 在资源管理器里定位刚导出的文件（打不开也不算失败，路径已经给用户了） */
@@ -2349,6 +2364,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 });
               }}
               onCloseAll={() => { setArchiveTabs([]); setActiveArchive(0); }}
+              onAssetsChanged={() => void reloadAssets()}
             />
           ) : asset ? (
             <AssetCard
@@ -2794,8 +2810,12 @@ export function WorkspacePage({ user }: { user: User }) {
                                   {new Date(d.created).toLocaleString().slice(5, 16)}
                                 </span>
                                 <button
-                                  onClick={() => {
-                                    if (confirm(`用这份草稿覆盖当前第 ${activeCh} 章正文？`)) {
+                                  onClick={async () => {
+                                    if (await appConfirm(`用这份草稿覆盖当前第 ${activeCh} 章正文？`, {
+                                      title: "采纳草稿",
+                                      confirmText: "覆盖正文",
+                                      tone: "danger",
+                                    })) {
                                       void adoptDraft(d.name);
                                       setDraftsOpen(false);
                                     }
@@ -3007,7 +3027,7 @@ export function WorkspacePage({ user }: { user: User }) {
       </div>
 
       {/* ========== 底栏 32px（规格：旧稿目录侧栏规格 底部状态栏）
-          三段：左(头像/工具) | 中(章节状态·体检) | 右(阅读复核·写作诊断·总字数) ========== */}
+          三段：左(头像/工具) | 中(章节状态·体检) | 右(写作诊断·总字数) ========== */}
       <footer
         className={`${bottomHidden || !prefs.view.showBottom ? "hidden" : "flex"} statusbar shrink-0`}
         style={{ display: bottomHidden || !prefs.view.showBottom ? "none" : "flex" }}
@@ -3038,16 +3058,8 @@ export function WorkspacePage({ user }: { user: User }) {
         </button>
         {dirty && <span className="text-danger">未保存</span>}
 
-        {/* 右段：阅读复核（导出整章）· 写作诊断（显示质检结果）· 总字数 */}
+        {/* 右段：写作诊断（显示质检结果）· 总字数 */}
         <span className="ml-auto flex items-center gap-2">
-          <button
-            className="bbtn"
-            title="阅读复核：在面板里通读当前章（不落文件；导出在面板内操作）"
-            disabled={activeCh == null || reviewBusy}
-            onClick={() => void openReview()}
-          >
-            阅读复核
-          </button>
           <button
             className="bbtn"
             title="写作诊断：查看上次生成/质检的结果"
@@ -3162,43 +3174,6 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {/* 工具面板：照旧稿「创作小工具」三分组（资料与规划 / 质量与检测 / 安全与备份）
           只放我方真有动作的项：没有的能力不摆出来，不做死按钮。 */}
-      {/* P2-08：阅读复核只读面板（打开不落任何文件；导出 TXT 是面板内独立动作） */}
-      {reviewOpen && activeCh != null && (
-        <div className="scrim z-40 flex items-center justify-center p-3" onClick={() => setReviewOpen(false)}>
-          <div
-            className="dlg flex w-[min(720px,calc(100vw-24px))] flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-label={`阅读复核 · 第${activeCh}章`}
-            style={{ maxHeight: "min(720px, 88vh)" }}
-          >
-            <EscToClose onClose={() => setReviewOpen(false)} />
-            <div className="dlg-head">
-              <h3 className="dlg-title">
-                阅读复核 · 第{activeCh}章{reviewTitle ? ` ${reviewTitle}` : ""}
-              </h3>
-              <span className="dlg-sub">{reviewWords.toLocaleString()} 字 · 只读通读，未改动文件</span>
-              <button className="tool-btn ml-auto" onClick={() => setReviewOpen(false)} aria-label="关闭">
-                <IconClose size={15} />
-              </button>
-            </div>
-            <div className="dlg-body min-h-0 flex-1 overflow-y-auto">
-              <article className="prose-read whitespace-pre-wrap">
-                {reviewText || "（本章暂无正文）"}
-              </article>
-            </div>
-            <div className="dlg-foot">
-              <button type="button" className="btn-quiet" onClick={() => setReviewOpen(false)}>
-                关闭
-              </button>
-              <button type="button" className="btn-primary" onClick={() => void exportReviewChapter()}>
-                导出 TXT
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {toolsOpen && (
         <div className="scrim z-40 flex items-center justify-center p-3" onClick={() => setToolsOpen(false)}>
           <div
@@ -3319,6 +3294,30 @@ export function WorkspacePage({ user }: { user: User }) {
           running={rwRunning}
           error={rwError}
         />
+      )}
+
+      {/* AI 文本处理（去AI味/标题）：逐句对照，人点应用才改正文/标题；不用原生 confirm */}
+      {aiTextReview && (
+        <AiTextReviewDialog
+          kind={aiTextReview.kind}
+          original={aiTextReview.original}
+          candidate={aiTextReview.candidate}
+          onApply={applyAiTextReview}
+          onClose={() => setAiTextReview(null)}
+        />
+      )}
+
+      {/* 去AI味逐句应用后的整体撤回 */}
+      {aiTextUndo !== null && (
+        <div className="fixed bottom-24 right-4 z-[65] flex items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-xs text-ink-2 shadow-lg">
+          已应用去AI味改动，改动未保存
+          <button className="text-accent underline underline-offset-2" onClick={undoAiTextReview}>
+            撤回
+          </button>
+          <button className="text-ink-3 hover:text-ink" onClick={() => setAiTextUndo(null)} aria-label="关闭">
+            ×
+          </button>
+        </div>
       )}
 
       {/* 选区改写后的应用内撤回（Ctrl+Z 在受控 textarea 下不可靠） */}

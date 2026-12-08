@@ -13,6 +13,16 @@ hidden += ["sqlite3", "clr"]
 
 # AI 通道 API（我方 router）显式声明，避免被裁掉
 hidden += ["server.routers.ai_channels", "server.services.web_ai_gateway"]
+# 这些模块是在函数内延迟 import 的，PyInstaller 静态分析可能漏掉；
+# 缺任一个都会导致运行时 ModuleNotFoundError（档案重建/资产同步/开书/关系抽取）。
+hidden += [
+    "server.services.archive_build_service",
+    "server.services.canon_sync",
+    "server.services.book_bootstrap_service",
+    "server.services.relation_extract",
+    "server.services.chapter_card_service",
+    "server.services.asset_extract_service",
+]
 
 # wasmtime 的 DLL 必须用 collect_dynamic_libs 收集（否则 frozen 后 load 失败）
 from PyInstaller.utils.hooks import collect_dynamic_libs, collect_data_files

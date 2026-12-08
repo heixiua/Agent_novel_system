@@ -248,8 +248,6 @@ SCREENS: list[Screen] = [
            "P2", "排版面板", '[role="dialog"]'),
     Screen("style_check", "/books/{book}", [("click", 'button[title^="文风检查"]')],
            "P1", "文风检查", '[role="dialog"]'),
-    Screen("review", "/books/{book}", [("click", 'button[title^="阅读复核"]')],
-           "P1", "阅读复核", '[role="dialog"]'),
     Screen("new_asset_menu", "/books/{book}", [
         ("click", '.sidebar-tab[title="设定"]'),
         ("click", 'button.plus-btn'),
