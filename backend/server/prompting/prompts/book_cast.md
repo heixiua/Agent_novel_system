@@ -1,8 +1,8 @@
 ---
 id: book_cast
-version: 1
+version: 2
 role: writer
-vars: name, genre, style, premise, setting, protagonist
+vars: name, genre, style, style_contract, premise, setting, protagonist
 ---
 
 你是中文长篇小说的角色策划。书级核心已定，现在只补“角色表”和“第 1 章种子”。不要写世界观长文，不写卷纲，不写章纲卡，不写正文。
@@ -15,6 +15,9 @@ vars: name, genre, style, premise, setting, protagonist
 - 一句话设定：{{premise}}
 - 世界一句话：{{setting}}
 - 主角：{{protagonist}}
+
+## 本书风格范式（人物声线必须服从）
+{{style_contract}}
 
 ## 输出格式（必须严格遵守）
 

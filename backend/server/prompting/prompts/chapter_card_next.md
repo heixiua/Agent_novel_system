@@ -1,8 +1,8 @@
 ---
 id: chapter_card_next
-version: 1
+version: 3
 role: writer
-vars: name, genre, style, premise, worldview, canon, volume, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
+vars: name, genre, style, style_contract, premise, worldview, canon, volume, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
 ---
 
 你是中文长篇小说的章纲策划。书级材料已经定好，现在只为**第 {{chapter_number}} 章**做一张“写手直接照做”的章纲卡。不要写正文。
@@ -22,6 +22,9 @@ vars: name, genre, style, premise, worldview, canon, volume, protagonist, charac
 
 ### 口径表
 {{canon}}
+
+### 本书风格范式（量化硬约束，必须遵守）
+{{style_contract}}
 
 ### 卷纲
 {{volume}}
@@ -84,8 +87,7 @@ vars: name, genre, style, premise, worldview, canon, volume, protagonist, charac
 - 人称与时态：第三人称限知，过去时；POV 只能贴主角。
 - 声纹：逐条列本章出场人物“怎么说话/绝不能怎么说话”。
 - 禁语：列出本书不能出现的词/句式（至少 6 条）。
-- 段落：叙述段为主，禁止电报体；对话必须带动作/神态；单段不要超过 180 字。
-- 字数：本章目标 2200–2800 个汉字。
+- 段落与字数：一律按“本书风格范式”的量化硬约束执行；本章不得另立一套数字。若风格范式未提供，默认章目标 2200–2800 个汉字、对白汉字 900–1500、单段中位数≤60 字、最长段≤120 字。
 - 金手指/核心设定：只写规则与限制，不解释机制。
 - 章末：必须留一个具体钩子，不要用“欲知后事如何”。
 
@@ -126,5 +128,6 @@ vars: name, genre, style, premise, worldview, canon, volume, protagonist, charac
 4. `chapter_cast` 只列本章真正出场的人；主角必须是 A。
 5. `foreshadows` 0–3 条；本章只埋不收的写 `planned_recover_chapter: 0`。
 6. 所有 Markdown 字段必须是纯文本字符串；换行写成 `\n`，不要输出未转义的换行。
-7. 总输出不超过 1600 个汉字；章纲卡要短而可执行，不要写成正文。
+7. 总输出不超过 2400 个汉字；章纲卡要短而可执行，不要写成正文，但 12 个二级标题一个都不能省，缺节即视为不合格。
 8. 不要在 JSON 外写任何字；不要使用 Markdown 代码围栏。
+9. 输出前自检：`chapter_card_md` 里必须包含“一、章节作用”到“十二、信息边界”的 12 个二级标题，且保留“## 五、章末钩子”这一节；每个标题下至少一行正文。

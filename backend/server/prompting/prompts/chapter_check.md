@@ -1,6 +1,6 @@
 ---
 id: chapter_check
-version: 5
+version: 6
 role: qc
 vars: outline_card, draft_text, voices, hard_rules, style_paradigm, quant_actual, story_nodes, suspense_map
 ---
@@ -58,7 +58,7 @@ vars: outline_card, draft_text, voices, hard_rules, style_paradigm, quant_actual
 
 ## 检查顺序（按优先级）
 
-1. **先看「六、已实测的量化数据」**。如果对白占比不在 40–55%，**必须**输出一条 `type: "文风量化"`、`level: "P1"` 的问题，`why` 写清实际值和要求区间，`fix` 要给出可操作的补法（例如「把第 3、5、7 场的转述改成两人当面对话」），**不许只写「增加对白」这种空话**。
+1. **先看「六、已实测的量化数据」**。对白汉字低于 900 → 必须输出一条 `type: "文风量化"`、`level: "P1"` 的问题；高于 1500 → P2。段长中位、最长段、感叹号、全章字数按下面的表判。`why` 写清实际值和要求区间，`fix` 要给出可操作的补法（例如「把第 3、5、7 场的转述改成两人当面对话」），**不许只写「增加对白」这种空话**。对白占比只作参考，**不单独报 P1**。
 2. 再看声纹、场景拍、时间线、硬约束。
 3. 最后看重复与投稿必查。
 

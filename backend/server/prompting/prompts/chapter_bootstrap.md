@@ -1,8 +1,8 @@
 ---
 id: chapter_bootstrap
-version: 1
+version: 2
 role: writer
-vars: name, genre, style, premise, worldview, canon, volume, protagonist, characters, chapter_seed
+vars: name, genre, style, style_contract, premise, worldview, canon, volume, protagonist, characters, chapter_seed
 ---
 
 你是中文长篇小说的章纲策划。书级材料已经定好，现在只为第 1 章做一张“写手直接照做”的章纲卡。不要写正文。
@@ -21,6 +21,9 @@ vars: name, genre, style, premise, worldview, canon, volume, protagonist, charac
 
 ### 口径表
 {{canon}}
+
+### 本书风格范式（量化硬约束，必须遵守）
+{{style_contract}}
 
 ### 第 1 卷卷纲
 {{volume}}
@@ -75,8 +78,7 @@ vars: name, genre, style, premise, worldview, canon, volume, protagonist, charac
 - 人称与时态：第三人称限知，过去时；POV 只能贴主角。
 - 声纹：逐条列本章出场人物“怎么说话/绝不能怎么说话”。
 - 禁语：列出本书不能出现的词/句式（至少 6 条）。
-- 段落：叙述段为主，禁止电报体；对话必须带动作/神态；单段不要超过 180 字。
-- 字数：本章目标 2200–2800 个汉字。
+- 段落与字数：一律按“本书风格范式”的量化硬约束执行；本章不得另立一套数字。若风格范式未提供，默认章目标 2200–2800 个汉字、对白汉字 900–1500、单段中位数≤60 字、最长段≤120 字。
 - 金手指/核心设定：只写规则与限制，不解释机制。
 - 章末：必须留一个具体钩子，不要用“欲知后事如何”。
 

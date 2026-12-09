@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 ANTI_AI = [
@@ -139,6 +140,7 @@ STYLES: list[dict[str, Any]] = [
         "aliases": ["市井", "烟火", "毒舌", "现实", "证据流", "轻松"],
         "narrative": [
             "用生活噪音开场：价格、气味、器物、旁人的闲话、手上的活计。",
+            "第一段必须从正在发生的动作或器物开始；禁止“年代+天气+主角姓名”开场，禁止先介绍时代背景。",
             "主角靠嘴硬和算账自保；每次占便宜都要冒一点被人记账的风险。",
             "每场有具体得失：几文钱、一顿饭、一个面子、一条把柄；不写抽象尊严。",
             "冲突不靠大喊大叫；靠报价、规矩、围观者的起哄和一句补刀。",
@@ -373,3 +375,15 @@ def _render_custom(style_text: str) -> str:
         "",
     ]
     return "\n".join(lines)
+
+
+def read_style_contract(root: str | Path, limit: int = 6000) -> str:
+    """读本书 `bible/风格范式.md`；缺失时给空串，由调用方决定兜底。"""
+    p = Path(root) / "bible" / "风格范式.md"
+    if not p.is_file():
+        return ""
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        return ""
+    return text.strip()[:limit]

@@ -1,6 +1,6 @@
 ---
 id: chapter_repair
-version: 3
+version: 4
 role: writer
 vars: outline_card, worldview, master_outline, volume_outline, volume_arc, story_nodes, voices, style_paradigm, clock, suspense_map, draft_text, issues, quant_actual, hard_rules
 ---
@@ -53,7 +53,7 @@ vars: outline_card, worldview, master_outline, volume_outline, volume_arc, story
 ## 三·五、本章已实测的量化数据（代码算的，是事实）
 {{quant_actual}}
 
-> **如果「对白占比」低于 40%**：这是必修项。修法是把叙述改成人物当面对话，
+> **如果「对白汉字」低于 900**：这是必修项。修法是把叙述改成人物当面对话，
 > **不许靠删叙述凑比例，也不许把对白改成转述**。
 
 ## 四、硬约束（口径表，违反即退）

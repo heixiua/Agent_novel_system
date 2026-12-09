@@ -20,7 +20,7 @@ from typing import Any
 from lib.db import get_session_factory
 from lib.models import Book, Chapter, User
 from server.prompting.registry import get_prompt
-from server.prompting.style_library import find_style, render_style_contract
+from server.prompting.style_library import find_style, read_style_contract, render_style_contract
 from server.services import llm_service
 from server.services import node_contract as nc
 
@@ -693,6 +693,34 @@ def _items_json(graph: dict) -> str:
     return json.dumps({"items": rows}, ensure_ascii=False, indent=2)
 
 
+_CARD_REQUIRED = (
+    "## 一、章节作用",
+    "## 二、章节梗概",
+    "## 三、场景拍",
+    "## 四、给写手的硬规则",
+    "## 五、章末钩子",
+    "## 六、本章起讫状态",
+    "## 七、独立成章的依据",
+    "## 八、厚写与压缩安排",
+    "## 九、本章情绪任务",
+    "## 十、章尾收尾",
+    "## 十一、章尾承诺与信息缺口",
+    "## 十二、信息边界",
+)
+
+
+def _section_body(md: str, heading: str) -> str:
+    """取一个二级标题下的正文；到下一个二级标题为止。"""
+    start = md.find(heading)
+    if start < 0:
+        return ""
+    start += len(heading)
+    end = md.find("\n## ", start)
+    if end < 0:
+        end = len(md)
+    return md[start:end].strip()
+
+
 def _normalize_card(raw: dict, core: dict) -> dict:
     pkg = dict(raw or {})
     _pick(pkg, "chapter_card_md", ("chapter_card_md", "chapter_card", "card"))
@@ -700,10 +728,12 @@ def _normalize_card(raw: dict, core: dict) -> dict:
     card = _require(pkg, "chapter_card_md")
     if not card.lstrip().startswith("# 章纲卡"):
         card = "# 章纲卡 · 第01章\n\n" + card
-    required = ("## 一、章节作用", "## 二、章节梗概", "## 三、场景拍", "## 四、给写手的硬规则", "## 五、章末钩子")
-    missing = [s for s in required if s not in card]
+    missing = [s for s in _CARD_REQUIRED if s not in card]
     if missing:
         raise ValueError("章纲卡缺结构：" + "、".join(missing))
+    empty = [s for s in _CARD_REQUIRED if not _section_body(card, s)]
+    if empty:
+        raise ValueError("章纲卡有空节：" + "、".join(empty))
     pkg["chapter_card_md"] = card
 
     cast = pkg.get("chapter_cast")
@@ -731,6 +761,12 @@ def _characters_json(core: dict) -> str:
             "description": _text(c.get("description")),
             "voice": _text(c.get("voice")) or "按身份与处境说话，勿串味",
             "syntax_ban": _text(c.get("syntax_ban")) or "不要用不符合身份的现代腔",
+            # 2026-12-09：book_cast 新增的四项深度字段必须落盘；
+            # 否则只有第 1 章能看到，第 2 章起从 characters.json 读回时全丢。
+            "want_deep": _text(c.get("want_deep")),
+            "believes_wrong": _text(c.get("believes_wrong")),
+            "weakness_bait": _text(c.get("weakness_bait")),
+            "tension": _text(c.get("tension")),
         })
     return json.dumps({"characters": chars}, ensure_ascii=False, indent=2)
 
@@ -743,7 +779,11 @@ def _roles_md(core: dict) -> str:
             continue
         lines += [f"## {name}", "", _text(c.get("description")) or "（身份待补）", "",
                   f"- 声纹：{_text(c.get('voice')) or '（待补）'}",
-                  f"- 禁：{_text(c.get('syntax_ban')) or '（待补）'}", ""]
+                  f"- 禁：{_text(c.get('syntax_ban')) or '（待补）'}",
+                  f"- 深层想要：{_text(c.get('want_deep')) or '（待补）'}",
+                  f"- 错误相信：{_text(c.get('believes_wrong')) or '（待补）'}",
+                  f"- 弱点诱饵：{_text(c.get('weakness_bait')) or '（待补）'}",
+                  f"- 关系张力：{_text(c.get('tension')) or '（待补）'}", ""]
     return "\n".join(lines).rstrip()
 
 
@@ -861,18 +901,12 @@ async def _seed_blocked_chapter(session, book_id: str, number: int, draft_rel: s
             ch.status = "draft"
     await session.commit()
 
-    # 2026-12-09 补：一键开书写正文走的是这里，绕过了 adopt_draft，
-    # 所以 build_archive 从没被调用过 —— 导致数值总账/时间线/角色状态/本章档案全都不生成，
-    # 第 2 章起装配层读不到任何"已发生的事"。这里补一次，与 adopt_draft 的收尾一致。
-    archive_result: dict = {}
-    try:
-        from server.services.archive_build_service import build_archive
-
-        archive_result = build_archive(root)
-    except Exception as e:  # noqa: BLE001
-        archive_result = {"ok": False, "error": str(e)[:300]}
-
-    return {"rel_path": rel, "words": words, "status": "draft", "archive": archive_result}
+    # 2026-12-09 修正：这里的章节是 `status=draft`、质检未过、未采纳。
+    # 不能再 build_archive：archive_build_service 按目录扫所有 `chapters/第*.md`，
+    # 会把未审稿当“已发生”，下一章就会继承错误的人物状态/数值/时间线。
+    # 只有 adopt_draft 采纳后才建档案；草稿阶段先跳过。
+    return {"rel_path": rel, "words": words, "status": "draft",
+            "archive": {"ok": False, "skipped": "draft 未采纳，不建档案"}}
 
 
 def write_world(book: Book, world: dict, graph: dict | None = None) -> dict[str, str]:
@@ -910,7 +944,11 @@ def write_world(book: Book, world: dict, graph: dict | None = None) -> dict[str,
 
 
 def _append_foreshadows(root: Path, card: dict, chapter: int) -> dict[str, str]:
-    """第 2 章以后只追加新伏笔，不覆盖已有 `伏笔.md`（人源）。"""
+    """第 2 章以后只追加新伏笔，不覆盖已有 `伏笔.md`（人源）。
+
+    仅用于旧书（还没有五段式 `伏笔.json`）。新书一律走
+    `_append_card_foreshadows()`，不能把简单伏笔混进五段式人源。
+    """
     items = [f for f in (card.get("foreshadows") or []) if isinstance(f, dict)]
     if not items:
         return {}
@@ -937,6 +975,49 @@ def _append_foreshadows(root: Path, card: dict, chapter: int) -> dict[str, str]:
     text += "\n".join(added) + "\n"
     _write_verified(p, text)
     return {"canon/伏笔.md": text}
+
+
+def _has_five_stage_foreshadow(root: Path) -> bool:
+    p = root / "canon" / "伏笔.json"
+    if not p.is_file():
+        return False
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    return bool(isinstance(data, dict) and data.get("foreshadows"))
+
+
+def _append_card_foreshadows(root: Path, card: dict, chapter: int) -> dict[str, str]:
+    """新书后续章的简单伏笔落到单独文件，不污染五段式 `伏笔.md`。"""
+    items = [f for f in (card.get("foreshadows") or []) if isinstance(f, dict)]
+    if not items:
+        return {}
+    p = root / "canon" / "章纲追加伏笔.md"
+    header = ("# 章纲追加伏笔\n\n"
+              "> 来自章纲卡的简单伏笔，尚未转成五段式；`canon/伏笔.md` 的五段式真源不被覆盖。\n")
+    text = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else header
+    if not text.strip():
+        text = header
+    existing_ids = [int(m.group(1)) for m in re.finditer(r"(?m)^\s*[-*]\s*C(\d+)\b", text)]
+    next_id = (max(existing_ids) if existing_ids else 0) + 1
+    added: list[str] = []
+    for f in items:
+        content = _text(f.get("content"))
+        if not content or content in text:
+            continue
+        ctype = _text(f.get("type")) or "single_beat"
+        added.append(
+            f"- C{next_id:03d}｜{content}｜类型：{ctype}｜埋设：第{chapter}章｜状态：待回收｜回收：待定"
+        )
+        next_id += 1
+    if not added:
+        return {}
+    if not text.endswith("\n"):
+        text += "\n"
+    text += "\n".join(added) + "\n"
+    _write_verified(p, text)
+    return {"canon/章纲追加伏笔.md": text}
 
 
 # ---------- 伏笔五段式（2026-12-09 新增，对标马良 4 条伏笔的五段结构）----------
@@ -1066,13 +1147,19 @@ def write_foreshadow(book: Book, pkg: dict[str, Any]) -> dict[str, str]:
 
 def foreshadow_for_chapter(book: Book, chapter: int) -> str:
     """给装配用：取「本章前后相关」的伏笔五段（埋章或收章在本章 ±3 内）。"""
-    p = Path(book.content_root) / "canon" / "伏笔.json"
+    root = Path(book.content_root)
+    extra = ""
+    extra_p = root / "canon" / "章纲追加伏笔.md"
+    if extra_p.is_file():
+        extra = extra_p.read_text(encoding="utf-8", errors="replace").strip()
+
+    p = root / "canon" / "伏笔.json"
     if not p.is_file():
-        return ""
+        return extra
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except Exception:
-        return ""
+        return extra
     rows = data.get("foreshadows") or []
     picked = []
     for r in rows:
@@ -1080,35 +1167,46 @@ def foreshadow_for_chapter(book: Book, chapter: int) -> str:
         rc = int(r.get("planned_recover_chapter") or 0)
         if (pc and abs(pc - chapter) <= 3) or (rc and abs(rc - chapter) <= 3) or (not pc and not rc):
             picked.append(r)
-    if not picked:
-        return ""
-    out = ["## 本章相关伏笔（五段式，五段都要守）"]
-    for r in picked:
-        out += [
-            f"### {r.get('id')}｜{r.get('name')}",
-            f"- **埋在哪**：{r.get('plant')}",
-            f"- **用在哪儿**：{r.get('use')}",
-            f"- **回收在哪**：{r.get('recover')}",
-            f"- **回收时读者会怎样**：{r.get('reader_feel')}",
-            f"- **写作纪律**：{r.get('discipline')}",
-            "",
-        ]
-    return "\n".join(out)
+    out: list[str] = []
+    if picked:
+        out.append("## 本章相关伏笔（五段式，五段都要守）")
+        for r in picked:
+            out += [
+                f"### {r.get('id')}｜{r.get('name')}",
+                f"- **埋在哪**：{r.get('plant')}",
+                f"- **用在哪儿**：{r.get('use')}",
+                f"- **回收在哪**：{r.get('recover')}",
+                f"- **回收时读者会怎样**：{r.get('reader_feel')}",
+                f"- **写作纪律**：{r.get('discipline')}",
+                "",
+            ]
+    if extra:
+        out += ["## 章纲追加伏笔（尚未转五段式，按卡执行）", extra, ""]
+    return "\n".join(out).strip()
 
 
 
 def write_card(book: Book, card: dict, chapter: int = 1) -> dict[str, str]:
-    """写第 N 章章纲卡 + 出场表。第 1 章同时写伏笔真源；后续章只追加伏笔。"""
+    """写第 N 章章纲卡 + 出场表。
+
+    第 1 章只有在旧书（没有五段式 `伏笔.json`）时才写伏笔文件；
+    新书已有五段式真源，章纲卡的简单伏笔不能覆盖 `canon/伏笔.md`。
+    后续章同理：新书追加到 `canon/章纲追加伏笔.md`，旧书才走旧格式追加。
+    """
     root = Path(book.content_root)
     files: dict[str, str] = {
         f"outlines/02_章纲卡/第{chapter:02d}章.md": _require(card, "chapter_card_md"),
         f"canon/chapter_cast_第{chapter:02d}章.md": _cast_md(card),
     }
     if chapter == 1:
-        files["canon/foreshadow.json"] = _foreshadow_json(card)
-        files["canon/伏笔.md"] = _foreshadow_md(card)
+        if not _has_five_stage_foreshadow(root):
+            files["canon/foreshadow.json"] = _foreshadow_json(card)
+            files["canon/伏笔.md"] = _foreshadow_md(card)
     else:
-        files.update(_append_foreshadows(root, card, chapter))
+        if _has_five_stage_foreshadow(root):
+            files.update(_append_card_foreshadows(root, card, chapter))
+        else:
+            files.update(_append_foreshadows(root, card, chapter))
     for rel, text in files.items():
         if not text.strip():
             raise ValueError(f"章纲卡文件为空：{rel}")
@@ -1183,12 +1281,17 @@ async def run(payload: dict, hooks) -> dict:
             preview = (r1.get("text") or "")[:600].replace("\n", " ")
             return {"_failed": True, "error": f"核心卡没有返回合法 JSON（长度 {len(r1.get('text') or '')}，raw={raw_path}；前 600 字：{preview}）"}
 
+        # 核心卡之后、角色卡之前：风格范式还没落盘，但同一份模板可以先用；
+        # 写盘后 `write_core` 会把同一份写到 bible/风格范式.md，后续节点从这里读回。
+        style_contract = render_style_contract(book.style or "")
+
         # 核心卡与角色卡拆成两次短调用：单次 JSON 越长，越容易在 characters 中途截断。
         hooks.progress("bootstrap", 12, "核心已定；生成角色声纹与第 1 章种子…")
         cast_prompt = get_prompt("book_cast").render(
             name=book.name,
             genre=book.genre or "（未指定）",
             style=book.style or "（未指定）",
+            style_contract=style_contract,
             premise=premise or "（作者未给一句话设定，请按书名与题材建立一个能写长的高概念）",
             setting=_text(raw_core.get("setting")) or "（核心卡未给世界一句话，按书名与设定补一条能逼主角做选择的规则）",
             protagonist=json.dumps(raw_core.get("protagonist") or {}, ensure_ascii=False, indent=2),
@@ -1230,6 +1333,7 @@ async def run(payload: dict, hooks) -> dict:
         except Exception as e:  # noqa: BLE001
             return {"_failed": True, "error": f"核心卡写盘失败：{e}"}
 
+        style_contract = read_style_contract(book.content_root) or style_contract
         hooks.progress("world", 20, "核心卡已落盘；生成世界观、口径表与第 1 卷卷纲…")
         hooks.checkpoint({"stage": "world", "book_id": book_id, "files": sorted(core_files)})
 
@@ -1237,6 +1341,7 @@ async def run(payload: dict, hooks) -> dict:
             name=book.name,
             genre=book.genre or "（未指定）",
             style=book.style or "（未指定）",
+            style_contract=style_contract,
             premise=premise or core["chapter_seed"]["opening_event"],
             setting=core["setting"],
             protagonist=json.dumps(core.get("protagonist") or {}, ensure_ascii=False, indent=2),
@@ -1383,6 +1488,7 @@ async def run(payload: dict, hooks) -> dict:
             story_blocks = _parse_storyline_text(raw_story)
             _check_storyline(story_blocks)
             story_files = write_storyline(book, story_blocks)
+            final_story_blocks = story_blocks
             _check_outputs("storyline", list(story_files))
             _record("storyline", True, list(story_files),
                     summary=f"{sum(len(v) for v in story_blocks.values())} 个节点")
@@ -1405,12 +1511,19 @@ async def run(payload: dict, hooks) -> dict:
                 sb2 = _parse_storyline_text(raw_story2)
                 _check_storyline(sb2)
                 story_files = write_storyline(book, sb2)
-                story_md = _storyline_markdown(sb2)
-                n_story = sum(len(v) for v in sb2.values())
+                final_story_blocks = sb2
+                n_story2 = sum(len(v) for v in sb2.values())
                 _record("storyline", True, list(story_files),
-                        summary=f"评审退回后重做：{n_story} 个节点", attempt=2)
-            story_md = _storyline_markdown(story_blocks)
-            n_story = sum(len(v) for v in story_blocks.values())
+                        summary=f"评审退回后重做：{n_story2} 个节点", attempt=2)
+                # 重做稿也要过评审；attempt=2 时 parse_review 会强制改判通过，
+                # 避免评审-重做无限循环，同时把二次评审写进节点链。
+                _rv2 = _review_node("storyline", "故事线节点",
+                                    _storyline_markdown(sb2), attempt=2)
+                if _rv2.get("exit") == "修改":
+                    hooks.progress("storyline", 30,
+                                   f"故事线二次评审仍退回，按重做稿继续：{str(_rv2.get('summary'))[:50]}")
+            story_md = _storyline_markdown(final_story_blocks)
+            n_story = sum(len(v) for v in final_story_blocks.values())
         except Exception as e:  # noqa: BLE001
             # 故事线失败不阻断开书（同图谱降级策略）：留 raw 备查，继续往下走。
             _save_raw(book, "storyline_fail", str(e))
@@ -1481,6 +1594,7 @@ async def run(payload: dict, hooks) -> dict:
             name=book.name,
             genre=book.genre or "（未指定）",
             style=book.style or "（未指定）",
+            style_contract=read_style_contract(book.content_root) or "（本书风格范式未提供；按风格名执行）",
             premise=premise or core["chapter_seed"]["opening_event"],
             worldview=world["worldview_md"],
             canon=world["canon_md"],
@@ -1575,7 +1689,9 @@ async def run(payload: dict, hooks) -> dict:
                 summary=f"草稿 {gen.get('words') or '?'} 字；质检 {'过' if gen.get('check_pass') else '未过'}")
         _record("commit", bool(gen.get("chapter_written") or gen.get("seeded_draft")),
                 ["chapters/第01章.md"],
-                summary="已写入第 1 章" if (gen.get("chapter_written") or gen.get("seeded_draft")) else "未写入")
+                summary=("已采纳第 1 章" if gen.get("chapter_written")
+                         else "草稿已落盘（P1 未过，未采纳）" if gen.get("seeded_draft")
+                         else "未写入"))
     except Exception:  # noqa: BLE001
         pass
 

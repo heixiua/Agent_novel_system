@@ -46,6 +46,21 @@ def _one_line(s: str, limit: int = 220) -> str:
     return re.sub(r"\s+", " ", str(s or "")).strip()[:limit]
 
 
+def _read_volume(root: Path) -> str:
+    """第 1 卷卷纲 + 卷弧；兼容旧书的 `总纲_第1卷.md`。"""
+    base = root / "outlines" / "01_大纲与规划"
+    parts = [
+        _read(base / "卷纲_第1卷.md", 2400),
+        _read(base / "卷弧_第1卷.md", 1800),
+    ]
+    text = "\n\n".join(x.strip() for x in parts if x.strip())
+    if text:
+        return text
+    return (_read(base / "总纲_第1卷.md", 2400)
+            or _read(base / "总纲_定稿.md", 2400)
+            or "（卷纲未提供；按上一章结尾自然推进，不要跳阶段）")
+
+
 def _character_entries(root: Path) -> list[dict]:
     data = _load_json(root / "canon" / "characters.json")
     if isinstance(data, dict):
@@ -182,6 +197,7 @@ async def ensure_chapter_card(
     try:
         from server.services import llm_service
         from server.prompting.registry import get_prompt
+        from server.prompting.style_library import read_style_contract
 
         if hooks is not None:
             hooks.progress("plan", 4, f"第 {chapter} 章缺章纲卡，先自动生成并落盘…")
@@ -190,16 +206,17 @@ async def ensure_chapter_card(
         temperature = await llm_service.resolve_temperature_for_role(book.owner_id, "writer")
         premise = _premise(root)
         protagonist_name, protagonist_json = _protagonist(root)
+        style_contract = read_style_contract(root)
         prompt = get_prompt("chapter_card_next").render(
             name=book.name,
             genre=book.genre or "（未指定）",
             style=book.style or "（未指定）",
+            style_contract=style_contract or "（本书风格范式未提供；按风格名执行）",
             premise=premise or "（未给一句话设定；按书名、世界观与卷纲推进，不要新增与口径表冲突的硬事实）",
             worldview=_read(root / "outlines" / "01_大纲与规划" / "世界观设定.md", 2600)
             or "（世界观文件未提供）",
             canon=_read(root / "canon" / "口径表.md", 2600) or "（口径表未提供）",
-            volume=_read(root / "outlines" / "01_大纲与规划" / "总纲_第1卷.md", 2400)
-            or "（卷纲未提供；按上一章结尾自然推进，不要跳阶段）",
+            volume=_read_volume(root),
             protagonist=protagonist_json,
             characters=_characters_block(root),
             chapter_number=str(chapter),
@@ -228,12 +245,43 @@ async def ensure_chapter_card(
                 "ok": False,
                 "error": f"章纲卡没有返回合法 JSON（长度 {len(r.get('text') or '')}；前 400 字：{preview}）",
             }
-        from server.services.book_bootstrap_service import _normalize_card, write_card
+        from server.services.book_bootstrap_service import _CARD_REQUIRED, _normalize_card, write_card
 
         try:
             card = _normalize_card(raw, {"protagonist": {"name": protagonist_name}})
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": f"章纲卡结构不完整：{e}"}
+            # T1：模型输出缺节不能直接失败。把“缺了哪几节”作为确定性反馈，
+            # 同一 prompt 再要一次完整 JSON；只重试一次，避免无限循环。
+            last_err = f"章纲卡结构不完整：{e}"
+            strict_note = (
+                "\n\n## 输出前自检（本次必须完整）\n"
+                f"上一次输出被校验拒绝：{last_err}\n"
+                "请重新输出完整 JSON；`chapter_card_md` 必须逐字包含以下 12 个二级标题，"
+                "每个标题下至少写 1 行正文。宁可每节短，不许缺节：\n"
+                + "\n".join(f"- {s}" for s in _CARD_REQUIRED)
+            )
+            r2 = llm_service._chat(
+                "writer",
+                [{"role": "user", "content": prompt + strict_note}],
+                max_tokens=7000,
+                timeout=300,
+                model=writer_model,
+                temperature=temperature,
+                cancel_check=hooks.cancelled if hooks is not None else None,
+            )
+            if hooks is not None and hooks.cancelled():
+                return {"ok": False, "cancelled": True, "error": "用户取消（章纲卡补全校验中止）"}
+            if not r2.get("ok"):
+                return {"ok": False,
+                        "error": f"章纲卡模型调用失败：{r2.get('error') or '未知错误'}"}
+            raw2 = llm_service.parse_json_loose(r2.get("text") or "")
+            if not isinstance(raw2, dict):
+                return {"ok": False, "error": last_err + "；补全重试仍未返回合法 JSON"}
+            try:
+                card = _normalize_card(raw2, {"protagonist": {"name": protagonist_name}})
+            except Exception as e2:  # noqa: BLE001
+                return {"ok": False, "error": f"章纲卡结构不完整：{e2}"}
+            r = r2
 
         # 生成期间可能已有人补卡：不覆盖人的文件。
         if has_chapter_card(root, chapter):

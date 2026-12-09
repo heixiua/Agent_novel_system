@@ -139,23 +139,46 @@ def _items_of(data: Any, key: str = "items") -> list[dict]:
 # 兼容全角竖线（AI 真实输出）、半角、冒号、顿号、点号和空格。
 # 注意：只认行首 `- F<数字>`，不把正文里提到的 F1 当成新条目。
 _FORESHADOW_LINE_RE = re.compile(r"^\s*[-*]\s*(F\d+)\b(.*)$")
+_FORESHADOW_HEAD_RE = re.compile(r"^\s*##\s+(F\d+)\s*[｜|]\s*(.+)$", re.M)
 _FORESHADOW_DELIM_RE = re.compile(r"^[\s\u3000｜|：:、.．·—–\-]+")
 
 
 def parse_foreshadow_md(text: str) -> list[dict]:
-    """把 `伏笔.md` 的列表项解析成结构化 F 条目（单一解析口径）。
+    """把 `伏笔.md` 解析成结构化 F 条目（单一解析口径）。
+
+    支持两种格式：
+    - 旧版/后续章追加：`- F001｜...`
+    - 五段式：`## F001｜名称` + `### 埋在哪 / 用在哪儿 / 回收在哪 / ...`
 
     返回每项：{id, body, line}。空正文保留条目，body=""，由调用方决定怎么展示；
-    绝不把 8 条 F 合并成一条“全文”。
+    绝不把 8 条 F 合并成一条"全文"。
     """
     out: list[dict] = []
+    seen: set[str] = set()
     for line in text.splitlines():
         m = _FORESHADOW_LINE_RE.match(line)
         if not m:
             continue
         rest = m.group(2) or ""
         body = _FORESHADOW_DELIM_RE.sub("", rest).strip()
-        out.append({"id": m.group(1), "body": body, "line": line.strip()})
+        fid = m.group(1)
+        if fid in seen:
+            continue
+        seen.add(fid)
+        out.append({"id": fid, "body": body, "line": line.strip()})
+
+    # 五段式：按 `## Fxxx｜名称` 切块，整块正文保留；parse_foreshadow_meta 会从
+    # `### 埋在哪 / ### 回收在哪` 取计划章号，不能让档案层只认旧版 `- F` 行。
+    heads = list(_FORESHADOW_HEAD_RE.finditer(text))
+    for k, hm in enumerate(heads):
+        fid = hm.group(1)
+        if fid in seen:
+            continue
+        end = heads[k + 1].start() if k + 1 < len(heads) else len(text)
+        block = text[hm.end():end].strip()
+        body = f"{hm.group(2).strip()}\n{block}".strip()
+        seen.add(fid)
+        out.append({"id": fid, "body": body, "line": hm.group(0).strip()})
     return out
 
 
@@ -223,6 +246,11 @@ def parse_foreshadow_meta(body: str) -> dict:
             planted_chapter = int(pch.group(1))
         else:
             planted_volume = _volume_in(plant_seg)
+    if not planted_chapter:
+        # 五段式：`### 埋在哪` 下一行写“第1章：税册夹页”。
+        ph = re.search(r"埋在哪\s*\n+\s*第\s*(\d+)\s*章", s)
+        if ph:
+            planted_chapter = int(ph.group(1))
 
     plan_seg = ""
     pm = re.search(r"(?:回收|揭示|解决|闭环)\s*[：:]\s*([^。；;\n]+)", s)
@@ -250,6 +278,11 @@ def parse_foreshadow_meta(body: str) -> dict:
         )
         if rch:
             planned_chapter = int(rch.group(1))
+        if not planned_chapter:
+            # 五段式：`### 回收在哪` 下一行写“第4章揭出朱字来路”。
+            rh = re.search(r"回收在哪\s*\n+\s*第\s*(\d+)\s*章", s)
+            if rh:
+                planned_chapter = int(rh.group(1))
     # “第三卷回收”这类卷在前、动作在后的写法
     if not planned_volume:
         vm = re.search(r"第?\s*([一二三四五六七八九十两\d]+)\s*卷[^。；;\n]{0,12}(?:回收|揭|解决|闭环)", s)
