@@ -803,8 +803,23 @@ async def adopt_draft(
         archive = {"ok": False, "error": str(e)[:300]}
         assets_sync = {"ok": False, "error": str(e)[:300]}
 
+    # 正文采纳后再写角色记忆：未采纳的草稿不能污染下一章的角色认知。
+    memory: dict = {}
+    try:
+        ss = data.get("scene_sim") or {}
+        events_rel = str(ss.get("events_path") or "")
+        if events_rel:
+            events_path = safe_join(root, events_rel)
+            if events_path.is_file():
+                events_doc = json.loads(events_path.read_text(encoding="utf-8"))
+                from server.services.scene_sim_service import write_character_memory_from_events
+
+                memory = write_character_memory_from_events(root, number, events_doc)
+    except Exception as e:  # noqa: BLE001
+        memory = {"ok": False, "error": str(e)[:300]}
+
     return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number,
-            "archive": archive, "assets_sync": assets_sync}
+            "archive": archive, "assets_sync": assets_sync, "character_memory": memory}
 
 # ============ 逐段 diff（2026-12-09 新增，缺口 #19）============
 # 对标马良：AI 改动时显示 diff，可逐段保留或还原。

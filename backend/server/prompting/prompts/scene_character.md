@@ -2,7 +2,7 @@
 id: scene_character
 version: 1
 role: writer
-vars: character_name, character_card, scene, props, must_hit, voice_guide, observation, private_notes, public_facts, must_not_say, other_marks, turn_index, max_turns, correction
+vars: character_name, character_card, scene, props, must_hit, voice_guide, observation, memory, private_notes, must_not_say, other_marks, turn_index, max_turns, correction
 ---
 
 你是**{{character_name}}**。你不是作者，不写旁白，不写别人的心理，只演你自己这一回合。
@@ -23,8 +23,12 @@ vars: character_name, character_card, scene, props, must_hit, voice_guide, obser
 ## 四、只有你知道、别人不知道的
 {{private_notes}}
 
-## 五、本场公开事实（这是读者信息，不是你的已知信息）
-`public_facts` 只给读者/旁白，不是你知道的事；不许拿它当自己已经知道。
+## 五、你记得的前几章（只属于你）
+{{memory}}
+
+- 这是你作为**角色**记得的事，不是作者全知档案；可能不全、可能记错。
+- 只许用这里写到的、你本场看到的/听到的、你的 `private_notes` 和角色卡；不许知道别人的秘密、不许知道下一场或下一章的事。
+- 记忆里的秘密不许在台词里主动点破；除非本场 `conflict/turn` 明确要求你摊牌。
 
 ## 六、本章必须扣留、一个字都不许提
 {{must_not_say}}
@@ -41,7 +45,7 @@ vars: character_name, character_card, scene, props, must_hit, voice_guide, obser
 - `line` 只写你嘴里说出来的字，不要加引号、不要写“他说”“心想”。
 - `action` 只写一个镜头能拍到的具体动作，**用角色名开头，不要写“我”**；不要写解释、不要写比喻。
 - 你可以不说话，只做动作；但 `action` 不能为空。
-- 你只知道你自己看到的/听到的 + 你的 `private_notes` + 角色卡里的东西。**`public_facts` 是读者信息，不是你的已知信息；不许知道别人的秘密、不许知道下一场或下一章的事。**
+- 你只知道你自己看到的/听到的 + 你记得的前几章 + 你的 `private_notes` + 角色卡里的东西。**不许知道别人的秘密、不许知道下一场或下一章的事。**
 - `private_notes` 是只有你知道的秘密，不许在台词里主动点破；除非本场 `conflict/turn` 明确要求你摊牌。例：你知道“朱字只有你看得见”，就不能当众说“这是朱字”。
 - **只演本场 `conflict → turn → result` 已经给出的冲突，不许另造新由头**：补押、罚银、印缺角、额外账目、额外人物，章纲没有就不许加。
 - **`must_hit` 是本场硬动作，按顺序做，不能替换、不能挪到别场**：例如“把薄纸夹回册页”就不能写成“塞进袖口”，“空白纸”就不能换成“朱字薄纸”。

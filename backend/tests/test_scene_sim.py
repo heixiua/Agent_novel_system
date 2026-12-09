@@ -50,12 +50,55 @@ def test_observe_does_not_leak_other_private():
         "private_notes": {"甲": "甲的秘密", "乙": "乙的秘密"},
         "public_facts": ["欠三斗"], "must_not_say": ["暗记满十道"],
     }
-    state = S.SceneState(scene=scene, characters=chars, pov="甲")
+    state = S.SceneState(
+        scene=scene, characters=chars, pov="甲",
+        memories={"甲": {"chapters": [{"chapter": 1, "knows": ["甲记得的旧事"]}]}},
+    )
     obs = state.observe("甲")
     text = json.dumps(obs, ensure_ascii=False)
     assert "甲的秘密" in text
+    assert "甲记得的旧事" in text
     assert "乙的秘密" not in text
     assert "乙信错的事" not in text
+    # 公开事实是给读者/Composer 的，不能进角色切片
+    assert "欠三斗" not in text
+
+
+def test_write_character_memory_from_events(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    events = {
+        "chapter": 2,
+        "scenes": [{
+            "title": "茶摊", "present": ["甲", "乙"], "result": "甲拿到旧账",
+            "events": [
+                {"actor": "乙", "action": "把旧账推过来", "line": "你拿去看。", "target": "甲"},
+                {"actor": "甲", "action": "收进袖子", "line": "我记下了。", "target": "乙"},
+            ],
+        }],
+    }
+    out = S.write_character_memory_from_events(root, 2, events)
+    assert out["ok"] is True
+    a = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
+    assert a["chapters"][0]["chapter"] == 2
+    assert any("乙" in x and "旧账" in x for x in a["chapters"][0]["saw"])
+    assert any("你拿去看" in x for x in a["chapters"][0]["heard"])
+    assert any("对我说" in x for x in a["chapters"][0]["told_by"])
+    b = json.loads((root / "memory" / "乙.json").read_text(encoding="utf-8"))
+    assert "甲的秘密" not in json.dumps(b, ensure_ascii=False)
+
+
+def test_memory_text_empty_is_explicit():
+    from server.services import scene_sim_service as S
+
+    assert "没有跨章记忆" in S._memory_text({})
+    txt = S._memory_text({"chapters": [{
+        "chapter": 3, "title": "值房", "knows": ["旧账在甲手里"],
+        "saw": ["乙推门进来"], "heard": ["丙说三日"],
+    }]})
+    assert "第3章｜值房" in txt
+    assert "旧账在甲手里" in txt
 
 
 def test_director_prefers_target_reaction():
@@ -126,6 +169,88 @@ def test_plan_rejects_unknown_cast():
         assert "丙" in str(e)
     else:
         raise AssertionError("未知角色应被拒绝")
+
+
+def test_run_scene_sim_injects_only_own_memory(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    (root / "canon").mkdir(parents=True)
+    (root / "canon" / "characters.json").write_text(
+        json.dumps({"characters": list(_chars().values())}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (root / "memory").mkdir(parents=True)
+    (root / "memory" / "甲.json").write_text(json.dumps({
+        "character": "甲",
+        "chapters": [{"chapter": 1, "title": "旧事", "knows": ["甲记得旧账在乙手里"]}],
+    }, ensure_ascii=False), encoding="utf-8")
+    plan = {
+        "pov": "甲",
+        "scenes": [{
+            "id": "s1", "title": "对账", "location": "值房", "time": "辰时",
+            "present": ["甲", "乙"], "goal": "甲逼乙认账", "max_turns": 1,
+            "public_facts": ["欠三斗"], "must_not_say": ["朱字是谁写的"],
+        }],
+    }
+    prompts: list[str] = []
+
+    def fake_chat(role, messages, **kw):
+        prompt = messages[-1]["content"]
+        if "叙述者 / 合成器" in prompt:
+            return {"ok": True, "text": "甲把账册推过去。", "model": "fake"}
+        prompts.append(prompt)
+        return {"ok": True, "text": json.dumps({
+            "action": "点头", "line": "嗯。", "target": "",
+            "intent": "先稳住", "subtext": "不认", "emotion": "防备",
+            "advances_goal": True, "secret_leak": False,
+        }, ensure_ascii=False), "model": "fake"}
+
+    r = S.run_scene_sim(_ctx(), root, 1, plan=plan, chat_fn=fake_chat, save=False)
+    assert r["ok"] is True
+    assert prompts, "至少应有一次角色回合 prompt"
+    a_prompts = [p for p in prompts if "你是**甲**" in p]
+    b_prompts = [p for p in prompts if "你是**乙**" in p]
+    assert a_prompts, "甲应有一个角色回合 prompt"
+    assert all("第1章｜旧事" in p for p in a_prompts), a_prompts[0][:200]
+    assert all("甲记得旧账在乙手里" in p for p in a_prompts)
+    assert all("第1章｜旧事" not in p for p in b_prompts), "乙不能看到甲的记忆"
+    assert all("甲记得旧账在乙手里" not in p for p in b_prompts), "乙不能看到甲的记忆"
+    assert all("欠三斗" not in p for p in prompts), "public_facts 不能下发给角色"
+    assert all("乙的秘密" not in p for p in prompts)
+
+
+def test_adopt_writes_character_memory(client, auth, book):
+    """采纳 scene_sim 草稿时才写角色记忆；未采纳草稿不能污染下一章。"""
+    bid = book["id"]
+    root = Path(client.get(f"/api/books/{bid}", headers=auth).json()["book"]["content_root"])
+    (root / "drafts").mkdir(parents=True, exist_ok=True)
+    events = {
+        "chapter": 1,
+        "scenes": [{
+            "title": "值房", "present": ["甲", "乙"], "result": "甲拿到账",
+            "events": [
+                {"actor": "乙", "action": "把账推过去", "line": "你拿着。", "target": "甲"},
+                {"actor": "甲", "action": "收进袖子", "line": "我记下。", "target": "乙"},
+            ],
+        }],
+    }
+    (root / "drafts" / "scene_第01章_events.json").write_text(
+        json.dumps(events, ensure_ascii=False), encoding="utf-8", newline="\n",
+    )
+    draft = {
+        "chapter": 1, "text": "甲把账收进袖子。", "model": "test",
+        "scene_sim": {"events_path": "drafts/scene_第01章_events.json"},
+    }
+    (root / "drafts" / "ch01_memory.json").write_text(
+        json.dumps(draft, ensure_ascii=False), encoding="utf-8", newline="\n",
+    )
+    r = client.post(f"/api/books/{bid}/drafts/ch01_memory.json/adopt", headers=auth)
+    assert r.status_code == 200, r.text
+    assert r.json()["character_memory"]["ok"] is True
+    assert (root / "memory" / "甲.json").is_file()
+    a = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
+    assert any("乙" in x and "账" in x for x in a["chapters"][0]["saw"])
 
 
 def test_run_scene_sim_persists_and_composes(tmp_path: Path):
