@@ -123,6 +123,73 @@ def _numbers_text(numbers: dict[str, Any]) -> str:
     return "\n".join(rows)
 
 
+def load_world_relations(root: Path) -> list[dict[str, Any]]:
+    """读 canon/世界观图谱.json 的 relations；只取边，不整图塞进 prompt。"""
+    p = root / "canon" / "世界观图谱.json"
+    if not p.is_file():
+        return []
+    try:
+        data = json.loads(_read(p))
+    except json.JSONDecodeError:
+        return []
+    relations = data.get("relations") if isinstance(data, dict) else None
+    if not isinstance(relations, list):
+        return []
+    return [r for r in relations if isinstance(r, dict) and r.get("source") and r.get("target")]
+
+
+def relations_text(relations: list[dict[str, Any]], limit: int = 6) -> str:
+    rows: list[str] = []
+    for r in relations[:limit]:
+        src = _text(r.get("source"))
+        target = _text(r.get("target"))
+        rel = _text(r.get("relation")) or "相关"
+        tension = _text(r.get("tension"))
+        if tension:
+            rows.append(f"- {src} —{rel}→ {target}：{tension}")
+        else:
+            rows.append(f"- {src} —{rel}→ {target}")
+    return "\n".join(rows) or "（无关系图谱；不要替角色编关系）"
+
+
+def relations_for_scene(
+    relations: list[dict[str, Any]],
+    scene: dict[str, Any],
+    chars: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """按在场人物/地点取局部关系；不是整张图谱。"""
+    present = [str(n) for n in (scene.get("present") or []) if str(n)]
+    hay = " ".join(
+        str(scene.get(k) or "")
+        for k in ("title", "location", "goal", "conflict", "turn", "result")
+    ) + " " + " ".join(present)
+    matched: list[dict[str, Any]] = []
+    for r in relations:
+        src = str(r.get("source") or "")
+        target = str(r.get("target") or "")
+        endpoints = (src, target)
+        if any(ep and (ep in hay or any(name in ep for name in present)) for ep in endpoints):
+            matched.append(r)
+            continue
+        for name in present:
+            # 角色描述里常提到别人（周砚的描述就提到胡师爷），不能拿描述去扩大关系；
+            # 只用职位/身份做弱关联，真正的局部关系由地点和在场人名命中。
+            blob = str((chars.get(name) or {}).get("role") or "")
+            if any(ep and ep in blob for ep in endpoints):
+                matched.append(r)
+                break
+    # 去重，避免同一关系因多个人名重复注入。
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for r in matched:
+        key = (str(r.get("source")), str(r.get("target")), str(r.get("relation")))
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out[:8]
+
+
+
 def _memory_name(name: str) -> str:
     """角色名做文件名；避免斜杠/冒号把路径带出 memory/。"""
     return re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", name).strip("_") or "character"
@@ -163,12 +230,156 @@ def _memory_text(mem: dict[str, Any]) -> str:
         if ch.get("title"):
             head += f"｜{ch.get('title')}"
         lines.append(head)
-        for key, label in (("knows", "你知道"), ("saw", "你看见"), ("heard", "你听见"), ("told_by", "别人对你说"), ("secret", "只有你知道"), ("unresolved", "还没解决")):
+        for key, label in (
+            ("knows", "你知道"), ("saw", "你看见"), ("heard", "你听见"),
+            ("told_by", "别人对你说"), ("said", "你说过"), ("promised", "你答应过"),
+            ("secret", "只有你知道"), ("unresolved", "还没解决"),
+        ):
             vals = [str(x).strip() for x in (ch.get(key) or []) if str(x).strip()]
             if vals:
                 lines.append(f"- {label}：" + "；".join(vals[:6]))
     text = "\n".join(lines).strip()
     return text[:1200]
+
+
+_PROMISE_MARKERS = (
+    "答应", "记着", "许你", "给你", "三日", "五日", "明日", "后日",
+    "回头", "过两天", "等你", "换", "期限", "到期", "认账", "认下",
+    "交数", "销",
+)
+
+
+def _looks_like_promise(line: str) -> bool:
+    """粗筛承诺句；只用于记忆提示，不参与硬门禁。"""
+    s = str(line or "")
+    return any(m in s for m in _PROMISE_MARKERS)
+
+
+def _brief_action(actor: str, action: str) -> str:
+    """动作里已经带角色名时去掉重复前缀，避免记忆块出现“老钱：老钱……”。"""
+    s = str(action or "").strip()
+    if actor and s.startswith(actor):
+        s = s[len(actor):].lstrip("：:，,、 ")
+    return s
+
+
+def _visible_to(event: dict[str, Any], actor: str) -> bool:
+    if str(event.get("visibility") or "public") == "public":
+        return True
+    return actor in [str(x) for x in (event.get("perceived_by") or [])]
+
+
+@dataclass
+class ChapterRunMemory:
+    """本章内的运行记忆：每场结束确定性提取，喂给后面的场。
+
+    只活在本次生成里，不写 `canon/memory`；正式采纳后仍由
+    `write_character_memory_from_events()` 写跨章记忆。
+    """
+
+    chapter: int
+    pov: str
+    scenes: list[dict[str, Any]] = field(default_factory=list)
+
+    def add_scene(self, scene: dict[str, Any], events: list[dict[str, Any]]) -> None:
+        present = [str(n) for n in (scene.get("present") or []) if str(n)]
+        rows: dict[str, dict[str, Any]] = {}
+        for name in present:
+            rows[name] = {
+                "knows": [], "did": [], "said": [], "promised": [],
+                "saw": [], "heard": [], "told_by": [], "unresolved": [],
+            }
+
+        for e in events:
+            actor = str(e.get("actor") or "")
+            action = _brief_action(actor, _text(e.get("action")))
+            line = _text(e.get("line"))
+            target = str(e.get("target") or "")
+            for name in present:
+                if not _visible_to(e, name):
+                    continue
+                row = rows[name]
+                if actor == name:
+                    if action:
+                        row["did"].append(action)
+                    if line:
+                        row["said"].append(line)
+                        if _looks_like_promise(line):
+                            row["promised"].append(line)
+                else:
+                    if action:
+                        row["saw"].append(f"{actor}：{action}")
+                    if line:
+                        row["heard"].append(f"{actor}：{line}")
+                if line and target == name and actor != name:
+                    row["told_by"].append(f"{actor}对我说：{line}")
+
+        if scene.get("result"):
+            rows.setdefault(self.pov, {
+                "knows": [], "did": [], "said": [], "promised": [],
+                "saw": [], "heard": [], "told_by": [], "unresolved": [],
+            })["knows"].append(f"本场落点：{scene['result']}")
+        else:
+            rows.setdefault(self.pov, {
+                "knows": [], "did": [], "said": [], "promised": [],
+                "saw": [], "heard": [], "told_by": [], "unresolved": [],
+            })["unresolved"].append(f"本场目标未明确落地：{scene.get('goal') or '（未写）'}")
+
+        for row in rows.values():
+            for key in row:
+                # 去重 + 限量，防止一场 8 回合把下一场 prompt 撑爆。
+                row[key] = list(dict.fromkeys(row[key]))[:6]
+
+        self.scenes.append({
+            "index": len(self.scenes) + 1,
+            "title": _text(scene.get("title")) or f"第{len(self.scenes) + 1}场",
+            "location": _text(scene.get("location")),
+            "time": _text(scene.get("time")),
+            "characters": rows,
+        })
+
+    def text_for(self, actor: str, max_chars: int = 1800) -> str:
+        rows: list[str] = []
+        labels = (
+            ("knows", "你知道"),
+            ("promised", "你答应过"),
+            ("said", "你说过"),
+            ("told_by", "别人对你说"),
+            ("heard", "你听见"),
+            ("saw", "你看见"),
+            ("did", "你做过"),
+            ("unresolved", "还没解决"),
+        )
+        for s in self.scenes:
+            row = (s.get("characters") or {}).get(actor)
+            if not row:
+                continue
+            lines = [f"第{s.get('index')}场｜{s.get('title')}"]
+            for key, label in labels:
+                vals = [str(x).strip() for x in (row.get(key) or []) if str(x).strip()]
+                if vals:
+                    lines.append(f"- {label}：" + "；".join(vals[:2]))
+            rows.append("\n".join(lines))
+        text = "\n\n".join(rows).strip()
+        return text[:max_chars]
+
+    def as_doc(self) -> dict[str, Any]:
+        return {"chapter": int(self.chapter), "pov": self.pov, "scenes": self.scenes}
+
+
+def _combined_memory_text(
+    cross_mem: dict[str, Any] | None,
+    run_mem: ChapterRunMemory | None,
+    actor: str,
+) -> str:
+    cross = _memory_text(cross_mem or {})
+    run = run_mem.text_for(actor) if run_mem else ""
+    if run:
+        out = "【本章已经发生】\n" + run
+        if cross and not cross.startswith("（没有跨章记忆"):
+            out += "\n\n【前几章】\n" + cross
+        return out
+    return cross
 
 
 def _save_memory_chapter(root: Path, name: str, chapter: int, entry: dict[str, Any], source: str) -> str:
@@ -223,6 +434,8 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
                 "saw": [],
                 "heard": [],
                 "told_by": [],
+                "said": [],
+                "promised": [],
                 "secret": [],
                 "unresolved": [],
             })
@@ -238,18 +451,21 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
                 actor = str(e.get("actor") or "")
                 action = str(e.get("action") or "").strip()
                 line = str(e.get("line") or "").strip()
-                visibility = str(e.get("visibility") or "public")
-                perceived = e.get("perceived_by")
-                perceives = visibility == "public" or (isinstance(perceived, list) and name in [str(x) for x in perceived])
-                if not perceives:
+                if not _visible_to(e, name):
                     continue
-                if actor == name and action:
-                    entry["knows"].append(f"你做过：{action}")
-                if actor and action and actor != name:
-                    entry["saw"].append(f"{actor}：{action}")
-                if actor and line:
-                    entry["heard"].append(f"{actor}：{line}")
-                if actor and line and str(e.get("target") or "") == name:
+                if actor == name:
+                    if action:
+                        entry["knows"].append(f"你做过：{action}")
+                    if line:
+                        entry["said"].append(line)
+                        if _looks_like_promise(line):
+                            entry["promised"].append(line)
+                else:
+                    if action:
+                        entry["saw"].append(f"{actor}：{action}")
+                    if line:
+                        entry["heard"].append(f"{actor}：{line}")
+                if actor and line and str(e.get("target") or "") == name and actor != name:
                     entry["told_by"].append(f"{actor}对我说：{line}")
     paths: list[str] = []
     for name, entry in by_char.items():
@@ -346,6 +562,9 @@ def bootstrap_character_memory(
             "saw": _as_list(row.get("saw"), 8),
             "heard": _as_list(row.get("heard"), 8),
             "told_by": _as_list(row.get("told_by"), 8),
+            # bootstrap 不造“我说过/我答应过”；这两类只从正文场景事件回写。
+            "said": [],
+            "promised": [],
             # bootstrap 不从作者档案/章纲造秘密；秘密只能由私密事件/private_notes 写回。
             "secret": [],
             "unresolved": _as_list(row.get("unresolved"), 5),
@@ -563,6 +782,7 @@ def _plan_prompt(
     chars: dict[str, dict[str, Any]],
     instruction: str,
     numbers: dict[str, Any] | None = None,
+    relations: str = "",
 ) -> str:
     card = _pick(ctx, "章纲卡")
     return get_prompt("scene_plan").render(
@@ -572,6 +792,7 @@ def _plan_prompt(
         instruction=instruction or "（无额外要求；按章纲卡拆场）",
         clock=_pick(ctx, "时间线"),
         numbers=_numbers_text(numbers or {}),
+        relations=relations or "（无关系图谱；不要替角色编关系）",
     )
 
 
@@ -584,10 +805,11 @@ def build_scene_plan(
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
     numbers: dict[str, Any] | None = None,
+    relations: str = "",
 ) -> dict[str, Any]:
     """用一次 LLM 调用把章纲卡拆成场景计划。"""
     chat_fn = chat_fn or llm_service._chat
-    prompt = _plan_prompt(ctx, chapter, chars, instruction, numbers)
+    prompt = _plan_prompt(ctx, chapter, chars, instruction, numbers, relations)
     r = chat_fn(
         "writer", [{"role": "user", "content": prompt}],
         max_tokens=6000, timeout=300, model=model,
@@ -616,6 +838,7 @@ class SceneState:
     characters: dict[str, dict[str, Any]]
     pov: str
     memories: dict[str, dict[str, Any]] = field(default_factory=dict)
+    chapter_memory: ChapterRunMemory | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     turns_by_actor: dict[str, int] = field(default_factory=dict)
     must_not_say_checked: int = 0
@@ -648,9 +871,10 @@ class SceneState:
         }
 
     def apply(self, turn: dict[str, Any]) -> dict[str, Any]:
-        line = _text(turn.get("line"))
-        action = _text(turn.get("action"))
-        if not line and not action:
+        is_pass = bool(turn.get("pass"))
+        line = "" if is_pass else _text(turn.get("line"))
+        action = "" if is_pass else _text(turn.get("action"))
+        if not is_pass and not line and not action:
             raise SceneSimError("回合既没有台词也没有动作")
         actor = _text(turn.get("actor"))
         if actor not in self.scene["present"]:
@@ -668,14 +892,15 @@ class SceneState:
         event = {
             "seq": len(self.events) + 1,
             "actor": actor,
-            "kind": "speak" if line else "act",
+            "kind": "silence" if is_pass else ("speak" if line else "act"),
             "line": line,
             "action": action,
             "target": _text(turn.get("target")),
             "intent": _text(turn.get("intent")),
             "subtext": _text(turn.get("subtext")),
             "emotion": _text(turn.get("emotion")),
-            "advances_goal": bool(turn.get("advances_goal")),
+            "advances_goal": False if is_pass else bool(turn.get("advances_goal")),
+            "scene_done": bool(turn.get("scene_done")),
             "visibility": visibility,
             "perceived_by": perceived,
         }
@@ -803,8 +1028,9 @@ def must_not_say_hits(text: str, items: list[str]) -> list[str]:
 def _normalize_turn(raw: Any, actor: str, present: list[str]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SceneSimError("角色回合不是 JSON 对象")
-    line = _quote_free(_text(raw.get("line")))
-    action = _text(raw.get("action"))
+    is_pass = bool(raw.get("pass"))
+    line = "" if is_pass else _quote_free(_text(raw.get("line")))
+    action = "" if is_pass else _text(raw.get("action"))
     target = _text(raw.get("target"))
     if target not in present:
         target = ""
@@ -824,8 +1050,10 @@ def _normalize_turn(raw: Any, actor: str, present: list[str]) -> dict[str, Any]:
         "intent": _text(raw.get("intent")),
         "subtext": _text(raw.get("subtext")),
         "emotion": _text(raw.get("emotion")),
-        "advances_goal": bool(raw.get("advances_goal")),
+        "advances_goal": False if is_pass else bool(raw.get("advances_goal")),
         "secret_leak": bool(raw.get("secret_leak")),
+        "pass": is_pass,
+        "scene_done": bool(raw.get("scene_done")),
         "visibility": visibility,
         "perceived_by": perceived,
     }
@@ -859,6 +1087,9 @@ def _observation_text(state: SceneState, actor: str) -> str:
         lines.append("（本场还没发生事情）")
     else:
         for e in obs["events"]:
+            if e.get("kind") == "silence":
+                lines.append(f"- {e['actor']}：沉默")
+                continue
             bits = [f"{e['actor']}：动作「{e['action']}」"]
             if e.get("line"):
                 bits.append(f"台词「{e['line']}」")
@@ -903,10 +1134,13 @@ def generate_turn(
             must_hit="；".join(scene.get("must_hit") or []) or "（无）",
             voice_guide=_voice_guide(card),
             observation=_observation_text(state, actor),
-            memory=_memory_text(state.memories.get(actor) or {}),
+            memory=_combined_memory_text(
+                state.memories.get(actor) or {}, state.chapter_memory, actor,
+            ),
             private_notes=(scene.get("private_notes") or {}).get(actor) or "（无）",
             must_not_say="\n".join(f"- {x}" for x in (scene.get("must_not_say") or [])) or "（无）",
             other_marks=_other_marks(actor, state.characters, scene["present"]),
+            relations=scene.get("relations") or "（无关系图谱；不要替角色编关系）",
             turn_index=str(turn_index),
             max_turns=str(scene.get("max_turns") or 5),
             correction=correction,
@@ -927,6 +1161,9 @@ def generate_turn(
             last_error = str(e)
             correction = last_error
             continue
+        # 沉默回合没有台词/动作，不跑扣留与声纹扫描；但仍记一个 silence 事件。
+        if turn["pass"]:
+            return turn
         if turn["secret_leak"]:
             last_error = "这一回合把必须扣留的事说破了；重写，不要说出来"
             correction = last_error
@@ -954,12 +1191,16 @@ def simulate_scene(
     characters: dict[str, dict[str, Any]],
     pov: str,
     memories: dict[str, dict[str, Any]] | None = None,
+    chapter_memory: ChapterRunMemory | None = None,
     model: str = "",
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
     progress: Callable[[int, str], None] | None = None,
 ) -> SceneState:
-    state = SceneState(scene=scene, characters=characters, pov=pov, memories=memories or {})
+    state = SceneState(
+        scene=scene, characters=characters, pov=pov,
+        memories=memories or {}, chapter_memory=chapter_memory,
+    )
     max_turns = int(scene.get("max_turns") or 5)
     for i in range(1, max_turns + 1):
         if cancel_check is not None and cancel_check():
@@ -971,6 +1212,9 @@ def simulate_scene(
         state.apply(turn)
         if progress:
             progress(i, f"{scene.get('title')}：{actor} 第 {i}/{max_turns} 回合")
+        # 角色只在“本场 result 已经发生”时填 scene_done；max_turns 仍是兜底。
+        if turn.get("scene_done"):
+            break
     return state
 
 
@@ -991,6 +1235,9 @@ def _events_text(scenes: list[SceneState]) -> str:
         if sc.get("result"):
             out.append(f"本场落点：{sc.get('result')}")
         for e in st.events:
+            if e.get("kind") == "silence":
+                out.append(f"{e['seq']}. {e['actor']}：沉默，没接话")
+                continue
             bits = [f"{e['actor']}：动作「{e['action']}」"]
             if e.get("line"):
                 bits.append(f"台词「{e['line']}」")
@@ -1014,6 +1261,12 @@ def _plan_text(plan: dict[str, Any]) -> str:
             f"{i}. {s.get('title')}｜{s.get('location')}｜{s.get('time')}｜"
             f"在场：{'、'.join(s.get('present') or [])}｜目标：{s.get('goal')}"
         )
+        if s.get("conflict"):
+            out.append(f"   本场冲突：{s['conflict']}")
+        if s.get("turn"):
+            out.append(f"   本场转折：{s['turn']}")
+        if s.get("result"):
+            out.append(f"   本场结果：{s['result']}")
         if s.get("props"):
             out.append(f"   道具：{'、'.join(s['props'])}")
         if s.get("must_hit"):
@@ -1154,10 +1407,12 @@ def run_scene_sim(
         chars = load_characters(root)
         numbers = load_numbers(root)
         memories = load_character_memories(root, chars)
+        world_relations = load_world_relations(root)
         chat_fn = chat_fn or llm_service._chat
         cancel_check = _cancel_check(hooks)
         plan_path = safe_join(root, _scene_rel(chapter, "plan"))
         events_path = safe_join(root, _scene_rel(chapter, "events"))
+        memory_path = safe_join(root, _scene_rel(chapter, "memory"))
 
         source = "provided"
         card_sig = _card_signature(root, chapter)
@@ -1177,6 +1432,7 @@ def run_scene_sim(
             plan = build_scene_plan(
                 ctx, chapter, chars, instruction=instruction, model=model,
                 chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
+                relations=relations_text(world_relations, 10),
             )
             source = "llm" if source != "stale_card" else "llm_stale_card"
         plan = _normalize_plan(plan, chars, chapter)
@@ -1187,11 +1443,15 @@ def run_scene_sim(
             merged = list(dict.fromkeys(global_must + list(scene.get("must_not_say") or [])))
             scene["must_not_say"] = merged
             scene["numbers"] = numbers
+            scene["relations"] = relations_text(
+                relations_for_scene(world_relations, scene, chars), limit=6,
+            )
         if save:
             _write_json_verified(plan_path, {**plan, "source": source,
                                               "card_sig": card_sig,
                                               "created_at": datetime.now().isoformat()})
 
+        run_memory = ChapterRunMemory(chapter=chapter, pov=plan["pov"])
         states: list[SceneState] = []
         total = len(plan["scenes"])
         for si, scene in enumerate(plan["scenes"], 1):
@@ -1199,25 +1459,34 @@ def run_scene_sim(
                 raise SceneSimCancelled("用户取消（下一场前）")
             _progress(hooks, 36 + int(42 * (si - 1) / max(1, total)),
                       f"场景 {si}/{total}：{scene.get('title')}")
-            states.append(simulate_scene(
-                scene, chars, plan["pov"], memories=memories, model=model, chat_fn=chat_fn,
+            st = simulate_scene(
+                scene, chars, plan["pov"], memories=memories,
+                chapter_memory=run_memory, model=model, chat_fn=chat_fn,
                 cancel_check=cancel_check,
                 progress=lambda i, note, _si=si: _progress(
                     hooks, 36 + int(42 * ((_si - 1) + i / max(1, int(scene.get("max_turns") or 5))) / max(1, total)),
                     note,
                 ),
-            ))
+            )
+            run_memory.add_scene(scene, st.events)
+            states.append(st)
+
+        memory_doc = run_memory.as_doc()
+        if save:
+            _write_json_verified(memory_path, memory_doc)
 
         events_doc = {
             "chapter": int(chapter),
             "pov": plan["pov"],
             "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
+            "memory_path": _scene_rel(chapter, "memory").replace("\\", "/"),
             "scene_count": len(states),
             "event_count": sum(len(s.events) for s in states),
             "must_not_say_checked": sum(s.must_not_say_checked for s in states),
             "must_not_say_hits": sum(s.must_not_say_hits for s in states),
             "must_not_say_rewrites": sum(s.must_not_say_rewrites for s in states),
             "created_at": datetime.now().isoformat(),
+            "run_memory": memory_doc,
             "scenes": [
                 {
                     **s.scene,
@@ -1242,6 +1511,7 @@ def run_scene_sim(
                 "source": source,
                 "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
                 "events_path": _scene_rel(chapter, "events").replace("\\", "/"),
+                "run_memory_path": _scene_rel(chapter, "memory").replace("\\", "/"),
                 "scene_count": len(states),
                 "turn_count": events_doc["event_count"],
                 "must_not_say_checked": events_doc["must_not_say_checked"],

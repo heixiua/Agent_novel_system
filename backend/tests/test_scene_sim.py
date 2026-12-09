@@ -472,3 +472,159 @@ def test_scene_plan_is_invalidated_when_card_changes(tmp_path: Path):
     card.write_text("# 卡 B\n\n## 三、场景拍\n\n茶摊核租。", encoding="utf-8")
     assert S._plan_matches_card(plan, tmp_path, 2) is False
 
+
+def test_chapter_run_memory_carries_previous_scene_to_next_prompt(tmp_path: Path):
+    """第 2 场必须看到第 1 场发生过的事，不能每场重新失忆。"""
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    (root / "canon").mkdir(parents=True)
+    (root / "canon" / "characters.json").write_text(
+        json.dumps({"characters": list(_chars().values())}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    plan = {
+        "pov": "甲",
+        "scenes": [
+            {"id": "s1", "title": "第一场", "location": "值房", "time": "辰时",
+             "present": ["甲", "乙"], "goal": "甲拿到旧账", "result": "甲把旧账收进袖子",
+             "max_turns": 2},
+            {"id": "s2", "title": "第二场", "location": "茶摊", "time": "午后",
+             "present": ["甲", "乙"], "goal": "乙认账", "result": "乙认账",
+             "max_turns": 2},
+        ],
+    }
+    prompts: list[str] = []
+
+    def fake_chat(role, messages, **kw):
+        prompt = messages[-1]["content"]
+        if "叙述者 / 合成器" in prompt:
+            return {"ok": True, "text": "甲把旧账收进袖子。", "model": "fake"}
+        prompts.append(prompt)
+        return {"ok": True, "text": json.dumps({
+            "action": "把旧账推过去", "line": "旧账在乙手里。", "target": "乙",
+            "intent": "试他", "subtext": "", "emotion": "稳",
+            "advances_goal": True, "secret_leak": False,
+            "pass": False, "scene_done": False,
+        }, ensure_ascii=False), "model": "fake"}
+
+    r = S.run_scene_sim(_ctx(), root, 1, plan=plan, chat_fn=fake_chat, save=False)
+    assert r["ok"] is True
+    # 第 2 场至少有一个角色 prompt 带第 1 场摘要和原台词。
+    second_scene_prompts = [p for p in prompts if "第二场" in p or "第2场" in p]
+    assert second_scene_prompts, prompts[:1]
+    assert any("第1场｜第一场" in p for p in second_scene_prompts)
+    assert any("旧账在乙手里" in p for p in second_scene_prompts)
+    assert r["scenes"][1]["events"], "第二场仍应正常跑"
+
+
+def test_scene_relations_are_injected_from_world_graph(tmp_path: Path):
+    """关系图谱存在时必须按本场取局部关系，不能整张图不读。"""
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    (root / "canon").mkdir(parents=True)
+    (root / "canon" / "characters.json").write_text(
+        json.dumps({"characters": list(_chars().values())}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (root / "canon" / "世界观图谱.json").write_text(json.dumps({
+        "relations": [
+            {"source": "值房", "target": "甲", "relation": "敌对",
+             "tension": "甲怕乙拿账压他"},
+            {"source": "茶摊", "target": "丙", "relation": "依附",
+             "tension": "丙靠茶摊吃饭"},
+        ],
+    }, ensure_ascii=False), encoding="utf-8")
+    plan = {
+        "pov": "甲",
+        "scenes": [{
+            "id": "s1", "title": "对账", "location": "值房", "time": "辰时",
+            "present": ["甲", "乙"], "goal": "甲逼乙认账", "max_turns": 2,
+        }],
+    }
+    prompts: list[str] = []
+
+    def fake_chat(role, messages, **kw):
+        prompt = messages[-1]["content"]
+        if "叙述者 / 合成器" in prompt:
+            return {"ok": True, "text": "甲把账推过去。", "model": "fake"}
+        prompts.append(prompt)
+        return {"ok": True, "text": json.dumps({
+            "action": "点头", "line": "嗯。", "target": "",
+            "intent": "先稳住", "subtext": "不认", "emotion": "防备",
+            "advances_goal": True, "secret_leak": False,
+            "pass": False, "scene_done": False,
+        }, ensure_ascii=False), "model": "fake"}
+
+    r = S.run_scene_sim(_ctx(), root, 1, plan=plan, chat_fn=fake_chat, save=False)
+    assert r["ok"] is True
+    assert any("值房 —敌对→ 甲" in p for p in prompts), "本场关系应进角色 prompt"
+    assert all("茶摊 —依附→ 丙" not in p for p in prompts), "别场关系不应整张图倒进来"
+
+
+def test_round_engine_allows_pass_and_early_stop():
+    """v0：允许沉默回合，并允许角色按 scene_done 提前收场。"""
+    from server.services import scene_sim_service as S
+
+    scene = {
+        "id": "s1", "title": "对账", "location": "值房", "time": "辰时",
+        "present": ["甲", "乙"], "goal": "甲逼乙认账", "max_turns": 4,
+        "must_not_say": [], "private_notes": {},
+    }
+    replies = [
+        json.dumps({"action": "", "line": "", "target": "", "intent": "先不接",
+                    "subtext": "", "emotion": "沉", "advances_goal": False,
+                    "secret_leak": False, "pass": True, "scene_done": False},
+                   ensure_ascii=False),
+        json.dumps({"action": "把账推过去", "line": "", "target": "甲",
+                    "intent": "收场", "subtext": "", "emotion": "松",
+                    "advances_goal": True, "secret_leak": False,
+                    "pass": False, "scene_done": True}, ensure_ascii=False),
+    ]
+
+    def fake_chat(role, messages, **kw):
+        return {"ok": True, "text": replies.pop(0), "model": "fake"}
+
+    state = S.simulate_scene(scene, _chars(), "甲", chat_fn=fake_chat)
+    assert len(state.events) == 2
+    assert state.events[0]["kind"] == "silence"
+    assert state.events[1]["scene_done"] is True
+    assert state.turn_count() == 2, "scene_done 后不应继续跑满 max_turns"
+
+
+def test_plan_text_carries_card_turn_and_result():
+    """composer 必须看到本场转折/结果，不能只看到 must_hit；否则“对不上”会被抹平。"""
+    from server.services import scene_sim_service as S
+
+    plan = {
+        "pov": "甲",
+        "scenes": [{
+            "title": "豆腐摊", "location": "摊前", "time": "申时",
+            "present": ["甲", "乙"], "goal": "收账",
+            "conflict": "乙不认账", "turn": "甲拿工票一算，三斗和抚恤银对不上",
+            "result": "甲收了账但没还工票",
+        }],
+    }
+    text = S._plan_text(plan)
+    assert "本场转折" in text and "对不上" in text
+    assert "本场结果" in text and "没还工票" in text
+
+
+def test_memory_text_includes_promised_line(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    events = {
+        "pov": "甲", "chapter": 1,
+        "scenes": [{
+            "title": "对账", "present": ["甲", "乙"], "result": "甲拿到账",
+            "events": [{"actor": "甲", "action": "收账", "line": "三日内我把账送来。", "target": "乙"}],
+        }],
+    }
+    S.write_character_memory_from_events(root, 1, events)
+    mem = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
+    assert any("三日内" in x for x in mem["chapters"][0]["promised"])
+    assert "你答应过" in S._memory_text(mem)
+
+
