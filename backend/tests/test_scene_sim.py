@@ -64,14 +64,32 @@ def test_observe_does_not_leak_other_private():
     assert "欠三斗" not in text
 
 
+def test_private_event_is_not_visible_to_other_character():
+    from server.services import scene_sim_service as S
+
+    scene = {
+        "id": "s1", "title": "对账", "location": "值房", "time": "辰时",
+        "present": ["甲", "乙"], "goal": "甲藏纸", "max_turns": 2,
+    }
+    state = S.SceneState(scene=scene, characters=_chars(), pov="甲")
+    state.apply({
+        "actor": "甲", "action": "把纸塞进袖口", "line": "", "target": "",
+        "visibility": "private", "perceived_by": ["甲"],
+    })
+    assert "把纸塞进袖口" in json.dumps(state.observe("甲"), ensure_ascii=False)
+    assert "把纸塞进袖口" not in json.dumps(state.observe("乙"), ensure_ascii=False)
+
+
 def test_write_character_memory_from_events(tmp_path: Path):
     from server.services import scene_sim_service as S
 
     root = tmp_path / "book"
     events = {
+        "pov": "甲",
         "chapter": 2,
         "scenes": [{
             "title": "茶摊", "present": ["甲", "乙"], "result": "甲拿到旧账",
+            "private_notes": {"甲": "旧账在甲手里"},
             "events": [
                 {"actor": "乙", "action": "把旧账推过来", "line": "你拿去看。", "target": "甲"},
                 {"actor": "甲", "action": "收进袖子", "line": "我记下了。", "target": "乙"},
@@ -85,8 +103,51 @@ def test_write_character_memory_from_events(tmp_path: Path):
     assert any("乙" in x and "旧账" in x for x in a["chapters"][0]["saw"])
     assert any("你拿去看" in x for x in a["chapters"][0]["heard"])
     assert any("对我说" in x for x in a["chapters"][0]["told_by"])
+    assert a["chapters"][0]["secret"] == ["旧账在甲手里"]
     b = json.loads((root / "memory" / "乙.json").read_text(encoding="utf-8"))
     assert "甲的秘密" not in json.dumps(b, ensure_ascii=False)
+    # 作者级 result 只给 POV；乙不能整句拿到“甲拿到旧账”
+    assert not any("本场落点" in x for x in b["chapters"][0]["knows"])
+
+
+def test_private_event_not_written_to_unperceived_character(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    events = {
+        "pov": "甲",
+        "chapter": 3,
+        "scenes": [{
+            "title": "值房", "present": ["甲", "乙"], "result": "甲藏纸",
+            "events": [
+                {"actor": "甲", "action": "把纸塞进袖口", "line": "", "target": "",
+                 "visibility": "private", "perceived_by": ["甲"]},
+            ],
+        }],
+    }
+    S.write_character_memory_from_events(root, 3, events)
+    a = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
+    b = json.loads((root / "memory" / "乙.json").read_text(encoding="utf-8"))
+    assert any("塞进袖口" in x for x in a["chapters"][0]["knows"])
+    assert not any("塞进袖口" in x for x in b["chapters"][0]["saw"])
+
+
+def test_memory_keeps_chapters_sorted_and_replaces_same_number(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    for ch in (1, 2, 3, 4, 5, 6):
+        S.write_character_memory_from_events(root, ch, {
+            "pov": "甲", "chapter": ch,
+            "scenes": [{"title": f"场{ch}", "present": ["甲"], "result": f"结果{ch}", "events": []}],
+        })
+    # 重新采纳第 1 章：不能把第 2 章挤掉、把旧第 1 章当成“最近”
+    S.write_character_memory_from_events(root, 1, {
+        "pov": "甲", "chapter": 1,
+        "scenes": [{"title": "重写场1", "present": ["甲"], "result": "重写结果1", "events": []}],
+    })
+    a = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
+    assert [c["chapter"] for c in a["chapters"]] == [2, 3, 4, 5, 6]
 
 
 def test_memory_text_empty_is_explicit():

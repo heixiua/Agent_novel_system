@@ -152,15 +152,17 @@ def _memory_text(mem: dict[str, Any]) -> str:
     chapters = mem.get("chapters") if isinstance(mem.get("chapters"), list) else []
     if not chapters:
         return "（没有跨章记忆；你只知道本场看到的、听到的和角色卡）"
+    chapters = sorted(
+        [c for c in chapters if isinstance(c, dict)],
+        key=lambda c: int(c.get("chapter") or 0),
+    )
     lines: list[str] = []
     for ch in chapters[-3:]:
-        if not isinstance(ch, dict):
-            continue
         head = f"第{ch.get('chapter')}章"
         if ch.get("title"):
             head += f"｜{ch.get('title')}"
         lines.append(head)
-        for key, label in (("knows", "你知道"), ("saw", "你看见"), ("heard", "你听见"), ("told_by", "别人对你说"), ("unresolved", "还没解决")):
+        for key, label in (("knows", "你知道"), ("saw", "你看见"), ("heard", "你听见"), ("told_by", "别人对你说"), ("secret", "只有你知道"), ("unresolved", "还没解决")):
             vals = [str(x).strip() for x in (ch.get(key) or []) if str(x).strip()]
             if vals:
                 lines.append(f"- {label}：" + "；".join(vals[:6]))
@@ -171,10 +173,12 @@ def _memory_text(mem: dict[str, Any]) -> str:
 def write_character_memory_from_events(root: Path, chapter: int, events_doc: dict[str, Any]) -> dict[str, Any]:
     """把已采纳章节的场景事件写成角色记忆（确定性，不调 LLM）。
 
-    只写“在场者看见/听见/被谁告知/本场落点”，不写别人的私密字段；
-    每章覆盖同章旧记录，保留最近 5 章，避免无限膨胀。
+    只写该角色真正感知到的东西：public 事件给在场者；private 事件只给
+    perceived_by 里的人。本场 result 是作者级落点，只给 POV，不整句发给所有在场。
+    每章覆盖同章旧记录，按章号保留最近 5 章。
     """
     scenes = events_doc.get("scenes") or []
+    pov = str(events_doc.get("pov") or "")
     by_char: dict[str, dict[str, Any]] = {}
     for scene in scenes:
         present = [str(n) for n in (scene.get("present") or []) if str(n)]
@@ -182,6 +186,7 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
             continue
         title = str(scene.get("title") or "")
         result = str(scene.get("result") or "").strip()
+        private_notes = scene.get("private_notes") if isinstance(scene.get("private_notes"), dict) else {}
         for name in present:
             entry = by_char.setdefault(name, {
                 "chapter": int(chapter),
@@ -191,16 +196,28 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
                 "saw": [],
                 "heard": [],
                 "told_by": [],
+                "secret": [],
                 "unresolved": [],
             })
             if title and title not in entry["scenes"]:
                 entry["scenes"].append(title)
-            if result and result not in entry["knows"]:
+            # 作者级落点只给 POV；其他人没有“全知结果”。
+            if name == pov and result and result not in entry["knows"]:
                 entry["knows"].append(f"本场落点：{result}")
+            note = str(private_notes.get(name) or "").strip()
+            if note and note not in entry["secret"]:
+                entry["secret"].append(note)
             for e in scene.get("events") or []:
                 actor = str(e.get("actor") or "")
                 action = str(e.get("action") or "").strip()
                 line = str(e.get("line") or "").strip()
+                visibility = str(e.get("visibility") or "public")
+                perceived = e.get("perceived_by")
+                perceives = visibility == "public" or (isinstance(perceived, list) and name in [str(x) for x in perceived])
+                if not perceives:
+                    continue
+                if actor == name and action:
+                    entry["knows"].append(f"你做过：{action}")
                 if actor and action and actor != name:
                     entry["saw"].append(f"{actor}：{action}")
                 if actor and line:
@@ -218,9 +235,12 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
                     old = loaded
             except json.JSONDecodeError:
                 old = {}
-        chapters = [c for c in (old.get("chapters") or []) if isinstance(c, dict) and c.get("chapter") != int(chapter)]
+        chapters = [
+            c for c in (old.get("chapters") or [])
+            if isinstance(c, dict) and c.get("chapter") != int(chapter)
+        ]
         chapters.append(entry)
-        chapters = chapters[-5:]
+        chapters = sorted(chapters, key=lambda c: int(c.get("chapter") or 0))[-5:]
         doc = {
             "character": name,
             "updated_at": datetime.now().isoformat(),
@@ -492,6 +512,16 @@ class SceneState:
         actor = _text(turn.get("actor"))
         if actor not in self.scene["present"]:
             raise SceneSimError(f"回合 actor「{actor}」不在场")
+        visibility = _text(turn.get("visibility")) or "public"
+        if visibility not in ("public", "private"):
+            visibility = "public"
+        perceived = turn.get("perceived_by")
+        if isinstance(perceived, list):
+            perceived = [str(x) for x in perceived if str(x) in self.scene["present"]]
+        else:
+            perceived = list(self.scene["present"]) if visibility == "public" else [actor]
+        if actor not in perceived:
+            perceived.append(actor)
         event = {
             "seq": len(self.events) + 1,
             "actor": actor,
@@ -503,8 +533,8 @@ class SceneState:
             "subtext": _text(turn.get("subtext")),
             "emotion": _text(turn.get("emotion")),
             "advances_goal": bool(turn.get("advances_goal")),
-            "visibility": "public",
-            "perceived_by": list(self.scene["present"]),
+            "visibility": visibility,
+            "perceived_by": perceived,
         }
         self.events.append(event)
         self.turns_by_actor[actor] = self.turns_by_actor.get(actor, 0) + 1
@@ -611,6 +641,14 @@ def _normalize_turn(raw: Any, actor: str, present: list[str]) -> dict[str, Any]:
     target = _text(raw.get("target"))
     if target not in present:
         target = ""
+    visibility = _text(raw.get("visibility")) or "public"
+    if visibility not in ("public", "private"):
+        visibility = "public"
+    perceived = raw.get("perceived_by")
+    if isinstance(perceived, list):
+        perceived = [str(x) for x in perceived if str(x) in present]
+    else:
+        perceived = list(present) if visibility == "public" else [actor]
     return {
         "actor": actor,
         "line": line,
@@ -621,6 +659,8 @@ def _normalize_turn(raw: Any, actor: str, present: list[str]) -> dict[str, Any]:
         "emotion": _text(raw.get("emotion")),
         "advances_goal": bool(raw.get("advances_goal")),
         "secret_leak": bool(raw.get("secret_leak")),
+        "visibility": visibility,
+        "perceived_by": perceived,
     }
 
 
@@ -645,10 +685,8 @@ def _observation_text(state: SceneState, actor: str) -> str:
         lines.append("全章禁用值：" + "、".join(_as_list(nums.get("forbidden"))))
     if obs["private_notes"]:
         lines.append(f"只有你知道：{obs['private_notes']}")
-    mem_text = _memory_text(obs.get("memory") or {})
-    lines.append(f"你记得的前几章（只属于你，可能不全/记错）：\n{mem_text}")
-    # 注意：public_facts 是给读者/Composer 的信息，不是角色已知信息。
-    # 已从 SceneState.observe 和 scene_character prompt 里移除，代码层不再下发。
+    # 记忆只走 prompt 的 {{memory}} 段；这里不再重复一份，避免占 token。
+    # public_facts 已从 SceneState.observe 和 scene_character prompt 移除。
     lines.append("你刚才看到/听到：")
     if not obs["events"]:
         lines.append("（本场还没发生事情）")
