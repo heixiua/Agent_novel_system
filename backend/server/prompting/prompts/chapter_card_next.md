@@ -1,6 +1,6 @@
 ---
 id: chapter_card_next
-version: 3
+version: 4
 role: writer
 vars: name, genre, style, style_contract, premise, worldview, canon, volume, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
 ---
@@ -85,7 +85,7 @@ vars: name, genre, style, style_contract, premise, worldview, canon, volume, pro
 
 ## 四、给写手的硬规则
 - 人称与时态：第三人称限知，过去时；POV 只能贴主角。
-- 声纹：逐条列本章出场人物“怎么说话/绝不能怎么说话”。
+- 声纹：逐条**原样抄录**角色表里该角色的 `voice` 与 `syntax_ban`，必须保留“句长中位X–Y字”和「」里的口头禅/禁语；不许改写成“短句带刺”这种形容词。
 - 禁语：列出本书不能出现的词/句式（至少 6 条）。
 - 段落与字数：一律按“本书风格范式”的量化硬约束执行；本章不得另立一套数字。若风格范式未提供，默认章目标 2200–2800 个汉字、对白汉字 900–1500、单段中位数≤60 字、最长段≤120 字。
 - 金手指/核心设定：只写规则与限制，不解释机制。

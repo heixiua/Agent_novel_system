@@ -140,14 +140,14 @@ def parse_voice_flags(voice):
     # 被当成必用标志词，18 字整句台词进了 marks；结果第2章报「命中2种」、第6章报「0种」，
     # 两条互相矛盾的 P1 全建立在这上面。改为带位置抽取，按前文判断引号性质。
     cited = [(m.group(1), m.start()) for m in
-             re.finditer(r"['\u2018\u201c]([^'\u2019\u201d]{1,40})['\u2019\u201d]", voice)]
+             re.finditer(r"['\u2018\u201c\u300c\u300e]([^'\u2019\u201d\u300d\u300f]{1,40})['\u2019\u201d\u300d\u300f]", voice)]
     # 2026-11-23 修正：原正则 `(?:禁|不用|不说|从不|...)` 在「从不用'道理'」里
     # 先匹配到「从不」，只吃到后面的「用」，banned 变成 ['用']；
     # 而「道理」「规矩」反被抽进 marks 当**必用**标志词 —— 禁词与标志词彻底互换，
     # 书2 沈七因此被误报 3 条 P1。改为：禁止词优先，然后按「引用串」连续抽取，
     # 抽到第一个非引号字符即停（`从不问'为什么'，只问'多少'` 只会抽到「为什么」）。
     banned = []
-    _QO, _QC = "'\u2018\u201c", "'\u2019\u201d"
+    _QO, _QC = "'\u2018\u201c\u300c\u300e", "'\u2019\u201d\u300d\u300f"
     for _m in re.finditer(r"(?:从不用|不用|不说|从不|不喊|不叫|禁)", voice):
         _tail = voice[_m.end():_m.end() + 40]
         _k = 0
@@ -210,13 +210,24 @@ def parse_voice_flags(voice):
                 continue
             if w not in marks:
                 marks.append(w)
-    # 句长上限：兼容 ≤8字 / 话≤8字 / 不超过8个字 / 中位8
+    # 句长上限/下限：兼容 ≤8字 / 话≤8字 / 不超过8个字 / 中位8 /
+    # 句长中位4–9字 / 句长中位≥20字。2026-12-09 加区间与下限：
+    # 只写“短句”无法机检，必须把声纹写成数字区间。
+    min_len = None
     cap = None
-    for pat in (r"[≤<=]+\s*(\d+)\s*字", r"不超过\s*(\d+)\s*个字", r"话\s*≤\s*(\d+)\s*字", r"中位\s*(\d+)"):
-        m = re.search(pat, voice)
+    rng = re.search(r"句长中位\s*(\d+)\s*[–—\-~至]\s*(\d+)\s*字", voice)
+    if rng:
+        min_len, cap = int(rng.group(1)), int(rng.group(2))
+    else:
+        for pat in (r"[≤<=]+\s*(\d+)\s*字", r"不超过\s*(\d+)\s*个字",
+                    r"话\s*≤\s*(\d+)\s*字", r"中位\s*(\d+)(?!\s*[–—\-~至])"):
+            m = re.search(pat, voice)
+            if m:
+                cap = int(m.group(1)); break
+        m = re.search(r"句长中位\s*[≥>=]+\s*(\d+)\s*字", voice)
         if m:
-            cap = int(m.group(1)); break
-    return {"marks": marks[:8], "weak": weak, "banned": banned, "max_len": cap,
+            min_len = int(m.group(1))
+    return {"marks": marks[:8], "weak": weak, "banned": banned, "max_len": cap, "min_len": min_len,
             # voice 里明写「每场至少一个」才算强制指标；没写的是场合性用词
             # （沈砚的「小人」只在对上/公事场合用，对顾阿绫的章不出现是正常的），
             # 拿它当每章必用会全员误报。
@@ -439,10 +450,12 @@ def drift_check(name, lines, flags):
     msgs = []
     f = flags.get(name) or {}
     cap = f.get("max_len")
-    if cap:
-        med = _len_median(lines)
-        if med > cap * 1.5:
-            msgs.append(f"{name} 声纹声明≤{cap}字，实际中位{med:.0f}字（超{med/cap:.1f}倍）")
+    floor = f.get("min_len")
+    med = _len_median(lines)
+    if cap and med > cap + 1:
+        msgs.append(f"{name} 声纹声明中位≤{cap}字，实际中位{med:.0f}字（超{med/cap:.1f}倍）")
+    if floor and med < floor - 1:
+        msgs.append(f"{name} 声纹声明中位≥{floor}字，实际中位{med:.0f}字（短了{floor-med:.0f}字）")
     txt = "".join(lines)
     bad = [b for b in f.get("banned", []) if b and b in txt]
     if bad:
@@ -637,7 +650,10 @@ def run(book, chapter, text=None, bd=None):
         for n in active:
             t = tiers.get(n, "A")
             for msg in drift_check(n, u[n], flags):
-                issues.append({"level":"P2","chapter":cname,"msg":msg})
+                # 2026-12-09：声纹区间/禁词是硬约束，不是“提示”。
+                # 用户实读第1章说“每个人说话语气一样”，但旧 drift 只报 P2，
+                # 于是 P1=0 的假绿。区间外/禁词命中直接 P1，阻断自动采纳。
+                issues.append({"level":"P1","chapter":cname,"msg":msg})
             # 按级降标（2026-11-23，判据见 07_资料\风格范式\配角分级与出场预算.md）：
             #   A 承重角色 —— 语域密度全查（必须做到自己声纹卡里写的每场语域）
             #   B 功能角色 —— 只查禁词与句长（drift），不查「必用标志词」；他只代表一方语域，

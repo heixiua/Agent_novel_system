@@ -1,6 +1,6 @@
 ---
 id: book_cast
-version: 2
+version: 3
 role: writer
 vars: name, genre, style, style_contract, premise, setting, protagonist
 ---
@@ -30,7 +30,7 @@ vars: name, genre, style, style_contract, premise, setting, protagonist
       "name": "姓名",
       "role": "主角/对手/同伴/功能性角色",
       "description": "身份 + 与主角的关系 + 他手里有什么（≤40 字）",
-      "voice": "说话规则：句子长短、用词、口头禅、绝不说什么（≤60 字）",
+      "voice": "机检声纹：句长中位X–Y字；口头禅「……」；自称/称呼……；禁「……」；一句话语气（≤90 字）",
       "syntax_ban": "一条绝不能犯的句式（≤30 字）",
       "want_deep": "表面想要 vs 真正想要（≤50 字。两者必须不同，例：表面要保住差事；真正想要名字被写进册子里一次）",
       "believes_wrong": "他相信却错了的那件事（≤50 字。必须是认知盲区，不是缺点，例：他相信账算得清就没人能赖）",
@@ -50,7 +50,9 @@ vars: name, genre, style, style_contract, premise, setting, protagonist
 
 - `characters` 固定 4 个，主角必须在第一位；只写第 1 章真正会出场或立刻要用的人。
 - 四个角色必须形成压力关系：至少一个对手、一个同伴、一个功能性角色；不要凑人头。
-- `voice` 必须是可执行规则（如“短句、少形容词、被问急了才一次说三句”），不要写“性格沉稳”。
+- `voice` 必须是可执行、可机检的声纹：必须包含「句长中位X–Y字」、至少一个用「」标出的口头禅/标志句、至少一个用「」标出的禁语；不要只写“短句/沉稳”。
+- 四个角色的句长中位必须拉开档次，不能四人都落在同一档：主角 4–9 字，对手 18–28 字，同伴 10–16 字，功能性角色 2–6 字。可按人物关系微调，但相邻两档至少差 4 字。
+- `syntax_ban` 必须写成可机检的句式禁令，不能只写“别啰嗦”。
 - `chapter_seed.opening_event` 必须具体到“谁在哪里做什么”，不能是“介绍世界观”。
 - `chapter_seed.ending_hook` 必须指向一个下一章能接的具体动作/危险/秘密。
 - 不要写“穿越”“系统”“金手指”这些词；用本书世界内部的叫法。

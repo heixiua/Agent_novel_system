@@ -1,6 +1,6 @@
 ---
 id: book_bootstrap
-version: 4
+version: 5
 role: writer
 vars: name, genre, style, premise, target_words
 ---
@@ -34,7 +34,7 @@ vars: name, genre, style, premise, target_words
     "identity": "身份与处境（≤40 字）",
     "want": "他这一部书最想要的具体东西（≤40 字）",
     "flaw": "让他付出代价的性格缺陷（≤40 字）",
-    "voice": "说话规则：句子长短、用词、口头禅、绝不说什么（≤60 字）"
+    "voice": "机检声纹：句长中位X–Y字；口头禅「……」；自称/称呼……；禁「……」；一句话语气（≤90 字）"
   }
 }
 ```
@@ -45,6 +45,7 @@ vars: name, genre, style, premise, target_words
 - `setting` 只写一条最要紧的世界规则，不要堆设定；规则必须能逼主角每章做选择。
 - `protagonist.want` 必须是具体目标（查清一桩事/保住一个人/拿到一件东西），不要写“成长”“活下去”这种空话。
 - `protagonist.flaw` 必须会在情节里害他，不要写“太善良”这种褒义缺点。
+- `protagonist.voice` 必须可机检：写明「句长中位X–Y字」、至少一个用「」标出的口头禅、至少一个用「」标出的禁语；不要只写“短句/沉稳”。
 - 不要写“穿越”“系统”“金手指”这些词；用本书世界内部的叫法。
 - 控制篇幅：总输出 ≤1000 个汉字；宁可短而硬，不要长而空。
 - 所有字符串禁止未转义换行；需要换行写 `\n`。

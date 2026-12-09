@@ -1,6 +1,6 @@
 ---
 id: chapter_draft
-version: 5
+version: 6
 role: writer
 vars: outline_card, worldview, master_outline, prev_state, volume_outline, volume_arc, story_nodes, prev_prose, voices, style, style_paradigm, foreshadow, suspense_map, clock, hard_rules, instruction
 ---
@@ -41,6 +41,11 @@ vars: outline_card, worldview, master_outline, prev_state, volume_outline, volum
 
 ## 三、出场人物声纹（每个角色说话的规矩，违反即串味）
 {{voices}}
+
+### 三·一、声纹量化自检（写完必须逐人核对）
+- 每个人的句长中位必须落在自己声纹声明的区间；四人的区间不许挤在同一档。
+- 主角短、对手长、同伴中、功能性角色极短；如果两个人读起来像同一个人，就是没写对。
+- 口头禅只许本人用；别人嘴里出现即串味。禁语一次都不许出现。
 
 ## 四、文风指纹（要贴住的笔法）
 {{style}}
