@@ -916,6 +916,9 @@ class GenerateIn(BaseModel):
     force: bool = False
     # 自动修复轮数（0=不修，最多 3）。一键下一章默认 2 轮。
     repair_rounds: int = Field(default=0, ge=0, le=3)
+    # 2026-12-09：场景模拟模式（角色 agent 轮流说话/做事 → 叙述者合成）。
+    # 默认 false，不改变现有一次性生成；显式开启才走 scene_sim。
+    scene_sim: bool = False
 
 
 async def _set_step(
@@ -1070,8 +1073,22 @@ async def _async_generate(payload: dict, hooks) -> dict:
         # 取消检查透传到 api_client：用户取消后不再继续尝试下一档，少烧 token
         # 2026-12-09 加：生成前后给 canon/outlines 拍快照（缺口 #3 写入权限隔离）
         _canon_before = _snapshot_canon(root)
-        gen = llm_service.generate_chapter(ctx, instruction, model=writer_model,
-                                           cancel_check=hooks.cancelled)
+        # 2026-12-09：两种生成路由，共用后面的草稿/质检/机检/采纳链路。
+        # - one_shot：现有 chapter_draft 一次性写全章
+        # - scene_sim：先让角色 agent 在 SceneState 里出回合，再由叙述者合成
+        if payload.get("scene_sim"):
+            from server.services import scene_sim_service
+
+            hooks.progress("draft", 40, "场景模拟：拆场 → 角色回合 → 叙述者合成…")
+            gen = scene_sim_service.run_scene_sim(
+                ctx, root, number,
+                instruction=instruction,
+                model=writer_model,
+                hooks=hooks,
+            )
+        else:
+            gen = llm_service.generate_chapter(ctx, instruction, model=writer_model,
+                                               cancel_check=hooks.cancelled)
         _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
         if _canon_changed:
             ckpt["canon_guard_hits"] = _canon_changed
@@ -1099,6 +1116,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "created_at": datetime.now().isoformat(),
             "task_id": hooks.task_id,
             "context_bytes": ctx["total_bytes"], "context_missing": ctx["missing"],
+            "scene_sim": gen.get("scene_sim"),
         }
         draft_path = llm_service.save_draft_file(root, rel, dpayload)
 
@@ -1267,6 +1285,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "gates_available": gates.get("all_available"),
             # 与草稿 JSON 同一份 gates：前端不再显示一个“另一套”计数
             "gates": gates,
+            "scene_sim": gen.get("scene_sim"),
             "machine_p1": machine_p1,
             "machine_p2": machine_p2,
             "repair_rounds": repair_rounds,
@@ -1378,7 +1397,8 @@ async def generate_chapter_async(
         book_id,
         {"user_id": user.id, "chapter": number, "book_id": book_id,
          "instruction": body.instruction or "", "idem_key": idem_key,
-         "repair_rounds": body.repair_rounds},
+         "repair_rounds": body.repair_rounds,
+         "scene_sim": bool(body.scene_sim)},
         timeout_s=900,
     )
     if not r.get("ok"):
@@ -1386,6 +1406,28 @@ async def generate_chapter_async(
     return {"ok": True, "task_id": r["task_id"],
             "poll": f"/api/tasks/{r['task_id']}",
             "note": "已入队，后台执行。轮询 poll 地址看进度；可 POST /api/tasks/{id}/cancel 取消"}
+
+
+@router.post("/{book_id}/chapters/{number}/scene-sim")
+async def generate_scene_sim_async(
+    book_id: str,
+    number: int,
+    body: GenerateIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """场景模拟生成入口：与 /generate-async 共用草稿/质检/机检/采纳链路。
+
+    显式独立路由，避免默认一次性生成被悄悄换掉；前端/脚本可单独调用。
+    """
+    body = GenerateIn(
+        instruction=body.instruction,
+        check=body.check,
+        force=body.force,
+        repair_rounds=body.repair_rounds,
+        scene_sim=True,
+    )
+    return await generate_chapter_async(book_id, number, body, user, session)
 
 
 @router.post("/{book_id}/next-chapter/generate-async")
@@ -1467,6 +1509,7 @@ async def generate_next_chapter_async(
             "auto_card": auto_card,
             "expand_short": True,
             "repair_rounds": body.repair_rounds if body.repair_rounds else 2,
+            "scene_sim": bool(body.scene_sim),
         },
         timeout_s=1200,
     )
