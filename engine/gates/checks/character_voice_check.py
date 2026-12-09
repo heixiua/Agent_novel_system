@@ -274,6 +274,21 @@ def _leading_name(seg, names):
     return None
 
 
+def _leading_subject(seg, names):
+    """段首（前 10 字内、位置 0–2）就是人名：通常就是本段动作/说话主体。
+
+    2026-12-09：v13 这类“周砚把纸抽回来，……：“……””极多，
+    原规则只认“人名+说/道/：”，大量段落被记未归属（9/43，21%）。
+    只在段首前 10 字、位置 0–2 认，避免把句中动作主语误当说话人。
+    """
+    head = (seg or "").lstrip()[:10]
+    for n in names:
+        pos = head.find(n)
+        if 0 <= pos <= 2:
+            return n
+    return None
+
+
 def utterances(text, names):
     """按中文引号切台词并归属说话人。
 
@@ -302,7 +317,7 @@ def utterances(text, names):
             pre = para[max(0, m.start() - 20):m.start()]
             post = para[m.end():m.end() + 12]
             sp = (_explicit_speaker(pre, names) or _explicit_speaker(post, names)
-                  or _leading_name(post, names))
+                  or _leading_name(post, names) or _leading_subject(para, names))
             if sp is None and said:
                 if len(set(said)) == 1:
                     sp = said[-1]

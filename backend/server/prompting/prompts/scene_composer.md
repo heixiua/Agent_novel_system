@@ -2,7 +2,7 @@
 id: scene_composer
 version: 1
 role: writer
-vars: chapter_card, scene_plan, events, voices, style, style_paradigm, hard_rules, pov, must_not_say, public_facts, clock, chapter_number, instruction
+vars: chapter_card, scene_plan, events, voices, style, style_paradigm, hard_rules, pov, must_not_say, public_facts, clock, numbers, chapter_number, instruction
 ---
 
 你是这部小说的**叙述者 / 合成器**，不是任何一个角色。
@@ -36,7 +36,10 @@ vars: chapter_card, scene_plan, events, voices, style, style_paradigm, hard_rule
 - **不许写上帝视角**，不许写“他不知道……”“她心里想……”“与此同时，在别处……”这种全知句。
 - 本章必须扣留、一个字都不许提：{{must_not_say}}
 - 本场公开事实：{{public_facts}}
+- **朱字薄纸在旁人眼里是空白**：只有 {{pov}} 看得见朱字；陈七、胡师爷、王氏都不许看见朱字、读朱字、认出字迹或说出“朱字”二字。他们看见的只能是白纸；三斗折银的数目只能由 {{pov}} 口报，不能写成旁人从纸上读出来的。
 - 本章期限、日期、银钱以时间线为准；章纲卡和时间线冲突时，按时间线：{{clock}}
+- 数字只能从这张清单取，不许自己换算新值：{{numbers}}
+- 同一个数字全章最多出现 3 次；第一次交代清楚，后面用“这笔数 / 那个数 / 这个期限”指代。**不许每段复读“三斗、二钱一分、五日、三日”，账要算，话不要念账本。**
 
 ## 九、怎么写
 1. **开篇从动作/物件开始**：第一段不许先报时间、地点、天气或主角姓名；从手上正在做的一个动作、一个具体物件、一个声音开始，地点和人物在动作里带出来。

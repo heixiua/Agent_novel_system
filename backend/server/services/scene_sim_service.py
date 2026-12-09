@@ -94,6 +94,34 @@ def load_characters(root: Path) -> dict[str, dict[str, Any]]:
     return chars
 
 
+def load_numbers(root: Path) -> dict[str, Any]:
+    """读 canon/numbers.json；没有就返回空，不阻断老书。"""
+    p = root / "canon" / "numbers.json"
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(_read(p))
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    facts = [f for f in (data.get("facts") or []) if isinstance(f, dict)]
+    forbidden = _as_list(data.get("forbidden"))
+    return {"facts": facts, "forbidden": forbidden}
+
+
+def _numbers_text(numbers: dict[str, Any]) -> str:
+    facts = numbers.get("facts") or []
+    if not facts:
+        return "（无数字清单）"
+    rows = []
+    for f in facts:
+        rows.append(f"- {f.get('key')}: {f.get('value')}（可用说法：{'、'.join(_as_list(f.get('aliases')))}）")
+    if numbers.get("forbidden"):
+        rows.append("- 全章禁用值：" + "、".join(_as_list(numbers.get("forbidden"))))
+    return "\n".join(rows)
+
+
 def _char_card(c: dict[str, Any]) -> dict[str, Any]:
     """角色卡全文（只给本人，不给其他角色）。"""
     return {
@@ -264,6 +292,7 @@ def _plan_prompt(
     chapter: int,
     chars: dict[str, dict[str, Any]],
     instruction: str,
+    numbers: dict[str, Any] | None = None,
 ) -> str:
     card = _pick(ctx, "章纲卡")
     return get_prompt("scene_plan").render(
@@ -272,6 +301,7 @@ def _plan_prompt(
         chapter_number=str(chapter),
         instruction=instruction or "（无额外要求；按章纲卡拆场）",
         clock=_pick(ctx, "时间线"),
+        numbers=_numbers_text(numbers or {}),
     )
 
 
@@ -283,10 +313,11 @@ def build_scene_plan(
     model: str = "",
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
+    numbers: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """用一次 LLM 调用把章纲卡拆成场景计划。"""
     chat_fn = chat_fn or llm_service._chat
-    prompt = _plan_prompt(ctx, chapter, chars, instruction)
+    prompt = _plan_prompt(ctx, chapter, chars, instruction, numbers)
     r = chat_fn(
         "writer", [{"role": "user", "content": prompt}],
         max_tokens=6000, timeout=300, model=model,
@@ -424,7 +455,7 @@ def _voice_guide(card: dict[str, Any]) -> str:
     m = re.search(r"句长中位\s*(\d+)\s*[–\-~至]\s*(\d+)\s*字", voice)
     if m:
         lo, hi = m.group(1), m.group(2)
-        return f"2–3 句，合计 30–60 字；至少两句完整话，长短句混用，不要只丢一句电报。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字。"
+        return f"2–3 句，合计 30–60 字；至少两句完整话，长短句混用，不要只丢一句电报。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字；数字多时拆成 2–3 个短句，一句一个数。"
     return "2–3 句，合计 30–60 字；至少两句完整话，长短句混用，像人说话，不要只丢一句电报。"
 
 
@@ -494,6 +525,13 @@ def _observation_text(state: SceneState, actor: str) -> str:
         f"本场转折：{scene.get('turn') or '（未写）'}",
         f"本场结果：{scene.get('result') or '（未写）'}",
     ]
+    nums = scene.get("numbers") or {}
+    if nums.get("facts"):
+        lines.append("本场数字清单（只能用这些原值）：")
+        for f in nums["facts"]:
+            lines.append(f"  {f.get('key')}: {f.get('value')}")
+    if nums.get("forbidden"):
+        lines.append("全章禁用值：" + "、".join(_as_list(nums.get("forbidden"))))
     if obs["private_notes"]:
         lines.append(f"只有你知道：{obs['private_notes']}")
     # 注意：obs["public_facts"] 是给读者/Composer 的信息，不是角色已知信息。
@@ -675,6 +713,7 @@ def compose_chapter(
     model: str = "",
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
+    numbers: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """叙述者把事件日志渲染成正文；不是把四段 agent 文本拼起来。"""
     chat_fn = chat_fn or llm_service._chat
@@ -692,6 +731,7 @@ def compose_chapter(
         must_not_say="；".join(plan.get("must_not_say") or []) or "（无）",
         public_facts="；".join(plan.get("public_facts") or []) or "（无）",
         clock=_pick(ctx, "时间线"),
+        numbers=_numbers_text(numbers or {}),
         chapter_number=str(chapter),
         instruction=instruction or "（无额外要求）",
     )
@@ -768,6 +808,7 @@ def run_scene_sim(
     """场景模拟主入口。返回 {ok,text,...}，由现有生成链路落草稿/质检/机检。"""
     try:
         chars = load_characters(root)
+        numbers = load_numbers(root)
         chat_fn = chat_fn or llm_service._chat
         cancel_check = _cancel_check(hooks)
         plan_path = safe_join(root, _scene_rel(chapter, "plan"))
@@ -784,7 +825,7 @@ def run_scene_sim(
             _progress(hooks, 32, "拆场景…")
             plan = build_scene_plan(
                 ctx, chapter, chars, instruction=instruction, model=model,
-                chat_fn=chat_fn, cancel_check=cancel_check,
+                chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
             )
             source = "llm"
         plan = _normalize_plan(plan, chars, chapter)
@@ -794,6 +835,7 @@ def run_scene_sim(
         for scene in plan["scenes"]:
             merged = list(dict.fromkeys(global_must + list(scene.get("must_not_say") or [])))
             scene["must_not_say"] = merged
+            scene["numbers"] = numbers
         if save:
             _write_json_verified(plan_path, {**plan, "source": source,
                                               "created_at": datetime.now().isoformat()})
@@ -835,7 +877,7 @@ def run_scene_sim(
         _progress(hooks, 82, "合成正文（叙述者）…")
         comp = compose_chapter(
             plan, states, ctx, chapter, instruction=instruction, model=model,
-            chat_fn=chat_fn, cancel_check=cancel_check,
+            chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
         )
         _progress(hooks, 92, "场景模拟完成，准备质检")
 

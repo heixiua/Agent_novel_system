@@ -2,7 +2,7 @@
 id: scene_plan
 version: 1
 role: writer
-vars: chapter_card, characters, chapter_number, instruction, clock
+vars: chapter_card, characters, chapter_number, instruction, clock, numbers
 ---
 
 你是小说场景调度员。把这一章的章纲卡拆成**可执行的场景**，只做调度，不写台词、不写正文。
@@ -12,6 +12,9 @@ vars: chapter_card, characters, chapter_number, instruction, clock
 
 ## 一·一、时间线与信息差（数字/期限以此为准）
 {{clock}}
+
+## 一·二、数字清单（唯一真源）
+{{numbers}}
 
 ## 二、本书角色表（只能从这些人里选）
 {{characters}}
@@ -24,9 +27,9 @@ vars: chapter_card, characters, chapter_number, instruction, clock
 - 场景数量 3–6 个；同一地点可以出现两场，但时间、目标或在场人物必须有变化。
 - 每场只写一个可验收的「本场目标」：谁要拿到什么、挡住什么、逼谁承认什么。
 - `present` 只能从角色表里选；`pov` 必须在 `present` 里。**章纲卡这一拍只写了一个人，就只放一个人；不要把后一拍的人才提前拉进来，也不要为了制造对话给独处拍硬加对手。** 没有台词的人也允许在场（动作/旁观）。
-- 每场 `max_turns` 5–7。人少可以 5，人多最多 7。
+- 每场 `max_turns` 5–8。人少可以 5，人多最多 8；对话多的场可到 8，但必须有一场能早停。
 - 每场写 `props`：本场必须出现的道具，只能从章纲卡抄；没有就空数组。**道具决定动作，不能换。**（例：章纲写“空白纸”，就不能让周砚把朱字薄纸递给陈七。）
-- 每场写 `must_hit`：本场必须发生的 1–3 个动作/结果，逐条从章纲卡抄。不要改写 `conflict / turn / result`，也不许新增补押、罚银、印缺角、额外账目这类章纲没有的由头。凡涉及日期、银钱、期限，`must_hit` 必须带原值（如“二月十七”“三分实发二分”“限五日，九月十七到期”），不许只写“报死日”“报数”。
+- 每场写 `must_hit`：本场必须发生的 1–3 个动作/结果，逐条从章纲卡抄。不要改写 `conflict / turn / result`，也不许新增补押、罚银、印缺角、额外账目这类章纲没有的由头。凡涉及日期、银钱、期限，`must_hit` 必须从「数字清单」取原值（如“二月十七”“三分实发二分”“限五日”），不许只写“报死日”“报数”。
 - `private_notes` 只写章纲卡已经给出、且只有本人知道的事；没有就留空。绝不替角色编秘密。
 - **期限、日期、银钱数字先看「时间线与信息差」；章纲卡和它冲突时，按时间线写，并在 `warning` 里标出冲突，不许自己二选一。**
 - `public_facts` 从章纲卡「可公开」里抄；这是给读者知道的事实，不是给所有角色知道的事实；每个角色只按本场 `conflict/turn/result` 里他实际能知道的部分行动。`must_not_say` 取**章纲卡「必须扣留」+「时间线与信息差」里的「必须扣留」的并集**；宁可多扣，不许漏。没有就空数组。

@@ -100,6 +100,17 @@ def test_hanzi_count_only_counts_chinese():
     assert S._dialogue_hanzi("甲说：“乙丙。”丁说：“戊。”") == 3
 
 
+def test_numbers_text_uses_facts_and_forbidden():
+    from server.services import scene_sim_service as S
+
+    txt = S._numbers_text({
+        "facts": [{"key": "三斗折银", "value": "二钱一分", "aliases": ["三斗折"]}],
+        "forbidden": ["一钱二", "四两七"],
+    })
+    assert "二钱一分" in txt
+    assert "一钱二" in txt
+
+
 def test_plan_rejects_unknown_cast():
     from server.services import scene_sim_service as S
 

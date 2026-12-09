@@ -35,6 +35,22 @@ def test_len_median_counts_sentences_not_whole_quote_block():
     assert voice_check._len_median(["一二三。四五六。七八九。"]) == 3
 
 
+def test_utterances_attributes_paragraph_leading_subject():
+    # v13 常见句式：段首“周砚把纸抽回来……”接引号，原规则只认“人名+说/道/：”，
+    # 会把整段记未归属；现在允许段首 0–2 位人名作主体。
+    text = "周砚把纸抽回来，指尖在纸边敲了两下：“你瞧瞧，这上头有没有字。”"
+    out, un = voice_check.utterances(text, ["周砚", "陈七"])
+    assert out["周砚"] == ["你瞧瞧，这上头有没有字。"]
+    assert un == []
+
+
+def test_utterances_does_not_guess_when_no_leading_name():
+    text = "“你瞧瞧，这上头有没有字。”"
+    out, un = voice_check.utterances(text, ["周砚", "陈七"])
+    assert out["周砚"] == [] and out["陈七"] == []
+    assert un == ["你瞧瞧，这上头有没有字。"]
+
+
 def test_drift_check_flags_below_floor_and_above_ceiling():
     flags = {
         "甲": {"marks": [], "weak": [], "banned": [], "max_len": 9, "min_len": 4,
