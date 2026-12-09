@@ -478,15 +478,16 @@ export const api = {
     request<{ ok: boolean; saved: Record<string, string> }>("/settings", { method: "PATCH", body: { values } }),
 
   // 网页 AI 网关状态（webai2api，保留：/web-ai/gateway 查的是网关而非豆包 DOM 通道）
-  generateChapterAsync: (bookId: string, n: number, instruction = "", check = true, force = true) =>
+  // 生成正文：默认单写手；sceneSim=true 时走角色 agent + 叙述者合成（慢，但非问答）
+  generateChapterAsync: (bookId: string, n: number, instruction = "", check = true, force = true, sceneSim = false) =>
     request<{ ok: boolean; task_id: string; poll: string; note: string }>(
       `/books/${bookId}/chapters/${n}/generate-async`,
-      { method: "POST", body: { instruction, check, model: "", force } },
+      { method: "POST", body: { instruction, check, model: "", force, scene_sim: sceneSim } },
     ),
-  generateNextChapterAsync: (bookId: string, instruction = "", repairRounds = 2, force = true) =>
+  generateNextChapterAsync: (bookId: string, instruction = "", repairRounds = 2, force = true, sceneSim = false) =>
     request<{ ok: boolean; task_id: string; chapter: number; poll: string; note: string }>(
       `/books/${bookId}/next-chapter/generate-async`,
-      { method: "POST", body: { instruction, check: true, model: "", force, repair_rounds: repairRounds } },
+      { method: "POST", body: { instruction, check: true, model: "", force, repair_rounds: repairRounds, scene_sim: sceneSim } },
     ),
   cancelTask: (taskId: string) =>
     request<{ ok: boolean; task: { status: string }; idem_released: boolean; note: string }>(

@@ -397,6 +397,8 @@ export function WorkspacePage({ user }: { user: User }) {
   const [genPanelOpen, setGenPanelOpen] = useState(false);
   // 整章生成的指令（留空则按章纲卡写）
   const [genInstruction, setGenInstruction] = useState("");
+  // 多角色场景模拟：角色 agent 出回合，叙述者写非对白；慢，默认关
+  const [sceneSim, setSceneSim] = useState(false);
   // AI 文本处理（去AI味/标题）：先出逐句对照，人确认后再改正文/标题
   const [aiTextReview, setAiTextReview] = useState<null | {
     kind: "deai" | "title";
@@ -757,7 +759,7 @@ export function WorkspacePage({ user }: { user: User }) {
     setGenProgress({ step: `第 ${chapter} 章 · 提交中`, pct: 0 });
     setGenTaskId("");
     try {
-      const sub = await api.generateChapterAsync(bookId, chapter, instruction, true);
+      const sub = await api.generateChapterAsync(bookId, chapter, instruction, true, true, sceneSim);
       if (!sub.ok || !sub.task_id) {
         setErr(sub.note || "提交失败");
         return;
@@ -842,7 +844,7 @@ export function WorkspacePage({ user }: { user: User }) {
     setGenProgress({ step: "定位下一章…", pct: 0 });
     setGenTaskId("");
     try {
-      const sub = await api.generateNextChapterAsync(bookId, instruction, 2);
+      const sub = await api.generateNextChapterAsync(bookId, instruction, 2, true, sceneSim);
       if (!sub.ok || !sub.task_id) {
         setErr(sub.note || "提交失败");
         return;
@@ -2862,6 +2864,16 @@ export function WorkspacePage({ user }: { user: User }) {
                           >
                             开始生成
                           </button>
+                          <label className="flex items-center gap-1.5 text-2xs text-ink-2">
+                            <input
+                              type="checkbox"
+                              checked={sceneSim}
+                              onChange={(e) => setSceneSim(e.target.checked)}
+                              disabled={genRunning}
+                              className="h-3 w-3 accent-[var(--accent)]"
+                            />
+                            多角色场景模拟（慢）
+                          </label>
                           <button
                             onClick={() => void runGenerateNext(genInstruction.trim())}
                             disabled={genRunning}
