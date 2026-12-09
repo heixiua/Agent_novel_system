@@ -94,6 +94,65 @@ async def reload_prompts(user: User = Depends(get_current_user)) -> dict:
     return {"ok": True, "count": n}
 
 
+# ============ Prompt 版本管理（2026-12-09 新增，缺口 #17）============
+# 对标马良把 prompt 放 Langfuse 的做法，但不依赖外部服务：
+# 本地归档历史 + 回滚 + 灰度（按 book_id 稳定哈希，同一本书始终同一版本）。
+
+@router.get("/api/prompts/versions")
+async def prompt_versions(user: User = Depends(get_current_user)) -> dict:
+    """总览：每个 prompt 的当前版本、指纹、历史条数、灰度配置。"""
+    from server.prompting.versioning import status
+
+    return status()
+
+
+@router.get("/api/prompts/{prompt_id}/history")
+async def prompt_history(prompt_id: str, user: User = Depends(get_current_user)) -> dict:
+    """某个 prompt 的历史版本列表（新的在前）。"""
+    from server.prompting.versioning import list_history
+
+    return {"ok": True, "prompt_id": prompt_id, "history": list_history(prompt_id)}
+
+
+@router.post("/api/prompts/{prompt_id}/archive")
+async def prompt_archive(prompt_id: str, user: User = Depends(get_current_user)) -> dict:
+    """把当前内容归档进历史（改 prompt 之前先调一次）。管理员操作。"""
+    _require_admin(user)
+    from server.prompting.versioning import archive_current
+
+    return archive_current(prompt_id)
+
+
+@router.post("/api/prompts/{prompt_id}/rollback")
+async def prompt_rollback(
+    prompt_id: str, body: dict, user: User = Depends(get_current_user)
+) -> dict:
+    """回滚到某个历史版本。回滚前会自动归档当前版本。管理员操作。"""
+    _require_admin(user)
+    from server.prompting.versioning import rollback
+
+    ver = str((body or {}).get("version") or "").strip()
+    if not ver:
+        raise HTTPException(status_code=400, detail="缺 version")
+    return rollback(prompt_id, ver)
+
+
+@router.post("/api/prompts/{prompt_id}/canary")
+async def prompt_canary(
+    prompt_id: str, body: dict, user: User = Depends(get_current_user)
+) -> dict:
+    """设置灰度比例。管理员操作。
+
+    body: {"percent": 20, "version": "3"}
+    按 book_id 稳定哈希取模 —— 同一本书始终命中同一版本，不会一章一个文风。
+    """
+    _require_admin(user)
+    from server.prompting.versioning import set_canary
+
+    b = body or {}
+    return set_canary(prompt_id, int(b.get("percent") or 0), str(b.get("version") or ""))
+
+
 @router.get("/api/llm/probe")
 async def probe_llm(user: User = Depends(get_current_user)) -> dict:
     """探测 LLM 降级链是否可用（真发一条最小请求）。管理员操作（会消耗额度）。"""

@@ -1,0 +1,67 @@
+{
+  "_note": "马良开书工作流启动请求与响应原文（CDP 抓包，2026-12-08）",
+  "request": {
+    "method": "POST",
+    "url": "https://maliangwriter.com/api/v2/agent/workflows",
+    "headers": {
+      "content-type": "application/json",
+      "x-ainoval-shard": "1",
+      "x-ui-locale": "zh-Hans",
+      "x-user-id": "6b09371d956db61d310f2e69"
+    },
+    "payload": {
+      "novel_id": "6b182737a332381e63483c71",
+      "template": "官方/工作流/开书-融合仿写",
+      "entry": "立项与对标",
+      "params": {},
+      "model": "深度探索者V4闪电版",
+      "goal": "大晟康平十三年，青溪县户房临时书吏周砚，发现一本只有他能看见朱字的考成簿；百姓、同僚、上司的差评都记在上面，三日内清不掉就转到他自己名下。他接的第一条差评，是寡妇王氏欠税三斗。\n\n题材：历史+系统。风格：市井烟火·毒舌现实流。目标总字数 300000。\n\n第一章硬要求：正文不出现“系统”二字；不出现蓝屏/面板/任务提示；异常载体可以是账册/朱批/簿子；主角先怀疑是师爷做局，不狂喜；章末留具体钩子。",
+      "node_options": {"选方向": {"pause": false}, "确认切分": {"pause": false}},
+      "expected_template_version": "63fe8dda50a3fa2e",
+      "request_id": "ec19c477ac2891a3ce7323c27f196563"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "wf-523414284a209625ff09",
+      "novel_id": "6b182737a332381e63483c71",
+      "title": "开书（融合仿写）",
+      "goal": "（同上，逐字一致）",
+      "template": {
+        "id": "开书-融合仿写",
+        "title": "开书（融合仿写）",
+        "version": "63fe8dda50a3fa2e",
+        "ref": "官方/工作流/开书-融合仿写",
+        "configuration": "b6b27747958349d1"
+      },
+      "entry": "立项与对标",
+      "params": {},
+      "status": "running",
+      "created": 1796745227311,
+      "updated": 1796745227311,
+      "current": [],
+      "model": "深度探索者V4闪电版",
+      "budget": null,
+      "ended_seq": null
+    }
+  },
+  "create_novel": {
+    "method": "POST",
+    "url": "https://maliangwriter.com/api/v1/novels/create",
+    "status": 201,
+    "payload": {
+      "analyticsContext": {"creation_source": "novel_list_create_dialog", "assisted_source": "none", "compose_mode": "chat"},
+      "title": "_对比_马良_20261208",
+      "description": "大晟康平十三年，青溪县户房临时书吏周砚，发现一本只有他能看见朱字的考成簿；百姓、同僚、上司的差评都记在上面，三日内清不掉就转到他自己名下。他接的第一条差评，是寡妇王氏欠税三斗。第一章硬要求：正文不出现系统二字；不出现蓝屏/面板/任务提示；异常载体可以是账册/朱批/簿子；主角先怀疑是师爷做局，不狂喜；章末留具体钩子。",
+      "coverImage": null,
+      "genre": ["历史"],
+      "tags": ["历史"],
+      "author": {"id": "6b09371d956db61d310f2e69", "username": "heixiu"},
+      "status": "draft",
+      "structure": {"acts": []},
+      "metadata": {"wordCount": 0, "readTime": 0, "version": 1, "contributors": []}
+    },
+    "response_body_id": "6b182737a332381e63483c71"
+  }
+}

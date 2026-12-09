@@ -10,6 +10,19 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _fake_model_ready(monkeypatch):
+    """这些用例注入 fake LLM，不应被“本机没选模型”挡在 worker 外。"""
+    from server.services import llm_service as L
+
+    async def _ready(_uid, _role="writer"):
+        return {"ready": True, "hint": ""}
+
+    monkeypatch.setattr(L, "generation_readiness", _ready)
+
 
 def test_next_chapter_endpoint_submits_auto_apply(client, auth, book, monkeypatch):
     """接口层：下一章号、auto_apply、repair_rounds 都进 payload。"""

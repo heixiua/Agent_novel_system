@@ -43,6 +43,127 @@ class DraftIn(BaseModel):
     model: str = Field(default="", max_length=120)
 
 
+# ---------- 写入权限隔离（2026-12-09 新增，缺口 #3）----------
+# 马良的做法：每个 workflow 节点声明 can_write 白名单，越界系统级拒绝。
+# 墨案的现实：模型不直接写盘（repair/expand 只返回文本，统一由 adopt_draft 写
+# chapters/第NN章.md），所以"越界写文件"这条风险不存在。
+# 但存在另一个等价风险：**修复时顺手改了设定**——正文改对了，却与 canon 冲突了。
+# 所以这里守的是「生成前后 canon/outlines 不许被改动」，用快照比对实现。
+_CANON_GUARD_DIRS = ("canon", "outlines", "bible", "materials")
+
+
+def _snapshot_canon(root: Path) -> dict[str, str]:
+    """给 canon / outlines / bible / materials 拍内容快照（sha1），用于生成前后比对。"""
+    import hashlib
+    snap: dict[str, str] = {}
+    for d in _CANON_GUARD_DIRS:
+        base = root / d
+        if not base.is_dir():
+            continue
+        for f in base.rglob("*"):
+            if not f.is_file():
+                continue
+            try:
+                rel = str(f.relative_to(root)).replace("\\", "/")
+                snap[rel] = hashlib.sha1(f.read_bytes()).hexdigest()
+            except OSError:
+                continue
+    return snap
+
+
+def _diff_canon(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    """对比两次快照，返回被改动的文件清单（含新增/删除/修改）。"""
+    changed = []
+    for k, v in after.items():
+        if before.get(k) != v:
+            changed.append(("新增" if k not in before else "修改") + f"：{k}")
+    for k in before:
+        if k not in after:
+            changed.append(f"删除：{k}")
+    return changed
+
+
+def _measure_prose(text: str) -> dict:
+    """量一段正文的写法指纹（句长/段长/对白占比/标点习惯）。
+
+    用途两处：
+    1. 前文样本量化（#12）——从已写章节量出来喂给下一章写手；
+    2. 文风漂移检测（#14）——新章 vs 前文均值的差。
+    """
+    import re as _re
+
+    body = _re.sub(r"^---\n.*?\n---\n", "", text or "", flags=_re.S)
+
+    def han(x: str) -> int:
+        return len(_re.findall(r"[\u4e00-\u9fff]", x))
+
+    total = han(body)
+    if total < 100:
+        return {}
+
+    # 句子：按中文句末标点切
+    sents = [s.strip() for s in _re.split(r"[。！？…]", body) if han(s) > 0]
+    slens = sorted(han(s) for s in sents)
+    # 段落
+    paras = [x.strip() for x in body.split("\n") if x.strip()]
+    plens = sorted(han(x) for x in paras if han(x) > 0)
+    # 对白
+    quotes = _re.findall(r"[“「]([^”」]{1,400})[”」]", body)
+    dlg = sum(han(q) for q in quotes)
+
+    def med(a):
+        return a[len(a) // 2] if a else 0
+
+    return {
+        "han": total,
+        "sent_median": med(slens),
+        "sent_p90": slens[int(len(slens) * 0.9)] if slens else 0,
+        "para_median": med(plens),
+        "para_longest": plens[-1] if plens else 0,
+        "dialogue_ratio": round(dlg / total * 100, 1),
+        "dialogue_han": dlg,
+        "exclamation": body.count("！") + body.count("!"),
+        "dash": body.count("——"),
+    }
+
+
+def _prev_prose_fingerprint(root: Path, before_chapter: int) -> tuple[str, dict]:
+    """取第 before_chapter 章之前所有已写章节的写法指纹（均值）。
+
+    返回 (给写手看的文本, 原始 dict)。没有前文时返回 ("", {})。
+    """
+    chap_dir = root / "chapters"
+    if not chap_dir.is_dir():
+        return "", {}
+    rows = []
+    for f in sorted(chap_dir.glob("第*章.md")):
+        m = re.search(r"第(\d+)章", f.name)
+        if not m:
+            continue
+        if int(m.group(1)) >= before_chapter:
+            continue
+        fp = _measure_prose(_read(f))
+        if fp:
+            rows.append(fp)
+    if not rows:
+        return "", {}
+
+    n = len(rows)
+    avg = {k: sum(r[k] for r in rows) / n for k in
+           ("sent_median", "sent_p90", "para_median", "para_longest", "dialogue_ratio", "exclamation", "dash")}
+    txt = "\n".join([
+        f"## 你的前文样本（已写 {n} 章实测，按这个区间写）",
+        f"- 句长中位 **{avg['sent_median']:.0f} 字**（第 90 百分位 {avg['sent_p90']:.0f} 字）",
+        f"- 段长中位 **{avg['para_median']:.0f} 字**，最长段 {avg['para_longest']:.0f} 字",
+        f"- 对白占比 **{avg['dialogue_ratio']:.1f}%**",
+        f"- 感叹号每章 {avg['exclamation']:.1f} 个；破折号每章 {avg['dash']:.1f} 个",
+        "",
+        "> 这是你自己写出来的手感。**新章要贴着这个区间写**；"
+        "偏离太多读者会觉得换了个人在写。",
+    ])
+    return txt, avg
+
+
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
 
@@ -277,6 +398,42 @@ async def assemble_context(
                 pending.append(line)
         # 没有精确命中时，至少把未回收的伏笔带进上下文（第五轮 8 条全空）。
         fore = "\n".join(exact or pending)
+
+    # 2026-12-09：优先用五段式（canon/伏笔.json），比原来的一行式信息量大得多。
+    # 五段 = 埋在哪 / 用在哪儿 / 回收在哪 / 回收时读者会怎样 / 写作纪律。
+    fore_five = ""
+    fj = root / "canon" / "伏笔.json"
+    if fj.is_file():
+        try:
+            fdata = json.loads(_read(fj))
+            rows5 = fdata.get("foreshadows") or []
+            picked5 = []
+            for r in rows5:
+                pc = int(r.get("planted_chapter") or 0)
+                rc = int(r.get("planned_recover_chapter") or 0)
+                if (pc and abs(pc - number) <= 3) or (rc and abs(rc - number) <= 3) \
+                        or (not pc and not rc):
+                    picked5.append(r)
+            if picked5:
+                buf = []
+                for r in picked5:
+                    buf += [
+                        f"### {r.get('id')}｜{r.get('name')}",
+                        f"- **埋在哪**：{r.get('plant')}",
+                        f"- **用在哪儿**：{r.get('use')}",
+                        f"- **回收在哪**：{r.get('recover')}",
+                        f"- **回收时读者会怎样**：{r.get('reader_feel')}",
+                        f"- **写作纪律**：{r.get('discipline')}",
+                        "",
+                    ]
+                fore_five = "\n".join(buf)
+                if fdata.get("no_plant"):
+                    fore_five += f"\n**不许埋伏的说明**（作者决定）：\n{fdata['no_plant']}\n"
+        except Exception:
+            fore_five = ""
+    if fore_five.strip():
+        fore = fore_five
+        fore_source = "canon/伏笔.json（五段式）"
     parts.append(_part("本章相关伏笔", fore_source, fore))
 
     # ⑥ 硬约束（口径表）——新书可未配置，标 optional
@@ -359,6 +516,118 @@ async def assemble_context(
     parts.append(_part("时间线与信息差（clock）", "canon/clock.md",
                        _read(root / "canon" / "clock.md"), optional=True))
 
+    # ⑭ 故事线节点（2026-12-09 新增，对标马良 51 份节点）
+    # 只喂「本章附近的节点」：前 2 章 + 本章 + 后 2 章，避免整卷塞进去淹掉章纲。
+    story_parts: list[str] = []
+    story_dir = root / "canon" / "故事线"
+    if story_dir.exists():
+        for f in sorted(story_dir.rglob("*.md")):
+            if f.name.startswith("_"):
+                continue
+            txt = _read(f)
+            if not txt.strip():
+                continue
+            m = re.search(r"^planned_chapter:\s*(\d+)", txt, re.M)
+            if not m:
+                continue
+            ch = int(m.group(1))
+            if abs(ch - number) <= 2:          # 本章前后各 2 章
+                story_parts.append(f"<!-- {f.relative_to(root)} -->\n{txt.strip()}")
+    parts.append(_part("故事线节点（本章前后各 2 章；看「选择与代价」「读者看到的那一场」）",
+                       "canon/故事线/**", "\n\n".join(story_parts), optional=True))
+
+    # ⑮ 信息悬念地图（2026-12-09 新增）：只喂「读者的钟」+「阶段扣留清单」+ 本章相关的表行
+    susp_txt = _read(root / "canon" / "信息悬念地图.md")
+    susp_keep = ""
+    if susp_txt.strip():
+        # 全文喂太长（30 条表），拆：保留「读者的钟」「阶段扣留清单」，表只留本章附近的
+        keep_parts: list[str] = []
+        for sec in ("三、读者的钟", "四、阶段扣留清单"):
+            i = susp_txt.find("## " + sec)
+            if i >= 0:
+                j = susp_txt.find("\n## ", i + 3)
+                keep_parts.append(susp_txt[i:j if j > 0 else len(susp_txt)].strip())
+        # 表：只留含「第N章」且 N 在本章附近的
+        ti = susp_txt.find("## 一、信息表")
+        if ti >= 0:
+            tj = susp_txt.find("\n## ", ti + 3)
+            table = susp_txt[ti:tj if tj > 0 else len(susp_txt)]
+            rows = [ln for ln in table.splitlines() if ln.strip().startswith("|")]
+            picked = [rows[0]] if rows else []
+            if len(rows) > 1:
+                picked.append(rows[1])      # 分隔线
+            for r in rows[2:]:
+                chs = [int(x) for x in re.findall(r"第\s*(\d+)\s*章", r)]
+                if not chs or any(abs(c - number) <= 3 for c in chs):
+                    picked.append(r)
+            keep_parts.insert(0, "## 一、信息表（只列与本章相关的行）\n" + "\n".join(picked))
+        susp_keep = "\n\n".join(keep_parts)
+    parts.append(_part("信息悬念地图（读者的钟 / 必须扣留 / 本章相关信息行）",
+                       "canon/信息悬念地图.md", susp_keep, optional=True))
+
+    # ⑯ 前文样本量化（2026-12-09 新增，缺口 #12）
+    # 第 1 章没有前文 → 空；第 2 章起，从已写章节量出句长/段长/对白占比喂给写手。
+    prev_fp_txt, prev_fp = _prev_prose_fingerprint(root, number)
+    parts.append(_part("前文样本量化（已写章节实测，贴着这个区间写）",
+                       "chapters/第*章.md（实测）", prev_fp_txt, optional=True))
+
+    # ⑰ 数值总账 + 时间线（2026-12-09 新增，缺口 #13）
+    # 马良硬规矩：总账「必须对得上」，推不出来的进待确认；时间线要标「正文写明 / 推算」。
+    ledger_txt = ""
+    lj = root / "canon" / "数值总账.json"
+    if lj.is_file():
+        try:
+            ld = json.loads(_read(lj))
+            items = ld.get("items") or []
+            pend = ld.get("pending") or []
+            if items:
+                buf = ["## 数值总账（从已写正文累计，写作时不许与之矛盾）"]
+                for it in items[:20]:
+                    moves = it.get("moves") or []
+                    last = moves[-1] if moves else {}
+                    buf.append(
+                        f"- **{it.get('item')}（{it.get('unit')}）**：当前结余 {it.get('balance')}，"
+                        f"最近一笔记在「第{last.get('chapter')}章：{str(last.get('quote'))[:40]}」")
+                if pend:
+                    buf.append("")
+                    buf.append("**待确认（抽不准，不许当依据）**：")
+                    for x in pend[:5]:
+                        buf.append(f"- 第{x.get('chapter')}章：{str(x.get('reason'))[:40]}｜{str(x.get('quote'))[:40]}")
+                ledger_txt = "\n".join(buf)
+        except Exception:
+            ledger_txt = ""
+    parts.append(_part("数值总账（写钱/物/数时必须对得上）", "canon/数值总账.json",
+                       ledger_txt, optional=True))
+
+    # ⑱ 时间线（逐章时间 + 标注是写明还是推算）
+    time_txt = ""
+    tj = root / "canon" / "时间线.json"
+    if tj.is_file():
+        try:
+            td = json.loads(_read(tj))
+            rows = td.get("chapters") or []
+            near = [r for r in rows if abs(int(r.get("chapter") or 0) - number) <= 3]
+            if near:
+                buf = ["## 时间线（本章前后的书中时间）"]
+                for r in near:
+                    mark = r.get("mark") or "（未写）"
+                    cert = r.get("certainty")
+                    tag = {"high": "正文写明", "medium": "推算", "low": "未写"}.get(cert, cert)
+                    buf.append(f"- 第{r.get('chapter')}章：{mark}　[{tag}]")
+                time_txt = "\n".join(buf)
+        except Exception:
+            time_txt = ""
+    parts.append(_part("逐章时间表（本章前后，标注写明还是推算）", "canon/时间线.json",
+                       time_txt, optional=True))
+
+    # ⑲ 价目与道具（2026-12-09 新增，缺口 #9）
+    # 马良的价目表是独立一篇（粮价/工食/市井/陋规 四层），每项有具体数字。
+    parts.append(_part("价目与道具（写钱、写物、写数时必须照此，不许随口变）",
+                       "canon/价目与道具.md",
+                       _read(root / "canon" / "价目与道具.md"), optional=True))
+
+
+
     total = sum(p["bytes"] for p in parts)
     missing = [p["label"] for p in parts if p["missing"]]
     optional_missing = [p["label"] for p in parts if p.get("optional_missing")]
@@ -374,6 +643,8 @@ async def assemble_context(
         "missing": missing,
         "optional_missing": optional_missing,
         "over_budget_parts": over,
+        # 2026-12-09 加：前文写法指纹，供 check_chapter 做文风漂移检测（缺口 #14）
+        "prev_prose_fingerprint": prev_fp,
     }
 
 
@@ -534,6 +805,106 @@ async def adopt_draft(
 
     return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number,
             "archive": archive, "assets_sync": assets_sync}
+
+# ============ 逐段 diff（2026-12-09 新增，缺口 #19）============
+# 对标马良：AI 改动时显示 diff，可逐段保留或还原。
+
+@router.post("/{book_id}/drafts/diff")
+async def diff_two_drafts(
+    book_id: str,
+    body: dict,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """对比两份草稿（或草稿 vs 当前正文）。
+
+    body: {"old": "ch01_xxx.json" | "chapters/第01章.md", "new": "ch01_yyy.json"}
+    两个都可以是 drafts/ 下的草稿名，或 chapters/ 下的正文章节路径。
+    """
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root)
+
+    def _load_text(spec: str) -> tuple[str, str]:
+        spec = str(spec or "").strip().replace("\\", "/")
+        if not spec:
+            return "", ""
+        if spec.startswith("chapters/"):
+            f = safe_join(root, spec)
+            return (_read(f), spec) if f.is_file() else ("", spec)
+        name = spec if spec.startswith("drafts/") else f"drafts/{spec}"
+        f = safe_join(root, name)
+        if not f.is_file():
+            return "", name
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            return str(d.get("text") or ""), name
+        except Exception:
+            return "", name
+
+    old_text, old_src = _load_text(body.get("old") or "")
+    new_text, new_src = _load_text(body.get("new") or "")
+    if not old_text and not new_text:
+        raise HTTPException(status_code=400, detail="两版都读不到内容（检查草稿名或章节路径）")
+
+    from server.services.prose_diff import diff_paragraphs
+    result = diff_paragraphs(old_text, new_text)
+    return {"ok": True, "old_source": old_src, "new_source": new_src, **result}
+
+
+@router.post("/{book_id}/drafts/merge")
+async def merge_draft_segments(
+    book_id: str,
+    body: dict,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """按逐段选择结果合成一份新草稿（不覆盖任何已有文件）。
+
+    body: {"old": "...", "new": "...", "keep": {"changed:3": "old", ...}, "save_as": "ch01_merged.json"}
+    """
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root)
+
+    def _load_text(spec: str) -> str:
+        spec = str(spec or "").strip().replace("\\", "/")
+        if spec.startswith("chapters/"):
+            f = safe_join(root, spec)
+            return _read(f) if f.is_file() else ""
+        name = spec if spec.startswith("drafts/") else f"drafts/{spec}"
+        f = safe_join(root, name)
+        if not f.is_file():
+            return ""
+        try:
+            return str(json.loads(f.read_text(encoding="utf-8")).get("text") or "")
+        except Exception:
+            return ""
+
+    old_text = _load_text(body.get("old") or "")
+    new_text = _load_text(body.get("new") or "")
+    from server.services.prose_diff import diff_paragraphs, merge_paragraphs
+
+    diff = diff_paragraphs(old_text, new_text)
+    merged = merge_paragraphs(diff["rows"], body.get("keep") or {})
+
+    save_as = str(body.get("save_as") or "").strip()
+    if not save_as:
+        from datetime import datetime as _dt
+        save_as = f"ch_merged_{_dt.now().strftime('%Y%m%d_%H%M%S')}.json"
+    if not save_as.startswith("drafts/"):
+        save_as = f"drafts/{save_as}"
+    target = safe_join(root, save_as)
+    payload = {
+        "chapter": 0,
+        "text": merged,
+        "words": len(re.findall(r"[\u4e00-\u9fff]", merged)),
+        "instruction": "逐段合并",
+        "created_at": __import__("datetime").datetime.now().isoformat(),
+        "merged_from": [body.get("old"), body.get("new")],
+    }
+    _write_verified(target, json.dumps(payload, ensure_ascii=False, indent=2))
+    return {"ok": True, "saved_to": save_as, "words": payload["words"],
+            "summary": diff["summary"]}
+
 
 # ============ 真实生成（LLM） ============
 
@@ -697,8 +1068,15 @@ async def _async_generate(payload: dict, hooks) -> dict:
         qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
         hooks.progress("draft", 40, "生成中…")
         # 取消检查透传到 api_client：用户取消后不再继续尝试下一档，少烧 token
+        # 2026-12-09 加：生成前后给 canon/outlines 拍快照（缺口 #3 写入权限隔离）
+        _canon_before = _snapshot_canon(root)
         gen = llm_service.generate_chapter(ctx, instruction, model=writer_model,
                                            cancel_check=hooks.cancelled)
+        _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
+        if _canon_changed:
+            ckpt["canon_guard_hits"] = _canon_changed
+            hooks.progress("draft", 42,
+                           f"⚠ 生成期间 canon 被改动 {len(_canon_changed)} 处（已记录，未回滚）")
         if not gen.get("ok"):
             if gen.get("cancelled") or hooks.cancelled():
                 return _cancel("用户取消（生成已中止）")
@@ -960,18 +1338,26 @@ async def generate_chapter_async(
     from server.services import quota_service
 
     await quota_service.assert_quota(session, user)
-    await _ensure_model_ready(user, "writer")
 
     # 审查 P3（#17）：空指令 + 装配内容不足时，原来会先建一条任务再在 worker 里失败，
     # 任务列表里平白多一条红记录。这里在入队前拦掉，直接给可操作提示。
     if not (body.instruction or "").strip():
         pre = await assemble_context(book_id, number, DEFAULT_BUDGET, user, session)
-        if pre.get("total_bytes", 0) < 100:
+        # 风格范式是全书常驻材料，不能拿它冒充“本章有输入”；
+        # 只有风格、没有章纲/设定/上文时仍按空输入拦下。
+        usable = sum(
+            len(str(p.get("text") or ""))
+            for p in (pre.get("parts") or [])
+            if not str(p.get("label") or "").startswith("风格范式与正面样本")
+        )
+        if usable < 100:
             raise HTTPException(
                 status_code=400,
                 detail="本章没有可写的输入：既没有章纲卡/设定/上文，也没有给指令。"
                        "先在生成框里写一句（写什么、什么风格、结尾留什么钩子），或先补章纲卡。",
             )
+    # 先校验用户输入，再校验模型通道；空输入不该被“没选模型”盖住。
+    await _ensure_model_ready(user, "writer")
 
     # 幂等：同样请求已成功过 → 直接回放
     from server.services import idempotency_service as idem

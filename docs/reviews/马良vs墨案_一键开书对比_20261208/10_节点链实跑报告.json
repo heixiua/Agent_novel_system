@@ -1,0 +1,212 @@
+{
+  "nodes": [
+    {
+      "node": "core",
+      "agent": "设定师",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "7b85976a-9dce-420d-b1df-805ccb086f5b",
+      "summary": "书名《验证》；主角 陆守拙",
+      "produces": [
+        "bible/风格范式.md",
+        "canon/characters.json",
+        "canon/角色.md",
+        "outlines/00_元数据/book.json"
+      ],
+      "error": ""
+    },
+    {
+      "node": "world",
+      "agent": "设定师",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "2082cb29-8be5-4db7-b11c-4ce606f4c19a",
+      "summary": "七块书级材料；图谱 有",
+      "produces": [
+        "canon/clock.md",
+        "canon/items.json",
+        "canon/locations.json",
+        "canon/世界观图谱.json",
+        "canon/价目与道具.md",
+        "canon/口径表.md",
+        "canon/设定.md",
+        "outlines/01_大纲与规划/世界观设定.md",
+        "outlines/01_大纲与规划/卷弧_第1卷.md",
+        "outlines/01_大纲与规划/卷纲_第1卷.md",
+        "outlines/01_大纲与规划/总纲_定稿.md"
+      ],
+      "error": ""
+    },
+    {
+      "node": "storyline",
+      "agent": "故事架构师",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "ae8631ba-f622-4325-8511-846bb27332d4",
+      "summary": "28 个节点",
+      "produces": [
+        "canon/故事线/_故事线.md",
+        "canon/故事线/主线/01-茶棚捻绸.md",
+        "canon/故事线/主线/02-空单搁笔.md",
+        "canon/故事线/主线/03-验底房问规.md",
+        "canon/故事线/主线/04-第一笔落名.md",
+        "canon/故事线/主线/05-两张同单.md",
+        "canon/故事线/主线/06-当众对暗记.md",
+        "canon/故事线/主线/07-簿子少一页.md",
+        "canon/故事线/主线/08-第二笔再验.md",
+        "canon/故事线/关系线A/01-半押递单.md",
+        "canon/故事线/关系线A/02-念规矩.md",
+        "canon/故事线/关系线A/03-差事到手.md",
+        "canon/故事线/关系线A/04-借簿递话.md",
+        "canon/故事线/关系线A/05-点头给档.md",
+        "canon/故事线/关系线B/01-关棚半扇.md",
+        "canon/故事线/关系线B/01-抄件被挑.md",
+        "canon/故事线/关系线B/02-你自看.md",
+        "canon/故事线/关系线B/02-递话收茶钱.md",
+        "canon/故事线/关系线B/03-揽下对账.md",
+        "canon/故事线/关系线B/03-谁进过后间.md",
+        "canon/故事线/关系线B/04-棚里再对.md",
+        "canon/故事线/关系线B/04-灯下对底.md",
+        "canon/故事线/关系线B/05-再验同场.md",
+        "canon/故事线/悬疑线/01-签的是谁.md",
+        "canon/故事线/悬疑线/02-空单半押.md",
+        "canon/故事线/悬疑线/03-两张对不上.md",
+        "canon/故事线/悬疑线/04-仿记指簿.md",
+        "canon/故事线/悬疑线/05-少页是后门.md",
+        "canon/故事线/悬疑线/06-当众串账.md"
+      ],
+      "error": ""
+    },
+    {
+      "node": "storyline:review",
+      "agent": "",
+      "ok": true,
+      "attempt": 1,
+      "exit": "修改",
+      "session_id": "502beac3-2557-4f8f-b17e-a8cfd74f83cd",
+      "summary": "提交内容为空，无法评审，按「该有的东西没有」判修改。｜当前为空交付，故事线节点尚未落盘到 canon/故事线/；请架构师补齐后重新提交，下游写手暂不可据此动笔。",
+      "produces": [],
+      "error": ""
+    },
+    {
+      "node": "storyline",
+      "agent": "故事架构师",
+      "ok": true,
+      "attempt": 2,
+      "exit": "",
+      "session_id": "ba1c62b7-44dd-415b-8d35-3c8b2d3252a3",
+      "summary": "评审退回后重做：22 个节点",
+      "produces": [
+        "canon/故事线/_故事线.md",
+        "canon/故事线/主线/01-茶棚断绸.md",
+        "canon/故事线/主线/02-空单压手.md",
+        "canon/故事线/主线/03-验底房问规矩.md",
+        "canon/故事线/主线/04-两张同单.md",
+        "canon/故事线/主线/05-替阿沅揽账.md",
+        "canon/故事线/主线/06-暗记对出一角.md",
+        "canon/故事线/主线/07-祖簿少一页.md",
+        "canon/故事线/主线/08-当众再验落定.md",
+        "canon/故事线/关系线A/01-半个花押.md",
+        "canon/故事线/关系线A/02-慢条斯理压规矩.md",
+        "canon/故事线/关系线A/03-借簿对旧账.md",
+        "canon/故事线/关系线A/04-官册旁的第二张空单.md",
+        "canon/故事线/关系线B/01-你自看.md",
+        "canon/故事线/关系线B/02-替她接账.md",
+        "canon/故事线/关系线B/03-仿得最像的一笔.md",
+        "canon/故事线/关系线B/04-抄件被认一次底.md",
+        "canon/故事线/悬疑线/01-联单上签的是谁.md",
+        "canon/故事线/悬疑线/02-两张单一个号.md",
+        "canon/故事线/悬疑线/03-仿记照着簿子描.md",
+        "canon/故事线/悬疑线/04-簿子少的那一页.md",
+        "canon/故事线/悬疑线/05-少页的抄件.md",
+        "canon/故事线/悬疑线/06-答案是自己的名字.md"
+      ],
+      "error": ""
+    },
+    {
+      "node": "suspense",
+      "agent": "信息控制员",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "b396a0d0-a3ae-4d1c-aa76-30f0460c7431",
+      "summary": "信息悬念地图四块齐",
+      "produces": [
+        "canon/信息悬念地图.md"
+      ],
+      "error": ""
+    },
+    {
+      "node": "foreshadow",
+      "agent": "伏笔管理员",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "904c2f8c-abe2-46d7-abd1-97a1c95e6484",
+      "summary": "6 条五段式伏笔",
+      "produces": [
+        "canon/伏笔.json",
+        "canon/伏笔.md"
+      ],
+      "error": ""
+    },
+    {
+      "node": "card",
+      "agent": "章纲设计师",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "c09eaa7c-710e-46f2-aeb4-a3b1388f2dd4",
+      "summary": "第 1 章《第 1 章 这东西不老实》",
+      "produces": [
+        "canon/chapter_cast_第01章.md",
+        "canon/foreshadow.json",
+        "canon/伏笔.md",
+        "outlines/02_章纲卡/第01章.md"
+      ],
+      "error": ""
+    },
+    {
+      "node": "card:review",
+      "agent": "",
+      "ok": true,
+      "attempt": 1,
+      "exit": "通过",
+      "session_id": "3558eaa8-8c11-4db0-a96d-035ade59911a",
+      "summary": "章纲卡十二节齐备，四拍与硬规则可执行，人物声纹、信息边界、章末钩子均具体，符合卷纲与设定约束，无自相矛盾或空壳项。｜本章纲可直接进入写稿：注意硬规则中的声纹与禁语，拍二‘一捻断货’和拍四‘笔搁手边’是厚写重点，章末收在茶碗压联单回头看的动作上；联单半个押与冯澍意图的信息要严格扣留，勿提前露出。",
+      "produces": [],
+      "error": ""
+    },
+    {
+      "node": "draft",
+      "agent": "正文写手",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "766c5ea8-83aa-4d45-ba2f-9b8029a3e567",
+      "summary": "草稿 3403 字；质检 未过",
+      "produces": [
+        "drafts/ch01_20261209_035445.json"
+      ],
+      "error": ""
+    },
+    {
+      "node": "commit",
+      "agent": "采纳",
+      "ok": true,
+      "attempt": 1,
+      "exit": "",
+      "session_id": "033766e8-128e-491a-8535-3b19c693ae4e",
+      "summary": "已写入第 1 章",
+      "produces": [
+        "chapters/第01章.md"
+      ],
+      "error": ""
+    }
+  ],
+  "failed": [],
+  "total": 11
+}

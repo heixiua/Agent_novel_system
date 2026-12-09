@@ -222,8 +222,13 @@ def workbuddy_chat(messages: list[dict], model: str = WB_DEFAULT_MODEL,
                             parts.append(c)
             text = "".join(parts)
             if text:
-                return {"ok": True, "text": text, "prompt_tokens": 0,
-                        "completion_tokens": 0, "latency": round(time.time() - t0, 2),
+                # 2026-12-09 注：上游（腾讯 copilot）**不返回 usage**，所以 token 恒为 0。
+                        # 这里显式标 usage_available=False，让上层日志能区分
+                        # 「真的 0 token」和「provider 没给」（缺口 #18 的诚实边界）。
+                        return {"ok": True, "text": text, "prompt_tokens": 0,
+                        "completion_tokens": 0, "cached_tokens": 0,
+                        "usage_available": False,
+                        "latency": round(time.time() - t0, 2),
                         "account": aid, "model": model,
                         "credit": WB_MODEL_CREDITS.get(model),
                         "tried_accounts": len(errors)}

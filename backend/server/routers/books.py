@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -23,11 +24,45 @@ from lib.models import Book, Chapter, User
 from lib.path_safety import safe_join
 from lib.timefmt import iso_utc
 from server.auth import get_current_user
+from server.prompting.style_library import find_style, render_style_contract
 from server.services import backup_service, import_service
 
 router = APIRouter()
 
 _SLUG_RE = re.compile(r"[^\w\u4e00-\u9fff-]+")
+
+
+def _write_style_contract(root: Path, style: str) -> None:
+    """建书/改风格时同步写法真源；不能只在 DB 存一个风格标签。"""
+    text = render_style_contract(style)
+    if not text.strip():
+        raise HTTPException(status_code=500, detail="写法模板为空")
+    p = root / "bible" / "风格范式.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8", newline="\n")
+    if p.read_text(encoding="utf-8") != text:  # T3
+        raise HTTPException(status_code=500, detail="写入后读回不一致：bible/风格范式.md")
+
+
+def _sync_book_meta_style(root: Path, style: str) -> None:
+    """同步 book.json 里的风格标签；避免 DB、book.json、风格范式三处口径打架。"""
+    p = root / "outlines" / "00_元数据" / "book.json"
+    if not p.exists():
+        return
+    try:
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise HTTPException(status_code=500, detail="book.json 无法解析，不能改风格") from exc
+    data["style"] = style
+    s = find_style(style)
+    data["style_contract"] = "bible/风格范式.md"
+    if s:
+        data["style_template"] = s["id"]
+        data["style_template_name"] = s["name"]
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    p.write_text(text, encoding="utf-8", newline="\n")
+    if p.read_text(encoding="utf-8") != text:  # T3
+        raise HTTPException(status_code=500, detail="写入后读回不一致：book.json")
 
 
 def _slug(name: str) -> str:
@@ -110,9 +145,11 @@ async def _create_book_record(
         "outlines/00_元数据",
         "canon",
         "materials",
+        "bible",
         "drafts",
     ):
         (root / sub).mkdir(parents=True, exist_ok=True)
+    _write_style_contract(root, style)
 
     book = Book(
         owner_id=user.id, slug=slug, name=name, genre=genre,
@@ -416,6 +453,10 @@ async def patch_book(
         val = getattr(body, field)
         if val is not None:
             setattr(book, field, val)
+    if body.style is not None:
+        root = Path(book.content_root)
+        _write_style_contract(root, body.style)
+        _sync_book_meta_style(root, body.style)
     await session.commit()
     await session.refresh(book)
     return {"ok": True, "book": _book_dict(book)}

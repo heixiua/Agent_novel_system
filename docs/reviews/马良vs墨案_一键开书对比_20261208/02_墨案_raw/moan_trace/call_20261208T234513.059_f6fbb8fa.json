@@ -1,0 +1,21 @@
+{
+  "ts": "2026-12-08T23:45:13.059",
+  "id": "f6fbb8fa",
+  "role": "writer",
+  "model": "deepseek-v4.1-flash",
+  "temperature": 0.2,
+  "max_tokens": 20,
+  "messages": [
+    {
+      "role": "user",
+      "content": "只回复 ok"
+    }
+  ],
+  "tiers": [
+    {
+      "name": "workbuddy",
+      "model": "deepseek-v4.1-flash",
+      "special": "workbuddy"
+    }
+  ]
+}

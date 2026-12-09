@@ -15,13 +15,12 @@ import {
   IconPen,
   IconPlus,
 } from "@/components/icons";
-import { ContextMenu, type MenuItem } from "@/components/menu/ContextMenu";
 import { EscToClose } from "@/components/ui/EscToClose";
 
 /**
  * 章纲 tab · 卡片式（权威规格第六节，唯一还标 ⬜ 的大块）
  *
- * 结构：全局大纲卡 → 顶部工具行（已加载 N / 倒序 / 调整）→ 卷卡 ×N
+ * 结构：全局大纲卡 → 顶部工具行（已加载 N / 倒序）→ 卷卡 ×N
  *       → 章纲条目（序号 章名 / 摘要 / 标签胶囊 / 伏笔清单）→ 添加草纲
  *
  * 视觉：无边框流式分组，靠间距 / 淡底 / 字重分层，不嵌套带边框卡片 + 阴影。
@@ -38,6 +37,47 @@ type BoardApi = {
 };
 
 /** 降级：把 listOutlines 的扁平条目折成「一个卷 + N 章纲卡」，保证 UI 可见可点 */
+/** 卷纲原文是 Markdown；侧栏只做只读预览，去掉 # 记号并按标题/条目分层。 */
+function VolumeOutlineBody({ text }: { text: string }) {
+  const normalized = text.replace(/\s+(#{1,6})\s+/g, "\n$1 ").trim();
+  return (
+    <div className="mt-1 rounded-md bg-input px-2.5 py-2 text-xs leading-relaxed text-ink-2">
+      {normalized.split(/\r?\n/).map((raw, i) => {
+        const line = raw.trim();
+        if (!line) return null;
+        const heading = line.match(/^(#{1,6})\s+(.+)$/);
+        if (heading) {
+          return (
+            <div
+              key={i}
+              className={
+                heading[1].length <= 2
+                  ? "mt-2 font-semibold text-ink first:mt-0"
+                  : "mt-1.5 font-medium text-ink-2"
+              }
+            >
+              {heading[2]}
+            </div>
+          );
+        }
+        const bullet = line.match(/^[-*•]\s+(.+)$/);
+        if (bullet) {
+          return (
+            <div key={i} className="pl-2.5">
+              · {bullet[1]}
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="mt-0.5">
+            {line}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 function fallbackBoard(items: OutlineItem[]): BoardData {
   const cards: OutlineBoardCard[] = items
     .filter((it) => it.kind === "card" || it.kind === "detail")
@@ -93,7 +133,6 @@ export function OutlineBoard({
   const [err, setErr] = useState("");
   const [reverse, setReverse] = useState(false);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [menu, setMenu] = useState<{ x: number; y: number; vol: number } | null>(null);
   const [notice, setNotice] = useState("");
   // 旧稿实测：章纲 tab 有「搜索章纲」框 + 「章纲工具说明」帮助按钮
   const [q, setQ] = useState("");
@@ -105,6 +144,12 @@ export function OutlineBoard({
   const [addTitle, setAddTitle] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [addErr, setAddErr] = useState("");
+  // 卷纲编辑：直接读写 outlines/01_大纲与规划/卷纲_第N卷.md，不再只读预览
+  const [volEdit, setVolEdit] = useState<OutlineBoardVolume | null>(null);
+  const [volText, setVolText] = useState("");
+  const [volLoading, setVolLoading] = useState(false);
+  const [volSaving, setVolSaving] = useState(false);
+  const [volErr, setVolErr] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -147,30 +192,6 @@ export function OutlineBoard({
     const v = board?.volumes ?? [];
     return reverse ? [...v].reverse() : v;
   }, [board, reverse]);
-
-  const volMenuItems: MenuItem[] = [
-    {
-      kind: "item",
-      key: "rename-vol",
-      label: "重命名卷",
-      icon: IconPen,
-      onClick: () => setNotice("重命名卷：卷名来自卷纲文件标题，需编辑 outlines/卷纲_第N卷.md") },
-    { kind: "separator", key: "s1" },
-    {
-      kind: "item",
-      key: "add-card",
-      label: "添加章纲到此卷",
-      icon: IconPlus,
-      onClick: () => openAdd(menu?.vol ?? 0),
-    },
-    {
-      kind: "item",
-      key: "edit-vol",
-      label: "编辑卷纲",
-      icon: IconPen,
-      onClick: () => setNotice("编辑卷纲：需编辑 outlines/卷纲_第N卷.md"),
-    },
-  ];
 
   /** 打开「添加草纲」：默认章号取全板最大章号 + 1 */
   function openAdd(vol: number) {
@@ -246,6 +267,41 @@ export function OutlineBoard({
     });
   }
 
+  async function openVolumeEditor(v: OutlineBoardVolume) {
+    if (!v.rel_path) {
+      setNotice("该卷没有可编辑的卷纲文件");
+      return;
+    }
+    setVolEdit(v);
+    setVolText("");
+    setVolErr("");
+    setVolLoading(true);
+    try {
+      const r = await api.readOutline(bookId, v.rel_path);
+      setVolText(r.text);
+    } catch (e) {
+      setVolErr(e instanceof Error ? e.message : "卷纲读取失败");
+    } finally {
+      setVolLoading(false);
+    }
+  }
+
+  async function saveVolumeOutline() {
+    if (!volEdit?.rel_path) return;
+    setVolSaving(true);
+    setVolErr("");
+    try {
+      await api.saveOutline(bookId, volEdit.rel_path, volText);
+      setVolEdit(null);
+      setNotice("卷纲已保存");
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setVolErr(e instanceof Error ? e.message : "卷纲保存失败");
+    } finally {
+      setVolSaving(false);
+    }
+  }
+
   function openCard(c: OutlineBoardCard) {
     // rel_path 由后端从真实卡片文件带出；旧接口没有时退回 canonical 路径
     onOpenCard({
@@ -293,7 +349,7 @@ export function OutlineBoard({
         </button>
       </div>
 
-      {/* 顶部工具行：已加载 N 个章纲 | 倒序 | 调整 */}
+      {/* 顶部工具行：已加载 N 个章纲 | 倒序 */}
       <div className="flex shrink-0 items-center gap-3 px-3 pb-1 pt-1 text-2xs text-ink-3">
         <span>已加载 {board?.loaded_count ?? 0} 个章纲</span>
         <button
@@ -305,12 +361,6 @@ export function OutlineBoard({
           aria-pressed={reverse}
         >
           倒序{reverse ? "·开" : ""}
-        </button>
-        <button
-          onClick={() => setNotice("拖动排序：章纲顺序由文件名的章号决定，改文件名即改顺序")}
-          className="rounded px-1.5 py-0.5 transition-colors hover:bg-line/60"
-        >
-          调整
         </button>
         {notice && <span className="ml-auto truncate text-accent">{notice}</span>}
       </div>
@@ -340,7 +390,9 @@ export function OutlineBoard({
               <div className="group flex items-start gap-1.5">
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-semibold text-ink">
-                    {v.volume_no > 0 ? `第${v.volume_no}卷 · ${v.name}` : v.name}
+                    {v.volume_no > 0
+                      ? `第${v.volume_no}卷${v.name && v.name !== `第${v.volume_no}卷` ? ` · ${v.name}` : ""}`
+                      : v.name}
                   </div>
                   {v.summary && (
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-3">
@@ -348,17 +400,6 @@ export function OutlineBoard({
                     </p>
                   )}
                 </div>
-                <button
-                  onClick={(e) => {
-                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    setMenu({ x: r.left, y: r.bottom + 2, vol: v.volume_no });
-                  }}
-                  className="tool-btn shrink-0"
-                  aria-label={`卷操作：${v.name}`}
-                  title="卷操作"
-                >
-                  <IconMore size={12} />
-                </button>
               </div>
 
               {/* 元信息：正文 N章 | 目标 X字·Y章（真源没标时显示"未标"，不编造 0） | 章纲 N个 */}
@@ -372,32 +413,35 @@ export function OutlineBoard({
                 {" · "}章纲 {v.meta?.cards ?? v.cards?.length ?? 0}个
               </p>
 
-              {/* 展开内容 / 编辑卷纲（真能点，有反馈） */}
-              <div className="mt-1.5 flex items-center gap-3 text-2xs">
-                <button
-                  onClick={() => toggleExpand(v.volume_no)}
-                  className="flex items-center gap-0.5 text-ink-2 hover:text-accent"
-                  aria-expanded={isOpen}
-                >
-                  展开内容
-                  <IconChevronDown
-                    size={11}
-                    className={"transition-transform " + (isOpen ? "rotate-180" : "")}
-                  />
-                </button>
-                <button
-                  onClick={() => setNotice(`编辑卷纲：第${v.volume_no}卷 → 编辑 outlines/卷纲_第${v.volume_no}卷.md`)}
-                  className="flex items-center gap-0.5 text-ink-2 hover:text-accent"
-                >
-                  编辑卷纲
-                  <IconPen size={11} />
-                </button>
-              </div>
-              {isOpen && v.expand_content && (
-                <p className="mt-1 whitespace-pre-wrap rounded-md bg-input px-2.5 py-2 text-xs leading-relaxed text-ink-2">
-                  {v.expand_content}
-                </p>
+              {/* 卷纲原文可展开预览；「编辑卷纲」是唯一入口，保存直接写回 md */}
+              {(v.expand_content || v.rel_path) && (
+                <div className="mt-1.5 flex items-center gap-3 text-2xs">
+                  {v.expand_content && (
+                    <button
+                      onClick={() => toggleExpand(v.volume_no)}
+                      className="inline-flex items-center gap-0.5 rounded border border-line px-1.5 py-0.5 text-ink-2 hover:border-ink-3 hover:text-accent"
+                      aria-expanded={isOpen}
+                    >
+                      {isOpen ? "收起内容" : "展开内容"}
+                      <IconChevronDown
+                        size={11}
+                        className={"transition-transform " + (isOpen ? "rotate-180" : "")}
+                      />
+                    </button>
+                  )}
+                  {v.rel_path && (
+                    <button
+                      onClick={() => void openVolumeEditor(v)}
+                      className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-ink-3 transition-colors hover:bg-line/60 hover:text-accent"
+                      title={`编辑 ${v.rel_path}`}
+                    >
+                      <IconPen size={11} />
+                      编辑卷纲
+                    </button>
+                  )}
+                </div>
               )}
+              {isOpen && v.expand_content && <VolumeOutlineBody text={v.expand_content} />}
 
               {/* 章纲条目 */}
               <ul className="mt-2 space-y-1.5">
@@ -458,6 +502,70 @@ export function OutlineBoard({
           );
         })}
       </div>
+
+      {volEdit && (
+        <div
+          className="scrim z-[60] flex items-center justify-center p-3"
+          onClick={() => {
+            if (!volSaving) setVolEdit(null);
+          }}
+        >
+          <div
+            className="dlg flex w-[min(760px,calc(100vw-24px))] flex-col"
+            role="dialog"
+            aria-label="编辑卷纲"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <EscToClose onClose={() => { if (!volSaving) setVolEdit(null); }} />
+            <div className="dlg-head">
+              <h3 className="dlg-title">编辑卷纲</h3>
+              <span className="dlg-sub">
+                第{volEdit.volume_no}卷 · {volEdit.rel_path}
+              </span>
+              <button
+                className="tool-btn ml-auto"
+                onClick={() => { if (!volSaving) setVolEdit(null); }}
+                aria-label="关闭"
+              >
+                <IconClose size={14} />
+              </button>
+            </div>
+            <div className="dlg-body flex min-h-0 flex-1 flex-col gap-2 p-3">
+              {volErr && <p className="text-xs text-danger">{volErr}</p>}
+              {volLoading ? (
+                <p className="py-10 text-center text-xs text-ink-3">卷纲读取中…</p>
+              ) : (
+                <textarea
+                  value={volText}
+                  onChange={(e) => setVolText(e.target.value)}
+                  spellCheck={false}
+                  className="min-h-[52vh] w-full resize-y rounded-md border border-line bg-sidebar px-3 py-2 font-serif text-sm leading-relaxed text-ink outline-none focus:border-accent"
+                  placeholder="卷纲 Markdown 原文"
+                />
+              )}
+            </div>
+            <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+              <span className="text-2xs text-ink-3">保存会写回原 md，并自动备份上一版</span>
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  className="rounded px-2 py-1 text-xs text-ink-3 hover:bg-line/60"
+                  onClick={() => setVolEdit(null)}
+                  disabled={volSaving}
+                >
+                  取消
+                </button>
+                <button
+                  className="rounded bg-accent px-3 py-1 text-xs text-white hover:opacity-90 disabled:opacity-40"
+                  onClick={() => void saveVolumeOutline()}
+                  disabled={volSaving || volLoading}
+                >
+                  {volSaving ? "保存中…" : "保存卷纲"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {addOpen && (
         <div
@@ -521,14 +629,6 @@ export function OutlineBoard({
           </div>
         </div>
       )}
-
-      <ContextMenu
-        open={menu !== null}
-        x={menu?.x ?? 0}
-        y={menu?.y ?? 0}
-        items={volMenuItems}
-        onClose={() => setMenu(null)}
-      />
     </div>
   );
 }

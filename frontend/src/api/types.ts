@@ -180,6 +180,8 @@ export type OutlineBoardVolume = {
     cards: number;
   };
   expand_content: string;
+  /** 相对 outlines/ 的卷纲真路径，例如 01_大纲与规划/卷纲_第1卷.md */
+  rel_path?: string;
   cards: OutlineBoardCard[];
 };
 

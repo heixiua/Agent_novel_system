@@ -66,6 +66,101 @@ class RelationIn(BaseModel):
     symmetric: bool = False
 
 
+# 共享 characters.json 里“一个文件装 22 人”：不能把整份 JSON 当正文回给编辑器，
+# 但也不能像旧版那样把整张卡做成只读。这里做“只改当前角色、保留其他角色”的定点读写。
+CHARACTERS_REL = "canon/characters.json"
+
+
+def _char_lines(v) -> list[str]:
+    if isinstance(v, list):
+        return [str(x).strip() for x in v if str(x).strip()]
+    if isinstance(v, str):
+        return [s.strip(" -*") for s in re.split(r"[\n｜|]", v) if s.strip(" -*")]
+    return []
+
+
+def _find_character(data: dict, name: str) -> dict | None:
+    items = data.get("characters") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return None
+    key = (name or "").strip()
+    for c in items:
+        if not isinstance(c, dict):
+            continue
+        if key and key in {str(c.get("id") or "").strip(), str(c.get("name") or "").strip()}:
+            return c
+    return None
+
+
+def _character_md(c: dict) -> str:
+    """把 characters.json 的单个角色转成编辑器认识的 Markdown 段。"""
+    name = str(c.get("name") or c.get("id") or "")
+    role = str(c.get("role") or "")
+    brief = str(c.get("description") or c.get("summary") or "")
+    appearance = str(c.get("appearance") or "")
+    background = str(c.get("background") or "")
+    voice = str(c.get("voice") or "")
+    syntax_ban = str(c.get("syntax_ban") or "")
+    age = str(c.get("age") or "未定")
+    gender = str(c.get("gender") or "未定")
+    lines = [
+        f"# {name}", "",
+        "## 角色定位", role, "",
+        "## 简要描述", brief, "",
+        "## 外貌", appearance, "",
+        "## 身世经历", background, "",
+    ]
+    for label, key in (
+        ("性格", "personality"), ("目标", "goals"), ("内在冲突", "inner_conflict"),
+        ("隐藏秘密", "secrets"), ("弱点", "weaknesses"),
+    ):
+        lines += [f"## {label}", *[f"- {x}" for x in _char_lines(c.get(key))], ""]
+    lines += [
+        "## 说话规则", voice, "",
+        "## 禁句", syntax_ban, "",
+        "## 核心属性", f"年龄：{age}", f"性别：{gender}", "",
+    ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _parse_character_md(text: str) -> dict:
+    """解析 CharacterEditor.structuredText()，只依赖 ## 段，容错空段。"""
+    def grab(label: str) -> str:
+        m = re.search(rf"(?m)^##[ \t]*{re.escape(label)}[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|\Z)", text or "")
+        return m.group(1).strip() if m else ""
+
+    out = {
+        "role": grab("角色定位"),
+        "description": grab("简要描述"),
+        "appearance": grab("外貌"),
+        "background": grab("身世经历"),
+        "voice": grab("说话规则"),
+        "syntax_ban": grab("禁句"),
+    }
+    for label, key in (
+        ("性格", "personality"), ("目标", "goals"), ("内在冲突", "inner_conflict"),
+        ("隐藏秘密", "secrets"), ("弱点", "weaknesses"),
+    ):
+        out[key] = [s.lstrip("-* ").strip() for s in grab(label).splitlines() if s.strip()]
+    props = grab("核心属性")
+    am = re.search(r"(?m)^年龄[:：]\s*(.+)$", props)
+    gm = re.search(r"(?m)^性别[:：]\s*(.+)$", props)
+    out["age"] = am.group(1).strip() if am else "未定"
+    out["gender"] = gm.group(1).strip() if gm else "未定"
+    return out
+
+
+def _write_json_verified(path: Path, data: dict) -> None:
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
+    tmp.replace(path)
+    if path.read_text(encoding="utf-8") != text:  # T3
+        raise HTTPException(status_code=500, detail="写入后读回不一致")
+
+
+
 def _loads_list(raw: str | None) -> list:
     """JSON 列容错解析：老数据/手改坏了都退化成空列表，不让列表接口 500。"""
     if not raw:
@@ -231,6 +326,8 @@ async def read_asset(
     **只对「专属文件」返回全文**（canon/<kind>/<name>.md 这类每资产一文件）。
     共享的 canon 数据文件（characters.json / foreshadow.json …）一个文件装几十条，
     当正文返回会把整份 JSON 塞进编辑器，一旦保存就毁掉整份 canon —— 必须拦住。
+    例外：canon/设定.md / 角色.md / 伏笔.md 是分类级 Markdown，返回当前段/条，
+    保存时只替换这一段，其他条目保留。
     """
     book = await _own_book(book_id, user, session)
     a = (await session.execute(select(Asset).where(Asset.id == asset_id, Asset.book_id == book_id))).scalar_one_or_none()
@@ -240,6 +337,30 @@ async def read_asset(
     text = ""
     full_text = ""
     focus_label = ""
+    excerpt = ""
+    rel_norm = (a.rel_path or "").replace("\\", "/")
+    # 共享 characters.json：按角色定点读出编辑器结构，不能把整份 JSON 塞进正文，
+    # 也不能整张卡只读。写回时只更新当前角色，其他角色原样保留。
+    if rel_norm == CHARACTERS_REL:
+        try:
+            p = safe_join(Path(book.content_root), CHARACTERS_REL)
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(status_code=500, detail=f"characters.json 读取失败：{e}")
+        c = _find_character(data, a.name)
+        if c is None:
+            raise HTTPException(status_code=404, detail="角色不在 characters.json 中")
+        return {
+            "ok": True,
+            "asset": _asset_dict(a),
+            "text": _character_md(c),
+            "full_text": "",
+            "focus": f"角色：{c.get('name') or a.name}",
+            "is_own_file": False,
+            "show_full_text": False,
+            "readonly": False,
+            "note": "来自共享 characters.json；保存只改当前角色，其他角色不动",
+        }
     own_file = _is_own_file(a.rel_path)
     if own_file and a.rel_path:
         p = safe_join(Path(book.content_root), a.rel_path)
@@ -252,24 +373,36 @@ async def read_asset(
         p = safe_join(Path(book.content_root), a.rel_path)
         if p.is_file():
             full_text = p.read_text(encoding="utf-8", errors="replace")
-            text, focus_label = _shared_md_excerpt(full_text, a.rel_path or "", a.name)
-            if not text:
+            excerpt, focus_label = _shared_md_excerpt(full_text, a.rel_path or "", a.name)
+            if excerpt:
+                text = _shared_md_body(excerpt, a.rel_path or "", a.name)
+            else:
                 text = full_text
+    asset_payload = _asset_dict(a)
+    if show_full_text:
+        # 共享 md 的卡片摘要取当前段/行的短句，避免“简述比详述还长”
+        asset_payload["summary"] = _shared_md_display_summary(excerpt or text, a.rel_path or "")
+    if show_full_text:
+        note = (
+            f"来源：{a.rel_path}（共享文件，只改当前"
+            f"{'条' if (a.rel_path or '').replace('\\', '/') == 'canon/伏笔.md' else '段'}；"
+            "保存不会动其他内容）"
+            + (f" · 已定位到 {focus_label}" if focus_label else "")
+        )
+    elif own_file:
+        note = ""
+    else:
+        note = "该资产来自共享 canon 数据文件，正文只读（改简述即可）"
     return {
         "ok": True,
-        "asset": _asset_dict(a),
+        "asset": asset_payload,
         "text": text,
         "full_text": full_text,
         "focus": focus_label,
         "is_own_file": own_file,
         "show_full_text": show_full_text,
-        "readonly": not own_file,
-        "note": "" if own_file else (
-            (f"来源：{a.rel_path}（共享文件，正文只读）"
-             + (f" · 已定位到 {focus_label}" if focus_label else ""))
-            if show_full_text
-            else "该资产来自共享 canon 数据文件，正文只读（改简述即可）"
-        ),
+        "readonly": not (own_file or show_full_text),
+        "note": note,
     }
 
 
@@ -277,7 +410,8 @@ async def read_asset(
 OWN_FILE_PREFIXES = ("canon/setting/", "canon/character/", "canon/suspense/", "canon/place/",
                      "canon/item/", "canon/concept/", "canon/knowledge/")
 
-# 分类级共享 md：索引卡可点开看全文，但正文只读，避免一张卡改坏整份分类文件
+# 分类级共享 md：一张索引卡对应文件里的一段/一条；打开只返回这一段，
+# 保存只替换这一段，绝不覆盖整份分类文件。
 SHARED_CANON_MD = {"canon/设定.md", "canon/角色.md", "canon/伏笔.md"}
 
 _SHARED_PREFIX = {"canon/设定.md": "设定：", "canon/角色.md": "角色：", "canon/伏笔.md": "伏笔："}
@@ -342,6 +476,151 @@ def _is_own_file(rel: str | None) -> bool:
     return any(r.startswith(p) for p in OWN_FILE_PREFIXES)
 
 
+def _shared_md_display_summary(excerpt: str, rel: str) -> str:
+    """给共享 md 卡片生成短摘要：只取正文第一句/第一行，绝不比详述长。"""
+    lines = [ln.strip() for ln in (excerpt or "").splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    if (rel or "").replace("\\", "/") == "canon/伏笔.md":
+        line = lines[0]
+        parts = re.split(r"[｜|]", line, maxsplit=2)
+        text = parts[1].strip() if len(parts) >= 2 else line
+    else:
+        text = ""
+        for line in lines:
+            if line.startswith("#"):
+                continue
+            text = re.sub(r"^(?:[-*]|\d+[.、)])\s*", "", line).strip()
+            if text:
+                break
+    text = re.sub(r"\*\*|__|`", "", text).strip()
+    return text[:80]
+
+
+def _shared_md_body(excerpt: str, rel: str, asset_name: str) -> str:
+    """去掉卡片定位用的结构前缀，只把“正文”交给编辑器。
+
+    设定/角色：去掉开头的 `## 标题` 行；
+    伏笔：去掉开头的 `- F001｜` 编号前缀。
+    保存时 _replace_shared_md 会自动补回前缀，因此用户看到的是可编辑正文，
+    不是 Markdown 结构记号。
+    """
+    rel_norm = (rel or "").replace("\\", "/")
+    block = (excerpt or "").strip("\n")
+    if not block:
+        return ""
+    lines = block.splitlines()
+    if rel_norm == "canon/伏笔.md":
+        m = re.match(r"^\s*[-*]\s*F\d+\s*(?:[：:｜|]\s*)?", lines[0], flags=re.I)
+        if m:
+            lines[0] = lines[0][m.end():]
+    else:
+        if lines and re.match(r"^##\s+", lines[0]):
+            lines = lines[1:]
+            while lines and not lines[0].strip():
+                lines.pop(0)
+    return "\n".join(lines).strip("\n")
+
+
+def _backup_text(p: Path) -> None:
+    """共享 canon md 写前备份；空文件不产 .bak。"""
+    if not p.is_file() or p.stat().st_size <= 0:
+        return
+    from datetime import datetime
+    import shutil
+
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    shutil.copy2(p, p.with_name(f"{p.name}.{ts}.bak"))
+
+
+def _replace_shared_md(original: str, rel: str, asset_name: str, new_text: str) -> str:
+    """只替换共享 md 里当前卡片的 `## 段` 或 `- F` 行，保留其余条目字节。
+
+    这是「设定详述可编辑」的安全边界：共享文件一文件装多条，不能整份覆写。
+    """
+    rel_norm = (rel or "").replace("\\", "/")
+    prefix = _SHARED_PREFIX.get(rel_norm)
+    if not prefix:
+        raise HTTPException(status_code=400, detail="该资产不在共享 md 的可编辑范围")
+    key = (asset_name or "").strip()
+    if key.startswith(prefix):
+        key = key[len(prefix):].strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="资产名称为空，无法定位共享文件段落")
+
+    lines = original.splitlines()
+    block = (new_text or "").strip("\n")
+    if not block.strip():
+        raise HTTPException(status_code=400, detail="正文不能为空")
+
+    if rel_norm == "canon/伏笔.md":
+        fid = key.upper()
+        start = -1
+        for i, line in enumerate(lines):
+            if re.match(rf"^\s*[-*]\s*{re.escape(fid)}\b", line, flags=re.I):
+                start = i
+                break
+        if start < 0:
+            raise HTTPException(status_code=404, detail=f"共享文件中找不到伏笔 {fid}")
+        if re.search(r"^##\s+", block, flags=re.M):
+            raise HTTPException(status_code=400, detail="伏笔正文里不能再出现 ## 标题，避免改坏其他段")
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            if re.match(r"^\s*[-*]\s*F\d+\b", lines[j], flags=re.I) or re.match(r"^##\s+", lines[j]):
+                end = j
+                break
+        first = block.splitlines()[0].strip()
+        raw_f_lines = [
+            ln for ln in block.splitlines()
+            if re.match(r"^\s*[-*]\s*F\d+\b", ln, flags=re.I)
+        ]
+        if len(raw_f_lines) > 1 or (
+            raw_f_lines and not re.match(rf"^\s*[-*]\s*{re.escape(fid)}\b", raw_f_lines[0], flags=re.I)
+        ):
+            raise HTTPException(status_code=400, detail="伏笔编辑只能保留当前这一条，不能新增/改号")
+        if not re.match(rf"^\s*[-*]\s*{re.escape(fid)}\b", first, flags=re.I):
+            block = f"- {fid}｜{block}"
+        f_lines = [
+            ln for ln in block.splitlines()
+            if re.match(r"^\s*[-*]\s*F\d+\b", ln, flags=re.I)
+        ]
+        if len(f_lines) != 1 or not re.match(rf"^\s*[-*]\s*{re.escape(fid)}\b", f_lines[0], flags=re.I):
+            raise HTTPException(status_code=400, detail="伏笔编辑只能保留当前这一条，不能新增/改号")
+        lines[start:end] = block.splitlines()
+    else:
+        start = -1
+        for i, line in enumerate(lines):
+            m = re.match(r"^##\s+(.+?)\s*$", line)
+            if not m:
+                continue
+            title = re.sub(r"（[^）]*）$", "", m.group(1).strip())
+            if title == key:
+                start = i
+                break
+        if start < 0:
+            raise HTTPException(status_code=404, detail=f"共享文件中找不到段落 {key}")
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            if re.match(r"^##\s+", lines[j]):
+                end = j
+                break
+        heading = re.match(r"^##\s+(.+?)\s*$", block.splitlines()[0].strip())
+        if heading:
+            title = re.sub(r"（[^）]*）$", "", heading.group(1).strip())
+            if title != key:
+                raise HTTPException(status_code=400, detail="不能通过改段标题来改名；请只改段内正文")
+            body = "\n".join(block.splitlines()[1:]).strip("\n")
+        else:
+            body = block
+        if re.search(r"^##\s+", body, flags=re.M):
+            raise HTTPException(status_code=400, detail="段落正文里不能再出现 ## 标题，避免改坏其他段")
+        new_lines = [f"## {key}", "", *body.splitlines()]
+        lines[start:end] = new_lines
+
+    trailing = "\n" if original.endswith("\n") else ""
+    return "\n".join(lines) + trailing
+
+
 @router.patch("/{book_id}/assets/{asset_id}")
 async def update_asset(
     book_id: str,
@@ -354,7 +633,12 @@ async def update_asset(
     a = (await session.execute(select(Asset).where(Asset.id == asset_id, Asset.book_id == book_id))).scalar_one_or_none()
     if a is None:
         raise HTTPException(status_code=404, detail="资产不存在")
+    old_name = a.name
+    rel_norm = (a.rel_path or "").replace("\\", "/")
 
+    # 共享 md 的卡名是定位键（伏笔：F001 / 设定：规则与代价），改名会找不到原文。
+    if body.name is not None and body.name != old_name and rel_norm in SHARED_CANON_MD:
+        raise HTTPException(status_code=400, detail="共享 canon 卡不能改名；请只改正文")
     if body.name is not None:
         a.name = body.name
     if body.summary is not None:
@@ -372,8 +656,48 @@ async def update_asset(
             [{"k": str(x.get("k", "")), "v": str(x.get("v", ""))} for x in body.attributes if str(x.get("k", "")).strip()],
             ensure_ascii=False,
         )
-    # 只有「专属文件」才允许写正文；共享 canon 文件绝不覆写（否则毁整份数据）
-    if body.text is not None and _is_own_file(a.rel_path):
+    # 共享 characters.json：只改当前角色条目，保留其余 21 人；禁止把整份 JSON
+    # 当成一张卡的正文覆写（这是旧版“角色卡只读”的根因）。
+    rel_norm = (a.rel_path or "").replace("\\", "/")
+    if body.text is not None and rel_norm == CHARACTERS_REL:
+        if not body.text.strip():
+            raise HTTPException(status_code=400, detail="角色卡正文不能为空")
+        p = safe_join(Path(book.content_root), CHARACTERS_REL)
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(status_code=500, detail=f"characters.json 读取失败：{e}")
+        c = _find_character(data, old_name)
+        if c is None:
+            raise HTTPException(status_code=404, detail="角色不在 characters.json 中")
+        parsed = _parse_character_md(body.text)
+        c["role"] = parsed["role"] or c.get("role", "")
+        c["description"] = parsed["description"]
+        for key in ("personality", "goals", "inner_conflict", "secrets", "weaknesses"):
+            c[key] = parsed[key]
+        for key in ("appearance", "background", "voice", "syntax_ban", "age", "gender"):
+            if parsed[key]:
+                c[key] = parsed[key]
+        if a.name and a.name != old_name:
+            c["name"] = a.name
+            if str(c.get("id") or "") == old_name:
+                c["id"] = a.name
+        _write_json_verified(p, data)
+    # 共享分类 md：只替换当前 ## 段 / F 行，保留同文件其他条目。
+    elif body.text is not None and rel_norm in SHARED_CANON_MD:
+        p = safe_join(Path(book.content_root), rel_norm)
+        if not p.is_file():
+            raise HTTPException(status_code=404, detail="共享 canon 文件不存在")
+        old_text = p.read_text(encoding="utf-8", errors="replace")
+        new_full = _replace_shared_md(old_text, rel_norm, old_name, body.text)
+        _backup_text(p)
+        p.write_text(new_full, encoding="utf-8", newline="\n")
+        if p.read_text(encoding="utf-8") != new_full:  # T3
+            raise HTTPException(status_code=500, detail="写入后读回不一致")
+        new_excerpt, _ = _shared_md_excerpt(new_full, rel_norm, old_name)
+        a.summary = _shared_md_display_summary(new_excerpt or new_full, rel_norm)
+    # 专属文件仍按旧规则整体写；共享 canon 的其他文件一律不覆写。
+    elif body.text is not None and _is_own_file(a.rel_path):
         p = safe_join(Path(book.content_root), a.rel_path)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(body.text, encoding="utf-8", newline="\n")
@@ -893,3 +1217,34 @@ async def extract_assets(
         "created": 0,
         "skipped": 0,
     }
+
+
+
+# ============ 跨章检索（2026-12-09 新增，缺口 #16）============
+# 对标马良：点开人物能看出现在哪些章节；问「那块玉佩最早在哪一章出现」并给出处。
+# 纯文件扫描，不依赖 DB，也不调用模型。
+
+@router.get("/{book_id}/search/entity")
+async def search_entity(
+    book_id: str,
+    q: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """查某个实体（人物/地点/物品/故事线节点）出现在哪些章，带原文摘句。"""
+    book = await _own_book(book_id, user, session)
+    from server.services.entity_search import find_entity_in_chapters
+    return find_entity_in_chapters(Path(book.content_root), q)
+
+
+@router.get("/{book_id}/search/text")
+async def search_text(
+    book_id: str,
+    q: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """自由文本检索：任意词/句在哪些章哪一段，返回原文摘句（可回溯出处）。"""
+    book = await _own_book(book_id, user, session)
+    from server.services.entity_search import search_chapters
+    return search_chapters(Path(book.content_root), q)

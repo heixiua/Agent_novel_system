@@ -17,8 +17,8 @@ import json
 import re
 from pathlib import Path
 
-# 弧编号模式：V1-A / V2-C 等
-ARC_RE = re.compile(r"(V\d+-[A-Z])")
+# 弧编号模式：V1-A / V2-C，也接受一键开书生成的「弧1：...」/「弧 1 ...」
+ARC_RE = re.compile(r"(V\d+-[A-Z]|弧\s*\d+)")
 # 章节范围：第1-5章 / 第1—5章 / （第1-5章）
 RANGE_RE = re.compile(r"第\s*(\d+)\s*[-—–~至到]\s*(\d+)\s*章")
 
@@ -82,7 +82,7 @@ def parse_volume_arcs(arc_file: Path) -> dict:
         # 清理：去前导 "· "、去掉括号里的章节范围、去掉 ** 标记
         name = re.sub(r"^\s*[·・,，、]\s*", "", name)
         name = re.sub(r"[（(]\s*第\s*\d+\s*[-—–~至到]\s*\d+\s*章\s*[)）]", "", name)
-        name = name.replace("*", "").strip(" ·・")
+        name = name.replace("*", "").strip(" ·・：:")
         name = name[:30]
 
         # 弧目标：该行之后到下一个弧之前的正文

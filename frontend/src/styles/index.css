@@ -2201,9 +2201,6 @@ body[data-width-cap="1"] .reading-area {
 .asset-row-main:hover {
   background: rgb(var(--socle) / 0.5);
 }
-.asset-row-main.is-compact {
-  height: 26px;
-}
 .asset-row-name {
   flex: 1;
   min-width: 0;

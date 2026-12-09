@@ -295,8 +295,15 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
     # 温度覆盖：显式参数 > 用户 context 设置 > 默认；**显式传参，不改全局**（豆包审查 C-P1）
     eff_temp = temperature if temperature is not None else _resolve_role_temp(role)
 
+    # 2026-12-09 补：把 cache_rounds 传下去（缺口 #18）。
+    # engine/api_client 早就支持 cache_control 断点（cache_rounds>0 时给前 N 条打标记），
+    # 但 backend 这条链路从来没传过，等于缓存能力一直没生效。
+    # 判据：写手的 prompt 前缀（世界观/总纲/卷纲/故事线…）在一章内多次调用时完全一样，
+    # 值得缓存；质检/研究是一次性短调用，不缓存以免多打字段。
+    _cache_rounds = 1 if role == "writer" else 0
     r = chat(role, messages, max_tokens=max_tokens, timeout=timeout, tiers=tiers,
-             temperature=eff_temp, cancel_check=cancel_check)
+             temperature=eff_temp, cancel_check=cancel_check,
+             cache_rounds=_cache_rounds)
     # 注：豆包 DOM 兜底通道已删除（豆包审查 C-P1，实测不可用）
     _record_usage(role, r, messages)
     return r
@@ -559,7 +566,8 @@ async def generation_readiness(user_id: str, role: str = "writer") -> dict:
     """生成前的模型可用性快照（P1-04 + 第六轮 R5-A1）。
 
     - 网页通道：未登录 / 已登录未验证 / 已验证可用（cookie 存在不算可用）
-    - Agnes 主档：报 AGNES_API_KEY 是否缺失；有 Key 必须短探活成功才 ready
+    - 没有用户选定的模型：直接 unconfigured，不探测 Agnes/AMD 内置链
+    - Agnes 等厂商模型：用户主动选时才探活
     返回 {ready, source, model, channels, hint, agnes_key_present}
     """
     env = _load_env()
@@ -598,53 +606,23 @@ async def generation_readiness(user_id: str, role: str = "writer") -> dict:
         ready = ok
         source = "user_model"
     else:
-        try:
-            from api_client import default_tiers  # type: ignore
-
-            tiers = default_tiers()
-        except Exception:
-            tiers = []
+        # 2026-12-08：不再把 Agnes/AMD 内置链当新用户默认。
+        # 没有用户选定的模型 = 未配置；先引导登录后的设置，不偷用开发机 Key。
         ready = False
-        for t in tiers:
-            ok, why = tier_available(t, env)
-            state = _state_from(ok, why)
-            # 网页通道用三态（tier_available 已复用 model_state）
-            if t.get("special") == "web_gateway":
-                from server.services.web_ai_gateway import model_state
-
-                st = model_state(t.get("model", ""))
-                ok = bool(st.get("ready"))
-                state = str(st.get("state") or "未登录")
-                why = str(st.get("why") or ("" if ok else state))
-            # Agnes 主档：有 Key 必须短探活成功
-            if ok and str(t.get("name", "")).lower().startswith("agnes"):
-                pr = _probe_agnes(t, env)
-                if pr.get("status") != "ok":
-                    ok = False
-                    state = "已配置未验证" if pr.get("status") == "unreachable" else "密钥无效"
-                    why = f"Agnes 探活失败：{pr.get('detail') or pr.get('status')}"
-            channels.append({
-                "name": t.get("name", ""),
-                "model": t.get("model", ""),
-                "ready": ok,
-                "why": why,
-                "state": state,
-                "key_env": "AGNES_API_KEY" if str(t.get("name", "")).lower().startswith("agnes") else "",
-            })
-            ready = ready or ok
-        source = "default_chain"
+        source = "unconfigured"
 
     if ready:
         hint = ""
-    elif not agnes_key_present:
+    elif source == "unconfigured":
         hint = (
-            "缺密钥：AGNES_API_KEY 未配置。Agnes 是主档；请在「设置 → 模型配置」"
-            "填自己的 BaseURL/Key（或运行环境注入 AGNES_API_KEY）后重试；网页通道只作 fallback。"
+            "还没有选择写作模型。请先到「设置 → 模型分配」选择一个模型，"
+            "或点「+ 添加」填自己的 BaseURL / 模型 ID / API Key；"
+            "没有配置前不会调用任何厂商，也不会把开发机的 Agnes Key 当默认。"
         )
     else:
         hint = (
-            "Agnes 已配置 Key，但短探活未通过；请检查网络/Key 是否有效。"
-            "网页通道须先登录并完成探活（已登录未验证 ≠ 可用）。"
+            "所选模型还没有通过可用性校验（缺密钥 / BaseURL 错误 / 网络不通）；"
+            "请到设置里检查后重试。网页通道须先登录并完成探活（已登录未验证 ≠ 可用）。"
         )
     return {
         "ready": ready,
@@ -911,6 +889,18 @@ def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
         style=pick("文风"),
         foreshadow=pick("伏笔"),
         hard_rules=_hard_rules_with_settings(parts),
+        # 以下 6 块原先装配了却没进 prompt（assemble_context 白读盘）。v3 起接上。
+        # 注意：style_paradigm 必须用「风格范式」，不能用「文风」——后者会撞「文风指纹」。
+        worldview=pick("世界观设定"),
+        master_outline=pick("总纲"),
+        volume_outline=pick("卷纲"),
+        volume_arc=pick("卷弧"),
+        style_paradigm=pick("风格范式"),
+        clock=pick("clock"),
+        # 2026-12-09 加：故事线节点 + 信息悬念地图（对标马良 51 份节点 / 30 条悬念）
+        story_nodes=pick("故事线节点"),
+        suspense_map=pick("信息悬念地图"),
+        prev_prose=pick("前文样本量化"),
         instruction=instruction or "（无额外要求）",
     )
 
@@ -967,7 +957,21 @@ def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = 
         outline_card=pick("章纲卡"),
         draft_text=draft_text[:24000],
         issues=issues_text,
+        # 修稿必须知道当前对白占比，否则会"为通顺"把对白改成叙述。
+        quant_actual=format_measure(measure_style(draft_text)),
         hard_rules=_hard_rules_with_settings(parts),
+        # 修稿写手比初稿写手更需要这几块：修稿最常见的翻车是"为通顺砍对白"和"顺手说破伏笔"。
+        # 原先 repair 只有 4 个变量，等于让修稿写手在不知道文风准绳与扣留清单的情况下改稿。
+        worldview=pick("世界观设定"),
+        master_outline=pick("总纲"),
+        volume_outline=pick("卷纲"),
+        volume_arc=pick("卷弧"),
+        voices=pick("声纹"),
+        style_paradigm=pick("风格范式"),
+        clock=pick("clock"),
+        # 2026-12-09 加：修稿也要知道故事线与扣留清单，否则会把伏笔说破
+        story_nodes=pick("故事线节点"),
+        suspense_map=pick("信息悬念地图"),
     )
     r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
               cancel_check=cancel_check)
@@ -1010,6 +1014,13 @@ def expand_chapter(ctx: dict, draft_text: str, target_words: int = 2200, model: 
         target_words=str(max(2000, min(4000, int(target_words or 2200)))),
         hard_rules=_hard_rules_with_settings(parts),
         voices=pick("声纹"),
+        # 扩写也是重写正文，同样需要文风准绳与扣留清单（否则为凑字会把对白改成叙述）
+        worldview=pick("世界观设定"),
+        master_outline=pick("总纲"),
+        volume_outline=pick("卷纲"),
+        volume_arc=pick("卷弧"),
+        style_paradigm=pick("风格范式"),
+        clock=pick("clock"),
     )
     r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
               cancel_check=cancel_check)
@@ -1172,6 +1183,144 @@ def _clean_qc_issue(issue: Any) -> Any:
     return out
 
 
+def detect_style_drift(draft_text: str, baseline: dict) -> list[dict]:
+    """文风漂移检测（2026-12-09 新增，缺口 #14）。
+
+    和「对阈值」不同：这里比的是**本草稿 vs 本书前文均值**，看的是"是不是换了个人在写"。
+    baseline 来自 production._prev_prose_fingerprint（第 2 章起才有）。
+
+    返回 issues 列表（可直接塞进质检结果），无漂移时返回空列表。
+    """
+    import re as _re
+    if not baseline:
+        return []
+
+    body = _re.sub(r"^---\n.*?\n---\n", "", draft_text or "", flags=_re.S)
+
+    def han(x: str) -> int:
+        return len(_re.findall(r"[\u4e00-\u9fff]", x))
+
+    total = han(body)
+    if total < 100:
+        return []
+
+    sents = [s.strip() for s in _re.split(r"[。！？…]", body) if han(s) > 0]
+    slens = sorted(han(s) for s in sents)
+    paras = [x.strip() for x in body.split("\n") if x.strip()]
+    plens = sorted(han(x) for x in paras if han(x) > 0)
+    quotes = _re.findall(r"[“「]([^”」]{1,400})[”」]", body)
+    dlg = sum(han(q) for q in quotes)
+    now = {
+        "sent_median": slens[len(slens) // 2] if slens else 0,
+        "para_median": plens[len(plens) // 2] if plens else 0,
+        "dialogue_ratio": round(dlg / total * 100, 1),
+        "exclamation": body.count("！") + body.count("!"),
+    }
+
+    issues: list[dict] = []
+
+    def add(kind: str, cur, base, why: str, level: str = "P2"):
+        issues.append({
+            "level": level,
+            "type": "文风量化",
+            "quote": "",
+            "why": f"{kind}漂移：本章 {cur}，前文均值 {base:.0f}。{why}",
+            "fix": f"按前文区间调整（目标是回到 {base:.0f} 附近），不要建立新的写法习惯",
+        })
+
+    b = baseline
+    # 句长漂移：偏离 40% 以上
+    if b.get("sent_median") and now["sent_median"]:
+        d = abs(now["sent_median"] - b["sent_median"]) / b["sent_median"]
+        if d > 0.40:
+            add("句长中位", f"{now['sent_median']} 字", b["sent_median"],
+                "句子忽长忽短会让读者觉得换了个人在写。")
+    # 段长漂移：偏离 50% 以上
+    if b.get("para_median") and now["para_median"]:
+        d = abs(now["para_median"] - b["para_median"]) / b["para_median"]
+        if d > 0.50:
+            add("段长中位", f"{now['para_median']} 字", b["para_median"],
+                "段落节奏变了，读者会感到读起来不像同一本书。")
+    # 对白占比漂移：绝对差 >12 个百分点
+    if b.get("dialogue_ratio"):
+        d = abs(now["dialogue_ratio"] - b["dialogue_ratio"])
+        if d > 12:
+            add("对白占比", f"{now['dialogue_ratio']}%", b["dialogue_ratio"],
+                "对白比例突变是最明显的文风漂移信号。")
+
+    return issues
+
+
+def measure_style(text: str) -> dict[str, Any]:
+    """确定性算出文风量化指标（不靠模型自带的感觉）。
+
+    为什么必须代码算：模型自己数不准汉字数和对白占比，
+    让它"自己判断对白够不够"等于没检查（AGENTS T1：不能靠 AI 自觉）。
+    """
+    import re as _re
+
+    body = _re.sub(r"^---\n.*?\n---\n", "", text or "", flags=_re.S)
+
+    def han(s: str) -> int:
+        return len(_re.findall(r"[\u4e00-\u9fff]", s))
+
+    total = han(body)
+    quotes = _re.findall(r"[“「]([^”」]{1,400})[”」]", body)
+    dlg = sum(han(q) for q in quotes)
+    paras = [p.strip() for p in body.split("\n") if p.strip()]
+    lens = sorted(han(p) for p in paras if han(p) > 0)
+    return {
+        "han": total,
+        "dialogue_han": dlg,
+        "dialogue_ratio": round(dlg / total * 100, 1) if total else 0.0,
+        "dialogue_lines": len(quotes),
+        "paragraphs": len(lens),
+        "para_median": lens[len(lens) // 2] if lens else 0,
+        "para_longest": lens[-1] if lens else 0,
+        "exclamation": body.count("！") + body.count("!"),
+    }
+
+
+def format_measure(m: dict[str, Any]) -> str:
+    """把量化结果写成给质检看的事实清单。
+
+    ⚠ 口径单一来源：全部从 style_library.QUANT 取，不在这里另写一套数字。
+    （2026-12-09 踩过：契约写 2200–2600、质检判 2200–2800，模型按契约写却被判超标/漏判）
+    """
+    from server.prompting.style_library import QUANT
+
+    lo, hi = 40, 55
+    ratio = m["dialogue_ratio"]
+    dh_lo, dh_hi = QUANT["dialogue_han_lo"], QUANT["dialogue_han_hi"]
+    dlg = m["dialogue_han"]
+    # 绝对量优先：模型看百分比要做除法，看"对白汉字够不够"是直接可数的。
+    if dlg < dh_lo:
+        d_verdict = f"**低于下限，必须补对话**（还差 {dh_lo - dlg} 字）"
+    elif dlg > dh_hi:
+        d_verdict = f"高于上限（多了 {dlg - dh_hi} 字），可删冗余寒暄"
+    else:
+        d_verdict = "达标"
+
+    ratio_note = "达标" if lo <= ratio <= hi else ("偏低" if ratio < lo else "偏高")
+
+    w_lo, w_hi = QUANT["chapter_words_lo"], QUANT["chapter_words_hi"]
+    han = m["han"]
+    w_verdict = "达标" if w_lo <= han <= w_hi else ("**低于下限，要补场面**" if han < w_lo else "**高于上限，要删重复与无效描写（先删叙述，别删对白）**")
+
+    pm, pl = QUANT["para_median_max"], QUANT["para_longest_max"]
+    ex = QUANT["exclamation_max"]
+    return "\n".join([
+        f"- **对白汉字：{dlg} 字**（硬指标 {dh_lo}–{dh_hi}）→ {d_verdict}",
+        f"- 对白占比：{ratio}%（参考值 {lo}–{hi}%，{ratio_note}；占比受字数影响，**以绝对量为准**）",
+        f"- 对白句数：{m['dialogue_lines']}",
+        f"- 全章汉字：{han}（要求 {w_lo}–{w_hi}）→ {w_verdict}",
+        f"- 段落数：{m['paragraphs']}",
+        f"- **段长中位：{m['para_median']} 字**（要求 ≤{pm}）→ {'达标' if m['para_median'] <= pm else '**超标**'}",
+        f"- **最长段：{m['para_longest']} 字**（要求 ≤{pl}）→ {'达标' if m['para_longest'] <= pl else '**超标**'}",
+        f"- 感叹号：{m['exclamation']}（要求 ≤{ex}）→ {'达标' if m['exclamation'] <= ex else '**超标**'}",
+    ])
+
+
 def check_chapter(ctx: dict, draft_text: str, model: str = "",
                   cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
     """机检：让质检岗按章纲卡查草稿。返回解析后的 JSON。
@@ -1190,11 +1339,19 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
                     return text
         return "（无）"
 
+    # 量化指标由代码算，作为事实交给质检；质检不许自己重数。
+    m = measure_style(draft_text)
+
     prompt = get_prompt("chapter_check").render(
         outline_card=pick("章纲卡"),
         draft_text=draft_text[:24000],
         voices=pick("声纹"),
         hard_rules=_hard_rules_with_settings(parts),
+        style_paradigm=pick("风格范式"),
+        quant_actual=format_measure(m),
+        # 2026-12-09 加：质检要能判「该兑现的兑没兑现」「必须扣留的有没有说破」
+        story_nodes=pick("故事线节点"),
+        suspense_map=pick("信息悬念地图"),
     )
 
     r = _chat("qc", [{"role": "user", "content": prompt}], max_tokens=4000, model=model,
@@ -1211,6 +1368,15 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
         return {"ok": False, "error": f"质检返回{kind}，期望对象", "raw": raw[:800]}
 
     issues = [_clean_qc_issue(i) for i in (parsed.get("issues") or [])]
+
+    # 2026-12-09 加：文风漂移检测（代码算，不靠模型自己感觉）。
+    # 比的是「本章 vs 本书前文均值」，不是「达标/不达标」——抓的是"换了个作者"。
+    try:
+        _baseline = (ctx or {}).get("prev_prose_fingerprint") or {}
+        issues.extend(detect_style_drift(draft_text, _baseline))
+    except Exception:
+        pass   # 漂移检测失败不影响质检主流程
+
     p1 = [i for i in issues if isinstance(i, dict) and str(i.get("level", "")).upper() == "P1"]
     return {
         "ok": True,

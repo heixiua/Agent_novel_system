@@ -47,6 +47,7 @@ import { ContextPanel } from "@/features/production/ContextPanel";
 import { ContinuePanel } from "@/features/production/ContinuePanel";
 import { ChatPanel } from "@/features/workspace/ChatPanel";
 import { SettingsPanel } from "@/features/workspace/SettingsPanel";
+import { StylePanel } from "@/features/workspace/StylePanel";
 import { BackupPanel } from "@/features/workspace/BackupPanel";
 import { UsagePanel } from "@/features/workspace/UsagePanel";
 import { StructureView } from "@/features/workspace/StructureView";
@@ -231,6 +232,7 @@ export function WorkspacePage({ user }: { user: User }) {
     });
   }
   const [inspectorOpen, setInspectorOpen] = useState(false); // 装配快照默认收起（旧稿正文区无右栏）
+  const [styleTplOpen, setStyleTplOpen] = useState(false);
   // 统一 AI 会话右侧面板（照旧稿：顶栏 AI 按钮开关，默认收起）
   const [chatOpen, setChatOpen] = useState(false);
   // 「交给助手」预填（只填不发，人检查后再发）
@@ -1838,6 +1840,13 @@ export function WorkspacePage({ user }: { user: User }) {
             </button>
           )}
           <GlassButton
+            onClick={() => setStyleTplOpen(true)}
+            className="topbar-btn"
+            title="写法模板：这本书怎么写的风格约束"
+          >
+            <IconPen size={15} />
+          </GlassButton>
+          <GlassButton
             onClick={() => { setChatOpen((v) => !v); if (!chatOpen) setInspectorOpen(false); }}
             className="topbar-btn"
             on={chatOpen}
@@ -1941,7 +1950,8 @@ export function WorkspacePage({ user }: { user: User }) {
               </div>
             )}
 
-            {/* 工具行：6 个按钮按侧栏宽度均分；窄栏只留图标，避免这一行顶出侧栏 */}
+            {/* 工具行：只在「目录」且已有章节时出现；空书只留搜索+新建，避免排序/删除是死键 */}
+            {mode === "catalog" && chapters.length > 0 && (
             <div className="sidebar-tools">
               <button
                 className="lbtn disabled:cursor-not-allowed disabled:opacity-40"
@@ -1978,8 +1988,9 @@ export function WorkspacePage({ user }: { user: User }) {
               </button>
               <button
                 className="tool-btn hover:!text-danger"
-                title="删除当前章节"
+                title={activeCh == null ? "先选择一章再删除" : "删除当前章节"}
                 aria-label="删除当前章节"
+                disabled={activeCh == null}
                 onClick={() => void deleteActiveChapter()}
               >
                 <IconTrash size={14} />
@@ -1997,6 +2008,7 @@ export function WorkspacePage({ user }: { user: User }) {
                 <IconCheck size={14} />
               </button>
             </div>
+            )}
 
             {/* 列表区 */}
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -3085,6 +3097,7 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* 设定悬浮编辑卡（旧稿「新设定」弹窗规格） */}
       {editorTarget && (
         <AssetEditor
+          key={editorTarget.asset?.id ?? `new-${editorTarget.kind ?? "setting"}`}
           bookId={bookId}
           asset={editorTarget.asset}
           initialKind={editorTarget.kind}
@@ -3107,6 +3120,7 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* 悬念专用悬浮卡（旧稿「新建悬念」弹窗：阶段/强度/埋设/回收章节） */}
       {suspenseTarget && (
         <SuspenseEditor
+          key={suspenseTarget.asset?.id ?? "new-suspense"}
           bookId={bookId}
           asset={suspenseTarget.asset}
           onClose={() => setSuspenseTarget(null)}
@@ -3127,6 +3141,7 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* 角色专用悬浮卡（旧稿「新建角色」弹窗：定位/外貌/身世/多值字段/AI可见性） */}
       {characterTarget && (
         <CharacterEditor
+          key={characterTarget.asset?.id ?? "new-character"}
           bookId={bookId}
           asset={characterTarget.asset}
           onClose={() => setCharacterTarget(null)}
@@ -3155,6 +3170,15 @@ export function WorkspacePage({ user }: { user: User }) {
 
       {/* 设置面板（不同 agent 用不同模型） */}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+
+      {/* 写法模板（已有书改 bible/风格范式.md，只影响后续生成） */}
+      {book && styleTplOpen && (
+        <StylePanel
+          book={book}
+          onClose={() => setStyleTplOpen(false)}
+          onSaved={(b) => { setBook(b); setMsg("写法已更新，下一章生效"); }}
+        />
+      )}
 
       {/* 备份 / 恢复（审查 P2 #11：可视弹窗替代 window.prompt） */}
       {backupOpen && (

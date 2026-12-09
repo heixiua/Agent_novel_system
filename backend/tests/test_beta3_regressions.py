@@ -79,9 +79,8 @@ def test_catalog_hides_dev_only_workbuddy(client, auth, monkeypatch):
     body = r.json()
     assert all(g["id"] != "workbuddy" for g in body["groups"])
     assert all(m["provider"] != "workbuddy" for m in body["models"])
-    assert body["fallback_chain"] == ["agnes", "amd"]
-    assert len(body.get("fallback_chain_labels") or []) == 2
-    assert "Agnes" in body["fallback_chain_labels"][0]
+    assert body["fallback_chain"] == []
+    assert body.get("fallback_chain_labels") == []
 
 
 def test_readiness_clean_machine_gives_actionable_hint(client, auth, monkeypatch):

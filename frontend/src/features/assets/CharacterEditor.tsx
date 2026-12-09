@@ -17,7 +17,7 @@ import { CardFootActions, CardToolbar, CardWindowButtons } from "./CardToolbar";
  * 专有字段存进 asset.text 结构化段；AI 可见性走 DB 字段（updateAsset 不碰文件）。
  * 已有角色若来自共享文件（readonly），详述只读、只改 summary/AI可见性。
  */
-const ROLES = ["主角", "配角", "反派", "路人", "龙套"];
+const ROLES = ["主角", "配角", "反派", "路人", "龙套", "对手", "同伴", "盟友", "导师", "功能性角色"];
 const MULTI_FIELDS = ["性格", "目标", "内在冲突", "隐藏秘密", "弱点"] as const;
 type MultiKey = (typeof MULTI_FIELDS)[number];
 
@@ -43,6 +43,8 @@ export function CharacterEditor({
   const [brief, setBrief] = useState("");
   const [appearance, setAppearance] = useState("");
   const [background, setBackground] = useState("");
+  const [voice, setVoice] = useState("");
+  const [syntaxBan, setSyntaxBan] = useState("");
   const [multi, setMulti] = useState<Record<MultiKey, string[]>>({
     性格: [""], 目标: [""], 内在冲突: [""], 隐藏秘密: [""], 弱点: [""],
   });
@@ -95,7 +97,7 @@ export function CharacterEditor({
 
   function parseStructured(text: string) {
     const grab = (label: string): string => {
-      const m = text.match(new RegExp(`##\\s*${label}\\s*\\n([\\s\\S]*?)(?=\\n##\\s|$)`, "m"));
+      const m = text.match(new RegExp(`##[ \\t]*${label}[ \\t]*\\r?\\n([\\s\\S]*?)(?=\\r?\\n##[ \\t]|$)`));
       return m ? m[1].trim() : "";
     };
     const roleV = grab("角色定位");
@@ -103,6 +105,8 @@ export function CharacterEditor({
     setBrief(grab("简要描述"));
     setAppearance(grab("外貌"));
     setBackground(grab("身世经历"));
+    setVoice(grab("说话规则"));
+    setSyntaxBan(grab("禁句"));
     for (const k of MULTI_FIELDS) {
       const lines = grab(k).split("\n").map((s) => s.replace(/^[-*]\s*/, "").trim()).filter(Boolean);
       if (lines.length) setMulti((m) => ({ ...m, [k]: lines }));
@@ -119,6 +123,8 @@ export function CharacterEditor({
       "## 简要描述", brief, "",
       "## 外貌", appearance, "",
       "## 身世经历", background, "",
+      "## 说话规则", voice, "",
+      "## 禁句", syntaxBan, "",
     ];
     for (const k of MULTI_FIELDS) {
       lines.push(`## ${k}`, ...multi[k].filter((s) => s.trim()).map((s) => `- ${s.trim()}`), "");
@@ -321,6 +327,20 @@ export function CharacterEditor({
           <textarea value={background} onChange={(e) => setBackground(e.target.value)} disabled={readonly}
             placeholder="身世、经历..."
             className="field min-h-[74px] resize-y leading-relaxed" />
+        </div>
+
+        <div className="mb-4">
+          <label className="field-label">说话规则（声纹）</label>
+          <textarea value={voice} onChange={(e) => setVoice(e.target.value)} disabled={readonly}
+            placeholder="句子长短、口头禅、绝不会说的话..."
+            className="field min-h-[64px] resize-y leading-relaxed" />
+        </div>
+
+        <div className="mb-4">
+          <label className="field-label">禁句 / 硬约束</label>
+          <textarea value={syntaxBan} onChange={(e) => setSyntaxBan(e.target.value)} disabled={readonly}
+            placeholder="例如：绝不连续说三句以上陈述；绝不说脏字..."
+            className="field min-h-[54px] resize-y leading-relaxed" />
         </div>
 
         {MULTI_FIELDS.map((k) => (

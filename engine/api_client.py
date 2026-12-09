@@ -5,7 +5,7 @@
 职责：
   - 统一走 OpenAI 兼容 /v1/chat/completions（agnes/火山/AMD/硅基/nvidia 都兼容）
   - 按岗位注入温度（writer 0.8 / qc 0.2 / researcher 0.3 / control 0.2）
-  - 降级链：workbuddy(hy4-flash) → agnes-3.0-flash(5账户轮转) → 火山方舟(2账户) → AMD
+  - 不预置默认厂商：必须由调用方/用户传入 tiers，或用显式启用的本机 WorkBuddy 档
   - 输出质量守卫：检测乱码/异常字符，命中自动重试下一档（API 无状态，模型不知道自己乱码）
   - 每次调用落运行日志目录/api_calls.jsonl（时间/岗位/档位/token/延迟/是否降级）
 
@@ -56,26 +56,20 @@ ENV_FILES.append(Path.home() / ".dsh" / ".env")
 ROLE_TEMP = {"writer": 0.8, "qc": 0.2, "researcher": 0.3, "control": 0.2,
              "agent": 0.7, "reviser": 0.3, "default": 0.4}  # agent=任务卡策划；reviser=返修，低温锁风格
 
-# 降级链：每个档位给 provider 取 key 的方式 + base_url + 模型名
-# 顺序即优先级。
+# 降级链：不预置任何厂商默认。
 #
-# ★ 2026-12 发布决策 C（第三轮修复单 §4）：
+# ★ 2026-12 发布决策 C（第三轮修复单 §4）+ 新用户口径（2026-12-08）：
 #   WorkBuddy 是「本机 DSH vault 明文 JWT + 多账号轮转」的订阅积分通道，
 #   不是 WorkBuddy 给 MoAn 的 OAuth 授权。**交付构建不进默认链、设置页不展示**；
 #   只有显式 MOAN_ENABLE_WORKBUDDY=1（本机开发 / 本人明确授权）才启用。
-#   默认 API 链 = Agnes → AMD，与 providers.json 的 fallback_chain 同源。
+#   同时不再把 Agnes→AMD 当默认：别人机器上没有 Agnes Key，默认链只会报假“网络不通”。
+#   新用户必须先登录、在设置里选模型或添加自定义模型；没选时返回明确 NO_MODEL。
 WORKBUDDY_TIER = {
     "name": "workbuddy", "base": "", "model": "deepseek-v4.1-flash",
     "keys": [], "special": "workbuddy",
     "note": "订阅积分；明文 JWT 从 DSH vault 读，stream=true 直连网关；默认 deepseek-v4.1-flash(x0.11)",
 }
-API_TIERS = [
-    {"name": "agnes_3_flash", "base": "https://apihub.agnes-ai.com/v1", "model": "agnes-3.0-flash",
-     "keys": ["AGNES_API_KEY", "AGNES_BACKUP_API_KEY", "AGNES_API_KEY2", "AGNES_API_KEY3", "AGNES_API_KEY4"]},
-    # 用户2026-11-22定：API 降级链只保留 Agnes → AMD。
-    {"name": "amd", "base": "", "model": "Qwen3-27B", "keys": ["AMD_API_KEY"],
-     "base_env": "AMD_API_URL", "note": "AMD 偶发乱码，输出守卫必查"},
-]
+API_TIERS: list[dict] = []
 
 
 def workbuddy_enabled() -> bool:
@@ -144,6 +138,10 @@ def call_once(base: str, model: str, key: str, messages: list, temperature: floa
     url = base.rstrip("/") + "/chat/completions"
     body = {"model": model, "messages": messages, "temperature": temperature,
             "max_tokens": max_tokens, "stream": False}
+    # 火山方舟 DeepSeek 是思考模型：默认先写 reasoning_content，短 JSON 调用会被思考
+    # 吃满 max_tokens 而正文为空。这里对 Ark 的 deepseek-* 显式关闭思考，正文直接输出。
+    if "ark.cn-beijing.volces.com" in base and model.startswith("deepseek-"):
+        body["thinking"] = {"type": "disabled"}
     # 2026-11-24 C方案前缀缓存：cache_rounds>0 时给前 cache_rounds 条消息打
     # cache_control 断点（OpenAI兼容/Anthropic风格）。provider 不支持会忽略该字段，不报错。
     if cache_rounds > 0:
@@ -160,8 +158,18 @@ def call_once(base: str, model: str, key: str, messages: list, temperature: floa
             data = json.loads(r.read().decode("utf-8", "replace"))
         text = data["choices"][0]["message"]["content"] or ""
         usage = data.get("usage") or {}
+        # 2026-12-09 加：取缓存命中量（缺口 #18）。
+        # 不同 provider 放的位置不一样：OpenAI 系在 prompt_tokens_details.cached_tokens，
+        # Anthropic 系在 cache_read_input_tokens。取不到就是 0，不猜。
+        cached = 0
+        det = usage.get("prompt_tokens_details") or {}
+        if isinstance(det, dict):
+            cached = int(det.get("cached_tokens") or 0)
+        if not cached:
+            cached = int(usage.get("cache_read_input_tokens") or 0)
         return {"ok": True, "text": text, "prompt_tokens": usage.get("prompt_tokens", 0),
                 "completion_tokens": usage.get("completion_tokens", 0),
+                "cached_tokens": cached,
                 "latency": round(time.time() - t0, 2)}
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
@@ -189,6 +197,31 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
     env = load_env()
     chain = tiers if tiers is not None else default_tiers()
     attempts = []
+
+    # [TRACE-ONLY] 对比测评探针：仅当显式设 MOAN_TRACE_DIR 时，把每次模型调用的
+    # role/messages 原文落盘（不含 key）。默认不写，产品行为不变。
+    # 用途：马良/墨案这类"注入块对比"测评要拿到 writer 实际 prompt 原文。
+    _trace_dir = os.environ.get("MOAN_TRACE_DIR", "").strip()
+    if _trace_dir:
+        try:
+            import uuid as _uuid
+            _td = Path(_trace_dir)
+            _td.mkdir(parents=True, exist_ok=True)
+            _rec = {
+                "ts": datetime.now().isoformat(timespec="milliseconds"),
+                "id": _uuid.uuid4().hex[:8],
+                "role": role,
+                "model": (tiers[0].get("model", "") if tiers else ""),
+                "temperature": temp,
+                "max_tokens": max_tokens,
+                "messages": messages,
+                "tiers": [{"name": t.get("name", ""), "model": t.get("model", ""),
+                           "special": t.get("special", "")} for t in chain],
+            }
+            (_td / f"call_{_rec['ts'].replace(':', '').replace('-', '')}_{_rec['id']}.json").write_text(
+                json.dumps(_rec, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass  # 探针失败绝不影响主流程
 
     def _cancel_result():
         return {"ok": False, "cancelled": True, "error": "用户取消", "text": "",
@@ -241,7 +274,11 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
                     log_call(rec)
                     continue
             rec.update({"latency": r["latency"], "degraded": len(attempts) > 0,
-                        "account": r.get("account", ""), "credit": r.get("credit")})
+                        "account": r.get("account", ""), "credit": r.get("credit"),
+                        # 2026-12-09 加：记录 token 与缓存命中量（缺口 #18）
+                        "prompt_tokens": r.get("prompt_tokens", 0),
+                        "completion_tokens": r.get("completion_tokens", 0),
+                        "cached_tokens": r.get("cached_tokens", 0)})
             log_call(rec)
             return {"ok": True, "text": r["text"], "tier_used": tier["name"],
                     "model": tier["model"], "temperature": temp,
@@ -285,6 +322,8 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
                     log_call(rec)
                     continue
             rec.update({"prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"],
+                        # 2026-12-09 加：缓存命中量（缺口 #18）
+                        "cached_tokens": r.get("cached_tokens", 0),
                         "latency": r["latency"], "degraded": len(attempts) > 0})
             log_call(rec)
             return {"ok": True, "text": r["text"], "tier_used": tier["name"],

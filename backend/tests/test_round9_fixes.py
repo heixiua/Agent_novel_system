@@ -204,9 +204,9 @@ def test_r9_p2_2_shared_cards_open_at_their_section(client, auth, book):
     by_name = {x["name"]: x for x in rows}
 
     cases = [
-        ("设定：世界观", "## 世界观", "## 题材定位"),
-        ("角色：阿岚", "## 阿岚", "## 沈知微"),
-        ("伏笔：F3", "- F3", "- F1"),
+        ("设定：世界观", "档案馆的夜班", "## 题材定位"),
+        ("角色：阿岚", "27 岁", "## 沈知微"),
+        ("伏笔：F3", "第三条", "- F1"),
     ]
     for name, starts, earlier in cases:
         a = by_name[name]

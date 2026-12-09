@@ -320,6 +320,86 @@ def _cast_table(chapter_no: int, text: str, chars: dict[str, str], chapter_rel: 
     return "\n".join(lines) + "\n", present
 
 
+# ---------- 数值总账（2026-12-09 新增，缺口 #13）----------
+# 马良硬规矩：「总账按『变化 → 结余』逐章累计，必须对得上；推不出来的数不编，
+# 放进待确认，而不是凑一个结余。」墨案原来只有 character_state 的自然语言变化，没有可核算的总账。
+_NUM_RE = re.compile(r"([\u4e00-\u9fff]{1,6}?)\s*(?:从|由)?\s*(\d+(?:\.\d+)?)\s*"
+                     r"(两|文|斗|升|石|亩|贯|钱|个|条|张|页|日|天|年|月|人|房|间|斤|尺|寸|里)")
+# 变化动词：收/付/得/花/给/退/扣/赔/垫/领/支/进/出/剩/余
+_NUM_VERB = re.compile(r"(收|付|得|花|给|退|扣|赔|垫|领|支|进|出|剩|余|剩|多|少|加了|减了)")
+
+
+def _numeric_ledger(chapters: list[tuple[int, Path, str]], chars: dict[str, str]) -> dict:
+    """从已写正文里抽「数值变化」，按章累计成总账。
+
+    只做**可确认**的抽取：句子里同时出现「变化动词 + 数量 + 单位」才记。
+    抽不准的进 pending，不硬凑结余（对标马良「推不出来的数不编」）。
+    """
+    ledger: dict[str, dict] = {}
+    pending: list[dict] = []
+
+    for no, _path, text in chapters:
+        for raw in re.split(r"[。！？\n]", text):
+            sent = raw.strip()
+            if len(sent) < 6 or len(sent) > 120:
+                continue
+            if not _NUM_VERB.search(sent):
+                continue
+            m = _NUM_RE.search(sent)
+            if not m:
+                continue
+            item, amount, unit = m.group(1).strip(), m.group(2), m.group(3)
+            # 数量太离谱的（可能是年号/章号）跳过
+            try:
+                val = float(amount)
+            except ValueError:
+                continue
+            if val > 100000:
+                continue
+            key = f"{item}{unit}"
+            sign = -1 if any(k in sent for k in ("付", "花", "给", "退", "扣", "赔", "垫", "支", "出", "少")) else 1
+            rec = ledger.setdefault(key, {"item": item, "unit": unit, "moves": [], "balance": 0.0})
+            rec["moves"].append({"chapter": no, "delta": sign * val, "quote": sent[:60]})
+            rec["balance"] = round(rec["balance"] + sign * val, 4)
+            if len(rec["moves"]) > 40:
+                pending.append({"chapter": no, "reason": "变化次数过多（>40），可能是抽取误命中", "quote": sent[:60]})
+
+    return {
+        "items": list(ledger.values()),
+        "pending": pending,
+        "note": "总数按「变化 → 结余」累计；抽不准的进 pending，不凑数。",
+    }
+
+
+def _time_marks(chapters: list[tuple[int, Path, str]]) -> list[dict]:
+    """时间线：逐章记时间，并标注是**正文写明的**还是**推算的**（缺口 #13）。
+
+    依据：句子里出现具体时刻/日期词的算「写明」；只有"次日""三天后"这类
+    相对表述的算「推算」，前者置信度更高。
+    """
+    ABS_RE = re.compile(r"(?:[\u4e00-\u9fff]{2,4}年)?[\u4e00-\u9fff]{1,3}月[\u4e00-\u9fff]{1,3}"
+                        r"|[\u4e00-\u9fff]{1,2}时[\u4e00-\u9fff]{1,2}刻|卯时|辰时|巳时|午时|"
+                        r"未时|申时|酉时|戌时|亥时|子时|丑时|寅时")
+    REL_RE = re.compile(r"次日|第二天|三天后|三日后|过了.{0,4}天|当夜|同日|隔日|一个月后|半月后")
+
+    out: list[dict] = []
+    prev_mark = ""
+    for no, _path, text in chapters:
+        abs_hits = ABS_RE.findall(text)
+        rel_hits = REL_RE.findall(text)
+        if abs_hits:
+            out.append({"chapter": no, "mark": abs_hits[0], "evidence": "正文写明",
+                        "certainty": "high", "others": abs_hits[1:6]})
+            prev_mark = abs_hits[-1]
+        elif rel_hits:
+            out.append({"chapter": no, "mark": rel_hits[0], "evidence": "由相对表述推算",
+                        "certainty": "medium", "base": prev_mark, "others": rel_hits[1:6]})
+        else:
+            out.append({"chapter": no, "mark": "", "evidence": "正文未写时间",
+                        "certainty": "low"})
+    return out
+
+
 def build_archive(root: Path) -> dict:
     """生成五类档案并落盘读回。返回统计与来源。"""
     canon = root / "canon"
@@ -411,10 +491,31 @@ def build_archive(root: Path) -> dict:
         "items": fores,
     }
 
+    # 2026-12-09 加：数值总账 + 时间线（缺口 #13）
+    # 复用已读到的章节文件列表（_chapter_files 已在上方跑过）。
+    try:
+        _chaps = _chapter_files(root)
+        ledger_doc = {
+            "generated_by": GENERATED_BY,
+            "generated_at": generated_at,
+            **_numeric_ledger(_chaps, chars),
+        }
+        times_doc = {
+            "generated_by": GENERATED_BY,
+            "generated_at": generated_at,
+            "chapters": _time_marks(_chaps),
+        }
+    except Exception as e:  # noqa: BLE001
+        ledger_doc = {"generated_by": GENERATED_BY, "items": [], "pending": [],
+                      "note": f"总账生成失败：{e}"}
+        times_doc = {"generated_by": GENERATED_BY, "chapters": []}
+
     _write_json(canon / "memory.json", memory)
     _write_json(canon / "character_state.json", character_state)
     _write_json(canon / "chapter_continuity.json", cont_doc)
     _write_json(canon / "foreshadow.json", foreshadow)
+    _write_json(canon / "数值总账.json", ledger_doc)
+    _write_json(canon / "时间线.json", times_doc)
 
     return {
         "ok": True,
@@ -428,6 +529,8 @@ def build_archive(root: Path) -> dict:
             "canon/character_state.json",
             "canon/chapter_continuity.json",
             "canon/foreshadow.json",
+            "canon/数值总账.json",
+            "canon/时间线.json",
             *cast_files,
         ],
         "counts": {
@@ -435,6 +538,8 @@ def build_archive(root: Path) -> dict:
             "character_state": sum(len(v) for v in state.values()),
             "chapter_continuity": len(continuity),
             "foreshadow": len(fores),
+            "numeric_ledger": len(ledger_doc.get("items") or []),
+            "time_marks": len(times_doc.get("chapters") or []),
             "cast": len(cast_files),
         },
     }

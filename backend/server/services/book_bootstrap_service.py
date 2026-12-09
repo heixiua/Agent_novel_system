@@ -20,7 +20,9 @@ from typing import Any
 from lib.db import get_session_factory
 from lib.models import Book, Chapter, User
 from server.prompting.registry import get_prompt
+from server.prompting.style_library import find_style, render_style_contract
 from server.services import llm_service
+from server.services import node_contract as nc
 
 
 def _write_verified(path: Path, text: str) -> None:
@@ -119,18 +121,256 @@ _WORLD_BLOCKS = (
     ("总纲", "outline_md"),
     ("卷纲", "volume_md"),
     ("卷弧", "arc_md"),
+    # 2026-12-09 补：时间线原由 canon_sync 在「写到章节」时才生成，
+    # 导致第一章开书写手拿不到 clock（production.py 读 canon/clock.md 标 optional 静默变「（无）」）。
+    ("时间线", "clock_md"),
+    # 2026-12-09 加：价目表与道具清单独立成篇（缺口 #9）
+    ("价目与道具", "price_md"),
 )
+
+# ---------- 故事线（2026-12-09 新增，对标马良 51 份节点）----------
+# 落盘：canon/故事线/<线名>/NN-<标题>.md（每节点一文件，frontmatter 8 字段）
+# 加一份 _故事线.md 总表（读者契约 + 毒点 + 节点清单）。
+_STORY_LINES = ("主线", "关系线A", "关系线B", "悬疑线")
+_STORY_REQUIRED = ("planned_chapter", "role", "reader_waiting", "choice_and_cost",
+                   "before_after", "scene", "touches")
+_STORY_ROLES = ("预告", "铺垫", "小兑现", "大兑现")
+
+
+def _parse_storyline_text(text: str) -> dict[str, list[dict]]:
+    """解析故事线四块文本，返回 {线名: [节点 dict, ...]}。
+
+    格式（见 prompts/book_storyline.md）：
+        <<<主线>>>
+        ### 主线/01｜标题
+        - planned_chapter: 1
+        - role: 预告
+        ...
+    """
+    t = (text or "").split("<<<END>>>")[0]
+    blocks: dict[str, list[dict]] = {}
+
+    # 按 <<<线名>>> 切块
+    pat = re.compile(r"<<<\s*(" + "|".join(_STORY_LINES) + r")\s*>>>")
+    hits = list(pat.finditer(t))
+    if not hits:
+        raise ValueError("故事线输出没有块分隔符（应为 <<<主线>>> … <<<END>>>）")
+
+    for i, m in enumerate(hits):
+        line = m.group(1)
+        end = hits[i + 1].start() if i + 1 < len(hits) else len(t)
+        body = t[m.end():end]
+
+        # 每个 ### 节点一个 dict
+        nodes: list[dict] = []
+        node_hits = list(re.finditer(r"^###\s*([^\n｜|]+)[｜|]([^\n]+)$", body, re.M))
+        for j, nm in enumerate(node_hits):
+            nend = node_hits[j + 1].start() if j + 1 < len(node_hits) else len(body)
+            seg = body[nm.end():nend]
+            node = {
+                "id": nm.group(1).strip(),
+                "title": nm.group(2).strip(),
+                "line": line,
+            }
+            # 抓 - key: value（逐行扫，不用跨行正则，避免空值时把下一行吞进来）
+            for raw_line in seg.splitlines():
+                lm = re.match(r"^\s*-\s*([a-z_]+)\s*[:：]\s*(.*)$", raw_line)
+                if lm:
+                    node[lm.group(1)] = lm.group(2).strip()
+                else:
+                    # 空值行的续行（模型偶尔换行写），拼回上一个 key
+                    cont = raw_line.strip()
+                    if cont and node and not cont.startswith(("#", "-", "|")):
+                        last_key = next(reversed(node), None)
+                        if last_key and last_key not in ("id", "title", "line") and node.get(last_key):
+                            node[last_key] = node[last_key] + " " + cont
+            nodes.append(node)
+
+        if nodes:
+            blocks[line] = nodes
+
+    if not blocks:
+        raise ValueError("故事线输出没有解析出任何节点（检查 ### 节点标题格式）")
+    return blocks
+
+
+def _check_storyline(blocks: dict[str, list[dict]]) -> None:
+    """校验故事线节点：字段齐、章号为正、role 合法、主线不超 8 个。"""
+    total = 0
+    for line, nodes in blocks.items():
+        for n in nodes:
+            total += 1
+            missing = [k for k in _STORY_REQUIRED if not str(n.get(k) or "").strip()]
+            if missing:
+                raise ValueError(f"{line} 节点「{n.get('title')}」缺字段：{', '.join(missing)}")
+            try:
+                ch = int(str(n.get("planned_chapter") or "").strip())
+            except ValueError:
+                raise ValueError(f"{line} 节点「{n.get('title')}」planned_chapter 不是整数")
+            if ch < 1:
+                raise ValueError(f"{line} 节点「{n.get('title')}」planned_chapter 必须 ≥1")
+            if n.get("role") not in _STORY_ROLES:
+                raise ValueError(
+                    f"{line} 节点「{n.get('title')}」role 非法：{n.get('role')}（只能 {'/'.join(_STORY_ROLES)}）")
+            # 代价不许写空话
+            cost = str(n.get("choice_and_cost") or "")
+            if len(cost) < 8:
+                raise ValueError(f"{line} 节点「{n.get('title')}」choice_and_cost 太短，必须写清具体代价")
+
+    if total < 8:
+        raise ValueError(f"故事线节点太少（{total} 个），至少要 8 个")
+    main_n = len(blocks.get("主线") or [])
+    if main_n > 8:
+        raise ValueError(f"主线节点 {main_n} 个，超过上限 8（卷一 40 章会变流水账）")
+    if main_n < 4:
+        raise ValueError(f"主线节点只有 {main_n} 个，至少要 4 个")
+
+
+def _storyline_markdown(blocks: dict[str, list[dict]]) -> str:
+    """把节点渲染成给人看的 markdown（也用于 prompt 注入）。"""
+    lines = ["# 故事线节点（第 1 卷）", ""]
+    order = sorted(blocks.items(), key=lambda kv: min(
+        int(n.get("planned_chapter") or 999) for n in kv[1]))
+    for line, nodes in order:
+        lines.append(f"## {line}（{len(nodes)} 个节点）")
+        lines.append("")
+        for n in sorted(nodes, key=lambda x: int(x.get("planned_chapter") or 999)):
+            lines.append(f"### {n.get('id')}｜{n.get('title')}（第 {n.get('planned_chapter')} 章）")
+            lines.append(f"- **作用**：{n.get('role')}" + (f"　兑现：{n.get('pays_off')}" if n.get("pays_off") else ""))
+            lines.append(f"- **读者此刻在等**：{n.get('reader_waiting')}")
+            lines.append(f"- **选择与代价**：{n.get('choice_and_cost')}")
+            lines.append(f"- **之前→之后**：{n.get('before_after')}")
+            lines.append(f"- **读者看到的那一场**：{n.get('scene')}")
+            lines.append(f"- **牵动**：{n.get('touches')}")
+            lines.append("")
+    return "\n".join(lines)
+
+
+def write_storyline(book: Book, blocks: dict[str, list[dict]]) -> dict[str, str]:
+    """落盘：每节点一文件 + 一份总表。返回 {相对路径: 内容}。"""
+    root = Path(book.content_root)
+    files: dict[str, str] = {}
+    for line, nodes in blocks.items():
+        for n in nodes:
+            num = re.sub(r"[^0-9]", "", str(n.get("id") or "")) or "00"
+            safe_title = re.sub(r'[\\/:*?"<>|]', "_", str(n.get("title") or "节点"))
+            rel = f"canon/故事线/{line}/{num.zfill(2)}-{safe_title}.md"
+            fm = [
+                "---",
+                f"line: {line}",
+                f"id: {n.get('id')}",
+                f"title: {n.get('title')}",
+                f"planned_chapter: {n.get('planned_chapter')}",
+                f"role: {n.get('role')}",
+                f"pays_off: {n.get('pays_off') or ''}",
+                f"touches: {n.get('touches')}",
+                "---",
+                "",
+                f"## 读者此刻在等",
+                str(n.get("reader_waiting")),
+                "",
+                f"## 选择与代价",
+                str(n.get("choice_and_cost")),
+                "",
+                f"## 之前→之后",
+                str(n.get("before_after")),
+                "",
+                f"## 读者看到的那一场",
+                str(n.get("scene")),
+                "",
+            ]
+            files[rel] = "\n".join(fm)
+    files["canon/故事线/_故事线.md"] = _storyline_markdown(blocks)
+    for rel, text in files.items():
+        if not text.strip():
+            raise ValueError(f"故事线文件为空：{rel}")
+        _write_verified(root / rel, text)
+    return files
+
+
+# ---------- 信息悬念地图（2026-12-09 新增，对标马良 30 条 × 6 字段）----------
+def _parse_suspense_text(text: str) -> dict[str, str]:
+    """解析悬念地图四块：信息表 / 倒叙用法 / 读者的钟 / 阶段扣留清单。"""
+    t = (text or "").split("<<<END>>>")[0]
+    pat = re.compile(r"<<<\s*(信息表|倒叙用法|读者的钟|阶段扣留清单)\s*>>>")
+    hits = list(pat.finditer(t))
+    if not hits:
+        raise ValueError("悬念地图没有块分隔符（应为 <<<信息表>>> … <<<END>>>）")
+    out: dict[str, str] = {}
+    for i, m in enumerate(hits):
+        end = hits[i + 1].start() if i + 1 < len(hits) else len(t)
+        out[m.group(1)] = t[m.end():end].strip()
+
+    missing = [k for k in ("信息表", "倒叙用法", "读者的钟", "阶段扣留清单") if not out.get(k)]
+    if missing:
+        raise ValueError(f"悬念地图缺块：{', '.join(missing)}")
+    return out
+
+
+def _check_suspense(pkg: dict[str, str]) -> None:
+    """校验悬念地图：信息表行数、字段数、reader_gap 不为空。"""
+    table = pkg["信息表"]
+    rows = [ln for ln in table.splitlines()
+            if ln.strip().startswith("|") and "---" not in ln]
+    # 去掉表头
+    data_rows = rows[1:] if rows and "id" in rows[0].lower() else rows
+    data_rows = [r for r in data_rows if r.strip().strip("|").strip()]
+    if len(data_rows) < 6:
+        raise ValueError(f"信息表只有 {len(data_rows)} 条，至少要 6 条")
+    if len(data_rows) > 20:
+        raise ValueError(f"信息表有 {len(data_rows)} 条，超过 20 条（一卷塞不下）")
+
+    for i, r in enumerate(data_rows, 1):
+        cells = [c.strip() for c in r.strip().strip("|").split("|")]
+        if len(cells) < 7:
+            raise ValueError(f"信息表第 {i} 行只有 {len(cells)} 列，需要 7 列（id + 6 字段）")
+        # reader_gap 是第 4 列
+        if not cells[3] or cells[3] in ("—", "-", "空"):
+            raise ValueError(f"信息表第 {i} 行 reader_gap 为空——必须写清「读者知道到哪、还差哪一环」")
+        # forces_action 是第 6 列，必须有人名感（长度≥6）
+        if len(cells[5]) < 6:
+            raise ValueError(f"信息表第 {i} 行 forces_action 太短——必须写清谁因此改变了什么决定")
+
+
+def write_suspense(book: Book, pkg: dict[str, str]) -> dict[str, str]:
+    """落盘 canon/信息悬念地图.md。"""
+    root = Path(book.content_root)
+    parts = [
+        "# 信息悬念地图（第 1 卷）",
+        "",
+        "> 只登记会改变局势、认知、选择、后果、关系或线索方向的信息。日常信息不入表。",
+        "",
+        "## 一、信息表",
+        "",
+        pkg["信息表"],
+        "",
+        "## 二、倒叙用法",
+        "",
+        pkg["倒叙用法"],
+        "",
+        "## 三、读者的钟",
+        "",
+        pkg["读者的钟"],
+        "",
+        "## 四、阶段扣留清单",
+        "",
+        pkg["阶段扣留清单"],
+        "",
+    ]
+    text = "\n".join(parts)
+    _write_verified(root / "canon" / "信息悬念地图.md", text)
+    return {"canon/信息悬念地图.md": text}
 
 
 def _parse_world_text(text: str) -> dict:
-    """解析五块纯文本世界观（2026-12-08）。
+    """解析六块纯文本世界观（2026-12-09 起含时间线）。
 
     为什么不用 JSON：五块合计 3000+ 汉字，JSON 要求把换行转义成 \\n，
     模型在长文本里极易漏转义 → 整份解析失败。分隔符格式没有转义问题，
     且截断时能看出缺哪一块。
     """
     t = (text or "").split("<<<END>>>")[0]
-    pat = re.compile(r"<<<\s*(世界观设定|口径表|总纲|卷纲|卷弧)\s*>>>")
+    pat = re.compile(r"<<<\s*(世界观设定|口径表|总纲|卷纲|卷弧|时间线|价目与道具)\s*>>>")
     hits = list(pat.finditer(t))
     if not hits:
         raise ValueError("世界观输出没有块分隔符（应为 <<<世界观设定>>> … <<<END>>>）")
@@ -166,6 +406,16 @@ def _normalize_world(raw: Any) -> dict:
 
     for key in ("worldview_md", "canon_md", "outline_md", "volume_md", "arc_md"):
         _require(pkg, key)
+
+    # clock_md 可选：老书重跑时旧 JSON 没有这一块，不许因此炸掉整次开书。
+    # 新书（v3 模板）强制产出；缺失时退回 canon_sync 的章节级生成。
+    pkg.setdefault("clock_md", "")
+    if pkg.get("clock_md"):
+        _check_sections(pkg["clock_md"], ("## 故事起点", "## 已知信息边界"), "时间线")
+    # price_md 同 clock_md：可选（老书重跑没有这一块），新书必须有
+    pkg.setdefault("price_md", "")
+    if pkg.get("price_md"):
+        _check_sections(pkg["price_md"], ("## 一、价目表", "## 二、道具清单"), "价目与道具")
 
     _check_sections(pkg["worldview_md"], (
         "## 一、力量体系", "## 二、势力版图", "## 三、地理与交通", "## 四、资源与经济",
@@ -237,6 +487,9 @@ def _normalize_graph(raw: Any) -> dict:
                 problems.append(f"factions[{i}] 缺 {k}")
     force_names = {_text(f.get("name")) for f in forces if _text(f.get("name"))}
     faction_names = {_text(f.get("name")) for f in factions if _text(f.get("name"))}
+    # 关系可以连接“势力”或“派系”：模型常把行会/家族写进 factions，再把它们用作
+    # relations 的 source/target；以前只认 forces，会把合法图谱判死。
+    relation_names = force_names | faction_names
     for i, f in enumerate(forces, 1):
         for k in ("name", "type", "resources", "objective", "pressure", "narrative_role"):
             if not _text(f.get(k)):
@@ -255,10 +508,10 @@ def _normalize_graph(raw: Any) -> dict:
         for k in ("source", "target", "relation"):
             if not _text(x.get(k)):
                 problems.append(f"relations[{i}] 缺 {k}")
-        if _text(x.get("source")) and _text(x.get("source")) not in force_names:
-            problems.append(f"relations[{i}].source「{x.get('source')}」不在 forces 里")
-        if _text(x.get("target")) and _text(x.get("target")) not in force_names:
-            problems.append(f"relations[{i}].target「{x.get('target')}」不在 forces 里")
+        if _text(x.get("source")) and _text(x.get("source")) not in relation_names:
+            problems.append(f"relations[{i}].source「{x.get('source')}」不在 forces/factions 里")
+        if _text(x.get("target")) and _text(x.get("target")) not in relation_names:
+            problems.append(f"relations[{i}].target「{x.get('target')}」不在 forces/factions 里")
     for i, x in enumerate(resources, 1):
         for k in ("name", "unit", "price", "scarcity"):
             if not _text(x.get(k)):
@@ -541,10 +794,14 @@ def _foreshadow_md(card: dict) -> str:
 
 def _book_json(core: dict, book: Book) -> str:
     prot = core.get("protagonist") or {}
+    matched = find_style(book.style)
     data = {
         "name": book.name,
         "genre": book.genre,
         "style": book.style,
+        "style_template": matched["id"] if matched else "custom",
+        "style_template_name": matched["name"] if matched else (book.style or "自定义"),
+        "style_contract": "bible/风格范式.md",
         "protagonist": _text(prot.get("name")),
         "one_line_idea": core.get("logline") or _text(prot.get("want")),
         "created": datetime.now().isoformat(),
@@ -563,6 +820,7 @@ def write_core(book: Book, core: dict) -> dict[str, str]:
     files: dict[str, str] = {
         "canon/characters.json": _characters_json(core),
         "canon/角色.md": _roles_md(core),
+        "bible/风格范式.md": render_style_contract(book.style),
         "outlines/00_元数据/book.json": _book_json(core, book),
     }
     for rel, text in files.items():
@@ -602,7 +860,19 @@ async def _seed_blocked_chapter(session, book_id: str, number: int, draft_rel: s
         if not (ch.status or "").strip():
             ch.status = "draft"
     await session.commit()
-    return {"rel_path": rel, "words": words, "status": "draft"}
+
+    # 2026-12-09 补：一键开书写正文走的是这里，绕过了 adopt_draft，
+    # 所以 build_archive 从没被调用过 —— 导致数值总账/时间线/角色状态/本章档案全都不生成，
+    # 第 2 章起装配层读不到任何"已发生的事"。这里补一次，与 adopt_draft 的收尾一致。
+    archive_result: dict = {}
+    try:
+        from server.services.archive_build_service import build_archive
+
+        archive_result = build_archive(root)
+    except Exception as e:  # noqa: BLE001
+        archive_result = {"ok": False, "error": str(e)[:300]}
+
+    return {"rel_path": rel, "words": words, "status": "draft", "archive": archive_result}
 
 
 def write_world(book: Book, world: dict, graph: dict | None = None) -> dict[str, str]:
@@ -619,6 +889,14 @@ def write_world(book: Book, world: dict, graph: dict | None = None) -> dict[str,
         "outlines/01_大纲与规划/卷纲_第1卷.md": _require(world, "volume_md"),
         "outlines/01_大纲与规划/卷弧_第1卷.md": _require(world, "arc_md"),
     }
+    # 2026-12-09 补：第 1 章写手必须有 clock，否则 production.py 的
+    # 「时间线与信息差」块静默变「（无）」，读者手里的钟就没了。
+    # 老书（旧 JSON 无此块）跳过，仍由 canon_sync 在写章节时补。
+    if (world.get("clock_md") or "").strip():
+        files["canon/clock.md"] = world["clock_md"]
+    # 2026-12-09 加：价目与道具独立成篇（缺口 #9）
+    if (world.get("price_md") or "").strip():
+        files["canon/价目与道具.md"] = world["price_md"]
     if graph:
         files["canon/世界观图谱.json"] = json.dumps(graph, ensure_ascii=False, indent=2)
         files["canon/设定.md"] = _setting_md(graph)
@@ -659,6 +937,164 @@ def _append_foreshadows(root: Path, card: dict, chapter: int) -> dict[str, str]:
     text += "\n".join(added) + "\n"
     _write_verified(p, text)
     return {"canon/伏笔.md": text}
+
+
+# ---------- 伏笔五段式（2026-12-09 新增，对标马良 4 条伏笔的五段结构）----------
+_FORESHADOW_REQUIRED = ("plant", "use", "recover", "reader_feel", "discipline")
+
+
+def _parse_foreshadow_text(text: str) -> dict[str, Any]:
+    """解析伏笔五段式：{items: [...], no_plant: "..."}。"""
+    t = (text or "").split("<<<END>>>")[0]
+    i = t.find("<<<伏笔列表>>>")
+    j = t.find("<<<不许埋伏>>>")
+    if i < 0:
+        raise ValueError("伏笔输出缺 <<<伏笔列表>>> 块")
+    body = t[i + len("<<<伏笔列表>>>"):(j if j > 0 else len(t))]
+    no_plant = t[j + len("<<<不许埋伏>>>"):].strip() if j > 0 else ""
+
+    items: list[dict] = []
+    heads = list(re.finditer(r"^###\s*(F\d+)[｜|]([^\n]+)$", body, re.M))
+    if not heads:
+        raise ValueError("伏笔列表里没有 ### F00N｜名称 形式的条目")
+    for k, hm in enumerate(heads):
+        end = heads[k + 1].start() if k + 1 < len(heads) else len(body)
+        seg = body[hm.end():end]
+        item = {"id": hm.group(1).strip(), "name": hm.group(2).strip()}
+        for raw in seg.splitlines():
+            lm = re.match(r"^\s*-\s*([a-z_]+)\s*[:：]\s*(.*)$", raw)
+            if lm:
+                item[lm.group(1)] = lm.group(2).strip()
+            else:
+                cont = raw.strip()
+                if cont and item and not cont.startswith(("#", "-", "|")):
+                    last = next(reversed(item), None)
+                    if last and last not in ("id", "name") and item.get(last):
+                        item[last] = item[last] + " " + cont
+        items.append(item)
+    return {"items": items, "no_plant": no_plant}
+
+
+def _check_foreshadow(pkg: dict[str, Any]) -> None:
+    """校验伏笔：段齐、use 至少 2 处、recover/reader_feel/discipline 有实质内容、条数 1-6。"""
+    items = pkg.get("items") or []
+    if not items:
+        raise ValueError("伏笔列表为空")
+    if len(items) > 6:
+        raise ValueError(f"伏笔 {len(items)} 条，超过上限 6（卷一 40 章记不住更多）")
+
+    for it in items:
+        nm = f"{it.get('id')}｜{it.get('name')}"
+        missing = [k for k in _FORESHADOW_REQUIRED if not str(it.get(k) or "").strip()]
+        if missing:
+            raise ValueError(f"伏笔「{nm}」缺段：{', '.join(missing)}")
+        # use 至少两处（用 ｜ 或 换行分隔）
+        use = str(it.get("use") or "")
+        segs = [x for x in re.split(r"[｜|]", use) if x.strip()]
+        if len(segs) < 2:
+            raise ValueError(f"伏笔「{nm}」的 use 只有 1 处，至少要 2 处且作用不同")
+        # recover 要写出揭什么（长度≥20）
+        if len(str(it.get("recover") or "")) < 20:
+            raise ValueError(f"伏笔「{nm}」的 recover 太短，必须写清揭的是什么")
+        # reader_feel 要写读者回头想起什么
+        rf = str(it.get("reader_feel") or "")
+        if len(rf) < 15:
+            raise ValueError(f"伏笔「{nm}」的 reader_feel 太短，必须写清读者会回头想起哪一段")
+        # discipline 必须有"不许"
+        dc = str(it.get("discipline") or "")
+        if "不许" not in dc and "不得" not in dc and "禁止" not in dc:
+            raise ValueError(f"伏笔「{nm}」的 discipline 必须包含「不许/不得/禁止」这类禁令")
+
+
+def write_foreshadow(book: Book, pkg: dict[str, Any]) -> dict[str, str]:
+    """落盘 canon/伏笔.md（五段式全文，人读+机器可解析）+ canon/伏笔.json（结构化，供装配）。"""
+    root = Path(book.content_root)
+    items = pkg["items"]
+
+    md = ["# 伏笔（第 1 卷·五段式）", "",
+          "> 每条伏笔五段：埋在哪 / 用在哪儿 / 回收在哪 / 回收时读者会怎样 / 写作纪律。", ""]
+    for it in items:
+        md += [
+            f"## {it.get('id')}｜{it.get('name')}",
+            "",
+            f"### 埋在哪",
+            str(it.get("plant")),
+            "",
+            f"### 用在哪儿",
+            str(it.get("use")).replace("｜", "\n- "),
+            "",
+            f"### 回收在哪",
+            str(it.get("recover")),
+            "",
+            f"### 回收时读者会怎样",
+            str(it.get("reader_feel")),
+            "",
+            f"### 写作纪律",
+            str(it.get("discipline")),
+            "",
+        ]
+    if pkg.get("no_plant"):
+        md += ["## 不许埋伏的说明", "", pkg["no_plant"], ""]
+    text = "\n".join(md)
+    _write_verified(root / "canon" / "伏笔.md", text)
+
+    # 结构化 json：给装配层用（保留五段，不再只有 planted/recover 两个数）
+    rows = []
+    for it in items:
+        plant = str(it.get("plant") or "")
+        m = re.search(r"第\s*(\d+)\s*章", plant)
+        rec = str(it.get("recover") or "")
+        m2 = re.search(r"第\s*(\d+)\s*章", rec)
+        rows.append({
+            "id": it.get("id"),
+            "name": it.get("name"),
+            "planted_chapter": int(m.group(1)) if m else 0,
+            "planned_recover_chapter": int(m2.group(1)) if m2 else 0,
+            "plant": plant,
+            "use": str(it.get("use") or ""),
+            "recover": rec,
+            "reader_feel": str(it.get("reader_feel") or ""),
+            "discipline": str(it.get("discipline") or ""),
+            "type": "five_stage",
+            "status": "待埋",
+        })
+    js = json.dumps({"foreshadows": rows, "no_plant": pkg.get("no_plant") or ""},
+                    ensure_ascii=False, indent=2)
+    _write_verified(root / "canon" / "伏笔.json", js)
+    return {"canon/伏笔.md": text, "canon/伏笔.json": js}
+
+
+def foreshadow_for_chapter(book: Book, chapter: int) -> str:
+    """给装配用：取「本章前后相关」的伏笔五段（埋章或收章在本章 ±3 内）。"""
+    p = Path(book.content_root) / "canon" / "伏笔.json"
+    if not p.is_file():
+        return ""
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    rows = data.get("foreshadows") or []
+    picked = []
+    for r in rows:
+        pc = int(r.get("planted_chapter") or 0)
+        rc = int(r.get("planned_recover_chapter") or 0)
+        if (pc and abs(pc - chapter) <= 3) or (rc and abs(rc - chapter) <= 3) or (not pc and not rc):
+            picked.append(r)
+    if not picked:
+        return ""
+    out = ["## 本章相关伏笔（五段式，五段都要守）"]
+    for r in picked:
+        out += [
+            f"### {r.get('id')}｜{r.get('name')}",
+            f"- **埋在哪**：{r.get('plant')}",
+            f"- **用在哪儿**：{r.get('use')}",
+            f"- **回收在哪**：{r.get('recover')}",
+            f"- **回收时读者会怎样**：{r.get('reader_feel')}",
+            f"- **写作纪律**：{r.get('discipline')}",
+            "",
+        ]
+    return "\n".join(out)
+
 
 
 def write_card(book: Book, card: dict, chapter: int = 1) -> dict[str, str]:
@@ -706,6 +1142,21 @@ async def run(payload: dict, hooks) -> dict:
             return {"_failed": True, "error": "用户取消"}
 
         writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
+        qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
+
+        # 2026-12-09 加：节点执行器（记录/评审/产出校验），已抽到 node_runner.py
+        # 抽出原因：run() 原已 520+ 行，超过 E1 阈值；这三件事与业务流程无关，是横切关注点。
+        from server.services.node_runner import NodeRunner
+
+        _runner = NodeRunner(
+            book_id=book_id, hooks=hooks, qc_model=qc_model,
+            chat=llm_service._chat, get_prompt=get_prompt,
+            cancel_check=hooks.cancelled,
+        )
+        _record = _runner.record
+        _check_outputs = _runner.check_outputs
+        _review_node = _runner.review
+
         hooks.progress("bootstrap", 6, "定书名、主角、核心冲突…")
         hooks.checkpoint({"stage": "bootstrap", "book_id": book_id})
 
@@ -773,6 +1224,9 @@ async def run(payload: dict, hooks) -> dict:
             return {"_failed": True, "error": "用户取消（核心卡写盘前）"}
         try:
             core_files = write_core(book, core)
+            _check_outputs("core", list(core_files))
+            _record("core", True, list(core_files),
+                    summary=f"书名《{core.get('title')}》；主角 {str((core.get('protagonist') or {}).get('name') or '')}")
         except Exception as e:  # noqa: BLE001
             return {"_failed": True, "error": f"核心卡写盘失败：{e}"}
 
@@ -876,17 +1330,152 @@ async def run(payload: dict, hooks) -> dict:
             graph.update(places_part)
             graph = _normalize_graph(graph)
         except Exception as e:  # noqa: BLE001
-            return {"_failed": True, "error": f"世界图谱不合格：{e}"}
+            # 2026-12-09 改：图谱不合格不再整体失败。
+            # 六块书级材料（世界观/口径表/总纲/卷纲/卷弧/时间线）已经生成成功，
+            # 那是这次开书最贵的一次调用产物；图谱是可后补的（canon_sync / outline_roll 都会碰），
+            # 六块是不可再生的。降级策略：保存六块，图谱留空，把失败原因落盘备查。
+            _save_raw(book, "world_graph_fail", f"世界图谱未合格：{e}")
+            graph = {}
+            hooks.progress("world", 26, f"世界图谱未合格，已保留六块书级材料；图谱待补（{str(e)[:60]}）")
 
         if hooks.cancelled():
             return {"_failed": True, "error": "用户取消（世界观写盘前）"}
         try:
             world_files = write_world(book, world, graph)
+            _check_outputs("world", list(world_files))
+            _record("world", True, list(world_files),
+                    summary=f"七块书级材料；图谱 {'有' if graph else '降级（无图谱）'}")
         except Exception as e:  # noqa: BLE001
             return {"_failed": True, "error": f"世界观写盘失败：{e}"}
 
+        # ---------- 故事线 + 信息悬念地图（2026-12-09 新增）----------
+        # 位置：world 落盘之后、章纲卡之前。理由：章纲卡要引用故事线节点，
+        # 而故事线又要靠卷纲弧表定位章号。
+        hooks.progress("storyline", 30, "书级材料已落盘；生成故事线节点…")
+
+        def _call_txt(prompt_id: str, **kw) -> str:
+            """跑一次模型拿纯文本；失败重试 1 次。"""
+            last = ""
+            for attempt in (1, 2):
+                pr = get_prompt(prompt_id).render(**kw)
+                rr = llm_service._chat("writer", [{"role": "user", "content": pr}],
+                                       max_tokens=8000, timeout=300,
+                                       model=writer_model, cancel_check=hooks.cancelled)
+                if rr.get("ok") and (rr.get("text") or "").strip():
+                    return rr.get("text") or ""
+                last = str(rr.get("error") or "模型返回空")
+            raise ValueError(f"{prompt_id} 模型调用失败：{last}")
+
+        story_md = ""
+        try:
+            raw_story = _call_txt(
+                "book_storyline",
+                name=book.name,
+                genre=book.genre or "（未指定）",
+                style=book.style or "（未指定）",
+                premise=premise or core["chapter_seed"]["opening_event"],
+                worldview=world["worldview_md"],
+                volume=world["volume_md"],
+                arc=world["arc_md"],
+                characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+                chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
+            )
+            story_blocks = _parse_storyline_text(raw_story)
+            _check_storyline(story_blocks)
+            story_files = write_storyline(book, story_blocks)
+            _check_outputs("storyline", list(story_files))
+            _record("storyline", True, list(story_files),
+                    summary=f"{sum(len(v) for v in story_blocks.values())} 个节点")
+
+            # 2026-12-09 加：故事线评审（对标马良「故事线评审」节点）
+            # 注意：这里必须现场生成评审内容——story_md 在 try 块末尾才赋值，
+            # 早调用会传空字符串（2026-12-09 实跑踩过：评审报"提交内容为空"）。
+            _rv = _review_node("storyline", "故事线节点",
+                               _storyline_markdown(story_blocks), attempt=1)
+            if _rv.get("exit") == "修改":
+                hooks.progress("storyline", 30, f"故事线评审退回，重做一次：{str(_rv.get('summary'))[:50]}")
+                raw_story2 = _call_txt(
+                    "book_storyline",
+                    name=book.name, genre=book.genre or "（未指定）", style=book.style or "（未指定）",
+                    premise=premise or core["chapter_seed"]["opening_event"],
+                    worldview=world["worldview_md"], volume=world["volume_md"], arc=world["arc_md"],
+                    characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+                    chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
+                )
+                sb2 = _parse_storyline_text(raw_story2)
+                _check_storyline(sb2)
+                story_files = write_storyline(book, sb2)
+                story_md = _storyline_markdown(sb2)
+                n_story = sum(len(v) for v in sb2.values())
+                _record("storyline", True, list(story_files),
+                        summary=f"评审退回后重做：{n_story} 个节点", attempt=2)
+            story_md = _storyline_markdown(story_blocks)
+            n_story = sum(len(v) for v in story_blocks.values())
+        except Exception as e:  # noqa: BLE001
+            # 故事线失败不阻断开书（同图谱降级策略）：留 raw 备查，继续往下走。
+            _save_raw(book, "storyline_fail", str(e))
+            story_files = {}
+            n_story = 0
+            hooks.progress("storyline", 30, f"故事线未合格，已跳过（{str(e)[:60]}）")
+
+        hooks.progress("suspense", 31, f"故事线 {n_story} 个节点；生成信息悬念地图…")
+        try:
+            raw_susp = _call_txt(
+                "book_suspense",
+                name=book.name,
+                genre=book.genre or "（未指定）",
+                style=book.style or "（未指定）",
+                premise=premise or core["chapter_seed"]["opening_event"],
+                worldview=world["worldview_md"],
+                volume=world["volume_md"],
+                storyline=story_md or "（故事线缺失，按卷纲弧表自行排章）",
+                characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+            )
+            susp_pkg = _parse_suspense_text(raw_susp)
+            _check_suspense(susp_pkg)
+            susp_files = write_suspense(book, susp_pkg)
+            _check_outputs("suspense", list(susp_files))
+            _record("suspense", True, list(susp_files), summary="信息悬念地图四块齐")
+            susp_md = (Path(book.content_root) / "canon" / "信息悬念地图.md").read_text(encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            _save_raw(book, "suspense_fail", str(e))
+            susp_files = {}
+            susp_md = ""
+            hooks.progress("suspense", 31, f"悬念地图未合格，已跳过（{str(e)[:60]}）")
+
+        # ---------- 伏笔五段式（2026-12-09 新增）----------
+        # 依赖故事线 + 悬念地图（知道哪些必须扣留，才知道伏笔能埋多深）。
+        hooks.progress("foreshadow", 31, "生成伏笔五段式…")
+        try:
+            raw_fore = _call_txt(
+                "book_foreshadow",
+                name=book.name,
+                genre=book.genre or "（未指定）",
+                style=book.style or "（未指定）",
+                premise=premise or core["chapter_seed"]["opening_event"],
+                worldview=world["worldview_md"],
+                volume=world["volume_md"],
+                storyline=story_md or "（故事线缺失）",
+                suspense_map=susp_md or "（悬念地图缺失）",
+                characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+            )
+            fore_pkg = _parse_foreshadow_text(raw_fore)
+            _check_foreshadow(fore_pkg)
+            fore_files = write_foreshadow(book, fore_pkg)
+            _check_outputs("foreshadow", list(fore_files))
+            _record("foreshadow", True, list(fore_files),
+                    summary=f"{len(fore_pkg['items'])} 条五段式伏笔")
+            n_fore = len(fore_pkg["items"])
+        except Exception as e:  # noqa: BLE001
+            _save_raw(book, "foreshadow_fail", str(e))
+            fore_files = {}
+            n_fore = 0
+            hooks.progress("foreshadow", 31, f"伏笔五段式未合格，已跳过（{str(e)[:60]}）")
+
         hooks.progress("plan", 32, "书级材料已落盘；生成第 1 章章纲卡…")
-        hooks.checkpoint({"stage": "plan", "book_id": book_id, "files": sorted(core_files) + sorted(world_files)})
+        hooks.checkpoint({"stage": "plan", "book_id": book_id,
+                          "files": sorted(core_files) + sorted(world_files)
+                          + sorted(story_files) + sorted(susp_files) + sorted(fore_files)})
 
         card_prompt = get_prompt("chapter_bootstrap").render(
             name=book.name,
@@ -924,6 +1513,15 @@ async def run(payload: dict, hooks) -> dict:
             return {"_failed": True, "error": "用户取消（章纲卡写盘前）"}
         try:
             card_files = write_card(book, card)
+            _check_outputs("card", list(card_files))
+            _record("card", True, list(card_files),
+                    summary=f"第 1 章《{card.get('chapter_title')}》")
+
+            # 2026-12-09 加：章纲卡评审（12 维度是否真的写了、能不能照着写）
+            _card_txt = str(card.get("chapter_card_md") or "")
+            _rv2 = _review_node("card", "第 1 章章纲卡", _card_txt, attempt=1)
+            if _rv2.get("exit") == "修改":
+                hooks.progress("card", 42, f"章纲卡评审退回（草稿已落盘，继续生成正文）：{str(_rv2.get('summary'))[:46]}")
         except Exception as e:  # noqa: BLE001
             return {"_failed": True, "error": f"章纲卡写盘失败：{e}"}
 
@@ -971,7 +1569,19 @@ async def run(payload: dict, hooks) -> dict:
             ).strip("；")
         except Exception as e:  # noqa: BLE001
             gen["seed_error"] = str(e)[:300]
+    # 2026-12-09 加：draft / commit 两个节点也要留痕（它们由 _async_generate 内部完成）
+    try:
+        _record("draft", bool(gen.get("draft")), [str(gen.get("draft") or "")],
+                summary=f"草稿 {gen.get('words') or '?'} 字；质检 {'过' if gen.get('check_pass') else '未过'}")
+        _record("commit", bool(gen.get("chapter_written") or gen.get("seeded_draft")),
+                ["chapters/第01章.md"],
+                summary="已写入第 1 章" if (gen.get("chapter_written") or gen.get("seeded_draft")) else "未写入")
+    except Exception:  # noqa: BLE001
+        pass
+
     gen["bootstrap"] = {
+        # 2026-12-09 加：节点链报告（对标马良 9 agent 的 session + 交接摘要）
+        "node_chain": _runner.report(),
         "title": core.get("title"),
         "logline": core.get("logline"),
         "model": r1.get("model"),

@@ -1,20 +1,46 @@
 ---
 id: chapter_expand
-version: 1
+version: 2
 role: writer
-vars: outline_card, draft_text, target_words, hard_rules, voices
+vars: outline_card, worldview, master_outline, volume_outline, volume_arc, voices, style_paradigm, clock, draft_text, target_words, hard_rules
 ---
 
 你是这部小说的**扩写写手**。下面这章草稿剧情完整，但正文偏短。请把它扩写到 **{{target_words}} 字以上**，仍然按原章纲卡交付。
 
+**扩写的红线**：
+1. **不许为了凑字数把对白改成叙述**——扩写最常见的翻车就在这里。风格范式里的对白占比、段长、句长、感叹号上限必须守住。
+2. **不许新增设定、新增人物、换案件**；世界观与卷纲里没有的东西，一个字都不许加。
+3. **不许说破「时间线与信息差」里标注为「必须扣留」的信息**——扩写时最容易顺手把后面的伏笔提前解释。
+4. 补的内容必须服务本章的阶段目标（卷纲里写着），不是无效描写。
+
 ## 一、本章章纲卡（剧情不能改）
 {{outline_card}}
 
-## 二、硬约束（口径表 / 声纹）
-{{hard_rules}}
+## 一·五、世界观（不许超出这个世界的规则）
+{{worldview}}
+
+## 一·六、总纲（书级卖点与主角弧）
+{{master_outline}}
+
+## 一·七、卷纲（这一卷要完成什么、当前阶段目标）
+{{volume_outline}}
+
+## 一·八、卷弧（这一卷的逐情节拍、当前处于哪一拍）
+{{volume_arc}}
+
+## 二、角色声纹（每个角色说话的规矩）
 {{voices}}
 
-## 三、待扩写草稿
+## 二·五、风格范式与正面样本（扩写的准绳——**不许为了凑字砍掉对白**）
+{{style_paradigm}}
+
+## 二·六、时间线与信息差（哪些信息必须扣留）
+{{clock}}
+
+## 三、硬约束（口径表）
+{{hard_rules}}
+
+## 四、待扩写草稿
 {{draft_text}}
 
 ---
@@ -27,3 +53,4 @@ vars: outline_card, draft_text, target_words, hard_rules, voices
 5. 每个场景必须有推进：要么改变人物处境，要么暴露新信息，要么加深冲突；补的内容不能是无效描写。
 6. 分段用空行，对话独立成段；中文全角标点；不要 emoji/特殊符号。
 7. 扩写后必须比原稿明显更长，但不能靠复制原文凑长度。
+8. **对白占比必须达到风格范式的要求**；原标题、原段落位置不变。

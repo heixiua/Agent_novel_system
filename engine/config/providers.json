@@ -1,7 +1,7 @@
 {
  "_说明": "全局 provider 配置。只存环境变量名，不存密钥明文。降级链最后调整，这里先登记现状。",
  "provider_labels": {
-  "agnes": "Agnes（主档）",
+  "agnes": "Agnes（可选，需自备 Key）",
   "volc_ark": "火山方舟（豆包 API）",
   "amd": "AMD（末档）",
   "siliconflow": "硅基流动",
@@ -32,7 +32,7 @@
    "key_envs": ["AGNES_API_KEY", "AGNES_BACKUP_API_KEY", "AGNES_API_KEY2", "AGNES_API_KEY3", "AGNES_API_KEY4"],
    "context": 524288,
    "max_output": 65536,
-   "note": "主档。5账户轮转，各自响应池。天使用户价$0。max_output 65536（约6.5万），上下文512K。"
+   "note": "可选档，不是默认。需用户自备 Key；没有 Key 的新用户不应被静默带到这里。五账户轮转只对本机开发环境有意义。max_output 65536（约6.5万），上下文512K。"
   },
   "volc_ark": {
    "base_url": "https://ark.cn-beijing.volces.com/api/v3",
@@ -84,13 +84,13 @@
   }
  },
  "role_temperature": {"writer": 0.8, "qc": 0.2, "researcher": 0.3, "control": 0.2},
- "fallback_chain": ["agnes", "amd"],
- "fallback_chain_note": "交付默认 API 链 = Agnes → AMD，与 engine/api_client.py 的 default_tiers() 同源；WorkBuddy 是 dev-only（MOAN_ENABLE_WORKBUDDY=1 才进链），不在这里。",
+ "fallback_chain": [],
+ "fallback_chain_note": "交付默认不预置任何厂商模型。新用户必须先登录，再到「设置 → 模型分配」选择模型或添加自定义模型（BaseURL + API Key）；不把某个开发机才有的 Agnes Key 当默认。WorkBuddy 仍是 dev-only（MOAN_ENABLE_WORKBUDDY=1 才进链），不在这里。",
  "operating_mode": {
   "primary": "会话级（DSH 会话，人在电脑前时用，走 WorkBuddy 积分/模型）",
-  "fallback": "API 级（novel_engine，人不在电脑前时无人值守跑；Agnes 主档不够降 AMD）",
-  "handoff": "Agnes 额度不够 → 由会话级接手；两套共用同一书库文件为真源"
+  "fallback": "API 级（novel_engine，人不在电脑前时无人值守跑；用用户在设置里选定的 API 模型）",
+  "handoff": "用户选定模型额度不够 → 由会话级接手；两套共用同一书库文件为真源"
  },
  "amd_note": "AMD base=https://developer.amd.com.cn/radeon/api/v1；三模型 Qwen3-27B/Gemma-4-31B-IT/DeepSeek-V4-Flash-0731；偶发乱码，输出守卫命中自动重试。",
- "note": "默认 API 降级链 Agnes→AMD（用户2026-11-22定）。WorkBuddy 不在交付默认链：它是本机 DSH vault 明文 JWT 通道，仅 MOAN_ENABLE_WORKBUDDY=1 的本机开发/本人授权时启用（发布决策 C）。"
+ "note": "不预置默认厂商。用户没选模型时，应用应报「未配置模型」并引导到设置，而不是用开发机的 Agnes/AMD Key。WorkBuddy 不在交付默认链：它是本机 DSH vault 明文 JWT 通道，仅 MOAN_ENABLE_WORKBUDDY=1 的本机开发/本人授权时启用（发布决策 C）。"
 }

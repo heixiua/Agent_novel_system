@@ -171,6 +171,8 @@ export const api = {
       body: { name, genre, style, premise, target_words: targetWords },
     }),
   getBook: (id: string) => request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`),
+  patchBook: (id: string, patch: Partial<Pick<import("./types").Book, "name" | "genre" | "style" | "target_words" | "phase" | "flow">>) =>
+    request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`, { method: "PATCH", body: patch }),
   deleteBook: (id: string) =>
     request<{ ok: boolean; archived_to: string }>(`/books/${id}`, { method: "DELETE" }),
   listTrash: () =>

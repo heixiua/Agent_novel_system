@@ -627,9 +627,11 @@ async def outline_board(
         hi = max((a["end"] for a in arcs), default=0)
         # 找卷纲文件（单卷或合卷）
         vtxt = ""
+        vrel = ""
         for vf in vol_files:
             if re.search(rf"第\s*{vno}\s*卷", vf.name) or (vno >= 2 and "第2–6卷" in vf.name):
                 vt = vf.read_text(encoding="utf-8", errors="replace")
+                vrel = vf.relative_to(root / "outlines").as_posix()
                 if vno >= 2 and "第2–6卷" in vf.name:
                     # 合卷文件：截取本卷段（## 第N卷 到下一个 ## 第M卷）
                     sm = re.search(rf"^#+\s*第\s*{vno}\s*卷[^\n]*$([\s\S]*?)(?=^#+\s*第\s*\d+\s*卷|\Z)", vt, re.M)
@@ -662,6 +664,7 @@ async def outline_board(
             "summary": _first_para(vtxt, 160),
             "meta": {**meta, "cards": len(vcards)},
             "expand_content": re.sub(r"\s+", " ", vtxt).strip()[:1200],
+            "rel_path": vrel,
             "cards": [{k: c[k] for k in ("no", "title", "summary", "tags", "foreshadow_count", "rel_path")} for c in vcards],
         })
 

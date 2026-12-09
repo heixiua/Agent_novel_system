@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { IconCheck, IconChevronDown, IconDoc, IconInfo, IconList, IconMore } from "@/components/icons";
+import { IconCheck, IconChevronDown, IconInfo, IconMore } from "@/components/icons";
 import type { Asset } from "@/api/types";
 import { SearchEmpty } from "@/components/SearchEmpty";
 import { ASSET_KINDS, kindLabel } from "@/features/assets/assetTypes";
@@ -11,7 +11,7 @@ import { suspenseStatus } from "@/features/assets/status";
  *
  * 结构：
  *   筛选行：`设定 N · 角色 N · 悬念 N`（三个可切换 checked 按钮）
- *         + 右侧 `?` 资料区怎么用 / `☑` 多选模式 / `◫` 紧凑视图
+ *         + 右侧 `?` 资料区怎么用 / `☑` 多选模式
  *   按 9 大类分组折叠，每条 = 打开编辑 + `⋮` 更多操作
  *   组头 `⋮` = 在该类新建设定（后端不支持的类给出原因，不做死按钮）
  *
@@ -63,7 +63,6 @@ export function AssetsPanel({
   const [filter, setFilter] = useState<{ setting: boolean; character: boolean; suspense: boolean }>({
     setting: true, character: true, suspense: true,
   });
-  const [compact, setCompact] = useState(false);
   const [help, setHelp] = useState(false);
   const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -158,15 +157,6 @@ export function AssetsPanel({
           >
             <IconCheck size={14} />
           </button>
-          <button
-            className="tool-btn"
-            title="切换为紧凑视图"
-            data-on={compact}
-            onClick={() => setCompact((v) => !v)}
-            aria-label="紧凑视图"
-          >
-            <IconList size={14} />
-          </button>
         </div>
       </div>
 
@@ -257,7 +247,6 @@ export function AssetsPanel({
                       onMenu={(e) => openMenu(e, { type: "asset", asset: a })}
                       checked={picked.has(a.id)}
                       multi={multi}
-                      compact={compact}
                     />
                   ))}
                   {childLists.map((c) =>
@@ -276,7 +265,6 @@ export function AssetsPanel({
                             checked={picked.has(a.id)}
                             multi={multi}
                             indent
-                            compact={compact}
                           />
                         ))}
                       </div>
@@ -423,7 +411,6 @@ function AssetRow({
   checked,
   multi,
   indent,
-  compact,
 }: {
   asset: Asset;
   active: boolean;
@@ -432,7 +419,6 @@ function AssetRow({
   checked: boolean;
   multi: boolean;
   indent?: boolean;
-  compact?: boolean;
 }) {
   const status = asset.kind === "suspense" ? suspenseStatus(asset.summary) : "";
   return (
@@ -448,9 +434,7 @@ function AssetRow({
       )}
       <button
         onClick={onClick}
-        className={
-          "asset-row-main " + (compact ? "is-compact " : "") + (active ? "row-active" : "")
-        }
+        className={"asset-row-main " + (active ? "row-active" : "")}
       >
         <span className="asset-row-name">{asset.name}</span>
         {status ? (
@@ -468,18 +452,6 @@ function AssetRow({
       >
         <IconMore size={11} />
       </button>
-      {/* 只有角色行有「生成角色分享图」（旧稿 28×28）。我方没有图像生成能力：
-          按 DoD 做成 disabled + 明确理由，不做点了没反应的假按钮。 */}
-      {asset.kind === "character" && (
-        <button
-          className="tool-btn shrink-0 opacity-40"
-          title="生成角色分享图：当前未接入图像生成，接入后可按角色出分享图"
-          aria-label="生成角色分享图（暂未接入）"
-          disabled
-        >
-          <IconDoc size={11} />
-        </button>
-      )}
     </div>
   );
 }

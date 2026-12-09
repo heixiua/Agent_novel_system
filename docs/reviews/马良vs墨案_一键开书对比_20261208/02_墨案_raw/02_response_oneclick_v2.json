@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true,
+    "book": {
+      "id": "891d46c09ad04e938ca14a6371ad7264",
+      "slug": "对比_墨案_20261208",
+      "name": "_对比_墨案_20261208",
+      "genre": "历史+系统",
+      "style": "市井烟火·毒舌现实流",
+      "target_words": 300000,
+      "phase": "drafting",
+      "flow": "idle",
+      "content_root": "D:\\AI sandbox\\dsh-sandbox\\Replicate_anything\\temp\\20261208_对比测评\\moan_data\\f0c72838dd38422bad16016e7933ecd0\\对比_墨案_20261208",
+      "content_root_rel": "f0c72838dd38422bad16016e7933ecd0/对比_墨案_20261208",
+      "content_root_external": false,
+      "created_at": "2026-12-08T15:45:40.036359+00:00",
+      "updated_at": "2026-12-08T15:45:40.036362+00:00"
+    },
+    "task_id": "121d5f40ba26447b821cb2f789cbdb76",
+    "poll": "/api/tasks/121d5f40ba26447b821cb2f789cbdb76",
+    "note": "已入队：先生成世界观/口径表/第1章章纲卡，再写第1章并质检"
+  }
+}

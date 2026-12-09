@@ -504,10 +504,9 @@ def collect_from_canon(content_root: Path) -> list[dict]:
             "planned_recover_volume": it.get("planned_recover_volume") or 0,
         }
         content = it.get("content") or ""
+        # 简述只放“状态 + 内容”，类型/埋设/回收等结构化元数据不再重复塞进来，
+        # 避免出现“简述比详述还长”。
         bits = [foreshadow_status_text(meta)]
-        kind = flat(it.get("type") or it.get("kind"))
-        if kind:
-            bits.append("类型：" + kind)
         if content:
             bits.append(content)
         planted = meta["planted_chapter"]
@@ -561,6 +560,45 @@ def collect_from_canon(content_root: Path) -> list[dict]:
         txt = p.read_text(encoding="utf-8", errors="replace")
         for name, summary in _parse_canon_md(txt, kind):
             rows.append(_asset_row("", kind, f"{prefix}：{name}", f"canon/{md_name}", summary))
+
+    # ⑧ 故事线节点（2026-12-09 新增，对标马良 51 份节点）
+    #    落盘：canon/故事线/<线名>/NN-<标题>.md，frontmatter 有 line/title/planned_chapter/role。
+    #    每节点入一条 kind="storyline"，summary 带「作用 + 章号 + 读者在等什么」，
+    #    这样资产面板能直接看到节点，不用去翻文件。
+    story_dir = canon / "故事线"
+    if story_dir.is_dir():
+        for f in sorted(story_dir.rglob("*.md")):
+            if f.name.startswith("_"):
+                continue          # 总表不入库，只入节点
+            try:
+                txt = f.read_text(encoding="utf-8-sig", errors="replace")
+            except OSError:
+                continue
+            meta: dict[str, str] = {}
+            m = re.match(r"^---\s*\n(.*?)\n---\s*\n", txt, re.S)
+            if m:
+                for line in m.group(1).splitlines():
+                    if ":" in line:
+                        k, v = line.split(":", 1)
+                        meta[k.strip()] = v.strip()
+            title = meta.get("title") or f.stem
+            line_name = meta.get("line") or f.parent.name
+            chap = meta.get("planned_chapter") or ""
+            role = meta.get("role") or ""
+            waiting = ""
+            wm = re.search(r"##\s*读者此刻在等\s*\n+([^\n#]+)", txt)
+            if wm:
+                waiting = wm.group(1).strip()
+            bits = []
+            if role:
+                bits.append(f"作用：{role}")
+            if chap:
+                bits.append(f"第 {chap} 章")
+            if waiting:
+                bits.append(f"读者在等：{waiting}")
+            rel = str(f.relative_to(content_root)).replace("\\", "/")
+            rows.append(_asset_row("", "storyline", f"{line_name}｜{title}", rel,
+                                   "｜".join(bits)))
 
     # 同一角色可能同时出现在 characters.json（声纹/欲望）和 角色.md（人读设定）。
     # DB 键是 (kind, name)，但 角色.md 的名字带“角色：”前缀，会生成第二张卡

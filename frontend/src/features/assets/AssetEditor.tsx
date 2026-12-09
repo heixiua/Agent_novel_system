@@ -84,6 +84,8 @@ export function AssetEditor({
   const [readonlyNote, setReadonlyNote] = useState("");
   const [fullDetail, setFullDetail] = useState("");
   const [showFullDetail, setShowFullDetail] = useState(false);
+  // 共享分类 md（canon/设定.md / 角色.md / 伏笔.md）：正文可编辑，但只替换当前段/行
+  const [sharedMd, setSharedMd] = useState(false);
 
   // 拖动
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -121,6 +123,14 @@ export function AssetEditor({
     };
   }, []);
 
+  // 已有资产 → 先重置身份字段，再载入正文（避免切换卡片沿用上一张的标题）
+  useEffect(() => {
+    if (!asset) return;
+    setName(asset.name);
+    setKind(asset.kind);
+    setSummary(asset.summary);
+  }, [asset]);
+
   // 已有资产 → 载入全文
   useEffect(() => {
     if (!asset) return;
@@ -134,10 +144,15 @@ export function AssetEditor({
         const ro = (r as { readonly?: boolean }).readonly === true;
         const showFull = (r as { show_full_text?: boolean }).show_full_text === true;
         setReadonlyDetail(ro);
+        setSharedMd(showFull);
         setReadonlyNote((r as { note?: string }).note ?? "");
         setDetail(ro && !showFull ? "" : r.text);
         setFullDetail((r as { full_text?: string }).full_text ?? "");
         setShowFullDetail(false);
+        // 卡片切换时必须重置身份字段；否则会沿用上一张卡的名字（表现为
+        // 点“规则与代价”却显示“伏笔：F001”）。
+        setName(r.asset.name);
+        setKind(r.asset.kind);
         setSummary(r.asset.summary);
         setHidden(r.asset.hidden_from_ai);
         setRevealVol(r.asset.reveal_volume);
@@ -419,6 +434,8 @@ export function AssetEditor({
                 data-invalid={nameInvalid ? "true" : undefined}
                 aria-invalid={nameInvalid || undefined}
                 aria-describedby={err ? "asset-editor-err" : undefined}
+                disabled={!!asset && sharedMd}
+                title={sharedMd ? "共享 canon 卡名是定位键，不能在这里改名；需要改名请改源文件标题" : undefined}
               />
               <div className="flex items-center gap-2">
                 <button
@@ -480,26 +497,40 @@ export function AssetEditor({
                   )}
                 </div>
               ) : (
-                <textarea
-                  value={detail}
-                  onChange={(e) => setDetail(e.target.value)}
-                  placeholder="双击这里输入大段的设定背景故事、外貌描写、来历等内容..."
-                  className="asset-prose-input min-h-[160px] resize-y"
-                />
+                <>
+                  {sharedMd && readonlyNote && (
+                    <p className="mb-1 text-2xs leading-relaxed text-ink-3">{readonlyNote}</p>
+                  )}
+                  <textarea
+                    value={detail}
+                    onChange={(e) => setDetail(e.target.value)}
+                    placeholder="双击这里输入大段的设定背景故事、外貌描写、来历等内容..."
+                    className="asset-prose-input min-h-[160px] resize-y"
+                  />
+                </>
               )}
             </Section>
 
-            {/* 简述（我们的字段，保留） */}
+            {/* 简述：自有资产可写；共享 canon 卡自动从原文提取，只读展示，避免两份内容互相打架 */}
             <Section
-              title="简述"
+              title={sharedMd ? "简述（自动摘要）" : "简述"}
               meta={summary.trim() ? `${summary.trim().length} 字` : "未填写"}
             >
-              <input
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                placeholder="一句话概述（装配给 AI 用）"
-                className="asset-line-input"
-              />
+              {sharedMd ? (
+                <div className="asset-readonly">
+                  <p className="mb-1">不是另一份独立文案：从上面的「设定详述」自动提取，只读；改详述它就会跟着变。</p>
+                  <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed">
+                    {summary.trim() || "（空）"}
+                  </pre>
+                </div>
+              ) : (
+                <input
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  placeholder="一句话概述（装配给 AI 用）"
+                  className="asset-line-input"
+                />
+              )}
             </Section>
 
             {/* 核心属性（旧稿：+ 新增属性，可增删） */}

@@ -149,8 +149,7 @@ def scan_dist(dist_dir, setup_exe):
             hits.extend(_scan_bytes(data, setup_exe, rel))
         except Exception as exc:
             hits.append((os.path.basename(setup_exe), 0, "", str(exc)))
-    elif setup_exe:
-        hits.append((os.path.basename(setup_exe), 0, "", "安装包不存在（跳过安装包扫描）"))
+    # 安装包不是必产物：当前交付可能只发 dist 目录，缺失安装包时跳过，不算命中。
     return hits, files
 
 

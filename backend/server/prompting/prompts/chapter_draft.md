@@ -1,8 +1,8 @@
 ---
 id: chapter_draft
-version: 2
+version: 5
 role: writer
-vars: outline_card, prev_state, voices, style, foreshadow, hard_rules, instruction
+vars: outline_card, worldview, master_outline, prev_state, volume_outline, volume_arc, story_nodes, prev_prose, voices, style, style_paradigm, foreshadow, suspense_map, clock, hard_rules, instruction
 ---
 
 你在写一部中文长篇小说的**一章正文**。下面是本章的全部写手指令与素材。
@@ -10,8 +10,34 @@ vars: outline_card, prev_state, voices, style, foreshadow, hard_rules, instructi
 ## 一、章纲卡（本章必须照着写的指令）
 {{outline_card}}
 
+## 一·五、世界观（这个世界怎么运作，必须一致，不许自相矛盾）
+{{worldview}}
+
+## 一·六、总纲（书级卖点、冲突引擎、主角弧、卷级走向）
+{{master_outline}}
+
 ## 二、上一章状态（衔接用）
 {{prev_state}}
+
+## 二·二、前文样本量化（你自己写出来的手感，新章要贴着这个区间）
+{{prev_prose}}
+
+> 第 1 章没有前文时这里是「（无）」，从第 2 章起生效。
+> **偏离这个区间太多，读者会觉得换了个人在写。**
+
+## 二·五、卷纲（这一卷要完成什么、对手抬到哪一层、阶段目标）
+{{volume_outline}}
+
+## 二·六、卷弧（这一卷的逐情节拍、关键转折、当前处于哪一拍）
+{{volume_arc}}
+
+## 二·七、故事线节点（本章前后各 2 章）
+{{story_nodes}}
+
+> 看两栏就够：**「选择与代价」**（这一章主角要付出什么具体代价）和
+> **「读者看到的那一场」**（读者眼睛要看到的具体动作与物件）。
+> 如果本章对应某个节点，它的 `role` 告诉你这一章是预告、铺垫、小兑现还是大兑现——
+> **大兑现章要给足，预告章不许提前兑现。**
 
 ## 三、出场人物声纹（每个角色说话的规矩，违反即串味）
 {{voices}}
@@ -19,8 +45,21 @@ vars: outline_card, prev_state, voices, style, foreshadow, hard_rules, instructi
 ## 四、文风指纹（要贴住的笔法）
 {{style}}
 
-## 五、本章要处理的伏笔
+## 四·五、风格范式与正面样本（要写成什么样——这是文风的准绳，优先于文风指纹）
+{{style_paradigm}}
+
+## 五、本章要处理的伏笔（埋/用/收的当前进度）
 {{foreshadow}}
+
+## 五·二、信息悬念地图（读者的钟 / 必须扣留 / 本章相关信息行）
+{{suspense_map}}
+
+> 两条铁律：
+> 1. **「必须扣留」里的信息，本章一个字都不许提**——包括不许让角色猜到、不许用旁白暗示。
+> 2. **「读者的钟」要求读者能回答的那个数**，本章必须能答出来（例：还剩几个日头）。
+
+## 五·五、时间线与信息差（读者手里的钟、哪条信息已公开/仍须扣留）
+{{clock}}
 
 ## 六、硬约束（口径表，违反即退）
 {{hard_rules}}
@@ -46,3 +85,4 @@ vars: outline_card, prev_state, voices, style, foreshadow, hard_rules, instructi
 3. 严格遵守上面每一条硬约束与声纹规则
 4. 场景拍要按顺序推进，不要跳拍、不要加拍
 5. 不要出现"（本章完）""未完待续"之类的话
+

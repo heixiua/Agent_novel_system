@@ -38,6 +38,8 @@ type CustomModel = {
 const PRESETS: { id: string; label: string; provider: string; model: string; base_url: string; hint: string }[] = [
   { id: "openai", label: "OpenAI 兼容", provider: "openai", model: "gpt-4o-mini", base_url: "https://api.openai.com/v1", hint: "任何兼容 /v1/chat/completions 的网关都行" },
   { id: "deepseek", label: "DeepSeek", provider: "deepseek", model: "deepseek-chat", base_url: "https://api.deepseek.com/v1", hint: "国内直连，价格低" },
+  { id: "volcengine", label: "火山方舟", provider: "volcengine", model: "deepseek-v4-1-flash-261017", base_url: "https://ark.cn-beijing.volces.com/api/v3", hint: "国内直连；DeepSeek 快且中文稳，需方舟 Key" },
+  { id: "nvidia", label: "NVIDIA NIM", provider: "nvidia", model: "nvidia/nemotron-3.5-lightning-30b-a3b", base_url: "https://integrate.api.nvidia.com/v1", hint: "OpenAI 兼容；需自备 NVIDIA API Key" },
   { id: "ollama", label: "本地 Ollama", provider: "ollama", model: "qwen3:8b", base_url: "http://127.0.0.1:11434/v1", hint: "本机跑，不要 Key，先 ollama serve" },
 ];
 
@@ -346,7 +348,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     aria-label={`${label} 使用的模型`}
                     className="min-w-0"
                   >
-                    <option value="">默认（降级链首档）</option>
+                    <option value="">未选择（生成前必须配置）</option>
                     {(catalog.groups?.length
                       ? catalog.groups
                       : [{ id: "all", label: "全部模型", models: catalog.models }]
@@ -371,7 +373,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               );
             })}
             <div className="mt-2 text-2xs text-ink-3">
-              降级链：{(catalog.fallback_chain_labels?.length ? catalog.fallback_chain_labels : catalog.fallback_chain).join(" → ") || "未配置"}
+              {catalog.fallback_chain_labels?.length || catalog.fallback_chain?.length
+                ? `内置降级链：${(catalog.fallback_chain_labels?.length ? catalog.fallback_chain_labels : catalog.fallback_chain).join(" → ")}`
+                : "不预置厂商：每个角色都要选自己的模型，未选时不会偷偷调用任何 Key。"}
             </div>
 
             {/* 自定义模型（上线必备：用户自己加供应商/模型） */}

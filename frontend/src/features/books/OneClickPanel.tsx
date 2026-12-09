@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { EscToClose } from "@/components/ui/EscToClose";
 import { IconClose } from "@/components/icons";
+import { STYLE_PRESETS } from "./stylePresets";
 
 type TaskInfo = {
   id: string;
@@ -181,7 +182,7 @@ export function OneClickPanel({
               />
             </label>
             <label className="field-label" htmlFor="oc-style">
-              风格（可选）
+              风格（可选，也可点下方模板）
               <input
                 id="oc-style"
                 value={style}
@@ -193,6 +194,28 @@ export function OneClickPanel({
             </label>
           </div>
 
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {STYLE_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={busy || done}
+                onClick={() => setStyle(p.name)}
+                title={p.summary}
+                className={`rounded-full border px-2.5 py-1 text-2xs transition-colors disabled:opacity-50 ${
+                  style === p.name
+                    ? "border-accent bg-accent/10 text-accent"
+                    : "border-line bg-paper-2 text-ink-2 hover:border-ink-3"
+                }`}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-2xs leading-relaxed text-ink-3">
+            内置 8 套写法模板；不选则按题材走默认“番茄爽文·打脸升级流”。模板会写成 bible/风格范式.md，逐条注入正文生成。
+          </p>
+
           <label className="field-label mt-4" htmlFor="oc-premise">
             一句话设定 / 你想要的画面
           </label>
@@ -201,12 +224,12 @@ export function OneClickPanel({
             value={premise}
             disabled={busy || done}
             onChange={(e) => setPremise(e.target.value)}
-            placeholder="例如：一个能看见别人死法的抄书吏，被迫替一桩必死的案子抄供词。"
+            placeholder="例如：修真界万物头顶都有口碑金纹；见习评鉴师给第一丹阁打出一星，被少东家抬棺堵门，逼他三日内当众复评。"
             rows={3}
             className="w-full resize-y"
           />
           <p className="mt-1 text-2xs leading-relaxed text-ink-3">
-            这句话只定方向，不会原样写进正文；越具体，第 1 章越不容易空转。
+            只定世界钩子 + 主角 + 核心冲突，30–80 字即可；不要把整章剧情或禁止项塞进来。这句话不会原样写进正文。
           </p>
 
           <label className="field-label mt-4" htmlFor="oc-target">
@@ -218,7 +241,7 @@ export function OneClickPanel({
             disabled={busy || done}
             inputMode="numeric"
             onChange={(e) => setTarget(e.target.value)}
-            placeholder="如 200000，留空表示不设"
+            placeholder="如 300000（第一本建议 30 万）"
             className="w-full"
           />
 

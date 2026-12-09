@@ -15,6 +15,11 @@ from pathlib import Path
 
 FROZEN = getattr(sys, "frozen", False)
 MEIPASS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# 源码模式：不打包，直接跑项目里的 backend + frontend/dist；打包模式仍从 _MEIPASS 读。
+APP_ROOT = MEIPASS if FROZEN else PROJECT_ROOT
+if not FROZEN:
+    sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
 # 第七轮 O2：显式 DATA_DIR 优先（自动化/测试/多实例隔离要用）；
 # 没有显式值时仍落默认 LOCALAPPDATA/MoAn。旧版无条件覆盖，安装版
@@ -33,14 +38,14 @@ if FROZEN:
     _log = open(DATA_DIR / "shell.log", "a", encoding="utf-8", buffering=1)
     sys.stdout = _log
     sys.stderr = _log
-CONFIG_SRC = MEIPASS / "engine" / "config"
-FRONTEND_DIST = MEIPASS / "frontend" / "dist"
+CONFIG_SRC = APP_ROOT / "engine" / "config"
+FRONTEND_DIST = APP_ROOT / "frontend" / "dist"
 
 # 环境变量覆盖：让 lib/config.py 的所有路径都指向打包内/用户目录
 os.environ["DATA_DIR"] = str(DATA_DIR)
 os.environ["MOAN_DATA_DIR_SOURCE"] = DATA_DIR_SOURCE
-os.environ["NOVEL_ENGINE_DIR"] = str(MEIPASS / "engine")
-os.environ["NOVEL_CONFIG_DIR"] = str(MEIPASS / "engine" / "config")
+os.environ["NOVEL_ENGINE_DIR"] = str(APP_ROOT / "engine")
+os.environ["NOVEL_CONFIG_DIR"] = str(APP_ROOT / "engine" / "config")
 # 打包版默认启用 AI 通道（四家网页版反代）；用户在「设置 → AI 通道」里能看到并登录
 os.environ.setdefault("NOVEL_WEB_GATEWAY", "1")
 # 打包版默认关 debug：否则 SQLAlchemy/aiosqlite 的 DEBUG 会把 shell.log 刷到几十 MB

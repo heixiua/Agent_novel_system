@@ -4,7 +4,9 @@ import { api } from "@/api/client";
 import type { Book, User } from "@/api/types";
 import { ImportPanel } from "@/features/books/ImportPanel";
 import { OneClickPanel } from "@/features/books/OneClickPanel";
-import { IconClose, IconPlus, IconTrash } from "@/components/icons";
+import { STYLE_PRESETS } from "@/features/books/stylePresets";
+import { SettingsPanel } from "@/features/workspace/SettingsPanel";
+import { IconClose, IconGear, IconPlus, IconTrash } from "@/components/icons";
 
 type TrashItem = { slug: string; name: string; genre: string; deleted_at: string | null; bytes: number };
 
@@ -56,6 +58,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
   const [trashOpen, setTrashOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [oneClickOpen, setOneClickOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [busy, setBusy] = useState("");
 
@@ -178,6 +181,14 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
           </div>
           <nav className="flex items-center gap-1.5">
             <button
+              onClick={() => setSettingsOpen(true)}
+              className="btn-ghost"
+              title="配置模型与写作参数（新用户先在这里添加 API）"
+            >
+              <IconGear size={15} />
+              设置
+            </button>
+            <button
               onClick={() => {
                 setTrashOpen((v) => !v);
                 if (!trashOpen) void loadTrash();
@@ -249,6 +260,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             <p className="empty-kicker">空书库</p>
             <p className="mt-2 font-serif text-xl text-ink">还没有书。第一本从一个名字开始。</p>
             <p className="mt-2 max-w-[36em] text-sm leading-relaxed text-ink-3">
+              第一次用，先点右上角「设置」选模型或填自己的 API Key；配好再开书。
               建好后会得到 chapters / outlines / canon 三个目录：正文、章纲、设定各归各的，
               全部是可读可改的 Markdown 文件。
             </p>
@@ -433,7 +445,7 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
               />
 
               <label className="field-label mt-4" htmlFor="bstyle">
-                风格（可选）
+                风格（可选，也可点下方模板）
               </label>
               <input
                 id="bstyle"
@@ -442,6 +454,23 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
                 placeholder="如 冷峻悬疑 / 轻松日常 / 厚重史诗"
                 className="w-full"
               />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {STYLE_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setStyle(p.name)}
+                    title={p.summary}
+                    className={`rounded-full border px-2.5 py-1 text-2xs transition-colors ${
+                      style === p.name
+                        ? "border-accent bg-accent/10 text-accent"
+                        : "border-line bg-paper-2 text-ink-2 hover:border-ink-3"
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
 
               <label className="field-label mt-4" htmlFor="btarget">
                 目标总字数（可选）
@@ -451,11 +480,11 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
                 value={targetWords}
                 inputMode="numeric"
                 onChange={(e) => setTargetWords(e.target.value)}
-                placeholder="如 200000，留空表示不设"
+                placeholder="如 300000（第一本建议 30 万）"
                 className="w-full"
               />
               <p className="mt-3 text-2xs leading-relaxed text-ink-3">
-                题材只影响默认标签与提示词，不限制写法。之后可以在设置里改。
+                题材只影响默认标签与提示词，不限制写法。风格模板会写成 bible/风格范式.md，逐条注入正文生成。
               </p>
             </div>
 
@@ -487,6 +516,8 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
           onCreated={(bookId) => navigate(`/books/${bookId}`)}
         />
       )}
+
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }
