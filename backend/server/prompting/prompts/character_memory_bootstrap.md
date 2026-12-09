@@ -2,7 +2,7 @@
 id: character_memory_bootstrap
 version: 1
 role: writer
-vars: chapter, chapter_text, chapter_card, characters, state
+vars: chapter, chapter_text, chapter_card, characters, state, forbidden
 ---
 
 你是角色记忆整理员。只做一件事：从**已定稿章节正文**和章纲卡里，按角色提取“这个角色自己记得什么”。
@@ -22,14 +22,18 @@ vars: chapter, chapter_text, chapter_card, characters, state
 ## 五、作者档案里的本章状态（只作参考，不是角色已知）
 {{state}}
 
+## 五·一、本章必须扣留（这些事不许进任何角色的记忆，尤其不许写成 secret）
+{{forbidden}}
+
 ## 六、提取规则
 - **只提取正文里明确发生、且该角色能感知到的事**；不要从作者档案推演，不要补写。
 - `knows`: 这个角色在本章确认/学会的事实（不是作者知道、但他没看见的事）。
 - `saw`: 他亲眼看见的别人动作/场面；只写动作，不写别人心理。
 - `heard`: 他亲耳听见的台词；保留说话人。
 - `told_by`: 别人明确对他说的话；保留说话人。
-- `secret`: 只有他自己知道、别人不知道的秘密；不要把别人的秘密写给他，也不要写“读者知道但角色不知道”的事。
+- `secret`: **bootstrap 阶段一律输出空数组**。秘密只能从已采纳的私密事件/`private_notes` 写回，不能从作者卡片的 `want_deep`、章纲伏笔或“必须扣留”里造。
 - `unresolved`: 他自己心里还没有答案的问题/承诺/债务，最多 5 条。
+- **“必须扣留”里的任何事，不许写进 knows/saw/heard/told_by/secret/unresolved 任何一个字段**；角色在正文里没看见、没听见，就不许记。
 - 每个字段最多 8 条；每条用第一人称短句（“我知道……”“我看见……”），不要写成长段摘要。
 - 不许写上帝视角，不许写“他不知道”“她心里想”。
 - **朱字这条核心设定**：只有真正看见朱字的人能写进 `knows/saw`；旁人只能写“看见白纸/听见周砚说纸上有字”，不能替他们知道朱字。
@@ -43,7 +47,7 @@ vars: chapter, chapter_text, chapter_card, characters, state
       "saw": ["我看见……"],
       "heard": ["某人说……"],
       "told_by": ["某人对我……"],
-      "secret": ["只有我知道……"],
+      "secret": [],
       "unresolved": ["我还没弄清……"]
     }
   }

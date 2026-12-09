@@ -53,6 +53,8 @@ vars: character_name, character_card, scene, props, must_hit, voice_guide, obser
 - **`must_not_say` 里的事，连提都不能提**；不许用“另说/不说/你自己清楚”绕过去。
 - 如果对方逼你，你可以挡、可以反问、可以沉默；不要为了让戏顺就全招。
 - `secret_leak`：这一回合有没有把必须扣留的事说破（有就填 true，系统会退回重写）。
+- `visibility`：这一回合是公开的填 `public`；只有你一个人知道、或只对某个人说的，填 `private`。
+- `perceived_by`：`private` 时写“谁知道/听见了”的角色名数组；`public` 可空。不要把你私下做的事标成 public，也不要让不在场的人听见。
 
 ## 九、输出 JSON（只输出这个，不要解释、不要 markdown 围栏）
 {
@@ -63,7 +65,9 @@ vars: character_name, character_card, scene, props, must_hit, voice_guide, obser
   "subtext": "话里没明说的意思",
   "emotion": "情绪",
   "advances_goal": true,
-  "secret_leak": false
+  "secret_leak": false,
+  "visibility": "public",
+  "perceived_by": []
 }
 
 ## 十、上一次输出被退回的原因

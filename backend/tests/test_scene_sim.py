@@ -157,8 +157,10 @@ def test_bootstrap_character_memory_from_canonical_chapter(tmp_path: Path):
     (root / "canon").mkdir(parents=True)
     (root / "chapters").mkdir()
     (root / "outlines" / "02_章纲卡").mkdir(parents=True)
+    chars = _chars()
+    chars["甲"]["want_deep"] = "只有我知道账是假的"
     (root / "canon" / "characters.json").write_text(
-        json.dumps({"characters": list(_chars().values())}, ensure_ascii=False),
+        json.dumps({"characters": list(chars.values())}, ensure_ascii=False),
         encoding="utf-8",
     )
     (root / "chapters" / "第01章.md").write_text(
@@ -169,7 +171,9 @@ def test_bootstrap_character_memory_from_canonical_chapter(tmp_path: Path):
     )
 
     def fake_chat(role, messages, **kw):
-        assert "角色记忆整理员" in messages[-1]["content"]
+        prompt = messages[-1]["content"]
+        assert "角色记忆整理员" in prompt
+        assert "只有我知道账是假的" not in prompt
         return {"ok": True, "text": json.dumps({"characters": {
             "甲": {"knows": ["我知道账在手里"], "saw": ["我看见乙推账"],
                     "heard": ["乙说：你拿着"], "told_by": ["乙对我说：你拿着"],
@@ -182,7 +186,8 @@ def test_bootstrap_character_memory_from_canonical_chapter(tmp_path: Path):
     assert out["ok"] is True
     a = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
     assert a["source"] == "chapters/第01章.md"
-    assert a["chapters"][0]["secret"] == ["只有我知道账在袖子里"]
+    # bootstrap 不许把作者档案里的秘密写成角色 secret；secret 只从私密事件写回。
+    assert a["chapters"][0]["secret"] == []
     assert a["chapters"][0]["knows"] == ["我知道账在手里"]
 
 

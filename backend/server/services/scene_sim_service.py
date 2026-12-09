@@ -259,6 +259,37 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
     return {"ok": True, "characters": len(by_char), "paths": paths}
 
 
+def _public_characters_block(chars: dict[str, dict[str, Any]]) -> str:
+    """只给 bootstrap 的公开角色卡：不要 want_deep / believes_wrong / tension。"""
+    rows = []
+    for name, c in chars.items():
+        rows.append({
+            "name": name,
+            "role": c.get("role"),
+            "description": c.get("description"),
+            "voice": c.get("voice"),
+            "syntax_ban": c.get("syntax_ban"),
+        })
+    return json.dumps(rows, ensure_ascii=False, indent=2)
+
+
+def _strip_withheld(card: str) -> str:
+    """bootstrap 只喂可公开内容；含“必须扣留”的行整行剔除。"""
+    return "\n".join(
+        line for line in card.splitlines()
+        if "必须扣留" not in line
+    )
+
+
+def _withheld_text(card: str) -> str:
+    lines = [
+        line.strip("- ").strip()
+        for line in card.splitlines()
+        if "必须扣留" in line
+    ]
+    return "\n".join(lines) or "（章纲卡未标必须扣留）"
+
+
 def bootstrap_character_memory(
     root: Path,
     chapter: int = 1,
@@ -289,9 +320,10 @@ def bootstrap_character_memory(
     prompt = get_prompt("character_memory_bootstrap").render(
         chapter=str(chapter),
         chapter_text=text,
-        chapter_card=card,
-        characters=_characters_block(chars),
+        chapter_card=_strip_withheld(card),
+        characters=_public_characters_block(chars),
         state=json.dumps(state_rows, ensure_ascii=False, indent=2),
+        forbidden=_withheld_text(card),
     )
     chat_fn = chat_fn or llm_service._chat
     r = chat_fn("writer", [{"role": "user", "content": prompt}],
@@ -313,7 +345,8 @@ def bootstrap_character_memory(
             "saw": _as_list(row.get("saw"), 8),
             "heard": _as_list(row.get("heard"), 8),
             "told_by": _as_list(row.get("told_by"), 8),
-            "secret": _as_list(row.get("secret"), 8),
+            # bootstrap 不从作者档案/章纲造秘密；秘密只能由私密事件/private_notes 写回。
+            "secret": [],
             "unresolved": _as_list(row.get("unresolved"), 5),
         }
         paths.append(_save_memory_chapter(
