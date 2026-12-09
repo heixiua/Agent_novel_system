@@ -195,6 +195,7 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
             "max_turns": max_turns,
             "props": _as_list(s.get("props")),
             "must_hit": _as_list(s.get("must_hit")),
+            "must_not_say": _as_list(s.get("must_not_say")),
             "private_notes": private,
         })
 
@@ -207,7 +208,63 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
     }
 
 
-def _plan_prompt(ctx: dict[str, Any], chapter: int, chars: dict[str, dict[str, Any]], instruction: str) -> str:
+def _hanzi_count(text: str) -> int:
+    return len(re.findall(r"[\u4e00-\u9fff]", text or ""))
+
+
+def _dialogue_hanzi(text: str) -> int:
+    """只统计中文引号内的汉字，用来守对白下限。"""
+    total = 0
+    for m in re.finditer(r"[“「]([^”」]*)[”」]", text or ""):
+        total += _hanzi_count(m.group(1))
+    return total
+
+
+def _compress_if_over(
+    text: str,
+    chapter: int,
+    model: str,
+    chat_fn: ChatFn,
+    cancel_check: Callable[[], bool] | None,
+) -> str:
+    """超过 2800 汉字时做一次压缩；只接受落在 2200–2800 的结果。"""
+    if _hanzi_count(text) <= 2800:
+        return text
+    try:
+        prompt = get_prompt("scene_compress").render(
+            text=text,
+            chapter_number=str(chapter),
+        )
+        r = chat_fn(
+            "writer", [{"role": "user", "content": prompt}],
+            max_tokens=16000, timeout=360, model=model,
+            cancel_check=cancel_check,
+        )
+        if r.get("cancelled"):
+            raise SceneSimCancelled("用户取消（压缩正文）")
+        if r.get("ok"):
+            out = llm_service.strip_code_fence((r.get("text") or "").strip())
+            n = _hanzi_count(out)
+            before_dialogue = _dialogue_hanzi(text)
+            after_dialogue = _dialogue_hanzi(out)
+            # 压缩只能砍旁白，不能拿对白换字数；对白掉超过 8% 或跌破 900 就拒收。
+            dialogue_ok = after_dialogue >= max(900, int(before_dialogue * 0.92))
+            if out and 2200 <= n <= 2800 and dialogue_ok:
+                return out
+    except SceneSimCancelled:
+        raise
+    except Exception:
+        # 压缩失败不阻断主链路；原稿交回质检，由机检报超字。
+        pass
+    return text
+
+
+def _plan_prompt(
+    ctx: dict[str, Any],
+    chapter: int,
+    chars: dict[str, dict[str, Any]],
+    instruction: str,
+) -> str:
     card = _pick(ctx, "章纲卡")
     return get_prompt("scene_plan").render(
         chapter_card=card,
@@ -367,8 +424,8 @@ def _voice_guide(card: dict[str, Any]) -> str:
     m = re.search(r"句长中位\s*(\d+)\s*[–\-~至]\s*(\d+)\s*字", voice)
     if m:
         lo, hi = m.group(1), m.group(2)
-        return f"1–3 句，合计 20–50 字；长短句混用。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字。"
-    return "1–3 句，合计 20–50 字；长短句混用，像人说话，不要每句都一个长度。"
+        return f"2–3 句，合计 30–60 字；至少两句完整话，长短句混用，不要只丢一句电报。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字。"
+    return "2–3 句，合计 30–60 字；至少两句完整话，长短句混用，像人说话，不要只丢一句电报。"
 
 
 def validate_turn_voice(
@@ -439,8 +496,8 @@ def _observation_text(state: SceneState, actor: str) -> str:
     ]
     if obs["private_notes"]:
         lines.append(f"只有你知道：{obs['private_notes']}")
-    if obs["public_facts"]:
-        lines.append("公开事实：" + "；".join(obs["public_facts"]))
+    # 注意：obs["public_facts"] 是给读者/Composer 的信息，不是角色已知信息。
+    # 角色只能知道自己看到的、听到的、卡里写死的，否则会把“朱字只有周砚看得见”当众说破。
     lines.append("你刚才看到/听到：")
     if not obs["events"]:
         lines.append("（本场还没发生事情）")
@@ -634,6 +691,7 @@ def compose_chapter(
         pov=plan.get("pov") or "周砚",
         must_not_say="；".join(plan.get("must_not_say") or []) or "（无）",
         public_facts="；".join(plan.get("public_facts") or []) or "（无）",
+        clock=_pick(ctx, "时间线"),
         chapter_number=str(chapter),
         instruction=instruction or "（无额外要求）",
     )
@@ -649,6 +707,7 @@ def compose_chapter(
     text = llm_service.strip_code_fence((r.get("text") or "").strip())
     if not text:
         raise SceneSimError("合成正文返回空文本")
+    text = _compress_if_over(text, chapter, model, chat_fn, cancel_check)
     return {
         "ok": True,
         "text": text,
@@ -729,6 +788,12 @@ def run_scene_sim(
             )
             source = "llm"
         plan = _normalize_plan(plan, chars, chapter)
+        # 全局扣留项必须下发到每一场；否则角色 agent 只看到本场空数组，
+        # 会在对白里把“抚恤/病故/赵包头”这类后文信息提前说破。
+        global_must = list(plan.get("must_not_say") or [])
+        for scene in plan["scenes"]:
+            merged = list(dict.fromkeys(global_must + list(scene.get("must_not_say") or [])))
+            scene["must_not_say"] = merged
         if save:
             _write_json_verified(plan_path, {**plan, "source": source,
                                               "created_at": datetime.now().isoformat()})

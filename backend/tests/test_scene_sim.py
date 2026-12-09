@@ -93,6 +93,13 @@ def test_voice_check_allows_multi_sentence_turn_but_rejects_long_sentence():
     )
 
 
+def test_hanzi_count_only_counts_chinese():
+    from server.services import scene_sim_service as S
+
+    assert S._hanzi_count("甲a乙，丙！") == 3
+    assert S._dialogue_hanzi("甲说：“乙丙。”丁说：“戊。”") == 3
+
+
 def test_plan_rejects_unknown_cast():
     from server.services import scene_sim_service as S
 
