@@ -23,7 +23,11 @@ def chapter_card_rel(chapter: int) -> str:
 
 def has_chapter_card(root: Path | str, chapter: int) -> bool:
     p = Path(root) / chapter_card_rel(chapter)
-    return p.is_file() and p.stat().st_size > 20
+    if not p.is_file() or p.stat().st_size <= 20:
+        return False
+    # STALE 卡是“占位但不可用”，必须让 ensure 重新生成，不能当已有卡直接早退。
+    head = p.read_text(encoding="utf-8", errors="replace")[:1200]
+    return "STALE-DO-NOT-USE" not in head
 
 
 def _read(path: Path, limit: int = 0) -> str:

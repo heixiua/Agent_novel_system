@@ -200,6 +200,15 @@ def test_card_beats_sidecar_is_required_and_overlap_is_rejected(tmp_path: Path):
     assert "重叠" in bad["error"]
 
 
+def test_stale_chapter_card_is_not_a_valid_card(tmp_path: Path):
+    from server.services.chapter_card_service import has_chapter_card
+
+    card = tmp_path / "outlines" / "02_章纲卡" / "第03章.md"
+    card.parent.mkdir(parents=True)
+    card.write_text("> STALE-DO-NOT-USE（旧卡作废）\n\n# 章纲卡 · 第3章《旧卡》\n", encoding="utf-8")
+    assert has_chapter_card(tmp_path, 3) is False
+
+
 def test_read_volume_prefers_volume_and_arc(tmp_path: Path):
     from server.services.chapter_card_service import _read_volume
 

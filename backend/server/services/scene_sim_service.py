@@ -740,6 +740,28 @@ def validate_turn_voice(
     return errors
 
 
+def _norm_scan(text: str) -> str:
+    return re.sub(r"[^\u4e00-\u9fff0-9]", "", str(text or ""))
+
+
+def must_not_say_hits(text: str, items: list[str]) -> list[str]:
+    """确定性命中：把 must_not_say 原文（含引号里的短词）逐条扫台词/动作。"""
+    body = _norm_scan(text)
+    if not body:
+        return []
+    hits: list[str] = []
+    for raw_item in items or []:
+        item = str(raw_item or "")
+        candidates = [item]
+        candidates.extend(re.findall(r"[「“]([^」”]{4,})[」”]", item))
+        for cand in candidates:
+            needle = _norm_scan(cand)
+            if len(needle) >= 5 and needle in body:
+                hits.append(item)
+                break
+    return hits
+
+
 def _normalize_turn(raw: Any, actor: str, present: list[str]) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SceneSimError("角色回合不是 JSON 对象")
@@ -869,6 +891,12 @@ def generate_turn(
             continue
         if turn["secret_leak"]:
             last_error = "这一回合把必须扣留的事说破了；重写，不要说出来"
+            correction = last_error
+            continue
+        hits = must_not_say_hits(turn["line"] + "\n" + turn["action"], scene.get("must_not_say") or [])
+        if hits:
+            # 不靠模型自报 secret_leak：命中 must_not_say 原文就重写。
+            last_error = f"这一回合命中必须扣留项：{hits[:2]}；重写，不要说出来"
             correction = last_error
             continue
         errors = validate_turn_voice(actor, turn["line"], state.characters, scene["present"])

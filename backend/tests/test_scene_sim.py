@@ -403,6 +403,15 @@ def test_run_scene_sim_persists_and_composes(tmp_path: Path):
     assert events["scenes"][0]["events"][0]["line"] == "嗯。"
 
 
+def test_must_not_say_hits_exact_phrase_and_quoted_term():
+    from server.services.scene_sim_service import must_not_say_hits
+
+    items = ["朱字差评的来处与书写机制", "“赵包头的分账”不许提"]
+    assert must_not_say_hits("朱字差评的来处与书写机制", items)
+    assert must_not_say_hits("他提了一句赵包头的分账", items)
+    assert must_not_say_hits("朱字只有你能看见，旁人看是空白", items) == []
+
+
 def test_scene_plan_is_invalidated_when_card_changes(tmp_path: Path):
     from server.services import scene_sim_service as S
 
