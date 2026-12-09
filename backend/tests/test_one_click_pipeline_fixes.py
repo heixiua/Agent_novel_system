@@ -109,6 +109,97 @@ def test_write_card_later_chapter_uses_sidecar_not_five_stage(tmp_path: Path):
     assert "canon/章纲追加伏笔.md" in files
 
 
+def test_previous_state_carries_last_body_and_hook(tmp_path: Path):
+    from server.services.chapter_card_service import _previous_state
+
+    root = tmp_path
+    (root / "chapters").mkdir(parents=True)
+    (root / "outlines" / "02_章纲卡").mkdir(parents=True)
+    (root / "canon").mkdir()
+    body = "周砚把陈七茶摊的薄纸折了，塞进袖口。手背第二道暗记还发烫。"
+    (root / "chapters" / "第01章.md").write_text(body, encoding="utf-8")
+    (root / "outlines" / "02_章纲卡" / "第01章.md").write_text(
+        "# 章纲卡 · 第01章\n\n## 五、章末钩子\n\n陈七茶摊的差评限三日，周砚手背刚多一道暗记。\n",
+        encoding="utf-8",
+    )
+    (root / "canon" / "chapter_continuity.json").write_text(
+        json.dumps({"chapters": {"1": {"summary": "周砚接了陈七差评"}}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    text = _previous_state(root, 2)
+    assert "陈七茶摊" in text
+    assert "第二道暗记" in text
+
+
+def test_beat_plan_uses_chapter_one_and_requires_bridge_for_chapter_two(tmp_path: Path):
+    from server.services import chapter_card_service as S
+
+    root = tmp_path
+    (root / "outlines" / "01_大纲与规划").mkdir(parents=True)
+    (root / "outlines" / "02_章纲卡").mkdir(parents=True)
+    (root / "outlines" / "01_大纲与规划" / "卷弧_第1卷.md").write_text(
+        "# 第 1 卷卷弧\n\n"
+        "### 弧1：薄纸（第1–2章）\n"
+        "- 弧内节拍：夹出薄纸；试旁人眼。\n",
+        encoding="utf-8",
+    )
+
+    plan = S.build_beat_plan(root)
+    arc = plan["arcs"][0]
+    assert arc["used_by"] == {}
+    first = S.get_chapter_beats(root, 1)
+    assert first["ok"] is True
+    assert [b["id"] for b in first["beats"]] == ["A1-B1", "A1-B2"]
+
+    (root / "outlines" / "02_章纲卡" / "第01章.md").write_text(
+        "# 章纲卡 · 第01章\n\n## 三、场景拍\n\n夹纸；试纸。", encoding="utf-8",
+    )
+    plan = S.build_beat_plan(root)
+    assert plan["arcs"][0]["used_by"]["1"] == ["A1-B1", "A1-B2"]
+
+    no_bridge = S.get_chapter_beats(root, 2)
+    assert no_bridge["ok"] is False
+    assert "bridge_beats" in no_bridge["error"]
+
+    plan["bridge_beats"] = {
+        "2": [{"id": "B2-1", "text": "周砚把朱字描到空白纸上，旁人仍看空白"}],
+    }
+    S._write_json_verified(S._beat_plan_path(root), plan)
+    bridge = S.get_chapter_beats(root, 2)
+    assert bridge["ok"] is True
+    assert bridge["source"] == "bridge"
+    assert [b["id"] for b in bridge["beats"]] == ["B2-1"]
+    assert "A1-B1" in bridge["used"]
+
+
+def test_card_beats_sidecar_is_required_and_overlap_is_rejected(tmp_path: Path):
+    from server.services import chapter_card_service as S
+
+    root = tmp_path
+    (root / "outlines" / "01_大纲与规划").mkdir(parents=True)
+    (root / "outlines" / "02_章纲卡").mkdir(parents=True)
+    (root / "outlines" / "01_大纲与规划" / "卷弧_第1卷.md").write_text(
+        "# 卷弧\n\n### 弧1：薄纸（第1–2章）\n- 弧内节拍：夹出薄纸；试旁人眼。\n",
+        encoding="utf-8",
+    )
+    (root / "outlines" / "02_章纲卡" / "第01章.md").write_text(
+        "# 章纲卡 · 第01章\n\n## 三、场景拍\n\n夹纸；试纸。", encoding="utf-8",
+    )
+    S.build_beat_plan(root)
+    (root / "outlines" / "02_章纲卡" / "第02章.md").write_text("# 卡\n", encoding="utf-8")
+    assert S.validate_card_beats(root, 2)["ok"] is False
+
+    S._write_card_beats(root, 2, [{"id": "B2-1", "text": "桥接拍"}], "bridge")
+    assert S.validate_card_beats(root, 2)["ok"] is True
+
+    # 与第1章已用拍重叠必须拒绝
+    S._write_card_beats(root, 2, [{"id": "A1-B1", "text": "旧拍"}], "bridge")
+    bad = S.validate_card_beats(root, 2)
+    assert bad["ok"] is False
+    assert "重叠" in bad["error"]
+
+
 def test_read_volume_prefers_volume_and_arc(tmp_path: Path):
     from server.services.chapter_card_service import _read_volume
 

@@ -401,3 +401,19 @@ def test_run_scene_sim_persists_and_composes(tmp_path: Path):
     events = json.loads((root / "drafts" / "scene_第01章_events.json").read_text(encoding="utf-8"))
     assert events["event_count"] == 2
     assert events["scenes"][0]["events"][0]["line"] == "嗯。"
+
+
+def test_scene_plan_is_invalidated_when_card_changes(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    card = tmp_path / "outlines" / "02_章纲卡" / "第02章.md"
+    side = tmp_path / "outlines" / "02_章纲卡" / "第02章.beats.json"
+    card.parent.mkdir(parents=True)
+    card.write_text("# 卡 A\n\n## 三、场景拍\n\n值房验纸。", encoding="utf-8")
+    side.write_text(json.dumps({"beat_ids": ["B2-1"]}), encoding="utf-8")
+    plan = {"card_sig": S._card_signature(tmp_path, 2), "scenes": []}
+    assert S._plan_matches_card(plan, tmp_path, 2) is True
+
+    card.write_text("# 卡 B\n\n## 三、场景拍\n\n茶摊核租。", encoding="utf-8")
+    assert S._plan_matches_card(plan, tmp_path, 2) is False
+

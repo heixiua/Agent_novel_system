@@ -1,8 +1,8 @@
 ---
 id: chapter_card_next
-version: 4
+version: 5
 role: writer
-vars: name, genre, style, style_contract, premise, worldview, canon, volume, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
+vars: name, genre, style, style_contract, premise, worldview, canon, volume, beats_for_chapter, used_beats, bridge_beats, beat_source, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
 ---
 
 你是中文长篇小说的章纲策划。书级材料已经定好，现在只为**第 {{chapter_number}} 章**做一张“写手直接照做”的章纲卡。不要写正文。
@@ -26,8 +26,17 @@ vars: name, genre, style, style_contract, premise, worldview, canon, volume, pro
 ### 本书风格范式（量化硬约束，必须遵守）
 {{style_contract}}
 
-### 卷纲
+### 卷纲（只给弧结构，具体拍由“本章拍”决定；不要从概览重演整弧）
 {{volume}}
+
+### 本章只许写的拍（beat_source={{beat_source}}）
+{{beats_for_chapter}}
+
+### 前章已经用过的拍（一个字都不许再写）
+{{used_beats}}
+
+### 桥接拍（不在这条弧的原拍里；没有就写“无”）
+{{bridge_beats}}
 
 ### 主角
 {{protagonist}}
@@ -123,11 +132,12 @@ vars: name, genre, style, style_contract, premise, worldview, canon, volume, pro
 ## 质量要求
 
 1. 必须承接上一章结尾，不能把上一章已经发生的事再写一遍，也不能跳过大冲突直接换地图。
-2. 场景拍必须有代价：主角每拍都要失去/暴露/被迫选择一点东西。
-3. 只能使用书级材料与已确认设定里已有的设定；不得新增会与口径表冲突的硬事实。
-4. `chapter_cast` 只列本章真正出场的人；主角必须是 A。
-5. `foreshadows` 0–3 条；本章只埋不收的写 `planned_recover_chapter: 0`。
-6. 所有 Markdown 字段必须是纯文本字符串；换行写成 `\n`，不要输出未转义的换行。
-7. 总输出不超过 2400 个汉字；章纲卡要短而可执行，不要写成正文，但 12 个二级标题一个都不能省，缺节即视为不合格。
-8. 不要在 JSON 外写任何字；不要使用 Markdown 代码围栏。
-9. 输出前自检：`chapter_card_md` 里必须包含“一、章节作用”到“十二、信息边界”的 12 个二级标题，且保留“## 五、章末钩子”这一节；每个标题下至少一行正文。
+2. **本章只能写「本章只许写的拍」里的内容**；`前章已经用过的拍` 一个字都不许重写；`桥接拍` 不是原弧拍，不能伪装成原弧拍再抄一遍。`beats_for_chapter` 只给 2–4 拍时，按这 2–4 拍写四拍，不许硬加旧事件凑四拍。
+3. 场景拍必须有代价：主角每拍都要失去/暴露/被迫选择一点东西。
+4. 只能使用书级材料与已确认设定里已有的设定；不得新增会与口径表冲突的硬事实。
+5. `chapter_cast` 只列本章真正出场的人；主角必须是 A。
+6. `foreshadows` 0–3 条；本章只埋不收的写 `planned_recover_chapter: 0`。
+7. 所有 Markdown 字段必须是纯文本字符串；换行写成 `\n`，不要输出未转义的换行。
+8. 总输出不超过 2400 个汉字；章纲卡要短而可执行，不要写成正文，但 12 个二级标题一个都不能省，缺节即视为不合格。
+9. 不要在 JSON 外写任何字；不要使用 Markdown 代码围栏。
+10. 输出前自检：`chapter_card_md` 里必须包含“一、章节作用”到“十二、信息边界”的 12 个二级标题，且保留“## 五、章末钩子”这一节；每个标题下至少一行正文。

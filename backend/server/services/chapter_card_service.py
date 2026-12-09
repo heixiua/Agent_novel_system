@@ -61,6 +61,278 @@ def _read_volume(root: Path) -> str:
             or "（卷纲未提供；按上一章结尾自然推进，不要跳阶段）")
 
 
+_BEAT_PLAN_REL = "canon/chapter_beat_plan.json"
+_CARD_BEATS_DIR = "outlines/02_章纲卡"
+_ARC_HEAD_RE = re.compile(
+    r"^###\s*弧\s*(\d+)\s*[：:]\s*(.+?)（第\s*(\d+)\s*[–\-]\s*(\d+)\s*章）",
+    re.M,
+)
+
+
+def _beat_plan_path(root: Path) -> Path:
+    return root / _BEAT_PLAN_REL
+
+
+def _write_json_verified(path: Path, doc: dict) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+    path.write_text(body, encoding="utf-8", newline="\n")
+    if path.read_text(encoding="utf-8") != body:
+        raise RuntimeError(f"写入后读回不一致：{path}")
+    return str(path)
+
+
+def _parse_arcs(root: Path) -> list[dict]:
+    """从卷弧解析弧号和弧内节拍；不猜章分配。"""
+    text = _read(root / "outlines" / "01_大纲与规划" / "卷弧_第1卷.md")
+    if not text.strip():
+        return []
+    hits = list(_ARC_HEAD_RE.finditer(text))
+    arcs: list[dict] = []
+    for i, hit in enumerate(hits):
+        end = hits[i + 1].start() if i + 1 < len(hits) else len(text)
+        block = text[hit.end():end]
+        line = ""
+        for ln in block.splitlines():
+            if ln.strip().startswith("- 弧内节拍"):
+                line = ln.split("：", 1)[-1].strip()
+                break
+        if not line:
+            continue
+        raw_beats = [x.strip().strip("。") for x in re.split(r"[；;]", line) if x.strip()]
+        beats = [
+            {"id": f"A{int(hit.group(1))}-B{j + 1}", "text": t}
+            for j, t in enumerate(raw_beats)
+        ]
+        arcs.append({
+            "arc": int(hit.group(1)),
+            "title": hit.group(2).strip(),
+            "chapter_range": [int(hit.group(3)), int(hit.group(4))],
+            "beats": beats,
+        })
+    return arcs
+
+
+def _card_exists(root: Path, chapter: int) -> bool:
+    return has_chapter_card(root, chapter)
+
+
+def build_beat_plan(root: Path) -> dict:
+    """确定性生成 canon/chapter_beat_plan.json；已有 used_by/bridge 保留。"""
+    arcs = _parse_arcs(root)
+    old = _load_json(_beat_plan_path(root)) or {}
+    plan: dict[str, Any] = {
+        "version": 1,
+        "arcs": arcs,
+        "bridge_beats": dict(old.get("bridge_beats") or {}) if isinstance(old.get("bridge_beats"), dict) else {},
+    }
+    old_arcs = old.get("arcs") if isinstance(old.get("arcs"), list) else []
+    old_used = {}
+    for a in old_arcs:
+        if isinstance(a, dict) and isinstance(a.get("used_by"), dict):
+            old_used[int(a.get("arc") or 0)] = dict(a["used_by"])
+    for a in arcs:
+        # 已有计划优先；没有则只在第 1 章卡已存在时登记“第 1 章吃掉整弧”。
+        a["used_by"] = dict(old_used.get(int(a["arc"]), {}))
+        if not a["used_by"] and _card_exists(root, a["chapter_range"][0]):
+            first = a["chapter_range"][0]
+            a["used_by"][str(first)] = [b["id"] for b in a["beats"]]
+    _write_json_verified(_beat_plan_path(root), plan)
+    return plan
+
+
+def load_beat_plan(root: Path) -> dict | None:
+    """有卷弧才启用 beat plan；没有卷弧的旧书走兼容分支。"""
+    if not (root / "outlines" / "01_大纲与规划" / "卷弧_第1卷.md").is_file():
+        return None
+    p = _beat_plan_path(root)
+    if p.is_file():
+        data = _load_json(p)
+        if isinstance(data, dict) and isinstance(data.get("arcs"), list):
+            return data
+    return build_beat_plan(root)
+
+
+def _beat_text(items: list[dict]) -> str:
+    return "\n".join(f"- {b.get('id')}：{b.get('text')}" for b in items if b.get("text"))
+
+
+def _used_beat_lines(plan: dict, exclude: int = 0) -> str:
+    """把已用拍展开成 id+正文，单给 id 模型读不出“不许写什么”。"""
+    by_id: dict[str, str] = {}
+    for arc in plan.get("arcs") or []:
+        for b in arc.get("beats") or []:
+            if isinstance(b, dict) and b.get("id"):
+                by_id[str(b["id"])] = str(b.get("text") or "")
+    for beats in (plan.get("bridge_beats") or {}).values():
+        for b in beats or []:
+            if isinstance(b, dict) and b.get("id"):
+                by_id[str(b["id"])] = str(b.get("text") or "")
+    lines: list[str] = []
+    for bid in _all_used_ids(plan, exclude=exclude):
+        lines.append(f"- {bid}：{by_id.get(bid, '（正文缺）')}")
+    return "\n".join(lines)
+
+
+def get_chapter_beats(root: Path, chapter: int) -> dict:
+    """返回本章可用的拍；桥接拍优先，弧内已用拍不得重取。"""
+    plan = load_beat_plan(root)
+    if plan is None:
+        return {"ok": True, "source": "legacy", "beats": [], "used": []}
+    chapter = int(chapter)
+    bridge = (plan.get("bridge_beats") or {}).get(str(chapter))
+    if isinstance(bridge, list) and bridge:
+        used = _all_used_ids(plan, exclude=chapter)
+        return {
+            "ok": True, "source": "bridge",
+            "beats": [b for b in bridge if isinstance(b, dict) and b.get("id")],
+            "used": used,
+            "bridge": bridge,
+        }
+    for arc in plan.get("arcs") or []:
+        rng = arc.get("chapter_range") or [0, 0]
+        if int(rng[0]) <= chapter <= int(rng[1]):
+            used = _all_used_ids(plan, exclude=chapter)
+            assigned = (arc.get("used_by") or {}).get(str(chapter)) or []
+            if not assigned and not (arc.get("used_by") or {}) and chapter == int(rng[0]):
+                # 新书第一章：这张卡还没生成，整弧拍归它；生成后立刻写 sidecar+used_by。
+                return {
+                    "ok": True, "source": "arc",
+                    "beats": list(arc.get("beats") or []),
+                    "used": used,
+                    "bridge": [],
+                }
+            if assigned:
+                by_id = {b["id"]: b for b in arc.get("beats") or []}
+                return {
+                    "ok": True, "source": "arc",
+                    "beats": [by_id[i] for i in assigned if i in by_id],
+                    "used": used,
+                    "bridge": [],
+                }
+            return {
+                "ok": False,
+                "error": f"第{chapter}章在弧{arc.get('arc')}内没有可写拍："
+                         f"该弧的拍已被 {list((arc.get('used_by') or {}).keys())} 章使用；请登记 bridge_beats，不许静默复制",
+                "used": used,
+            }
+    return {"ok": False, "error": f"第{chapter}章没有 beat plan 覆盖；先补卷弧或 bridge_beats"}
+
+
+def _all_used_ids(plan: dict, exclude: int = 0) -> list[str]:
+    ids: list[str] = []
+    for arc in plan.get("arcs") or []:
+        for ch, beat_ids in (arc.get("used_by") or {}).items():
+            if int(ch) == int(exclude):
+                continue
+            ids.extend(str(x) for x in beat_ids)
+    for ch, beats in (plan.get("bridge_beats") or {}).items():
+        if int(ch) == int(exclude):
+            continue
+        ids.extend(str(b.get("id")) for b in beats if isinstance(b, dict) and b.get("id"))
+    return ids
+
+
+def _norm_zh(text: str) -> str:
+    return re.sub(r"[^\u4e00-\u9fff0-9]", "", str(text or ""))
+
+
+def _ngrams(text: str, n: int = 4) -> set[str]:
+    s = _norm_zh(text)
+    return {s[i : i + n] for i in range(0, max(0, len(s) - n + 1))}
+
+
+def duplicate_beat_report(root: Path, chapter: int, threshold: float = 0.55) -> dict:
+    """按正文四字片段判重复拍；只比对“本章之前已登记的拍”。"""
+    plan = load_beat_plan(root)
+    if plan is None:
+        return {"ok": True, "duplicates": [], "checked": 0, "legacy": True}
+    side = _load_json(root / _card_beats_rel(chapter)) or {}
+    cur = [b for b in side.get("beats") or [] if isinstance(b, dict)]
+    if not cur:
+        return {"ok": False, "error": "本章卡没有 beats sidecar，无法判重", "duplicates": []}
+    prev: list[dict] = []
+    for arc in plan.get("arcs") or []:
+        for ch, ids in (arc.get("used_by") or {}).items():
+            if int(ch) >= int(chapter):
+                continue
+            by_id = {b["id"]: b for b in arc.get("beats") or []}
+            for bid in ids:
+                if bid in by_id:
+                    prev.append(by_id[bid])
+    for ch, beats in (plan.get("bridge_beats") or {}).items():
+        if int(ch) >= int(chapter):
+            continue
+        prev.extend([b for b in beats or [] if isinstance(b, dict)])
+    dups: list[dict] = []
+    checked = 0
+    for a in cur:
+        for b in prev:
+            checked += 1
+            ga, gb = _ngrams(a.get("text") or ""), _ngrams(b.get("text") or "")
+            if len(ga) < 6 or len(gb) < 6:
+                continue
+            score = len(ga & gb) / min(len(ga), len(gb))
+            if score >= threshold:
+                dups.append({"beat": a.get("id"), "overlap_with": b.get("id"), "score": round(score, 3)})
+    return {"ok": not dups, "duplicates": dups, "checked": checked}
+
+
+def _card_beats_rel(chapter: int) -> str:
+    return f"{_CARD_BEATS_DIR}/第{int(chapter):02d}章.beats.json"
+
+
+def validate_card_beats(root: Path, chapter: int) -> dict:
+    """卡必须有 sidecar，且 beat_ids 不得与已用拍重叠。"""
+    plan = load_beat_plan(root)
+    if plan is None:
+        return {"ok": True, "legacy": True, "beat_ids": []}
+    side = _load_json(root / _card_beats_rel(chapter))
+    if not isinstance(side, dict) or not isinstance(side.get("beat_ids"), list):
+        return {"ok": False, "error": f"第{chapter}章卡缺 {_card_beats_rel(chapter)}，拒绝无 beat 凭证的卡"}
+    ids = [str(x) for x in side["beat_ids"]]
+    if not ids:
+        return {"ok": False, "error": f"第{chapter}章卡的 beat_ids 为空"}
+    overlap = sorted(set(ids) & set(_all_used_ids(plan, exclude=chapter)))
+    if overlap:
+        return {"ok": False, "error": f"第{chapter}章卡 beat_ids 与已用拍重叠：{overlap}"}
+    dup = duplicate_beat_report(root, chapter)
+    if not dup.get("ok"):
+        return {"ok": False, "error": f"第{chapter}章卡存在重复拍：{dup.get('duplicates')}"}
+    return {"ok": True, "beat_ids": ids}
+
+
+def _write_card_beats(root: Path, chapter: int, beats: list[dict], source: str) -> str:
+    rel = _card_beats_rel(chapter)
+    _write_json_verified(root / rel, {
+        "chapter": int(chapter),
+        "source": source,
+        "beat_ids": [str(b["id"]) for b in beats],
+        "beats": beats,
+    })
+    return rel
+
+
+def _register_used(root: Path, chapter: int, beat_ids: list[str]) -> None:
+    plan = load_beat_plan(root)
+    if plan is None:
+        return
+    for arc in plan.get("arcs") or []:
+        rng = arc.get("chapter_range") or [0, 0]
+        if int(rng[0]) <= int(chapter) <= int(rng[1]):
+            arc.setdefault("used_by", {})[str(chapter)] = list(beat_ids)
+            break
+    _write_json_verified(_beat_plan_path(root), plan)
+
+
+def _read_volume_overview(root: Path) -> str:
+    """给卡的卷纲概览：保留弧标题/时间带，删掉弧内节拍，防止重演整弧。"""
+    return "\n".join(
+        line for line in _read_volume(root).splitlines()
+        if not line.strip().startswith("- 弧内节拍")
+    )
+
+
 def _character_entries(root: Path) -> list[dict]:
     data = _load_json(root / "canon" / "characters.json")
     if isinstance(data, dict):
@@ -122,6 +394,19 @@ def _characters_block(root: Path) -> str:
     return _read(root / "canon" / "角色.md", 2200) or "（角色表未提供）"
 
 
+def _section_body(md: str, heading: str) -> str:
+    """取 Markdown 中某个二级标题下的正文（到下一个二级标题为止）。"""
+    if not md:
+        return ""
+    i = md.find(heading)
+    if i < 0:
+        return ""
+    start = i + len(heading)
+    end = md.find("\n## ", start)
+    chunk = md[start:end] if end >= 0 else md[start:]
+    return chunk.strip()
+
+
 def _previous_state(root: Path, chapter: int) -> str:
     prev = int(chapter) - 1
     if prev <= 0:
@@ -146,6 +431,17 @@ def _previous_state(root: Path, chapter: int) -> str:
         body = _read(root / "chapters" / f"第{prev:02d}章.md")
         if body.strip():
             bits.append("上一章结尾：" + _one_line(body[-700:], 700))
+        cast = _read(root / "canon" / f"chapter_cast_第{prev:02d}章.md", 600)
+        if cast.strip():
+            bits.append("上一章出场表：\n" + cast)
+    else:
+        body = _read(root / "chapters" / f"第{prev:02d}章.md")
+        if body.strip():
+            bits.append("上一章章末原文（最后 700 字）：" + _one_line(body[-700:], 700))
+        prev_card = _read(root / "outlines" / "02_章纲卡" / f"第{prev:02d}章.md")
+        hook = _section_body(prev_card, "## 五、章末钩子") if prev_card else ""
+        if hook:
+            bits.append("上一章章末钩子：" + _one_line(hook, 300))
         cast = _read(root / "canon" / f"chapter_cast_第{prev:02d}章.md", 600)
         if cast.strip():
             bits.append("上一章出场表：\n" + cast)
@@ -188,7 +484,12 @@ async def ensure_chapter_card(
     chapter = int(chapter)
     root = Path(book.content_root)
     rel = chapter_card_rel(chapter)
+    plan = load_beat_plan(root)
     if has_chapter_card(root, chapter):
+        if plan is not None:
+            valid = validate_card_beats(root, chapter)
+            if not valid.get("ok"):
+                return {"ok": False, "path": rel, "error": valid.get("error") or "章纲卡 beat 校验失败"}
         return {"ok": True, "generated": False, "path": rel, "title": ""}
 
     if hooks is not None and hooks.cancelled():
@@ -199,6 +500,12 @@ async def ensure_chapter_card(
         from server.prompting.registry import get_prompt
         from server.prompting.style_library import read_style_contract
 
+        beats_ctx = get_chapter_beats(root, chapter)
+        if plan is not None and not beats_ctx.get("ok"):
+            return {"ok": False, "path": rel, "error": beats_ctx.get("error") or "没有可写拍"}
+        if plan is None:
+            beats_ctx = {"ok": True, "source": "legacy", "beats": [], "used": [], "bridge": []}
+
         if hooks is not None:
             hooks.progress("plan", 4, f"第 {chapter} 章缺章纲卡，先自动生成并落盘…")
 
@@ -207,6 +514,8 @@ async def ensure_chapter_card(
         premise = _premise(root)
         protagonist_name, protagonist_json = _protagonist(root)
         style_contract = read_style_contract(root)
+        beats = [b for b in beats_ctx.get("beats") or [] if isinstance(b, dict)]
+        bridge = beats_ctx.get("bridge") or []
         prompt = get_prompt("chapter_card_next").render(
             name=book.name,
             genre=book.genre or "（未指定）",
@@ -216,7 +525,11 @@ async def ensure_chapter_card(
             worldview=_read(root / "outlines" / "01_大纲与规划" / "世界观设定.md", 2600)
             or "（世界观文件未提供）",
             canon=_read(root / "canon" / "口径表.md", 2600) or "（口径表未提供）",
-            volume=_read_volume(root),
+            volume=_read_volume_overview(root),
+            beats_for_chapter=_beat_text(beats) or "（本书未提供卷弧拍；按上一章结尾推进，不许重写上一章）",
+            used_beats=_used_beat_lines(plan, exclude=chapter) if plan is not None else "（无）",
+            bridge_beats=_beat_text([b for b in bridge if isinstance(b, dict)]) or "（无）",
+            beat_source=beats_ctx.get("source") or "legacy",
             protagonist=protagonist_json,
             characters=_characters_block(root),
             chapter_number=str(chapter),
@@ -288,6 +601,16 @@ async def ensure_chapter_card(
             return {"ok": True, "generated": False, "path": rel, "title": ""}
 
         files = write_card(book, card, chapter=chapter)
+        if plan is not None:
+            beat_ids = [str(b["id"]) for b in beats]
+            if not beat_ids:
+                return {"ok": False, "path": rel, "error": "章纲卡已写但 beat_ids 为空"}
+            overlap = sorted(set(beat_ids) & set(_all_used_ids(plan, exclude=chapter)))
+            if overlap:
+                return {"ok": False, "path": rel, "error": f"章纲卡 beat_ids 与已用拍重叠：{overlap}"}
+            _write_card_beats(root, chapter, beats, beats_ctx.get("source") or "arc")
+            _register_used(root, chapter, beat_ids)
+            files[_card_beats_rel(chapter)] = _card_beats_rel(chapter)
         title = str(card.get("chapter_title") or "").strip()
         if hooks is not None:
             hooks.progress("plan", 8, f"第 {chapter} 章章纲卡已生成：{title or rel}")

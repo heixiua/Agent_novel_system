@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -1052,6 +1053,22 @@ def _scene_rel(chapter: int, suffix: str) -> str:
     return f"drafts/scene_第{int(chapter):02d}章_{suffix}.json"
 
 
+def _card_signature(root: Path, chapter: int) -> str:
+    """章纲卡+beat sidecar 的指纹；卡一改，旧 scene plan 必须作废重拆。"""
+    parts: list[str] = []
+    for rel in (
+        f"outlines/02_章纲卡/第{int(chapter):02d}章.md",
+        f"outlines/02_章纲卡/第{int(chapter):02d}章.beats.json",
+    ):
+        p = root / rel
+        parts.append(p.read_text(encoding="utf-8") if p.is_file() else "")
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def _plan_matches_card(plan: dict[str, Any], root: Path, chapter: int) -> bool:
+    return str(plan.get("card_sig") or "") == _card_signature(root, chapter)
+
+
 def run_scene_sim(
     ctx: dict[str, Any],
     root: Path,
@@ -1074,10 +1091,16 @@ def run_scene_sim(
         events_path = safe_join(root, _scene_rel(chapter, "events"))
 
         source = "provided"
+        card_sig = _card_signature(root, chapter)
         if plan is None and plan_path.is_file():
             try:
                 plan = json.loads(_read(plan_path))
-                source = "file"
+                if not _plan_matches_card(plan, root, chapter):
+                    # 旧 plan 对应旧章纲卡，重跑会把旧事件再演一遍；必须作废。
+                    plan = None
+                    source = "stale_card"
+                else:
+                    source = "file"
             except json.JSONDecodeError:
                 plan = None
         if plan is None:
@@ -1086,7 +1109,7 @@ def run_scene_sim(
                 ctx, chapter, chars, instruction=instruction, model=model,
                 chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
             )
-            source = "llm"
+            source = "llm" if source != "stale_card" else "llm_stale_card"
         plan = _normalize_plan(plan, chars, chapter)
         # 全局扣留项必须下发到每一场；否则角色 agent 只看到本场空数组，
         # 会在对白里把“抚恤/病故/赵包头”这类后文信息提前说破。
@@ -1097,6 +1120,7 @@ def run_scene_sim(
             scene["numbers"] = numbers
         if save:
             _write_json_verified(plan_path, {**plan, "source": source,
+                                              "card_sig": card_sig,
                                               "created_at": datetime.now().isoformat()})
 
         states: list[SceneState] = []
