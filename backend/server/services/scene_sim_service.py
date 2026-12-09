@@ -174,6 +174,9 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
         except (TypeError, ValueError):
             max_turns = 5
         max_turns = max(2, min(8, max_turns))
+        # 单人场不要把独白拉成 5–7 回合；给 2 拍就够，戏不够宁可让叙述者写动作。
+        if len(present) == 1:
+            max_turns = min(max_turns, 2)
         private = {
             str(k): _text(v)
             for k, v in (s.get("private_notes") or {}).items()
@@ -323,6 +326,17 @@ def pick_next_actor(state: SceneState) -> str:
         # 上一句是冲他说的，先给他一个反应回合；但别让他连续抢话。
         if state.turns_by_actor.get(target, 0) <= state.turns_by_actor.get(last.get("actor"), 0):
             return target
+    # 话没说完（逗号/省略号收尾）时，允许同一个人接一句；最多连续 2 回合。
+    line = _text(last.get("line"))
+    if line.endswith(("，", "…", "——")) and last.get("actor") in present:
+        consecutive = 0
+        for e in reversed(state.events):
+            if e.get("actor") == last.get("actor"):
+                consecutive += 1
+            else:
+                break
+        if consecutive < 2:
+            return last.get("actor")
     candidates = [n for n in present if n != last.get("actor")] or present
     return min(candidates, key=lambda n: (state.turns_by_actor.get(n, 0), present.index(n)))
 
@@ -348,17 +362,13 @@ def _voice_flags(card: dict[str, Any]) -> dict[str, Any]:
 
 
 def _voice_guide(card: dict[str, Any]) -> str:
-    """把声纹句长区间翻译成可执行的回合台词量。"""
+    """给回合一个自然说话区间；不再按句长区间下“每句配额”。"""
     voice = _text(card.get("voice"))
     m = re.search(r"句长中位\s*(\d+)\s*[–\-~至]\s*(\d+)\s*字", voice)
-    if not m:
-        return "3–5 句，合计 25–45 字"
-    lo, hi = int(m.group(1)), int(m.group(2))
-    if hi <= 9:
-        return f"4–6 个短句（每句 {lo}–{hi} 字），合计 25–45 字"
-    if hi <= 16:
-        return f"3–4 句（每句 {lo}–{hi} 字），合计 30–50 字"
-    return f"2–3 句（每句 {lo}–{hi} 字），合计 40–70 字"
+    if m:
+        lo, hi = m.group(1), m.group(2)
+        return f"1–3 句，合计 20–50 字；长短句混用。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字。"
+    return "1–3 句，合计 20–50 字；长短句混用，像人说话，不要每句都一个长度。"
 
 
 def validate_turn_voice(

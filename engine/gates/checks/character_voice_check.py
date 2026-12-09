@@ -392,7 +392,15 @@ def load_chapters(bd, chapter, text=None):
 
 
 def _len_median(lines):
-    vals = [len([c for c in l if c not in PUNCT]) for l in lines if l]
+    # 2026-12-09：声纹写的是“句长中位”，统计单位应是**句**，不是整段引号。
+    # 合成器允许同一角色把几句话放在一对引号里；按整段统计会把 4 个 6 字短句算成 24 字，
+    # 误报“声中位超标”，反过来逼写手把每句都拆成电报体。这里按句号/问号/感叹号/分号切句。
+    vals = []
+    for l in lines:
+        for s in re.split(r"[。！？；]+", l):
+            n = len([c for c in s if c not in PUNCT])
+            if n:
+                vals.append(n)
     return median(vals) if vals else 0.0
 
 
@@ -447,19 +455,20 @@ def compare_pair(a, b, ua, ub, flags):
 
 
 def drift_check(name, lines, flags):
+    """声纹漂移：中位是统计倾向降 P2；禁词是硬伤仍 P1。"""
     msgs = []
     f = flags.get(name) or {}
     cap = f.get("max_len")
     floor = f.get("min_len")
     med = _len_median(lines)
     if cap and med > cap + 1:
-        msgs.append(f"{name} 声纹声明中位≤{cap}字，实际中位{med:.0f}字（超{med/cap:.1f}倍）")
+        msgs.append(("P2", f"{name} 声纹声明中位≤{cap}字，实际中位{med:.0f}字（超{med/cap:.1f}倍）"))
     if floor and med < floor - 1:
-        msgs.append(f"{name} 声纹声明中位≥{floor}字，实际中位{med:.0f}字（短了{floor-med:.0f}字）")
+        msgs.append(("P2", f"{name} 声纹声明中位≥{floor}字，实际中位{med:.0f}字（短了{floor-med:.0f}字）"))
     txt = "".join(lines)
     bad = [b for b in f.get("banned", []) if b and b in txt]
     if bad:
-        msgs.append(f"{name} 用了明令禁词：{'、'.join(bad)}")
+        msgs.append(("P1", f"{name} 用了明令禁词：{'、'.join(bad)}"))
     return msgs
 
 
@@ -649,11 +658,8 @@ def run(book, chapter, text=None, bd=None):
         thin = [n for n in names if 0 < len(u.get(n, [])) < 3]
         for n in active:
             t = tiers.get(n, "A")
-            for msg in drift_check(n, u[n], flags):
-                # 2026-12-09：声纹区间/禁词是硬约束，不是“提示”。
-                # 用户实读第1章说“每个人说话语气一样”，但旧 drift 只报 P2，
-                # 于是 P1=0 的假绿。区间外/禁词命中直接 P1，阻断自动采纳。
-                issues.append({"level":"P1","chapter":cname,"msg":msg})
+            for level, msg in drift_check(n, u[n], flags):
+                issues.append({"level": level, "chapter": cname, "msg": msg})
             # 按级降标（2026-11-23，判据见 07_资料\风格范式\配角分级与出场预算.md）：
             #   A 承重角色 —— 语域密度全查（必须做到自己声纹卡里写的每场语域）
             #   B 功能角色 —— 只查禁词与句长（drift），不查「必用标志词」；他只代表一方语域，

@@ -30,6 +30,11 @@ def test_parse_voice_flags_reads_corner_quotes_in_ban():
     assert flags["max_len"] == 28
 
 
+def test_len_median_counts_sentences_not_whole_quote_block():
+    # 合成器允许同一角色把多个短句放一对引号；声纹“句长中位”应按句子算。
+    assert voice_check._len_median(["一二三。四五六。七八九。"]) == 3
+
+
 def test_drift_check_flags_below_floor_and_above_ceiling():
     flags = {
         "甲": {"marks": [], "weak": [], "banned": [], "max_len": 9, "min_len": 4,
