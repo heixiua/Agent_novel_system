@@ -412,6 +412,52 @@ def test_must_not_say_hits_exact_phrase_and_quoted_term():
     assert must_not_say_hits("朱字只有你能看见，旁人看是空白", items) == []
 
 
+def test_secret_list_shortens_long_must_not_say_items():
+    from server.services.scene_sim_service import _secret_list
+
+    assert _secret_list([
+        "朱字差评的来处与书写机制",
+        "胡师爷是否也能看见朱字",
+        "赵包头与工房师爷的具体分账方式",
+        "周砚手背暗记满十道会人废的具体症状",
+        "朱字认经手人的规则",
+        "王氏丈夫抚恤被赵包头吞差价",
+        "王氏丈夫名字被划到病故栏",
+        "胡师爷要把历年死账全挂周砚名下",
+    ]) == [
+        "书写机制", "也能看见朱字", "分账细节", "满十道人废", "认经手人", "吞抚恤差价", "病故栏", "历年死账",
+    ]
+
+
+def test_generate_turn_rewrites_on_must_not_say_hit():
+    from server.services import scene_sim_service as S
+
+    chars = _chars()
+    scene = {
+        "present": ["甲"], "goal": "试扫描", "conflict": "试扫描",
+        "props": [], "must_hit": [], "must_not_say": ["吞抚恤差价"],
+        "private_notes": {}, "max_turns": 5,
+    }
+    state = S.SceneState(scene, chars, "甲")
+    replies = [
+        json.dumps({"action": "翻账", "line": "我吞抚恤差价。", "target": "",
+                    "intent": "试探", "subtext": "", "emotion": "平",
+                    "advances_goal": True, "secret_leak": False}, ensure_ascii=False),
+        json.dumps({"action": "合上账", "line": "嗯。", "target": "",
+                    "intent": "收住", "subtext": "", "emotion": "平",
+                    "advances_goal": True, "secret_leak": False}, ensure_ascii=False),
+    ]
+
+    def fake_chat(role, messages, **kw):
+        return {"ok": True, "text": replies.pop(0), "model": "fake"}
+
+    turn = S.generate_turn(state, "甲", 1, chat_fn=fake_chat)
+    assert turn["line"] == "嗯。"
+    assert state.must_not_say_checked == 2
+    assert state.must_not_say_hits == 1
+    assert state.must_not_say_rewrites == 1
+
+
 def test_scene_plan_is_invalidated_when_card_changes(tmp_path: Path):
     from server.services import scene_sim_service as S
 

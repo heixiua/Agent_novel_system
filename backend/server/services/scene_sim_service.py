@@ -395,6 +395,41 @@ def _characters_block(chars: dict[str, dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _shorten_secret(item: str) -> str:
+    """把整句扣留说明压成可原文命中的短词；找不到关键词才退回原句。"""
+    s = str(item or "").strip()
+    if not s:
+        return ""
+    keys = [
+        ("吞差价", "吞抚恤差价"),
+        ("分账", "分账细节"),
+        ("病故栏", "病故栏"),
+        ("人废", "满十道人废"),
+        ("经手人", "认经手人"),
+        ("书写机制", "书写机制"),
+        ("也能看见朱字", "也能看见朱字"),
+        ("历年死账", "历年死账"),
+        ("来处", "朱字来处"),
+        ("全挂周砚", "全挂周砚名下"),
+    ]
+    for probe, term in keys:
+        if probe in s:
+            return term
+    parts = re.split(r"[的与和是否具体被把要到会全、，；:：（）()\-—]", s)
+    parts = [re.sub(r"[^\u4e00-\u9fff0-9]", "", p) for p in parts]
+    cands = [p for p in parts if 4 <= len(p) <= 12]
+    return max(cands, key=len) if cands else s
+
+
+def _secret_list(items: Any) -> list[str]:
+    out: list[str] = []
+    for x in items or []:
+        term = _shorten_secret(str(x))
+        if term and term not in out:
+            out.append(term)
+    return out
+
+
 def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) -> dict[str, Any]:
     """校验并归一化场景计划；不合法直接报错，不猜。"""
     if not isinstance(raw, dict):
@@ -458,7 +493,7 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
             "max_turns": max_turns,
             "props": _as_list(s.get("props")),
             "must_hit": _as_list(s.get("must_hit")),
-            "must_not_say": _as_list(s.get("must_not_say")),
+            "must_not_say": _secret_list(s.get("must_not_say")),
             "private_notes": private,
         })
 
@@ -467,7 +502,7 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
         "pov": pov,
         "scenes": scenes,
         "public_facts": _as_list(raw.get("public_facts")),
-        "must_not_say": _as_list(raw.get("must_not_say")),
+        "must_not_say": _secret_list(raw.get("must_not_say")),
     }
 
 
@@ -583,6 +618,9 @@ class SceneState:
     memories: dict[str, dict[str, Any]] = field(default_factory=dict)
     events: list[dict[str, Any]] = field(default_factory=list)
     turns_by_actor: dict[str, int] = field(default_factory=dict)
+    must_not_say_checked: int = 0
+    must_not_say_hits: int = 0
+    must_not_say_rewrites: int = 0
 
     def observe(self, actor: str) -> dict[str, Any]:
         """只返回 actor 能感知到的：公共事件 + 自己的私密字段。"""
@@ -756,7 +794,7 @@ def must_not_say_hits(text: str, items: list[str]) -> list[str]:
         candidates.extend(re.findall(r"[「“]([^」”]{4,})[」”]", item))
         for cand in candidates:
             needle = _norm_scan(cand)
-            if len(needle) >= 5 and needle in body:
+            if len(needle) >= 3 and needle in body:
                 hits.append(item)
                 break
     return hits
@@ -894,8 +932,11 @@ def generate_turn(
             correction = last_error
             continue
         hits = must_not_say_hits(turn["line"] + "\n" + turn["action"], scene.get("must_not_say") or [])
+        state.must_not_say_checked += 1
         if hits:
             # 不靠模型自报 secret_leak：命中 must_not_say 原文就重写。
+            state.must_not_say_hits += len(hits)
+            state.must_not_say_rewrites += 1
             last_error = f"这一回合命中必须扣留项：{hits[:2]}；重写，不要说出来"
             correction = last_error
             continue
@@ -1173,6 +1214,9 @@ def run_scene_sim(
             "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
             "scene_count": len(states),
             "event_count": sum(len(s.events) for s in states),
+            "must_not_say_checked": sum(s.must_not_say_checked for s in states),
+            "must_not_say_hits": sum(s.must_not_say_hits for s in states),
+            "must_not_say_rewrites": sum(s.must_not_say_rewrites for s in states),
             "created_at": datetime.now().isoformat(),
             "scenes": [
                 {
@@ -1200,6 +1244,9 @@ def run_scene_sim(
                 "events_path": _scene_rel(chapter, "events").replace("\\", "/"),
                 "scene_count": len(states),
                 "turn_count": events_doc["event_count"],
+                "must_not_say_checked": events_doc["must_not_say_checked"],
+                "must_not_say_hits": events_doc["must_not_say_hits"],
+                "must_not_say_rewrites": events_doc["must_not_say_rewrites"],
                 "pov": plan["pov"],
             },
             "plan": plan,

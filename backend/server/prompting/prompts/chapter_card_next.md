@@ -1,8 +1,8 @@
 ---
 id: chapter_card_next
-version: 5
+version: 6
 role: writer
-vars: name, genre, style, style_contract, premise, worldview, canon, volume, beats_for_chapter, used_beats, bridge_beats, beat_source, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
+vars: name, genre, style, style_contract, premise, worldview, canon, numbers, volume, beats_for_chapter, used_beats, bridge_beats, beat_source, protagonist, characters, chapter_number, instruction, previous_state, previous_summaries
 ---
 
 你是中文长篇小说的章纲策划。书级材料已经定好，现在只为**第 {{chapter_number}} 章**做一张“写手直接照做”的章纲卡。不要写正文。
@@ -22,6 +22,9 @@ vars: name, genre, style, style_contract, premise, worldview, canon, volume, bea
 
 ### 口径表
 {{canon}}
+
+### 数字清单（唯一真源；禁用值一个字都不许写）
+{{numbers}}
 
 ### 本书风格范式（量化硬约束，必须遵守）
 {{style_contract}}
@@ -141,3 +144,4 @@ vars: name, genre, style, style_contract, premise, worldview, canon, volume, bea
 8. 总输出不超过 2400 个汉字；章纲卡要短而可执行，不要写成正文，但 12 个二级标题一个都不能省，缺节即视为不合格。
 9. 不要在 JSON 外写任何字；不要使用 Markdown 代码围栏。
 10. 输出前自检：`chapter_card_md` 里必须包含“一、章节作用”到“十二、信息边界”的 12 个二级标题，且保留“## 五、章末钩子”这一节；每个标题下至少一行正文。
+11. 任何日期、银钱、期限只能抄「数字清单」原值；清单里的禁用值一个字都不许出现。差额算不出来或属于必须扣留时，只写“对不上/差得不对”，不许自己编差额数字。

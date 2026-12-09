@@ -209,6 +209,32 @@ def test_stale_chapter_card_is_not_a_valid_card(tmp_path: Path):
     assert has_chapter_card(tmp_path, 3) is False
 
 
+def test_forbidden_number_hits_ignores_real_fact_values(tmp_path: Path):
+    from server.services.chapter_card_service import _forbidden_number_hits, _fix_card_number_labels
+
+    (tmp_path / "canon").mkdir()
+    (tmp_path / "canon" / "numbers.json").write_text(json.dumps({
+        "facts": [
+            {"key": "房钱", "value": "一钱五分", "aliases": ["房钱"]},
+            {"key": "工食银", "value": "二钱四分", "aliases": []},
+        ],
+        "forbidden": ["一钱二", "一钱五"],
+    }, ensure_ascii=False), encoding="utf-8")
+    assert _forbidden_number_hits(tmp_path, "房钱一钱五分、工食银二钱四分") == []
+    assert _forbidden_number_hits(tmp_path, "差一钱二分") == ["一钱二"]
+    assert _fix_card_number_labels("河工十二天工食银二钱四分") == "河工十二天实发二钱四分"
+
+
+def test_used_beats_are_deduped_when_registered_twice(tmp_path: Path):
+    from server.services.chapter_card_service import _all_used_ids
+
+    plan = {
+        "arcs": [{"arc": 1, "used_by": {"2": ["B2-1", "B2-2"]}}],
+        "bridge_beats": {"2": [{"id": "B2-1"}, {"id": "B2-2"}, {"id": "B2-3"}]},
+    }
+    assert _all_used_ids(plan) == ["B2-1", "B2-2", "B2-3"]
+
+
 def test_read_volume_prefers_volume_and_arc(tmp_path: Path):
     from server.services.chapter_card_service import _read_volume
 

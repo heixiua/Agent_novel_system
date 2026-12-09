@@ -225,15 +225,26 @@ def get_chapter_beats(root: Path, chapter: int) -> dict:
 
 def _all_used_ids(plan: dict, exclude: int = 0) -> list[str]:
     ids: list[str] = []
+    seen: set[str] = set()
+
+    def add(raw: object) -> None:
+        val = str(raw or "").strip()
+        if val and val not in seen:
+            seen.add(val)
+            ids.append(val)
+
     for arc in plan.get("arcs") or []:
         for ch, beat_ids in (arc.get("used_by") or {}).items():
             if int(ch) == int(exclude):
                 continue
-            ids.extend(str(x) for x in beat_ids)
+            for x in beat_ids:
+                add(x)
     for ch, beats in (plan.get("bridge_beats") or {}).items():
         if int(ch) == int(exclude):
             continue
-        ids.extend(str(b.get("id")) for b in beats if isinstance(b, dict) and b.get("id"))
+        for b in beats:
+            if isinstance(b, dict):
+                add(b.get("id"))
     return ids
 
 
@@ -411,6 +422,63 @@ def _section_body(md: str, heading: str) -> str:
     return chunk.strip()
 
 
+def _numbers_text(root: Path) -> str:
+    data = _load_json(root / "canon" / "numbers.json") or {}
+    facts = data.get("facts") if isinstance(data, dict) else []
+    forbidden = data.get("forbidden") if isinstance(data, dict) else []
+    lines: list[str] = []
+    if isinstance(facts, list):
+        for f in facts:
+            if isinstance(f, dict) and f.get("key") and f.get("value"):
+                lines.append(f"- {f['key']}：{f['value']}")
+    if isinstance(forbidden, list) and forbidden:
+        lines.append("禁用值（不得写进章纲卡）：" + "、".join(map(str, forbidden)))
+    return "\n".join(lines) or "（numbers.json 未提供）"
+
+
+def _forbidden_number_hits(root: Path, text: str) -> list[str]:
+    """数字禁值校验：已被事实值/别名覆盖的禁值不算；其余命中即拒绝。"""
+    data = _load_json(root / "canon" / "numbers.json") or {}
+    facts = data.get("facts") if isinstance(data, dict) else []
+    forbidden = data.get("forbidden") if isinstance(data, dict) else []
+    known: list[str] = []
+    if isinstance(facts, list):
+        for f in facts:
+            if not isinstance(f, dict):
+                continue
+            for k in ("value",):
+                v = str(f.get(k) or "")
+                if v:
+                    known.append(v)
+            for a in f.get("aliases") or []:
+                if a:
+                    known.append(str(a))
+    hits: list[str] = []
+    for bad in forbidden or []:
+        s = str(bad or "")
+        if not s:
+            continue
+        if any(s in k for k in known if k):
+            continue
+        if s in text:
+            hits.append(s)
+    return hits
+
+
+def _fix_card_number_labels(value: Any) -> Any:
+    """卡面常见错标：工食银是日额三分，二钱四/一两是实发合计，不是工食银。"""
+    if isinstance(value, str):
+        return (value
+                .replace("工食银二钱四分", "实发二钱四分")
+                .replace("工食银二钱四", "实发二钱四")
+                .replace("工食银一两", "抚恤减半实发一两"))
+    if isinstance(value, list):
+        return [_fix_card_number_labels(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _fix_card_number_labels(v) for k, v in value.items()}
+    return value
+
+
 def _previous_state(root: Path, chapter: int) -> str:
     prev = int(chapter) - 1
     if prev <= 0:
@@ -529,6 +597,7 @@ async def ensure_chapter_card(
             worldview=_read(root / "outlines" / "01_大纲与规划" / "世界观设定.md", 2600)
             or "（世界观文件未提供）",
             canon=_read(root / "canon" / "口径表.md", 2600) or "（口径表未提供）",
+            numbers=_numbers_text(root),
             volume=_read_volume_overview(root),
             beats_for_chapter=_beat_text(beats) or "（本书未提供卷弧拍；按上一章结尾推进，不许重写上一章）",
             used_beats=_used_beat_lines(plan, exclude=chapter) if plan is not None else "（无）",
@@ -566,6 +635,7 @@ async def ensure_chapter_card(
 
         try:
             card = _normalize_card(raw, {"protagonist": {"name": protagonist_name}})
+            card = _fix_card_number_labels(card)
         except Exception as e:  # noqa: BLE001
             # T1：模型输出缺节不能直接失败。把“缺了哪几节”作为确定性反馈，
             # 同一 prompt 再要一次完整 JSON；只重试一次，避免无限循环。
@@ -596,9 +666,18 @@ async def ensure_chapter_card(
                 return {"ok": False, "error": last_err + "；补全重试仍未返回合法 JSON"}
             try:
                 card = _normalize_card(raw2, {"protagonist": {"name": protagonist_name}})
+                card = _fix_card_number_labels(card)
             except Exception as e2:  # noqa: BLE001
                 return {"ok": False, "error": f"章纲卡结构不完整：{e2}"}
             r = r2
+
+        hits = _forbidden_number_hits(root, json.dumps(card, ensure_ascii=False))
+        if hits:
+            return {
+                "ok": False,
+                "path": rel,
+                "error": f"章纲卡踩了数字禁值：{hits}；请按 numbers.json 真源重写，不许写差额或禁用日期",
+            }
 
         # 生成期间可能已有人补卡：不覆盖人的文件。
         if has_chapter_card(root, chapter):

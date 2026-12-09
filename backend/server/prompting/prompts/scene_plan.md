@@ -1,6 +1,6 @@
 ---
 id: scene_plan
-version: 1
+version: 2
 role: writer
 vars: chapter_card, characters, chapter_number, instruction, clock, numbers
 ---
@@ -32,7 +32,8 @@ vars: chapter_card, characters, chapter_number, instruction, clock, numbers
 - 每场写 `must_hit`：本场必须发生的 1–3 个动作/结果，逐条从章纲卡抄。不要改写 `conflict / turn / result`，也不许新增补押、罚银、印缺角、额外账目这类章纲没有的由头。凡涉及日期、银钱、期限，`must_hit` 必须从「数字清单」取原值（如“二月十七”“三分实发二分”“限五日”），不许只写“报死日”“报数”。
 - `private_notes` 只写章纲卡已经给出、且只有本人知道的事；没有就留空。绝不替角色编秘密。
 - **期限、日期、银钱数字先看「时间线与信息差」；章纲卡和它冲突时，按时间线写，并在 `warning` 里标出冲突，不许自己二选一。**
-- `public_facts` 从章纲卡「可公开」里抄；这是给读者知道的事实，不是给所有角色知道的事实；每个角色只按本场 `conflict/turn/result` 里他实际能知道的部分行动。`must_not_say` 取**章纲卡「必须扣留」+「时间线与信息差」里的「必须扣留」的并集**；宁可多扣，不许漏。没有就空数组。
+- `public_facts` 从章纲卡「可公开」里抄；这是给读者知道的事实，不是给所有角色知道的事实；每个角色只按本场 `conflict/turn/result` 里他实际能知道的部分行动。`must_not_say` 取**章纲卡「必须扣留」+「时间线与信息差」里的「必须扣留」的并集**；宁可多扣，不许漏。
+- **`must_not_say` 每条必须写成 4–12 个汉字的可原文命中短语，不要写问句或整段设定说明。** 例如「吞抚恤差价」「认经手人」「满十道人废」「分账细节」「书写机制」「病故栏」「历年死账」；扫描器按原文子串命中，写长句等于没写。没有就空数组。
 - 不要写任何台词、对白示例或“他会说……”；只写调度字段。
 
 ## 五、输出 JSON（只输出这个，不要 markdown 围栏）
