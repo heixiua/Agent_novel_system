@@ -170,6 +170,32 @@ def _memory_text(mem: dict[str, Any]) -> str:
     return text[:1200]
 
 
+def _save_memory_chapter(root: Path, name: str, chapter: int, entry: dict[str, Any], source: str) -> str:
+    path = _memory_path(root, name)
+    old: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(_read(path))
+            if isinstance(loaded, dict):
+                old = loaded
+        except json.JSONDecodeError:
+            old = {}
+    chapters = [
+        c for c in (old.get("chapters") or [])
+        if isinstance(c, dict) and c.get("chapter") != int(chapter)
+    ]
+    chapters.append(entry)
+    chapters = sorted(chapters, key=lambda c: int(c.get("chapter") or 0))[-5:]
+    doc = {
+        "character": name,
+        "updated_at": datetime.now().isoformat(),
+        "source": source,
+        "chapters": chapters,
+    }
+    _write_json_verified(path, doc)
+    return path.relative_to(Path(root).resolve()).as_posix()
+
+
 def write_character_memory_from_events(root: Path, chapter: int, events_doc: dict[str, Any]) -> dict[str, Any]:
     """把已采纳章节的场景事件写成角色记忆（确定性，不调 LLM）。
 
@@ -226,30 +252,75 @@ def write_character_memory_from_events(root: Path, chapter: int, events_doc: dic
                     entry["told_by"].append(f"{actor}对我说：{line}")
     paths: list[str] = []
     for name, entry in by_char.items():
-        path = _memory_path(root, name)
-        old: dict[str, Any] = {}
-        if path.is_file():
-            try:
-                loaded = json.loads(_read(path))
-                if isinstance(loaded, dict):
-                    old = loaded
-            except json.JSONDecodeError:
-                old = {}
-        chapters = [
-            c for c in (old.get("chapters") or [])
-            if isinstance(c, dict) and c.get("chapter") != int(chapter)
-        ]
-        chapters.append(entry)
-        chapters = sorted(chapters, key=lambda c: int(c.get("chapter") or 0))[-5:]
-        doc = {
-            "character": name,
-            "updated_at": datetime.now().isoformat(),
-            "source": f"drafts/scene_第{int(chapter):02d}章_events.json",
-            "chapters": chapters,
-        }
-        _write_json_verified(path, doc)
-        paths.append(path.relative_to(Path(root).resolve()).as_posix())
+        paths.append(_save_memory_chapter(
+            root, name, chapter, entry,
+            source=f"drafts/scene_第{int(chapter):02d}章_events.json",
+        ))
     return {"ok": True, "characters": len(by_char), "paths": paths}
+
+
+def bootstrap_character_memory(
+    root: Path,
+    chapter: int = 1,
+    model: str = "",
+    chat_fn: ChatFn | None = None,
+) -> dict[str, Any]:
+    """从已定稿正文/章纲 bootstrap 角色记忆；人工版第 1 章没有 scene events 时用。"""
+    chars = load_characters(root)
+    text = _read(root / "chapters" / f"第{int(chapter):02d}章.md")
+    if not text.strip():
+        raise SceneSimError(f"chapters/第{int(chapter):02d}章.md 不存在或为空，无法 bootstrap 角色记忆")
+    card = _read(root / "outlines" / "02_章纲卡" / f"第{int(chapter):02d}章.md")
+    state_doc: dict[str, Any] = {}
+    try:
+        loaded = json.loads(_read(root / "canon" / "character_state.json"))
+        if isinstance(loaded, dict):
+            state_doc = loaded.get("characters") or {}
+    except json.JSONDecodeError:
+        state_doc = {}
+    state_rows = {}
+    for name, entries in state_doc.items():
+        if not isinstance(entries, list):
+            continue
+        for item in entries:
+            if isinstance(item, dict) and int(item.get("chapter") or 0) == int(chapter):
+                state_rows[name] = item.get("state") or {}
+                break
+    prompt = get_prompt("character_memory_bootstrap").render(
+        chapter=str(chapter),
+        chapter_text=text,
+        chapter_card=card,
+        characters=_characters_block(chars),
+        state=json.dumps(state_rows, ensure_ascii=False, indent=2),
+    )
+    chat_fn = chat_fn or llm_service._chat
+    r = chat_fn("writer", [{"role": "user", "content": prompt}],
+                max_tokens=3000, timeout=360, model=model)
+    if not r.get("ok"):
+        raise SceneSimError(f"角色记忆提取失败：{r.get('error') or '未知错误'}")
+    raw = llm_service.parse_json_loose(llm_service.strip_code_fence(r.get("text") or ""))
+    body = raw.get("characters") if isinstance(raw, dict) else None
+    if not isinstance(body, dict):
+        raise SceneSimError("角色记忆提取结果缺 characters 对象")
+    paths: list[str] = []
+    for name in chars:
+        row = body.get(name) if isinstance(body.get(name), dict) else {}
+        entry = {
+            "chapter": int(chapter),
+            "title": f"第{int(chapter)}章",
+            "scenes": [f"第{int(chapter)}章正文"],
+            "knows": _as_list(row.get("knows"), 8),
+            "saw": _as_list(row.get("saw"), 8),
+            "heard": _as_list(row.get("heard"), 8),
+            "told_by": _as_list(row.get("told_by"), 8),
+            "secret": _as_list(row.get("secret"), 8),
+            "unresolved": _as_list(row.get("unresolved"), 5),
+        }
+        paths.append(_save_memory_chapter(
+            root, name, chapter, entry,
+            source=f"chapters/第{int(chapter):02d}章.md",
+        ))
+    return {"ok": True, "characters": len(chars), "paths": paths}
 
 
 def _char_card(c: dict[str, Any]) -> dict[str, Any]:
@@ -624,11 +695,13 @@ def validate_turn_voice(
                 errors.append(f"用了{other}的口头禅「{m}」")
     cap = flags.get("max_len")
     if cap:
-        # 声纹卡里的“句长中位”是单句长度；一个回合允许多个短句。
-        # 只校验每个句子，不拿整段台词总长去卡。
+        # 声纹上限是“中位倾向”，不是每句配额；单回合只拦真正的失控长句。
+        # 27 字的整句在周砚 4-9 卡上也可能是自然口语，交给章级中位检查，
+        # 这里只兜底超过 3 倍上限 + 10 字的异常句。
+        hard_cap = max(32, int(cap) * 3 + 10)
         for sentence in [x.strip() for x in re.split(r"[。！？；\n]+", line) if x.strip()]:
-            if len(sentence) > max(24, int(cap) * 2 + 8):
-                errors.append(f"单句过长（「{sentence}」{len(sentence)}字，声纹上限{cap}字）")
+            if len(sentence) > hard_cap:
+                errors.append(f"单句超长（「{sentence}」{len(sentence)}字，声纹上限{cap}字，硬上限{hard_cap}字）")
                 break
     return errors
 

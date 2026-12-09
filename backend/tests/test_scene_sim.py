@@ -150,6 +150,42 @@ def test_memory_keeps_chapters_sorted_and_replaces_same_number(tmp_path: Path):
     assert [c["chapter"] for c in a["chapters"]] == [2, 3, 4, 5, 6]
 
 
+def test_bootstrap_character_memory_from_canonical_chapter(tmp_path: Path):
+    from server.services import scene_sim_service as S
+
+    root = tmp_path / "book"
+    (root / "canon").mkdir(parents=True)
+    (root / "chapters").mkdir()
+    (root / "outlines" / "02_章纲卡").mkdir(parents=True)
+    (root / "canon" / "characters.json").write_text(
+        json.dumps({"characters": list(_chars().values())}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (root / "chapters" / "第01章.md").write_text(
+        "甲把账册推给乙。乙说：“你拿着。”甲收进袖子。", encoding="utf-8",
+    )
+    (root / "outlines" / "02_章纲卡" / "第01章.md").write_text(
+        "# 第1章\n甲拿到账。", encoding="utf-8",
+    )
+
+    def fake_chat(role, messages, **kw):
+        assert "角色记忆整理员" in messages[-1]["content"]
+        return {"ok": True, "text": json.dumps({"characters": {
+            "甲": {"knows": ["我知道账在手里"], "saw": ["我看见乙推账"],
+                    "heard": ["乙说：你拿着"], "told_by": ["乙对我说：你拿着"],
+                    "secret": ["只有我知道账在袖子里"], "unresolved": ["我还没弄清账是谁的"]},
+            "乙": {"knows": ["我知道账给了甲"], "saw": [], "heard": [],
+                    "told_by": [], "secret": [], "unresolved": []},
+        }}, ensure_ascii=False), "model": "fake"}
+
+    out = S.bootstrap_character_memory(root, 1, chat_fn=fake_chat)
+    assert out["ok"] is True
+    a = json.loads((root / "memory" / "甲.json").read_text(encoding="utf-8"))
+    assert a["source"] == "chapters/第01章.md"
+    assert a["chapters"][0]["secret"] == ["只有我知道账在袖子里"]
+    assert a["chapters"][0]["knows"] == ["我知道账在手里"]
+
+
 def test_memory_text_empty_is_explicit():
     from server.services import scene_sim_service as S
 
@@ -193,7 +229,11 @@ def test_voice_check_allows_multi_sentence_turn_but_rejects_long_sentence():
         "甲", "页数错了。第九页夹纸。谁塞的？", chars, ["甲", "乙"],
     )
     assert S.validate_turn_voice(
-        "甲", "这一句话故意写得非常非常长真的就已经远远超过单句上限了。", chars, ["甲", "乙"],
+        "甲", "这一句话故意写得非常非常长真的就已经远远超过单句上限了还继续往下说个不停而且没完没了。", chars, ["甲", "乙"],
+    )
+    # 27 字的整句在 4-9 声纹卡上可能是自然口语；只拦 3 倍上限以上的失控句。
+    assert not S.validate_turn_voice(
+        "甲", "王氏那三斗，她男人死在河工上——抚恤谁经的手，你提一句。", chars, ["甲", "乙"],
     )
 
 
