@@ -78,4 +78,6 @@ makensis /DDIST_DIR=distNN installer.nsi
 
 ## 许可
 
-私有项目，未经作者许可请勿分发。
+Apache License 2.0（见 [LICENSE](LICENSE)）。
+
+开放源码供学习与二次开发；**研究语料（`corpus/`）、用户书稿（`library/`）、运行时数据（`storage/`）均不随仓库分发**，需自行准备。项目内的对标研究档案仅记录方法学，不含也不分发任何第三方作品的原文或产出。

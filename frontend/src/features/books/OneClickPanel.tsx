@@ -26,7 +26,7 @@ const STEP_LABEL: Record<string, string> = {
   commit: "写入正文",
 };
 
-/** 马良创建弹窗 12 个题材标签（快捷填入，不限制自由输入） */
+/** 一键开书题材标签（快捷填入，不限制自由输入） */
 const GENRE_TAGS = ["玄幻", "仙侠", "都市", "末世", "古言", "科幻", "悬疑", "灵异", "武侠", "历史", "游戏", "赛博"];
 
 function stepLabel(step: string): string {
