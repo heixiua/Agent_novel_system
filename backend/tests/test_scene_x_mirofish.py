@@ -305,7 +305,11 @@ def test_run_scene_sim_injects_dynamic_relations_and_writes_back(tmp_path: Path)
     # 写回
     state = json.loads((root / "canon" / "relationship_state.json").read_text(encoding="utf-8"))
     ch2 = [x for x in state["relations"] if x["chapter"] == 2]
-    assert len(ch2) == 1 and ch2[0]["type"] == "畏惧" and ch2[0]["from"] == "乙" and ch2[0]["to"] == "甲"
+    # 阶段AH：单场 plan 的 max_turns=1 被夹紧到 4（全章下限补到 8 回合），
+    # 同一句假台词每个回合都触发一次「畏惧」抽取，故按条数 ≥1 且来源一致断言（不再钉死 1 条）。
+    assert len(ch2) >= 1 and all(
+        x["type"] == "畏惧" and x["from"] == "乙" and x["to"] == "甲" for x in ch2
+    ), ch2
     events = json.loads((root / "drafts" / "scene_第02章_events.json").read_text(encoding="utf-8"))
     assert events["relationship_changes"] and events["relationship_changes"][0]["chapter"] == 2
 

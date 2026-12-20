@@ -167,10 +167,28 @@ def _secret_list(items: Any) -> list[str]:
     return out
 
 
+# 阶段AH：拆场回合数下限（对白供给根因修复——单人场被旧的「≤2 回合」封顶，
+# 关键场只给 2 回合，角色一问一答就散场，events.line 供给天然不足）。
+SCENE_TURNS_MIN = 4      # 每场 max_turns 下限（clamp，不报错；低于它在 plan_warnings 记 P2）
+SCENE_TURNS_MAX = 8      # 每场 max_turns 上限（沿用旧上限）
+CHAPTER_TURNS_MIN = 24   # 全章 max_turns 合计下限（不足时确定性补回合，仍不超 SCENE_TURNS_MAX）
+PLAN_TURNS_WARN_KIND = "拆场·回合过少"
+
+
 def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) -> dict[str, Any]:
-    """校验并归一化场景计划；不合法直接报错，不猜。"""
+    """校验并归一化场景计划；不合法直接报错，不猜。
+
+    阶段AH：每场 max_turns 下限 4（原单人场封顶 2 回合已撤），全章合计 <24 时确定性补回合；
+    夹紧/补回合不改剧情，只在 plan_warnings 记 P2「拆场·回合过少」（列场次与原值），供审计。
+    """
     if not isinstance(raw, dict):
         raise SceneSimError("场景计划不是 JSON 对象")
+    # 已归一化过的 plan 二次归一化（run_scene_sim L1382）时保留上次的告警，避免丢审计。
+    prev_warnings = raw.get("plan_warnings")
+    plan_warnings: list[dict[str, Any]] = (
+        [dict(w) for w in prev_warnings if isinstance(w, dict)]
+        if isinstance(prev_warnings, list) else []
+    )
     names = set(chars)
     scenes_raw = raw.get("scenes")
     if not isinstance(scenes_raw, list) or not scenes_raw:
@@ -205,13 +223,25 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
         if not goal:
             raise SceneSimError(f"第 {i} 场缺少 goal（本场要验收什么）")
         try:
-            max_turns = int(s.get("max_turns") or 5)
+            max_turns = int(s.get("max_turns") or SCENE_TURNS_MIN)
         except (TypeError, ValueError):
-            max_turns = 5
-        max_turns = max(2, min(8, max_turns))
-        # 单人场不要把独白拉成 5–7 回合；给 2 拍就够，戏不够宁可让叙述者写动作。
-        if len(present) == 1:
-            max_turns = min(max_turns, 2)
+            max_turns = SCENE_TURNS_MIN
+        max_turns = min(SCENE_TURNS_MAX, max_turns)
+        # 阶段AH：每场回合数下限 4。旧规则把单人场封顶 2 回合（防独白注水），
+        # 实测 AA 稿 5 场里有 4 场单人场被压成 2 回合 → events.line 合计只有 379 汉字。
+        # 现在单人场同样至少 4 回合（每回合一个动作/发现/自语，不要求都在说话）。
+        if max_turns < SCENE_TURNS_MIN:
+            orig = max_turns
+            max_turns = SCENE_TURNS_MIN
+            plan_warnings.append({
+                "level": "P2",
+                "kind": PLAN_TURNS_WARN_KIND,
+                "type": "scene_floor",
+                "scene": i,
+                "original": orig,
+                "clamped": max_turns,
+                "detail": f"第{i}场 max_turns={orig} 过少（< {SCENE_TURNS_MIN}），已夹紧到 {SCENE_TURNS_MIN}（原值 {orig}）",
+            })
         private = {
             str(k): _text(v)
             for k, v in (s.get("private_notes") or {}).items()
@@ -234,12 +264,59 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
             "private_notes": private,
         })
 
+    # 阶段AH：全章回合数下限 24 —— 不足时确定性补回合（不改剧情、不改上限 8）。
+    # 补的优先级：多人场优先（对话产出更高）→ 当前回合少者优先 → 靠前场次优先；round-robin 分配。
+    total_turns = sum(sc["max_turns"] for sc in scenes)
+    if total_turns < CHAPTER_TURNS_MIN:
+        before = [sc["max_turns"] for sc in scenes]
+        need = CHAPTER_TURNS_MIN - total_turns
+        order = sorted(
+            range(len(scenes)),
+            key=lambda k: (-len(scenes[k]["present"]), scenes[k]["max_turns"], k),
+        )
+        # 两轮分配：先把补额用完在多人场（对话产出更高），多人场全到上限 8 仍不足才轮到单人场。
+        for group in (
+            [k for k in order if len(scenes[k]["present"]) >= 2],
+            [k for k in order if len(scenes[k]["present"]) < 2],
+        ):
+            while need > 0:
+                progressed = False
+                for k in group:
+                    if need <= 0:
+                        break
+                    if scenes[k]["max_turns"] < SCENE_TURNS_MAX:
+                        scenes[k]["max_turns"] += 1
+                        need -= 1
+                        progressed = True
+                if not progressed:
+                    break
+        changes = [
+            {"scene": k + 1, "original": before[k], "clamped": scenes[k]["max_turns"]}
+            for k in range(len(scenes)) if scenes[k]["max_turns"] != before[k]
+        ]
+        if changes:
+            plan_warnings.append({
+                "level": "P2",
+                "kind": PLAN_TURNS_WARN_KIND,
+                "type": "chapter_floor",
+                "total_before": total_turns,
+                "total_after": sum(sc["max_turns"] for sc in scenes),
+                "changes": changes,
+                "detail": (
+                    f"全章 max_turns 合计 {total_turns} < 下限 {CHAPTER_TURNS_MIN}，已补到 "
+                    f"{sum(sc['max_turns'] for sc in scenes)}："
+                    + "、".join(f"第{c['scene']}场 {c['original']}→{c['clamped']}（原值 {c['original']}）"
+                               for c in changes)
+                ),
+            })
+
     return {
         "chapter": int(chapter),
         "pov": pov,
         "scenes": scenes,
         "public_facts": _as_list(raw.get("public_facts")),
         "must_not_say": _secret_list(raw.get("must_not_say")),
+        "plan_warnings": plan_warnings,
     }
 
 
@@ -1380,6 +1457,11 @@ def run_scene_sim(
             )
             source = "llm" if source != "stale_card" else "llm_stale_card"
         plan = _normalize_plan(plan, chars, chapter)
+        # 阶段AH：拆场回合数告警（P2「拆场·回合过少」：单场 <4 已夹紧 / 全章 <24 已补回合），随结果回传并落 plan.json。
+        plan_warnings: list[dict[str, Any]] = list(plan.get("plan_warnings") or [])
+        if plan_warnings:
+            _progress(hooks, 33, "拆场告警（回合过少）：" + "；".join(
+                str(w.get("detail"))[:60] for w in plan_warnings[:3]))
         # 阶段V（V3）：场景计划在场人闭集 —— conflict/turn/result/must_hit 出现「住户/邻居/那人/有人」
         # 这类称谓式他人 → P2 告警（不阻断），随 scene_sim 结果回传，gate 也会再查一遍。
         plan_presence_issues: list[dict[str, Any]] = []
@@ -1622,6 +1704,7 @@ def run_scene_sim(
             "must_not_say_rewrites": events_doc["must_not_say_rewrites"],
             "pov": plan["pov"],
             "plan_presence_issues": plan_presence_issues,
+            "plan_warnings": plan_warnings,
             "prev_memory_chapter": events_doc["prev_memory_chapter"],
             "relationship_changes": events_doc["relationship_changes"],
             "tension_warnings": tension_warnings,

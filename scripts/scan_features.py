@@ -337,6 +337,19 @@ add("对白落地机检（阶段AG：events.line 必须落成正文对白 + 对�
                          and has("backend/tests/test_ag_dialogue_landing.py")) else "待确认"),
    note="阶段AG(实现agent)2026-12-21：scene_sim_service._ensure_dialogue_floor 保持现状（只告警不插句）；gate P1 只阻断自动采纳，不自动插对白；CJK 引号口径同 scene_sim_service._dialogue_hanzi；不恢复写手端对白数字硬约束、不动 UI/前端/节点顺序")
 
+add("拆场回合数下限（阶段AH：对白供给根因修复——每场 max_turns clamp ≥4、撤单人场封顶 2、全章合计 ≥24 确定性补回合、P2「拆场·回合过少」写 plan_warnings；scene_plan prompt v7）", {
+    "service": "backend/server/services/scene_sim_service.py 常量 SCENE_TURNS_MIN=4 / SCENE_TURNS_MAX=8 / CHAPTER_TURNS_MIN=24 / PLAN_TURNS_WARN_KIND='拆场·回合过少'；_normalize_plan：max_turns 缺失/0/非法兜底 4、>8 夹 8、<4 夹 4 并记 scene_floor 告警；撤旧单人场封顶 2；全章合计<24 时按『多人场优先→回合少优先→靠前优先』round-robin 补到 24（仍≤8），记 chapter_floor 告警；二次归一化幂等且保留 plan_warnings；run_scene_sim sim_meta['plan_warnings'] 回传 + plan.json 落盘",
+    "prompt": "backend/server/prompting/prompts/scene_plan.md v6→v7：每场 max_turns 至少 4 回合（冲突/关键场 6–8），全章合计 ≥24 回合，单人场同样不低于 4 回合，不要让一场只有 1–2 回合就结束；附正例/反例 + 自检项",
+    "thresholds": "每场 4–8 回合、全章 ≥24 回合（仅拆场调度参数，不写进写手 prompt、不改 gate 对白判据、不改 QUANT）",
+    "state": "plan_warnings 每条 {level:P2, kind:'拆场·回合过少', type:'scene_floor'|'chapter_floor', detail}；scene_floor 列场次+原值+夹紧值；chapter_floor 列 total_before/total_after + changes [{scene, original, clamped}] + detail；落 drafts/scene_第NN章_plan.json 并随 scene_sim 结果回传",
+    "test": "backend/tests/test_ah_turns_floor.py（11 例：=2 夹 4+P2 告警；=6/=8 不变；正常 plan 不误伤；0/缺失兜底 4；AA 形态 6/2/2/2/2→8/4/4/4/4=24；全章 4×4→6/6/6/6；上限 8 不越；>8 仍夹 8；二次归一化幂等保留告警；run_scene_sim 跑满 24 回合+plan.json/sim_meta 落盘回传；prompt v7 口径）",
+    "verify": "temp/20261220_全盘升级/阶段AH_离线验证.json（AA 6/2/2/2/2→8/4/4/4/4=24；V 6/5/6/2→7/6/7/4=24；AF/AG 同算；real_model_calls=0）；阶段AH_实测/result.json（唯一一次真跑）",
+}, status=("已实现" if (has("backend/server/services/scene_sim_service.py", "SCENE_TURNS_MIN")
+                         and has("backend/server/services/scene_sim_service.py", "拆场·回合过少")
+                         and has("backend/server/prompting/prompts/scene_plan.md", "全章合计 ≥24 回合")
+                         and has("backend/tests/test_ah_turns_floor.py", "def test_aa_shape_plan_solo_scenes_clamped_and_chapter_topped_up")) else "待确认"),
+   note="阶段AH(实现agent)2026-12-21：根因是旧 _normalize_plan 把 4 个单人场 min(·,2) 封顶到 2 回合（prompt 旧版本就写 5–8）；不改写手 prompt、不改 gate 对白判据、不改 max_turns 上限 8、不改 workflow/前端/模型；回合数够了不代表写得好（T2）")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

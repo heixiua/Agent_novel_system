@@ -376,7 +376,7 @@ def test_run_scene_sim_persists_and_composes(tmp_path: Path):
             "id": "s1", "title": "对账", "location": "户房值房", "time": "辰时",
             "present": ["甲", "乙"], "goal": "甲逼乙认账",
             "conflict": "乙不认", "turn": "甲把账册推过去", "result": "乙松口",
-            "max_turns": 2,
+            "max_turns": 8,
             "private_notes": {"甲": "甲知道纸上有字"},
         }],
         "public_facts": ["欠三斗"],
@@ -397,11 +397,11 @@ def test_run_scene_sim_persists_and_composes(tmp_path: Path):
     assert r["ok"] is True
     assert r["text"].startswith("甲把账册")
     assert r["scene_sim"]["scene_count"] == 1
-    assert r["scene_sim"]["turn_count"] == 2
+    assert r["scene_sim"]["turn_count"] == 8
     assert (root / "drafts" / "scene_第01章_plan.json").is_file()
     assert (root / "drafts" / "scene_第01章_events.json").is_file()
     events = json.loads((root / "drafts" / "scene_第01章_events.json").read_text(encoding="utf-8"))
-    assert events["event_count"] == 2
+    assert events["event_count"] == 8
     assert events["scenes"][0]["events"][0]["line"] == "嗯。"
 
 

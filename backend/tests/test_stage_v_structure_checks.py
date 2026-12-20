@@ -235,7 +235,8 @@ def test_v3_scene_plan_prompt_landed():
 
     reload_prompts()
     p = get_prompt("scene_plan")
-    assert p.version == "6"
+    # 阶段AH：v6→v7（max_turns 每场下限 4 + 全章 ≥24 回合 + 正反例）
+    assert p.version == "7"
     for s in ("在场人闭集", "住户", "邻居", "那人", "有人", "谁的、在哪、什么状态", "继承上一场的状态"):
         assert s in p.body, s
 

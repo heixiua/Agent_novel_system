@@ -79,24 +79,35 @@ def test_run_scene_sim_return_contract_and_written_files(tmp_path: Path):
     assert r["dialogue_floor_warning"] and "未自动补句" in r["dialogue_floor_warning"]
     assert r["text"] == "甲把账推过去。“你认不认？”甲问。"
     assert "低声接了一句" not in r["text"]
+    # 阶段AH：_plan() 的 max_turns=2 被夹紧到 4，再因单场全章下限补到上限 8 回合；
+    # scene_sim 新增 plan_warnings（P2「拆场·回合过少」：scene_floor + chapter_floor 两条审计）。
     assert r["scene_sim"] == {
         "source": "provided",
         "plan_path": "drafts/scene_第01章_plan.json",
         "events_path": "drafts/scene_第01章_events.json",
         "run_memory_path": "drafts/scene_第01章_memory.json",
         "scene_count": 1,
-        "turn_count": 2,
-        "must_not_say_checked": 2,
+        "turn_count": 8,
+        "must_not_say_checked": 8,
         "must_not_say_hits": 0,
         "must_not_say_rewrites": 0,
         "pov": "甲",
         "plan_presence_issues": [],
+        "plan_warnings": [
+            {"level": "P2", "kind": "拆场·回合过少", "type": "scene_floor", "scene": 1,
+             "original": 2, "clamped": 4,
+             "detail": "第1场 max_turns=2 过少（< 4），已夹紧到 4（原值 2）"},
+            {"level": "P2", "kind": "拆场·回合过少", "type": "chapter_floor",
+             "total_before": 4, "total_after": 8,
+             "changes": [{"scene": 1, "original": 4, "clamped": 8}],
+             "detail": "全章 max_turns 合计 4 < 下限 24，已补到 8：第1场 4→8（原值 4）"},
+        ],
         # 阶段X：跨章记忆 / 关系变化回写 / 张力告警（首章无上一章记忆、无关系变化）
         "prev_memory_chapter": 0,
         "relationship_changes": [],
         "tension_warnings": [],
     }
-    assert len(r["scenes"]) == 1 and len(r["scenes"][0]["events"]) == 2
+    assert len(r["scenes"]) == 1 and len(r["scenes"][0]["events"]) == 8
 
     files = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     assert {
@@ -113,8 +124,8 @@ def test_run_scene_sim_return_contract_and_written_files(tmp_path: Path):
     assert plan_doc["source"] == "provided"
     assert plan_doc["card_sig"] and plan_doc["created_at"]
     events_doc = json.loads((root / "drafts" / "scene_第01章_events.json").read_text(encoding="utf-8"))
-    assert events_doc["scene_count"] == 1 and events_doc["event_count"] == 2
-    assert events_doc["must_not_say_checked"] == 2
+    assert events_doc["scene_count"] == 1 and events_doc["event_count"] == 8
+    assert events_doc["must_not_say_checked"] == 8
     memory_doc = json.loads((root / "drafts" / "scene_第01章_memory.json").read_text(encoding="utf-8"))
     assert memory_doc["chapter"] == 1 and memory_doc["pov"] == "甲"
 
@@ -165,7 +176,9 @@ def test_build_scene_plan_normalizes_minimal_llm_output():
 
     plan = S.build_scene_plan(_ctx(), 1, chars, chat_fn=fake_chat,
                               numbers={"facts": [{"key": "欠款", "value": "三斗"}]})
-    assert set(plan.keys()) == {"chapter", "pov", "scenes", "public_facts", "must_not_say"}
+    # 阶段AH：plan 多一个 plan_warnings（P2 审计）；缺失 max_turns 兜底 4，
+    # 单场章节再被全章下限 24 补到上限 8（多场章节的兜底 4 见 test_ah_turns_floor.py）。
+    assert set(plan.keys()) == {"chapter", "pov", "scenes", "public_facts", "must_not_say", "plan_warnings"}
     assert plan["chapter"] == 1 and plan["pov"] == "甲"
     sc = plan["scenes"][0]
     assert set(sc.keys()) == {
@@ -174,7 +187,8 @@ def test_build_scene_plan_normalizes_minimal_llm_output():
     }
     assert sc["id"] == "s1" and sc["title"] == "第1场"
     assert sc["location"] == "（未写地点）" and sc["time"] == "（未写时间）"
-    assert sc["max_turns"] == 5
+    assert sc["max_turns"] == 8
+    assert [w["type"] for w in plan["plan_warnings"]] == ["chapter_floor"]
     assert sc["private_notes"] == {"甲": "甲的心事"}
     assert sc["must_not_say"] == ["吞抚恤差价"]
 
