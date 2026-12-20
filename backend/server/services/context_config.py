@@ -71,6 +71,7 @@ def normalize_config(raw: Any) -> dict[str, Any]:
 
 
 def config_file(root: Path) -> Path:
+    """返回书内上下文配置文件路径。"""
     return root / CONFIG_FILENAME
 
 

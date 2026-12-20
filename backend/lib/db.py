@@ -23,6 +23,7 @@ _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
 def get_engine() -> AsyncEngine:
+    """返回全局异步数据库引擎（懒创建单例）。"""
     global _engine
     if _engine is None:
         _engine = create_async_engine(
@@ -34,6 +35,7 @@ def get_engine() -> AsyncEngine:
 
 
 def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    """返回全局异步会话工厂（懒创建单例）。"""
     global _session_factory
     if _session_factory is None:
         _session_factory = async_sessionmaker(get_engine(), expire_on_commit=False)
@@ -95,6 +97,7 @@ def _add_missing_columns(sync_conn) -> None:
 
 
 async def close_db() -> None:
+    """释放数据库引擎并重置全局单例。"""
     global _engine, _session_factory
     if _engine is not None:
         await _engine.dispose()

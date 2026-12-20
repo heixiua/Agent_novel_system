@@ -61,10 +61,12 @@ ALLOWED_STATUS_TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 
 def validate_node_status(status: str) -> bool:
+    """校验节点状态是否在合法枚举内。"""
     return str(status or "") in NODE_STATUSES
 
 
 def can_transition_status(old: str, new: str) -> bool:
+    """判断节点状态能否从旧值合法迁移到新值。"""
     if not validate_node_status(old) or not validate_node_status(new):
         return False
     return new in ALLOWED_STATUS_TRANSITIONS.get(old, ())
@@ -103,6 +105,7 @@ class NodeSpec:
     progress: dict[str, Any] = field(default_factory=dict)    # hooks.progress 配置
 
     def exits_list(self) -> list[dict[str, str]]:
+        """导出节点出口列表（名称、目标与备注）。"""
         return [{"name": k, "to": v, **({"note": self.exit_notes[k]} if self.exit_notes.get(k) else {})}
                 for k, v in self.exits.items()]
 
@@ -119,12 +122,15 @@ class WorkflowTemplate:
     raw: dict[str, Any] = field(default_factory=dict)
 
     def node(self, node_id: str) -> NodeSpec | None:
+        """按节点名查找节点定义，找不到返回 None。"""
         return next((n for n in self.nodes if n.name == node_id), None)
 
     def node_ids(self, *, include_review: bool = True) -> list[str]:
+        """返回节点名列表，可选择是否含审核节点。"""
         return [n.name for n in self.nodes if include_review or not n.is_review]
 
     def main_nodes(self) -> list[NodeSpec]:
+        """返回所有非审核主节点定义。"""
         return [n for n in self.nodes if not n.is_review]
 
     def next_node(self, node_id: str) -> str:
@@ -138,15 +144,18 @@ class WorkflowTemplate:
         return ""
 
     def exit_target(self, node_id: str, exit_name: str) -> str | None:
+        """按节点与出口名查目标节点，找不到返回 None。"""
         spec = self.node(node_id)
         if spec is None:
             return None
         return spec.exits.get(exit_name)
 
     def downstream(self, node_id: str, *, include_review: bool = True) -> list[str]:
+        """返回指定节点下游可达的节点名列表。"""
         return downstream_nodes(node_id, self, include_review=include_review)
 
     def to_dict(self) -> dict[str, Any]:
+        """导出工作流可序列化字典（含入口/终点/版本）。"""
         out = copy.deepcopy(self.raw)
         out.setdefault("id", self.id)
         out.setdefault("title", self.title)
@@ -157,6 +166,7 @@ class WorkflowTemplate:
 
 
 def workflow_dir() -> Path:
+    """返回工作流定义目录，可由环境变量覆盖。"""
     raw = os.environ.get("MOAN_WORKFLOW_DIR", "").strip()
     if raw:
         return Path(raw)

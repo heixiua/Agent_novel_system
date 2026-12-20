@@ -351,6 +351,7 @@ def _extract_anchor_eras(canon_text: str) -> set[str]:
 
 
 def era_anchor_eras(book_dir: Path | str | None) -> set[str]:
+    """从书内 canon 抽取虚构纪年锚（年号）集合。"""
     if not book_dir:
         return set()
     root = Path(book_dir)

@@ -98,6 +98,7 @@ async def create_task(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """创建任务（校验书籍归属与停点步骤）并返回任务信息。"""
     from lib.models import Book
 
     # 归属校验（豆包审查 2026-12-02 残留）：不能在别人书下建任务
@@ -161,6 +162,7 @@ async def get_task(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """返回任务详情及其事件时间线。"""
     t = await _own_task(task_id, user, session)
     events = (
         await session.execute(select(TaskEvent).where(TaskEvent.task_id == task_id).order_by(TaskEvent.id))
@@ -179,6 +181,7 @@ async def update_task(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """局部更新任务状态/进度/结果并追加事件，返回任务。"""
     t = await _own_task(task_id, user, session)
 
     if body.status is not None:

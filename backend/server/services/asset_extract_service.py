@@ -41,6 +41,7 @@ _CONFIDENCE_RANK = {"high": 0, "medium": 1, "low": 2}
 
 
 def normalize_kind(raw: Any) -> str:
+    """把中文或别名类型归一为内部 kind，不识别返回空串。"""
     s = str(raw or "").strip().lower()
     if s in KIND_LABELS:
         return s
@@ -60,6 +61,7 @@ def normalize_kind(raw: Any) -> str:
 
 
 def normalize_name(raw: Any) -> str:
+    """清洗名称（压缩空白、去前缀与标点），返回至多 60 字。"""
     s = re.sub(r"\s+", " ", str(raw or "")).strip(" 　#：:·-—")
     for prefix in _KIND_PREFIXES:
         for sep in ("：", ":"):
@@ -80,6 +82,7 @@ def _clean_text(s: Any, limit: int) -> str:
 
 
 def read_chapter_text(root: Path | str, chapter: int) -> str:
+    """读取指定章号的正文文件，找不到返回空串。"""
     root = Path(root)
     for name in (f"第{int(chapter):02d}章.md", f"第{int(chapter)}章.md"):
         p = root / "chapters" / name
@@ -89,6 +92,7 @@ def read_chapter_text(root: Path | str, chapter: int) -> str:
 
 
 def latest_chapter(root: Path | str) -> int:
+    """返回 chapters 目录下最大章号，无章节返回 0。"""
     root = Path(root)
     nums: list[int] = []
     for p in (root / "chapters").glob("第*章.md"):
@@ -205,8 +209,10 @@ def reserve_asset_path(root: Path | str, kind: str, name: str) -> tuple[str, Pat
 
 
 def existing_keys(rows: list[tuple[str, str]]) -> set[tuple[str, str]]:
+    """把(类型, 名称)列表转成归一化键集合用于去重。"""
     return {(str(k), normalize_name(n).casefold()) for k, n in rows if normalize_name(n)}
 
 
 def candidates_to_json(valid: list[dict]) -> str:
+    """把候选资产列表序列化为带缩进的 JSON 文本。"""
     return json.dumps(valid, ensure_ascii=False, indent=2)

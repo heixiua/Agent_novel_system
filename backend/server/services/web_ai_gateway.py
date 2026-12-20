@@ -184,6 +184,7 @@ def mount_api(app, prefix: str = "/api/ai-channels", admin_dependencies: list | 
 
 
 def is_mounted() -> bool:
+    """返回 web AI 网关是否已挂载。"""
     return bool(_STATE["mounted"])
 
 
@@ -315,6 +316,7 @@ _MODEL_PROVIDER_PREFIX = (
 
 
 def provider_for_model(model: str) -> str:
+    """按模型名前缀匹配所属 provider，未匹配返回空串。"""
     m = str(model or "")
     for prefix, pid in _MODEL_PROVIDER_PREFIX:
         if m == prefix or m.startswith(prefix):

@@ -257,6 +257,7 @@ def guard_proposal(p: dict[str, str], book_root: Path | None) -> dict[str, Any]:
 
 
 def build_system_prompt(book_title: str, materials_text: str, history_hint: str) -> str:
+    """渲染对话助手系统提示词（书名、材料、历史提示）。"""
     from server.prompting.registry import get_prompt
 
     return get_prompt("chat_system").render(

@@ -116,6 +116,7 @@ def _sample_text(v: Any) -> str:
 
 
 def voice_role_key(role: str, is_protagonist: bool = False) -> str:
+    """按角色定位归类声纹角色键（主角/对手/同伴/功能）。"""
     r = _sample_text(role)
     if is_protagonist or "主角" in r:
         return "protagonist"

@@ -62,6 +62,7 @@ class PromptAsset:
 
     @property
     def fingerprint(self) -> str:
+        """返回 prompt 正文的 sha256 前 12 位指纹。"""
         return hashlib.sha256(self.body.encode("utf-8")).hexdigest()[:12]
 
     def render(self, **kw: object) -> str:
@@ -132,6 +133,7 @@ def list_prompts() -> list[dict]:
 
 
 def get_prompt(pid: str) -> PromptAsset:
+    """按 id 取已注册 prompt，未注册抛 KeyError。"""
     reg = _registry()
     if pid not in reg:
         raise KeyError(f"未注册的 prompt：{pid}（已注册：{', '.join(sorted(reg)) or '无'}）")

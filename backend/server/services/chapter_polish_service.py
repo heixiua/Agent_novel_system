@@ -196,6 +196,7 @@ def polish_chapter_impl(
     parts = {str(p.get("label") or ""): str(p.get("text") or "") for p in (ctx or {}).get("parts", [])}
 
     def pick(*keys: str) -> str:
+        """按关键字取首个非空分段文本，缺省返回（无）。"""
         for k in keys:
             for label, text in parts.items():
                 if k in label and text.strip():

@@ -10,17 +10,20 @@ from server.services.scene_sim.primitives import SceneSimError
 
 
 def read_text(path: Path) -> str:
+    """读取文本文件，文件不存在返回空串。"""
     if not path.is_file():
         return ""
     return path.read_text(encoding="utf-8", errors="replace")
 
 
 def clean_text(v: Any, limit: int = 0) -> str:
+    """压缩空白并去首尾空格，可选截断到 limit 字。"""
     s = re.sub(r"\s+", " ", str(v or "")).strip()
     return s[:limit] if limit else s
 
 
 def as_list(v: Any, limit: int = 0) -> list[str]:
+    """把任意值转成清洗后的字符串列表，可选截断数量。"""
     if isinstance(v, list):
         out = [clean_text(x) for x in v if clean_text(x)]
     elif v:
@@ -72,6 +75,7 @@ def load_numbers(root: Path) -> dict[str, Any]:
 
 
 def numbers_text(numbers: dict[str, Any]) -> str:
+    """把数字清单词典渲染成多行提示文本，缺数据给占位。"""
     facts = numbers.get("facts") or []
     if not facts:
         return "（无数字清单）"
@@ -99,6 +103,7 @@ def load_world_relations(root: Path) -> list[dict[str, Any]]:
 
 
 def relations_text(relations: list[dict[str, Any]], limit: int = 6) -> str:
+    """把关系列表渲染成多行文本，最多取 limit 条。"""
     rows: list[str] = []
     for r in relations[:limit]:
         src = clean_text(r.get("source"))

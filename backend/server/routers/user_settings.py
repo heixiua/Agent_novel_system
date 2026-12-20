@@ -155,6 +155,7 @@ async def get_settings(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """返回当前用户的全部设置键值。"""
     rows = (await session.execute(select(Setting).where(Setting.user_id == user.id))).scalars().all()
     return {"ok": True, "values": {r.key: r.value for r in rows}}
 
@@ -298,6 +299,7 @@ async def list_custom_models(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出自定义模型（不回传 key，只回 has_key）。"""
     items = await _load_custom(user.id, session)
     # 不回传 key（加密或明文都不回），只回 has_key
     out = [{k: v for k, v in it.items() if k != "api_key"} | {"has_key": bool(it.get("api_key"))}
@@ -389,6 +391,7 @@ async def add_custom_model(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """新增自定义模型（查重、探活、加密存 key），返回验证状态。"""
     from lib import secret_store
 
     items = await _load_custom(user.id, session)
@@ -430,6 +433,7 @@ async def delete_custom_model(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """删除指定 provider 与 model 的自定义模型，返回剩余数量。"""
     items = await _load_custom(user.id, session)
     kept = [it for it in items if not (it.get("provider") == provider and it.get("model") == model)]
     if len(kept) == len(items):

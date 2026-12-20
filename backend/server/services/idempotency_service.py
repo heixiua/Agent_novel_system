@@ -68,6 +68,7 @@ def compute_key(book_id: str, number: int, instruction: str, model: str, context
 
 
 def key_lock(key: str) -> threading.Lock:
+    """按幂等键返回进程内互斥锁（懒创建）。"""
     with _LOCK:
         if key not in _KEY_LOCKS:
             _KEY_LOCKS[key] = threading.Lock()

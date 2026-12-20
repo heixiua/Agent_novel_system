@@ -96,6 +96,7 @@ async def login(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> TokenOut:
+    """校验用户名密码与登录限流，签发令牌并返回用户信息。"""
     key = _login_rate_key(body.username, request)
     now = time.monotonic()
     wait = _login_retry_after(key, now)
@@ -154,6 +155,7 @@ async def register(
 
 @router.get("/me")
 async def me(user: User = Depends(get_current_user)) -> dict:
+    """返回当前登录用户信息。"""
     return {"ok": True, "user": _user_dict(user)}
 
 

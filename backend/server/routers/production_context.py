@@ -873,6 +873,7 @@ def _lean_suspense(root: Path, number: int) -> tuple[str, str]:
         return "canon/信息悬念地图.md", ""
 
     def sec(name: str) -> str:
+        """截取 Markdown 文本中指定二级标题小节的正文。"""
         i = txt.find("## " + name)
         if i < 0:
             return ""
@@ -1198,6 +1199,7 @@ async def assemble_lean(
 
     def add(label: str, source: str, text: str, *, optional: bool = False,
             protected: bool = False, priority: int = 0) -> None:
+        """向上下文条目列表追加一条记录（默认不裁）。"""
         entries.append({
             "label": label, "source": source, "text": text or "",
             "optional": optional, "protected": protected, "priority": priority,

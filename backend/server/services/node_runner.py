@@ -113,6 +113,7 @@ class NodeRunner:
                 f"节点 {node}（{spec.agent}）声明要产出但没给：{', '.join(missing)}")
 
     def report(self) -> dict:
+        """返回节点链执行结果报告。"""
         return nc.node_chain_report(self.results)
 
     # ---------- 评审 ----------

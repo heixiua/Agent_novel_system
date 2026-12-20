@@ -98,4 +98,5 @@ def decrypt(stored: str) -> str:
 
 
 def is_encrypted(stored: str) -> bool:
+    """判断存储串是否为加密后的密文格式。"""
     return bool(stored) and stored.startswith(PREFIX)

@@ -113,6 +113,7 @@ async def list_chapters(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出书内章节索引（补全缺失标题，按章号升序）。"""
     book = await _own_book(book_id, user, session)
     rows = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id).order_by(Chapter.number))
@@ -199,6 +200,7 @@ async def read_chapter(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """读取指定章正文与元信息，正文文件缺失抛 409。"""
     book = await _own_book(book_id, user, session)
     ch = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
@@ -227,6 +229,7 @@ async def create_chapter(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """新建章节并写正文文件与索引，重复或磁盘已存在则报错。"""
     book = await _own_book(book_id, user, session)
     dup = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == body.number))
@@ -271,6 +274,7 @@ async def update_chapter(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """更新章节标题或正文（乐观锁+备份+原子写），返回章节。"""
     book = await _own_book(book_id, user, session)
     ch = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
@@ -977,6 +981,7 @@ async def chapter_style_check(
     issues = [i for i in issues_raw if "灌水" not in str(i.get("kind", ""))]
 
     def pick(fp: dict) -> dict:
+        """从指纹字典中摘出写作指标字段子集。"""
         return {k: fp.get(k) for k in ("sent_mean", "short_ratio", "wenbai", "dialogue_ratio", "first_person", "ai_words", "cjk", "lines")}
 
     return {

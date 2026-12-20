@@ -103,6 +103,7 @@ def _repair_json_backslashes(t: str) -> str:
     （如 `\\le`、`\\rightarrow`）补成 `\\\\`，让原文按字面保留。
     """
     def repl(m: re.Match) -> str:
+        """修复 JSON 非法转义：合法转义保留，其余反斜杠双写。"""
         word = m.group(1)
         if word in ("n", "r", "t", "b", "f", "u"):
             return m.group(0)

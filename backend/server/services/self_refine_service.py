@@ -85,6 +85,7 @@ def writer_limits_text() -> str:
 
 
 def word_target_text() -> str:
+    """返回章节目标字数描述文本（取写作上下限）。"""
     try:
         from server.prompting.style_library import WRITER_LIMITS
 
@@ -95,12 +96,14 @@ def word_target_text() -> str:
 
 
 def style_display_name(style_value: str) -> str:
+    """返回风格值对应的中文显示名。"""
     from server.services.chapter_sketch_service import style_display_name as _sdn
 
     return _sdn(style_value)
 
 
 def tone_from_voices(voices_text: str) -> str:
+    """从声纹文本提取人物口气提示（优先生计口气）。"""
     from server.services.chapter_sketch_service import _tone_from_voices
 
     return _tone_from_voices(voices_text)

@@ -163,6 +163,7 @@ async def chapter_self_refine(
         return cache[key]
 
     def gate_fn(t: str):
+        """对文本跑自审评估并返回问题列表。"""
         s = _eval(t)
         return s.get("_issues") or []
 

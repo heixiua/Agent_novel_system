@@ -46,6 +46,7 @@ _BOOK_ID_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("llm_book_id"
 
 
 def set_user_context(user_id: str) -> None:
+    """设置当前调用上下文的用户 id（供记账用）。"""
     _USER_ID_CTX.set(user_id)
 
 
@@ -75,6 +76,7 @@ _USER_TEMP_CACHE: dict[str, dict[str, float]] = {}
 
 
 def set_user_temp(uid: str, role: str, value: float | None) -> None:
+    """设置或清除指定用户与角色的温度覆盖值。"""
     d = _USER_TEMP_CACHE.setdefault(uid, {})
     if value is None:
         d.pop(role, None)
@@ -691,6 +693,7 @@ async def resolve_temperature_for_role(user_id: str, role: str) -> float | None:
 def _hard_rules_with_settings(parts: dict[str, str]) -> str:
     """口径表 + 3A 人工勾选入库的设定；口径表优先，避免候选覆盖硬设定。"""
     def pick(label: str) -> str:
+        """按标签子串取口径表或已确认设定原文，缺失返回空串。"""
         for k, v in parts.items():
             if label in k and str(v or "").strip():
                 return str(v)
@@ -719,6 +722,7 @@ def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = 
     parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
 
     def pick(*keys: str) -> str:
+        """按关键字从上下文分段取首个非空文本，缺省返回（无）。"""
         for k in keys:
             for label, text in parts.items():
                 if k in label and text.strip():
@@ -797,6 +801,7 @@ def expand_chapter(ctx: dict, draft_text: str, target_words: int = 2200, model: 
     parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
 
     def pick(*keys: str) -> str:
+        """按关键字从上下文分段取首个非空文本，缺省返回（无）。"""
         for k in keys:
             for label, text in parts.items():
                 if k in label and text.strip():
@@ -990,6 +995,7 @@ def check_chapter(ctx: dict, draft_text: str, model: str = "",
     parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
 
     def pick(*keys: str) -> str:
+        """按关键字从上下文分段取首个非空文本，缺省返回（无）。"""
         for k in keys:
             for label, text in parts.items():
                 if k in label and text.strip():
@@ -1084,6 +1090,7 @@ def continue_at_cursor(
     parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
 
     def pick(*keys: str) -> str:
+        """按关键字从上下文分段取首个非空文本，缺省返回（无）。"""
         for k in keys:
             for label, text in parts.items():
                 if k in label and text.strip():

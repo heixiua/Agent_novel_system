@@ -18,6 +18,7 @@ def detect_style_drift(draft_text: str, baseline: dict) -> list[dict]:
     body = _re.sub(r"^---\n.*?\n---\n", "", draft_text or "", flags=_re.S)
 
     def han(x: str) -> int:
+        """统计字符串中的汉字个数。"""
         return len(_re.findall(r"[\u4e00-\u9fff]", x))
 
     total = han(body)
@@ -40,6 +41,7 @@ def detect_style_drift(draft_text: str, baseline: dict) -> list[dict]:
     issues: list[dict] = []
 
     def add(kind: str, cur, base, why: str, level: str = "P2"):
+        """向问题列表追加一条文风量化漂移告警。"""
         issues.append({
             "level": level,
             "type": "文风量化",
@@ -82,6 +84,7 @@ def measure_style(text: str) -> dict[str, Any]:
     body = _re.sub(r"^---\n.*?\n---\n", "", text or "", flags=_re.S)
 
     def han(s: str) -> int:
+        """统计字符串中的汉字个数。"""
         return len(_re.findall(r"[\u4e00-\u9fff]", s))
 
     total = han(body)

@@ -156,6 +156,7 @@ def validate_and_normalize(
             continue
         # 证据去掉引号和空白后比对，容忍标点差异
         def norm(s: str) -> str:
+            """去除空白与标点引号，返回归一化文本。"""
             return re.sub(r"[\s「」『』\"'“”‘’。，、！？：；…—]", "", s)
 
         if src and norm(ev) not in norm(src):

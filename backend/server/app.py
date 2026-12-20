@@ -67,6 +67,7 @@ def _guard_test_data_dir() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """应用生命周期：启动初始化迁移清理，退出时关闭数据库。"""
     _guard_test_data_dir()
     # O1：日志不打印用户真实路径，只报目录名与来源
     log.info("启动：env=%s data_dir=%s", settings.env, settings.data_path.name)

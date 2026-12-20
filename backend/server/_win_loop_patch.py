@@ -11,6 +11,7 @@ import sys
 
 
 def patch_windows_event_loop() -> None:
+    """在 Windows 上设置兼容的事件循环策略。"""
     if sys.platform != "win32":
         return
     try:

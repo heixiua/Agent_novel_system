@@ -184,6 +184,7 @@ def state_relations_text(
     must_not_say: list[str] | None = None,
     limit: int = 6,
 ) -> str:
+    """把本场相关人物关系状态渲染成多行提示文本。"""
     rows: list[str] = []
     for r in state_relations_for_scene(state_doc, present, must_not_say=must_not_say, limit=limit):
         delta = int(r.get("delta") or 0)

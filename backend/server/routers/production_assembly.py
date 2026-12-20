@@ -64,6 +64,7 @@ def _measure_prose(text: str) -> dict:
     body = _re.sub(r"^---\n.*?\n---\n", "", text or "", flags=_re.S)
 
     def han(x: str) -> int:
+        """统计字符串中的汉字个数。"""
         return len(_re.findall(r"[\u4e00-\u9fff]", x))
 
     total = han(body)
@@ -81,6 +82,7 @@ def _measure_prose(text: str) -> dict:
     dlg = sum(han(q) for q in quotes)
 
     def med(a):
+        """返回列表中间值，空列表返回 0。"""
         return a[len(a) // 2] if a else 0
 
     return {

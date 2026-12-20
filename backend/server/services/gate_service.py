@@ -1087,6 +1087,7 @@ def collect_issues(gates: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def count_gate_p0(gates: dict[str, Any]) -> int:
+    """统计门禁结果 P0 条数（优先读 summary，否则重算）。"""
     for key in ("summary", "level_summary"):
         s = gates.get(key)
         if isinstance(s, dict) and "p0" in s:

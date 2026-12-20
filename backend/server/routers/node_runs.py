@@ -50,6 +50,7 @@ async def list_task_nodes(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出任务各节点运行态（含任务/暂停/出口信息）。"""
     t = await _task_or_404(task_id, user, session)
     wf = _wf_or_404(t)
     latest = await nr.ensure_task_nodes(session, t.id, book_id=t.book_id, workflow=wf)
@@ -79,6 +80,7 @@ async def get_node_step(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """返回指定节点步骤载荷，缺失或非法转 HTTP 错误。"""
     t = await _task_or_404(task_id, user, session)
     _wf_or_404(t)
     try:
@@ -116,6 +118,7 @@ async def _do_action(task_id: str, node_id: str, action: str,
 async def revise_node(task_id: str, node_id: str, body: NodeActionIn | None = None,
                       user: User = Depends(get_current_user),
                       session: AsyncSession = Depends(get_session)) -> dict:
+    """对节点执行 revise 退回重做动作并返回结果。"""
     return await _do_action(task_id, node_id, "revise", body, user, session)
 
 
@@ -123,6 +126,7 @@ async def revise_node(task_id: str, node_id: str, body: NodeActionIn | None = No
 async def restart_node(task_id: str, node_id: str, body: NodeActionIn | None = None,
                        user: User = Depends(get_current_user),
                        session: AsyncSession = Depends(get_session)) -> dict:
+    """对节点执行 restart 动作（重新开始）并返回结果。"""
     return await _do_action(task_id, node_id, "restart", body, user, session)
 
 
@@ -130,6 +134,7 @@ async def restart_node(task_id: str, node_id: str, body: NodeActionIn | None = N
 async def switch_node(task_id: str, node_id: str, body: NodeActionIn | None = None,
                       user: User = Depends(get_current_user),
                       session: AsyncSession = Depends(get_session)) -> dict:
+    """按指定出口对节点执行 switch 跳转并返回结果。"""
     b = body or NodeActionIn()
     if not b.exit:
         raise HTTPException(status_code=400, detail="switch 需要 exit（出口名）")
@@ -140,12 +145,14 @@ async def switch_node(task_id: str, node_id: str, body: NodeActionIn | None = No
 async def finish_node(task_id: str, node_id: str, body: NodeActionIn | None = None,
                       user: User = Depends(get_current_user),
                       session: AsyncSession = Depends(get_session)) -> dict:
+    """对节点执行 finish 动作（标记完成）并返回结果。"""
     return await _do_action(task_id, node_id, "finish", body, user, session)
 
 
 @router.post("/tasks/{task_id}/finish")
 async def finish_task_workflow(task_id: str, user: User = Depends(get_current_user),
                                session: AsyncSession = Depends(get_session)) -> dict:
+    """结束整条任务工作流并返回各节点运行态。"""
     t = await _task_or_404(task_id, user, session)
     wf = _wf_or_404(t)
     rows = await nr.finish_workflow(session, t)

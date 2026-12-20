@@ -138,6 +138,7 @@ def _character_md(c: dict) -> str:
 def _parse_character_md(text: str) -> dict:
     """解析 CharacterEditor.structuredText()，只依赖 ## 段，容错空段。"""
     def grab(label: str) -> str:
+        """从 Markdown 文本截取指定标题小节的正文。"""
         m = re.search(rf"(?m)^##[ \t]*{re.escape(label)}[ \t]*\r?\n([\s\S]*?)(?=\r?\n##[ \t]|\Z)", text or "")
         return m.group(1).strip() if m else ""
 
@@ -214,6 +215,7 @@ async def list_assets(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出书内资产（含分类计数；空库时自动补索引）。"""
     book = await _own_book(book_id, user, session)
     total = (
         await session.execute(select(func.count()).select_from(Asset).where(Asset.book_id == book_id))
@@ -252,6 +254,7 @@ async def create_asset(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """新建资产卡并写入 canon 文件（读回校验），返回资产。"""
     book = await _own_book(book_id, user, session)
     if body.kind not in KINDS:
         raise HTTPException(status_code=400, detail=f"未知资产类型：{body.kind}")
@@ -684,6 +687,7 @@ async def update_asset(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """更新资产元数据与正文（共享 canon 只改当前条目），返回资产。"""
     book = await _own_book(book_id, user, session)
     a = (await session.execute(select(Asset).where(Asset.id == asset_id, Asset.book_id == book_id))).scalar_one_or_none()
     if a is None:
@@ -825,6 +829,7 @@ async def create_relation(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """为资产新建一条关系边并校验两端归属本书。"""
     await _own_book(book_id, user, session)
     # 两端都必须属于本书
     ids = [asset_id, body.to_id]
@@ -871,6 +876,7 @@ async def delete_relation(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """删除属于指定资产的一条关系边。"""
     await _own_book(book_id, user, session)
     e = (
         await session.execute(

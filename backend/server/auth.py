@@ -28,10 +28,12 @@ PWD_VER_KEY = "pwd_ver"
 
 
 def hash_password(raw: str) -> str:
+    """对明文密码做哈希，返回哈希串。"""
     return password_hash.hash(raw)
 
 
 def verify_password(raw: str, hashed: str) -> bool:
+    """校验明文密码与哈希是否匹配。"""
     try:
         return password_hash.verify(raw, hashed)
     except Exception:
@@ -39,6 +41,7 @@ def verify_password(raw: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: str, pwd_ver: int = 0) -> str:
+    """签发带用户 id 与密码版本的访问令牌。"""
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user_id,
@@ -50,6 +53,7 @@ def create_access_token(user_id: str, pwd_ver: int = 0) -> str:
 
 
 def decode_token_payload(token: str) -> dict | None:
+    """解码并校验 JWT，返回载荷字典，失败返回 None。"""
     try:
         return jwt.decode(token, settings.secret, algorithms=[settings.jwt_algorithm])
     except jwt.PyJWTError:
@@ -57,6 +61,7 @@ def decode_token_payload(token: str) -> dict | None:
 
 
 def decode_token(token: str) -> str | None:
+    """从令牌中取出用户 id，无效返回 None。"""
     payload = decode_token_payload(token)
     if not payload:
         return None
@@ -100,6 +105,7 @@ async def get_current_user(
     token: str | None = Depends(oauth2_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> User:
+    """鉴权依赖：校验令牌与密码版本，返回当前用户或抛 401。"""
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录")
     payload = decode_token_payload(token)

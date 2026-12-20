@@ -360,6 +360,7 @@ class StorylineWriteResult(dict):
         raise KeyError(key)
 
     def get(self, key, default=None):
+        """取文件映射值；键为 removed 时返回已删节点列表。"""
         if key == "removed":
             return self.removed
         return super().get(key, default)
@@ -1092,6 +1093,7 @@ def _book_json(core: dict, book: Book) -> str:
 
 
 def write_core(book: Book, core: dict) -> dict[str, str]:
+    """写核心卡文件（角色、风格范式、book.json）并读回校验。"""
     root = Path(book.content_root)
     files: dict[str, str] = {
         "canon/characters.json": _characters_json(core),

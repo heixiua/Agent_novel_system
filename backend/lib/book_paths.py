@@ -127,6 +127,7 @@ def stored_content_root(book) -> str:
 
 
 def is_external(book) -> bool:
+    """判断书籍内容目录是否标记为外部存放。"""
     return bool(getattr(book, "content_root_external", False))
 
 

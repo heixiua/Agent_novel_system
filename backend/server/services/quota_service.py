@@ -22,6 +22,7 @@ QUOTA_KEY = "quota_tokens"  # 每账号每自然月额度；0/空 = 不单独限
 
 
 async def user_quota(session: AsyncSession, user_id: str) -> int:
+    """读取指定用户的 token 配额值，未设置返回 0。"""
     row = (await session.execute(
         select(Setting).where(Setting.user_id == user_id, Setting.key == QUOTA_KEY)
     )).scalar_one_or_none()

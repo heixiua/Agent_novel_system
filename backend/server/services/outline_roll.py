@@ -135,6 +135,7 @@ def scan_all_volumes(outlines_dir: Path) -> list[dict]:
 
 
 def existing_detail(outlines_dir: Path, chapter_no: int) -> Path | None:
+    """返回指定章号已有细纲路径，不存在返回 None。"""
     p = outlines_dir / f"细纲_第{chapter_no:02d}章.md"
     return p if p.is_file() else None
 

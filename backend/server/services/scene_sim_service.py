@@ -412,6 +412,7 @@ class SceneState:
         }
 
     def apply(self, turn: dict[str, Any]) -> dict[str, Any]:
+        """校验并追加一个回合事件到场景状态，返回该事件。"""
         is_pass = bool(turn.get("pass"))
         line = "" if is_pass else _text(turn.get("line"))
         action = "" if is_pass else _text(turn.get("action"))
@@ -453,6 +454,7 @@ class SceneState:
         return event
 
     def turn_count(self) -> int:
+        """返回本场已记录的回合数。"""
         return len(self.events)
 
 
@@ -775,6 +777,7 @@ def simulate_scene(
     progress: Callable[[int, str], None] | None = None,
     prev_memory: dict[str, str] | None = None,
 ) -> SceneState:
+    """驱动多回合场景模拟直至完成或达上限，返回状态。"""
     state = SceneState(
         scene=scene, characters=characters, pov=pov,
         memories=memories or {}, chapter_memory=chapter_memory,

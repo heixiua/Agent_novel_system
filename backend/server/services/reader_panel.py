@@ -134,6 +134,7 @@ def aggregate(results: list[dict], total: int) -> dict:
                 bump(hi, str(t).strip(), {**item, "persona": persona})
 
     def pack(store: dict, *, disposition: bool) -> list[dict]:
+        """把读者问题聚合表打包成排序列表（含占比/层级/处置）。"""
         out = []
         for tag, rec in sorted(store.items(), key=lambda kv: -kv[1]["count"]):
             lv = Counter(rec["levels"]).most_common(1)[0][0] if rec["levels"] else "P2"

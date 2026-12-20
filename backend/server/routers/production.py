@@ -144,6 +144,7 @@ async def list_drafts(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出该书 drafts 目录下的草稿文件（按名称倒序）。"""
     book = await _own_book(book_id, user, session)
     d = Path(book.content_root) / "drafts"
     if not d.is_dir():

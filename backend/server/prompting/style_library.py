@@ -439,6 +439,7 @@ STYLES: list[dict[str, Any]] = [
 
 
 def list_styles() -> list[dict[str, str]]:
+    """返回风格列表概要字段（id、名称、简介、适用）。"""
     return [{"id": s["id"], "name": s["name"], "summary": s["summary"], "fit": s["fit"]} for s in STYLES]
 
 
@@ -458,6 +459,7 @@ def find_style(value: str) -> dict[str, Any] | None:
 
 
 def render_style_contract(style_text: str) -> str:
+    """按风格渲染生成前写法契约文本，未匹配走自定义渲染。"""
     s = find_style(style_text)
     if s is None:
         return _render_custom(style_text)

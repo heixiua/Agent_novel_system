@@ -20,6 +20,7 @@ AI_MAX_COUNT = 12
 
 
 def library_path() -> Path:
+    """返回取名典故库目录路径。"""
     return settings.corpus_path / LIBRARY_REL
 
 
@@ -63,6 +64,7 @@ def load_entries() -> list[dict]:
 
 
 def library_stats() -> dict:
+    """统计典故库条目总数及按类型、性别分布。"""
     entries = load_entries()
     by_kind: dict[str, int] = {}
     by_gender: dict[str, int] = {}
@@ -107,8 +109,10 @@ def local_candidates(
 
 
 def stats() -> dict:
+    """返回典故库统计信息。"""
     return library_stats()
 
 
 def clear_cache() -> None:
+    """清空典故库加载缓存。"""
     _load_cached.cache_clear()

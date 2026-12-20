@@ -172,6 +172,7 @@ async def list_books(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出当前用户的全部书（按更新时间倒序）。"""
     rows = (
         await session.execute(select(Book).where(Book.owner_id == user.id).order_by(Book.updated_at.desc()))
     ).scalars().all()
@@ -184,6 +185,7 @@ async def create_book(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """新建书籍记录并返回书籍信息。"""
     book = await _create_book_record(
         session, user,
         name=body.name, genre=body.genre, style=body.style,
@@ -450,6 +452,7 @@ async def get_book(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """返回当前用户指定书籍的详情。"""
     book = await _own_book(book_id, user, session)
     return {"ok": True, "book": _book_dict(book)}
 
@@ -461,6 +464,7 @@ async def patch_book(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """局部更新书籍字段（改风格同步风格契约），返回书籍。"""
     book = await _own_book(book_id, user, session)
     for field in ("name", "genre", "style", "target_words", "phase", "flow"):
         val = getattr(body, field)
@@ -481,6 +485,7 @@ async def delete_book(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """删除书籍记录并把内容目录移入回收站归档。"""
     book = await _own_book(book_id, user, session)
     root = Path(book.content_root) if book.content_root else None
     await session.delete(book)

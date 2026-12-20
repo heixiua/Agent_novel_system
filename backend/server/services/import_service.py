@@ -137,6 +137,7 @@ def _split_by_length(text: str, target: int) -> list[ParsedChapter]:
 
 
 def parse(raw: bytes, mode: str = "auto", target_chars: int = 2500) -> ParseResult:
+    """解析导入文本为章节列表（自动/标题/长度拆分）并校验上限。"""
     if not raw:
         return ParseResult(False, mode, error="文件是空的")
     text, enc = decode_bytes(raw)

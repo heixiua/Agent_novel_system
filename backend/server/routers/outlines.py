@@ -145,6 +145,7 @@ async def list_outlines(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出书内大纲文件与分类计数，可按 kind 过滤。"""
     book = await _own_book(book_id, user, session)
     root = _outline_root(book)
     if not root.is_dir():
@@ -167,6 +168,7 @@ async def read_outline(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """读取指定大纲文件正文与 md5，卡片类附解析结果。"""
     book = await _own_book(book_id, user, session)
     path = safe_join(_outline_root(book), rel_path)
     if not path.is_file():
@@ -191,6 +193,7 @@ async def create_outline(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """新增大纲文件（自动补 .md），写盘校验后返回条目。"""
     book = await _own_book(book_id, user, session)
     rel = body.rel_path.strip().replace("\\", "/").lstrip("/")
     if not rel.endswith(".md"):
@@ -213,6 +216,7 @@ async def update_outline(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """更新大纲正文或改名（写前备份，改名删旧文件），返回条目。"""
     book = await _own_book(book_id, user, session)
     root = _outline_root(book)
     path = safe_join(root, rel_path)

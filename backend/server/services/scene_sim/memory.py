@@ -116,6 +116,7 @@ class ChapterRunMemory:
     scenes: list[dict[str, Any]] = field(default_factory=list)
 
     def add_scene(self, scene: dict[str, Any], events: list[dict[str, Any]]) -> None:
+        """按在场人记录本场见闻与言行，去重限量后追加场景。"""
         present = [str(n) for n in (scene.get("present") or []) if str(n)]
         rows: dict[str, dict[str, Any]] = {}
         for name in present:
@@ -173,6 +174,7 @@ class ChapterRunMemory:
         })
 
     def text_for(self, actor: str, max_chars: int = 1800) -> str:
+        """渲染指定角色的历场记忆文本，按上限截断。"""
         rows: list[str] = []
         labels = (
             ("knows", "你知道"),
@@ -198,6 +200,7 @@ class ChapterRunMemory:
         return text[:max_chars]
 
     def as_doc(self) -> dict[str, Any]:
+        """导出章级记忆为可序列化字典。"""
         return {"chapter": int(self.chapter), "pov": self.pov, "scenes": self.scenes}
 
 

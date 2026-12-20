@@ -27,6 +27,7 @@ def safe_filename(name: str, fallback: str = "导出") -> str:
 
 
 def download_dir(content_root: Path | None = None) -> Path:
+    """按优先级返回首个可写导出目录，失败抛 OSError。"""
     env = os.environ.get("MOAN_EXPORT_DIR", "").strip()
     cands: list[Path] = []
     if env:

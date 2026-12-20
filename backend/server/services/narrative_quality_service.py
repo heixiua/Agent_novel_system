@@ -636,5 +636,6 @@ def book_genre(book_dir: Path | str | None) -> str:
 
 
 def is_modern_genre(genre: str) -> bool:
+    """判断题材名是否属于现代题材。"""
     g = str(genre or "")
     return any(m in g for m in MODERN_GENRE_MARKERS)

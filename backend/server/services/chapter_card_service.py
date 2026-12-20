@@ -18,10 +18,12 @@ from lib.models import Book
 
 
 def chapter_card_rel(chapter: int) -> str:
+    """返回指定章号章纲卡的相对路径。"""
     return f"outlines/02_章纲卡/第{int(chapter):02d}章.md"
 
 
 def has_chapter_card(root: Path | str, chapter: int) -> bool:
+    """判断章纲卡是否存在且非 STALE 占位。"""
     p = Path(root) / chapter_card_rel(chapter)
     if not p.is_file() or p.stat().st_size <= 20:
         return False
@@ -228,6 +230,7 @@ def _all_used_ids(plan: dict, exclude: int = 0) -> list[str]:
     seen: set[str] = set()
 
     def add(raw: object) -> None:
+        """把非空且未重复的 id 追加到去重列表。"""
         val = str(raw or "").strip()
         if val and val not in seen:
             seen.add(val)

@@ -12,6 +12,7 @@ log = logging.getLogger("novel.errors")
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    """注册路径越界、值错误与兜底异常处理器。"""
     @app.exception_handler(PathEscapeError)
     async def _path_escape(request: Request, exc: PathEscapeError) -> JSONResponse:
         return JSONResponse(status_code=400, content={"ok": False, "error": f"路径不合法：{exc}"})

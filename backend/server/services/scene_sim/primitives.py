@@ -18,6 +18,7 @@ ChatFn = Callable[..., dict[str, Any]]
 
 
 def json_text(obj: Any) -> str:
+    """把对象序列化为缩进 JSON 文本。"""
     return json.dumps(obj, ensure_ascii=False, indent=2)
 
 

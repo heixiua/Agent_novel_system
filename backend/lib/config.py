@@ -57,12 +57,14 @@ class Settings(BaseSettings):
 
     @property
     def data_path(self) -> Path:
+        """返回数据目录路径并确保目录存在。"""
         p = Path(self.data_dir) if self.data_dir else (PROJECT_ROOT / "storage")
         p.mkdir(parents=True, exist_ok=True)
         return p
 
     @property
     def database_url(self) -> str:
+        """返回数据库连接串，未配置时用数据目录下 SQLite。"""
         if self.db_url:
             return self.db_url
         return f"sqlite+aiosqlite:///{(self.data_path / 'app.db').as_posix()}"
@@ -93,6 +95,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_list(self) -> list[str]:
+        """把逗号分隔的 CORS 配置拆成列表。"""
         return [x.strip() for x in self.cors_origins.split(",") if x.strip()]
 
     @property
@@ -133,6 +136,7 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    """构造并返回配置对象。"""
     return Settings()
 
 

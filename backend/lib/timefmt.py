@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 
 def iso_utc(dt: datetime | None) -> str | None:
+    """把时间转成 UTC ISO 文本，None 原样返回。"""
     if dt is None:
         return None
     if dt.tzinfo is None:

@@ -511,10 +511,12 @@ def compare_reports(before: dict, after: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 def history_path(root: str | Path, chapter: int) -> Path:
+    """返回指定章去 AI 味历史记录的 jsonl 路径。"""
     return Path(root) / "evidence" / f"deai_第{int(chapter):02d}章_history.jsonl"
 
 
 def read_history(root: str | Path, chapter: int, limit: int | None = None) -> list[dict]:
+    """读取去 AI 味历史记录，最新在前，最多 limit 条。"""
     p = history_path(root, chapter)
     if not p.is_file():
         return []
@@ -539,6 +541,7 @@ def read_history(root: str | Path, chapter: int, limit: int | None = None) -> li
 
 
 def make_history_record(report: dict, *, chapter: int, source: str, via: str) -> dict:
+    """由检测报告构造一条历史记录字典。"""
     return {
         "ts": datetime.now().isoformat(timespec="seconds"),
         "chapter": int(chapter),

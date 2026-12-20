@@ -84,6 +84,7 @@ def add_revision(root: Path, chapter: int, note: str, *, evidence: str = "",
 
 
 def revisions_text(items: list[dict]) -> str:
+    """把人工改稿点列表渲染成提示文本，空列表返回空串。"""
     if not items:
         return ""
     rows = ["## 上几章的人工改稿点（写本章时避开同类问题）"]

@@ -77,6 +77,7 @@ def collect_candidates(root: Path, chapter: int) -> dict[str, Any]:
     seen: dict[str, dict[str, Any]] = {}
 
     def add(kind: str, name: str, quote: str = "") -> None:
+        """登记一个待确认新实体，合并章节与证据引文。"""
         name = str(name or "").strip()
         if not name or len(name) > 24:
             return

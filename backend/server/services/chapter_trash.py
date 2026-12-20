@@ -26,6 +26,7 @@ _DELETED_RE = re.compile(r"^(?P<stem>.+)\.(?P<ts>\d{8}_\d{6}_\d{3})\.deleted\.md
 
 
 def trash_dir(root: Path) -> Path:
+    """返回并创建书内章节回收站目录。"""
     d = root / "chapters" / "_trash"
     d.mkdir(parents=True, exist_ok=True)
     return d

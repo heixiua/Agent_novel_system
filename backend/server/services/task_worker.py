@@ -46,9 +46,11 @@ class HookSet:
         _update_task(self.task_id, step=step or "", progress=pct, event=note)
 
     def checkpoint(self, data: dict[str, Any]) -> None:
+        """写入当前任务步骤的检查点数据。"""
         _update_task(self.task_id, checkpoint=data)
 
     def cancelled(self) -> bool:
+        """返回任务是否已被请求取消。"""
         return self._cancel_check()
 
 
@@ -194,6 +196,7 @@ _RUNNERS: dict[str, Callable[[dict, HookSet], dict]] = {}
 
 
 def register(kind: str, runner: Callable[[dict, HookSet], dict]) -> None:
+    """注册指定任务类型的执行函数。"""
     _RUNNERS[kind] = runner
 
 
@@ -432,6 +435,7 @@ def start_worker() -> None:
 
 
 def status() -> dict:
+    """返回任务执行器状态（存活、队列、运行中任务、已注册类型）。"""
     return {"alive": bool(_WORKER and _WORKER.is_alive()),
             "queue_size": _QUEUE.qsize(),
             "running_task": _RUNNING_TASK,

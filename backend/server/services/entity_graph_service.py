@@ -796,6 +796,7 @@ def ingest_chapter(
         mentioned: set[str] = set()
 
         def add_node(kind: str, name: str, **kw: Any) -> None:
+            """把合法实体名记入提及集合与本次节点列表。"""
             name = str(name or "").strip()
             if not _name_ok(name):
                 return
@@ -1007,6 +1008,7 @@ def _event_observations(ev_doc: dict[str, Any] | None) -> tuple[list[dict[str, A
         return cands, kinds_seen, locs_seen
 
     def note(name: str, kind: str, quote: str = "", loc: str = "") -> None:
+        """登记候选实体，记录类型、位置与证据引文。"""
         nm = str(name or "").strip()
         if not _name_ok(nm):
             return
@@ -1060,11 +1062,13 @@ def check_chapter_entities(root: Path, text: str, chapter: int | None = None) ->
             formal.setdefault(k, set()).add(nm)
 
     def is_formal(name: str) -> bool:
+        """判断名字是否已是书中任一类型的正式实体。"""
         return _known_any_kind(name, formal)
 
     cand_map: dict[tuple[str, str], dict[str, Any]] = {}
 
     def add_cand(kind: str, name: str, source: str, quote: str = "") -> None:
+        """把非正式候选实体并入候选表，合并来源与引文。"""
         nm = str(name or "").strip()
         if not _name_ok(nm) or is_formal(nm):
             return

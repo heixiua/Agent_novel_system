@@ -45,6 +45,7 @@ def safe_relpath(root: Path | str, target: Path | str) -> str:
 
 
 def is_within(root: Path | str, target: Path | str) -> bool:
+    """判断目标路径是否位于根目录之内（含根本身）。"""
     root_p = Path(root).resolve()
     tgt = Path(target).resolve()
     return tgt == root_p or root_p in tgt.parents

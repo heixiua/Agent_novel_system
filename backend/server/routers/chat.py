@@ -98,6 +98,7 @@ async def list_sessions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """列出该书全部对话会话（按更新时间倒序）。"""
     await _own_book(book_id, user, session)
     rows = (
         await session.execute(
@@ -150,6 +151,7 @@ async def create_session(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """为该书新建对话会话并返回会话 id 与标题。"""
     await _own_book(book_id, user, session)
     cs = ChatSession(
         book_id=book_id,
@@ -170,6 +172,7 @@ async def get_session_detail(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """返回会话详情、消息列表与回退记录。"""
     await _own_book(book_id, user, session)
     cs = await _get_session(book_id, sid, session)
     msgs = (
@@ -210,6 +213,7 @@ async def patch_session(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """更新会话标题或引用材料，返回更新后的值。"""
     await _own_book(book_id, user, session)
     cs = await _get_session(book_id, sid, session)
     if body.title is not None:
@@ -275,6 +279,7 @@ async def create_persona(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """新建用户 Persona 预设并返回其人设。"""
     await _own_book(book_id, user, session)
     p = _persona_or_http(
         persona_service.create_persona, user.id,
@@ -291,6 +296,7 @@ async def update_persona(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """更新指定 Persona 预设并返回更新后内容。"""
     await _own_book(book_id, user, session)
     p = _persona_or_http(
         persona_service.update_persona, user.id, pid,
@@ -306,6 +312,7 @@ async def delete_persona(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    """删除指定 Persona 预设并返回其 id。"""
     await _own_book(book_id, user, session)
     _persona_or_http(persona_service.delete_persona, user.id, pid)
     return {"ok": True, "persona_id": pid}

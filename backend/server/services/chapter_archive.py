@@ -58,6 +58,7 @@ def build_chapter_archive(root: Path, chapter: int) -> dict[str, Any]:
     # 角色状态变化：从 run_memory 按角色聚合
     states: dict[str, dict[str, list[str]]] = {}
     def bump(name: str, key: str, val: Any) -> None:
+        """把角色见闻或言行值去重后追加到状态记录。"""
         n = str(name or "").strip()
         if not n or not isinstance(val, (str, list)):
             return
@@ -352,6 +353,7 @@ def _extract_moves(sentences: list[str], items: list[tuple[str, str]]) -> tuple[
     seen_pending: set[tuple[str, str]] = set()
 
     def pend(reason: str, quote: str, item: str = "") -> None:
+        """登记一条待确认项（按原因与引文去重）。"""
         key = (reason, quote)
         if key in seen_pending:
             return

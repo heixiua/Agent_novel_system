@@ -33,6 +33,7 @@ async def usage_summary(
     scope: str = Query("me", pattern="^(me|all)$"),
     user: User = Depends(get_current_user),
 ):
+    """返回用量汇总统计，scope=all 仅管理员可用。"""
     if scope == "all":
         _require_admin(user)
     uid = "" if scope == "all" else user.id
@@ -44,6 +45,7 @@ async def usage_quota(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
+    """返回当前用户的配额状态。"""
     return await quota_service.state(session, user)
 
 
@@ -82,6 +84,7 @@ async def set_user_quota(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
+    """管理员设置指定用户的 token 配额。"""
     _require_admin(user)
     target = await session.get(User, uid)
     if target is None:
