@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     novel_engine_dir: str = ""
     novel_config_dir: str = ""  # engine/config 覆盖（打包外壳时指向 _MEIPASS/engine/config）
 
+    # SceneSim 跨章记忆：每个在场角色从上一章 scene_第NN章_memory.json 最多注入几条（阶段X）
+    scene_prev_memory_max_items: int = 8
+
     @property
     def data_path(self) -> Path:
         p = Path(self.data_dir) if self.data_dir else (PROJECT_ROOT / "storage")

@@ -68,6 +68,19 @@ from server.services.scene_sim.memory import (
     load_character_memories,
     write_character_memory_from_events,
 )
+from server.services.scene_sim.tension import (
+    normalize_pass_reason,
+    silence_text,
+)
+from server.services.scene_memory_cross_chapter import (
+    load_prev_chapter_memory,
+    merge_into_context,
+)
+from server.services.scene_relationship_state import (
+    load_relationship_state,
+    state_relations_text,
+    write_relationship_changes,
+)
 
 
 
@@ -363,6 +376,10 @@ class SceneState:
     pov: str
     memories: dict[str, dict[str, Any]] = field(default_factory=dict)
     chapter_memory: ChapterRunMemory | None = None
+    # 阶段X：跨章记忆继承（上一章运行记忆 + 本章已发生，按在场角色合并后的文本块）
+    prev_memory: dict[str, str] = field(default_factory=dict)
+    # 阶段X：RoundEngine 张力告警（连续不屑沉默等；只告警不改剧情）
+    tension_warnings: list[str] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     turns_by_actor: dict[str, int] = field(default_factory=dict)
     must_not_say_checked: int = 0
@@ -428,6 +445,9 @@ class SceneState:
             "visibility": visibility,
             "perceived_by": perceived,
         }
+        if is_pass:
+            # 阶段X：沉默带原因（fear/avoid/contempt/unknown），渲染与张力告警都用它；旧事件无此字段回退原文。
+            event["pass_reason"] = _text(turn.get("pass_reason")) or "unknown"
         self.events.append(event)
         self.turns_by_actor[actor] = self.turns_by_actor.get(actor, 0) + 1
         return event
@@ -597,6 +617,10 @@ def _normalize_turn(raw: Any, actor: str, present: list[str]) -> dict[str, Any]:
         "advances_goal": False if is_pass else bool(raw.get("advances_goal")),
         "secret_leak": bool(raw.get("secret_leak")),
         "pass": is_pass,
+        # 阶段X：不改输出 schema——模型填了合法 pass_reason 就采信，否则从 emotion+subtext 推断。
+        "pass_reason": normalize_pass_reason(
+            raw.get("pass_reason"), _text(raw.get("emotion")), _text(raw.get("subtext"))
+        ) if is_pass else "",
         "scene_done": bool(raw.get("scene_done")),
         "visibility": visibility,
         "perceived_by": perceived,
@@ -632,7 +656,7 @@ def _observation_text(state: SceneState, actor: str) -> str:
     else:
         for e in obs["events"]:
             if e.get("kind") == "silence":
-                lines.append(f"- {e['actor']}：沉默")
+                lines.append(f"- {e['actor']}：{silence_text(e.get('pass_reason'))}")
                 continue
             bits = [f"{e['actor']}：动作「{e['action']}」"]
             if e.get("line"):
@@ -652,6 +676,17 @@ def _other_marks(actor: str, chars: dict[str, dict[str, Any]], present: list[str
         if ms:
             lines.append(f"{n}：{'、'.join(ms)}")
     return "\n".join(lines) or "（无；也不许用别人的标志句）"
+
+
+def _memory_for_actor(state: SceneState, actor: str) -> str:
+    """拼角色本回合的记忆段：优先用跨章合并块（上一章+本章），再补 memory/<角色>.json 的更早章。"""
+    prev = (state.prev_memory or {}).get(actor) or ""
+    if prev:
+        cross = _memory_text(state.memories.get(actor) or {})
+        if cross and not cross.startswith("（没有跨章记忆"):
+            return prev + "\n\n【更早的章】\n" + cross
+        return prev
+    return _combined_memory_text(state.memories.get(actor) or {}, state.chapter_memory, actor)
 
 
 def generate_turn(
@@ -678,9 +713,7 @@ def generate_turn(
             must_hit="；".join(scene.get("must_hit") or []) or "（无）",
             voice_guide=_voice_guide(card),
             observation=_observation_text(state, actor),
-            memory=_combined_memory_text(
-                state.memories.get(actor) or {}, state.chapter_memory, actor,
-            ),
+            memory=_memory_for_actor(state, actor),
             private_notes=(scene.get("private_notes") or {}).get(actor) or "（无）",
             must_not_say="\n".join(f"- {x}" for x in (scene.get("must_not_say") or [])) or "（无）",
             other_marks=_other_marks(actor, state.characters, scene["present"]),
@@ -740,12 +773,15 @@ def simulate_scene(
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
     progress: Callable[[int, str], None] | None = None,
+    prev_memory: dict[str, str] | None = None,
 ) -> SceneState:
     state = SceneState(
         scene=scene, characters=characters, pov=pov,
         memories=memories or {}, chapter_memory=chapter_memory,
+        prev_memory=prev_memory or {},
     )
     max_turns = int(scene.get("max_turns") or 5)
+    contempt_streak = 0
     for i in range(1, max_turns + 1):
         if cancel_check is not None and cancel_check():
             raise SceneSimCancelled("用户取消（场景回合）")
@@ -756,6 +792,23 @@ def simulate_scene(
         state.apply(turn)
         if progress:
             progress(i, f"{scene.get('title')}：{actor} 第 {i}/{max_turns} 回合")
+        # 阶段X：连续 2 次不屑沉默（contempt）且本场 result 还没落地 → progress 告警换人逼问。
+        # 只告警，不自动改剧情、不改回合走向；max_turns / scene_done 仍是唯一收敛条件。
+        if turn.get("pass") and (turn.get("pass_reason") or "unknown") == "contempt":
+            contempt_streak += 1
+        elif turn.get("pass"):
+            contempt_streak = 0
+        else:
+            contempt_streak = 0
+        if contempt_streak >= 2 and not any(e.get("scene_done") for e in state.events):
+            warn = (
+                f"连续 2 次不屑沉默（{actor}），本场 result 未落地——"
+                f"建议 director 换人逼问"
+            )
+            if warn not in state.tension_warnings:
+                state.tension_warnings.append(warn)
+                if progress:
+                    progress(i, f"{scene.get('title')}｜张力告警：{warn}")
         # 角色只在“本场 result 已经发生”时填 scene_done；max_turns 仍是兜底。
         if turn.get("scene_done"):
             break
@@ -780,7 +833,7 @@ def _events_text(scenes: list[SceneState]) -> str:
             out.append(f"本场落点：{sc.get('result')}")
         for e in st.events:
             if e.get("kind") == "silence":
-                out.append(f"{e['seq']}. {e['actor']}：沉默，没接话")
+                out.append(f"{e['seq']}. {e['actor']}：{silence_text(e.get('pass_reason'))}")
                 continue
             bits = [f"{e['actor']}：动作「{e['action']}」"]
             if e.get("line"):
@@ -1167,6 +1220,9 @@ def run_scene_sim(
         numbers = load_numbers(root)
         memories = load_character_memories(root, chars)
         world_relations = load_world_relations(root)
+        # 阶段X：上一章运行记忆（跨章记忆继承） + 动态关系状态（关系变化回写）。
+        prev_ch_mem = load_prev_chapter_memory(root, chapter)
+        relation_state = load_relationship_state(root)
         chat_fn = chat_fn or llm_service._chat
         cancel_check = _cancel_check(hooks)
         plan_path = safe_join(root, _scene_rel(chapter, "plan"))
@@ -1243,6 +1299,21 @@ def run_scene_sim(
                 scene["relations"] = relations_text(
                     relations_for_scene(world_relations, scene, chars), limit=6,
                 )
+            # 阶段X · X2：静态图谱 + 动态关系变化（只注入本场在场人相关条目，must_not_say 优先）。
+            try:
+                dyn_rel = state_relations_text(
+                    relation_state,
+                    [str(n) for n in (scene.get("present") or []) if str(n)],
+                    must_not_say=list(scene.get("must_not_say") or []),
+                )
+            except Exception:  # noqa: BLE001  动态关系失败不阻断
+                dyn_rel = ""
+            if dyn_rel:
+                base_rel = scene.get("relations") or ""
+                scene["relations"] = (
+                    (base_rel + "\n" if base_rel else "")
+                    + "**近章关系变化（只用于态度，不许说破）**\n" + dyn_rel
+                ).strip()
         if save:
             _write_json_verified(plan_path, {**plan, "source": source,
                                               "card_sig": card_sig,
@@ -1259,10 +1330,19 @@ def run_scene_sim(
                 raise SceneSimCancelled("用户取消（下一场前）")
             _progress(hooks, 36 + int(42 * (si - 1) / max(1, total)),
                       f"场景 {si}/{total}：{scene.get('title')}")
+            # 阶段X · X1：本场在场角色的记忆块 = 上一章运行记忆 + 本章已发生（不在场的角色不给）。
+            try:
+                prev_ctx = merge_into_context(
+                    prev_ch_mem, run_memory,
+                    [str(n) for n in (scene.get("present") or []) if str(n)],
+                    must_not_say=list(scene.get("must_not_say") or []),
+                )
+            except Exception:  # noqa: BLE001  记忆继承失败退回原记忆路径，不阻断
+                prev_ctx = {}
             st = simulate_scene(
                 scene, chars, plan["pov"], memories=memories,
                 chapter_memory=run_memory, model=model, chat_fn=chat_fn,
-                cancel_check=cancel_check,
+                cancel_check=cancel_check, prev_memory=prev_ctx,
                 progress=lambda i, note, _si=si: _progress(
                     hooks, 36 + int(42 * ((_si - 1) + i / max(1, int(scene.get("max_turns") or 5))) / max(1, total)),
                     note,
@@ -1301,11 +1381,25 @@ def run_scene_sim(
         if save:
             _write_json_verified(memory_path, memory_doc)
 
+        # 阶段X · X2：本章结束把事件里的关系变化追加进 canon/relationship_state.json（同章幂等）。
+        try:
+            rel_write = write_relationship_changes(
+                root, int(chapter),
+                [{**s.scene, "events": s.events} for s in states],
+                save=save,
+            )
+        except Exception as e:  # noqa: BLE001  关系回写失败不阻断主流程
+            rel_write = {"ok": False, "changes": [], "error": str(e)[:120]}
+        tension_warnings = [w for s in states for w in s.tension_warnings]
+
         events_doc = {
             "chapter": int(chapter),
             "pov": plan["pov"],
             "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
             "memory_path": _scene_rel(chapter, "memory").replace("\\", "/"),
+            "prev_memory_chapter": int(prev_ch_mem.get("chapter") or 0) if prev_ch_mem else 0,
+            "relationship_changes": rel_write.get("changes") or [],
+            "tension_warnings": tension_warnings,
             "scene_count": len(states),
             "event_count": sum(len(s.events) for s in states),
             "must_not_say_checked": sum(s.must_not_say_checked for s in states),
@@ -1401,6 +1495,9 @@ def run_scene_sim(
                 "must_not_say_rewrites": events_doc["must_not_say_rewrites"],
                 "pov": plan["pov"],
                 "plan_presence_issues": plan_presence_issues,
+                "prev_memory_chapter": events_doc["prev_memory_chapter"],
+                "relationship_changes": events_doc["relationship_changes"],
+                "tension_warnings": tension_warnings,
             },
             "plan": plan,
             "scenes": [

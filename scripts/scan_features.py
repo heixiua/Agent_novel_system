@@ -238,6 +238,30 @@ add("活气改造与阶段Q量化撤出（角色活人声纹+voice槽+alive_chec
                          and has("backend/server/prompting/prompts/scene_composer.md", "交付硬线")) else "待确认"),
    note="阶段O(豆包)2026-12-20搭活气改造；阶段Q完全落地方案1+3：量化契约撤出写手只留4条硬线，口气传导链断掉并P2机检，alive_check降P2")
 
+add("SceneSim 跨章记忆继承+关系变化回写+RoundEngine张力驱动（阶段X）", {
+    "cross_chapter_memory": "backend/server/services/scene_memory_cross_chapter.py load_prev_chapter_memory/merge_into_context（读上一章 drafts/scene_第NN章_memory.json，仅在场角色、N=config.scene_prev_memory_max_items 默认8、must_not_say 扣留优先）",
+    "relationship_state": "backend/server/services/scene_relationship_state.py（canon/relationship_state.json，只记变化事件 from/to/type/delta/chapter/note，同章幂等，拆场只注入在场人相关）",
+    "round_tension": "backend/server/services/scene_sim/tension.py infer_pass_reason/normalize_pass_reason/silence_text（fear/avoid/contempt/unknown 四种沉默渲染 + 连续2次 contempt 告警不自动改剧情）",
+    "service_hooks": "scene_sim_service.py: _memory_for_actor / run_scene_sim 注入 prev_memory 与动态关系、写回 relationship_changes、events_doc+scene_sim 带 prev_memory_chapter/relationship_changes/tension_warnings",
+    "config": "backend/lib/config.py Settings.scene_prev_memory_max_items=8",
+    "test": "backend/tests/test_scene_x_mirofish.py（13例：X1首章/加载/在场过滤/截断/扣留/整合；X2抽取/幂等/在场注入/写回；X3四原因渲染/推断/旧事件回退/contempt告警）",
+}, status=("已实现" if (has("backend/server/services/scene_memory_cross_chapter.py")
+                         and has("backend/server/services/scene_relationship_state.py")
+                         and has("backend/server/services/scene_sim/tension.py")
+                         and has("backend/server/services/scene_sim_service.py", "prev_memory")) else "待确认"),
+   note="阶段X(豆包)2026-12-20 MiroFish clean-room 借架构三层优化；只验结构与单测，不宣称读感达标（T2）")
+
+add("自我返工闭环 self-refine（阶段W：无状态 API 上多轮 messages 放上一轮真实 assistant 草稿）", {
+    "service": "backend/server/services/self_refine_service.py refine_chapter（draft 非空跳过初写；rounds=2 第 3 轮 gate_fn 现算 issues 喂入；history=messages+[assistant=上轮 raw]；split_review_output 拆【正文】；written_to_disk=False；messages_trace）",
+    "prompt": "backend/server/prompting/prompts/chapter_self_draft.md v1（vars 8）+ chapter_self_review.md v1（vars 6：draft/issues/must_not_say/numbers/chapter_card/word_target）",
+    "test": "backend/tests/test_stage_w_self_refine.py（10例：第2轮 assistant==初稿/第3轮 assistant==上轮 raw/issues 注入/gate_fn/无 issues 跳轮/已有 draft 跳过/失败空取消/split/默认链路未接线）",
+    "experiment": "temp/20261220_全盘升级/阶段W_实测/result.json（A 阶段V 样张 2641 字 vs B0 2818→B1 2361→B2 2531 字；3 次调用 43.45s；B2 gate 0/7/18、V1 14/14；A gate 0/12/24、V1 11/14）",
+}, status=("已实现" if (has("backend/server/services/self_refine_service.py", "refine_chapter")
+                         and has("backend/server/prompting/prompts/chapter_self_draft.md")
+                         and has("backend/server/prompting/prompts/chapter_self_review.md")
+                         and has("backend/tests/test_stage_w_self_refine.py")) else "待确认"),
+   note="阶段W(豆包)2026-12-20：可选实验通道，默认一键开书/下一章未接线（单测断言 server 源码除自身外 0 引用）；不写盘；只验结构与单测，不宣称读感达标（T2）")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

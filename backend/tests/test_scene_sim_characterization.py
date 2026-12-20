@@ -91,6 +91,10 @@ def test_run_scene_sim_return_contract_and_written_files(tmp_path: Path):
         "must_not_say_rewrites": 0,
         "pov": "甲",
         "plan_presence_issues": [],
+        # 阶段X：跨章记忆 / 关系变化回写 / 张力告警（首章无上一章记忆、无关系变化）
+        "prev_memory_chapter": 0,
+        "relationship_changes": [],
+        "tension_warnings": [],
     }
     assert len(r["scenes"]) == 1 and len(r["scenes"][0]["events"]) == 2
 
