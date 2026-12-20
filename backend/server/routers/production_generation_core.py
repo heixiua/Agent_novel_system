@@ -240,7 +240,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
             if not gen.get("ok"):
                 if gen.get("cancelled") or hooks.cancelled():
                     return _cancel("用户取消（生成已中止）")
-                return {"_failed": True, "error": str(gen.get("error") or "生成失败")}
+                return {"_failed": True, "error": str(gen.get("error") or "生成失败"),
+                        "node_retries": gen.get("node_retries") or []}
 
             # 取消发生在生成期间：模型已跑完但结果不要了，不落草稿
             if hooks.cancelled():

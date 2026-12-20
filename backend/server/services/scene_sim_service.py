@@ -26,6 +26,7 @@ from lib.config import settings
 from lib.path_safety import safe_join
 from server.prompting.registry import get_prompt
 from server.services import llm_service
+from server.services.node_runner import node_retry_limit, run_node_with_retry
 
 _ENGINE = str(settings.engine_path)
 if _ENGINE not in sys.path:
@@ -333,6 +334,48 @@ def _plan_prompt(
     )
 
 
+def _retry_suffix(correction: str, prev_raw: str = "", *, limit: int = 3000,
+                  tail: str = "只输出修好的完整 JSON，不要解释。") -> str:
+    """拼拆场自修复后缀：上次输出（供对照）+ correction 纠偏提示 + 输出要求。"""
+    out = "\n\n## 上次输出不合格（只修下面列出的问题，重新输出完整 JSON）\n" + str(correction or "").strip()
+    if prev_raw:
+        out += "\n\n## 上次输出（供你对照，不要照抄错误）\n" + str(prev_raw)[:limit]
+    out += "\n\n" + tail
+    return out
+
+
+def _scene_plan_correction(exc: Exception, raw_text: str, chars: dict[str, dict[str, Any]]) -> str:
+    """拆场不合格定点纠偏：列角色表名单 + 上次 present 名单 + 你写的 Z 不在其中。"""
+    msg = str(exc)
+    roster = "、".join(str(k) for k in chars)
+    lines = [f"上次输出不合格：{msg}"]
+    m = re.search(r"第 (\d+) 场在场人物不在角色表：(\[[^\]]*\])", msg)
+    if m:
+        bad = re.findall(r"['\"]([^'\"]+)['\"]", m.group(2))
+        raw = llm_service.parse_json_loose(llm_service.strip_code_fence(raw_text or ""))
+        if isinstance(raw, dict) and isinstance(raw.get("scenes"), list):
+            for idx, sc in enumerate(raw["scenes"], 1):
+                if isinstance(sc, dict) and sc.get("present"):
+                    lines.append(f"第 {idx} 场 present：{sc.get('present')}")
+        bad_txt = "、".join(bad) or m.group(2)
+        lines.append(
+            f"角色表只有这些名字：{roster}；你写的 {bad_txt} 不在角色表（也不在合法 present 名单）里"
+            "——逐字改成角色表里的人名，或把该场 present 改成角色表里的人。"
+        )
+    elif "POV" in msg:
+        lines.append(f"角色表只有这些名字：{roster}；pov 必须逐字用角色表人名，且每一场 present 都要包含 pov。")
+    elif "scenes" in msg or "JSON" in msg:
+        lines.append(
+            "只输出合法 JSON 对象：{\"pov\": \"…\", \"scenes\": [{\"id\",\"title\",\"location\",\"time\","
+            "\"present\",\"goal\",\"conflict\",\"turn\",\"result\",\"max_turns\",\"props\",\"must_hit\","
+            "\"must_not_say\",\"private_notes\"}], \"public_facts\": [], \"must_not_say\": []}；"
+            f"present/pov 只能从角色表选：{roster}。"
+        )
+    else:
+        lines.append(f"角色表只有这些名字：{roster}；present/pov 只能从角色表逐字选。")
+    return "\n".join(lines)
+
+
 def build_scene_plan(
     ctx: dict[str, Any],
     chapter: int,
@@ -343,25 +386,53 @@ def build_scene_plan(
     cancel_check: Callable[[], bool] | None = None,
     numbers: dict[str, Any] | None = None,
     relations: str = "",
+    retry_log: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """用一次 LLM 调用把章纲卡拆成场景计划。"""
+    """用 LLM 调用把章纲卡拆成场景计划；不合格只重跑拆场这一步（带 correction）。"""
     chat_fn = chat_fn or llm_service._chat
     prompt = _plan_prompt(ctx, chapter, chars, instruction, numbers, relations)
-    r = chat_fn(
-        "writer", [{"role": "user", "content": prompt}],
-        max_tokens=6000, timeout=300, model=model,
-        cancel_check=cancel_check,
-    )
-    if r.get("cancelled"):
-        raise SceneSimCancelled("用户取消（拆场）")
-    if not r.get("ok"):
-        raise SceneSimError(f"拆场模型调用失败：{r.get('error') or '未知错误'}")
-    raw = llm_service.parse_json_loose(llm_service.strip_code_fence(r.get("text") or ""))
+    state: dict[str, str] = {"raw": ""}
+
+    def _gen(attempt: int, correction: str) -> str:
+        body = prompt if attempt == 1 else prompt + _retry_suffix(correction, state["raw"], limit=3000)
+        r = chat_fn(
+            "writer", [{"role": "user", "content": body}],
+            max_tokens=6000, timeout=300, model=model,
+            cancel_check=cancel_check,
+        )
+        if r.get("cancelled"):
+            raise SceneSimCancelled("用户取消（拆场）")
+        if not r.get("ok"):
+            raise SceneSimError(f"拆场模型调用失败：{r.get('error') or '未知错误'}")
+        state["raw"] = r.get("text") or ""
+        return state["raw"]
+
+    def _validate(raw_text: str) -> dict[str, Any]:
+        raw = llm_service.parse_json_loose(llm_service.strip_code_fence(raw_text))
+        try:
+            return _normalize_plan(raw, chars, chapter)
+        except SceneSimError as e:
+            preview = _text(raw_text, 300)
+            raise SceneSimError(f"拆场结果不合法：{e}；前 300 字：{preview}") from e
+
+    def _on_retry(rec: dict[str, Any]) -> None:
+        if retry_log is not None:
+            retry_log.append({**rec, "stage": "scene_plan"})
+
     try:
-        return _normalize_plan(raw, chars, chapter)
-    except SceneSimError as e:
-        preview = _text(r.get("text"), 300)
-        raise SceneSimError(f"拆场结果不合法：{e}；前 300 字：{preview}") from e
+        plan, _attempts = run_node_with_retry(
+            "draft", _gen, _validate,
+            correction_fn=lambda e, raw, a: _scene_plan_correction(e, raw or state["raw"], chars),
+            on_retry=_on_retry,
+            cancel_check=cancel_check,
+        )
+        return plan
+    except SceneSimCancelled:
+        raise
+    except SceneSimError:
+        raise
+    except Exception as e:  # noqa: BLE001 - 统一成 SceneSimError，上游只接一种错
+        raise SceneSimError(str(e)) from e
 
 
 # ---------------------------------------------------------------------------
@@ -691,6 +762,47 @@ def _memory_for_actor(state: SceneState, actor: str) -> str:
     return _combined_memory_text(state.memories.get(actor) or {}, state.chapter_memory, actor)
 
 
+def _voice_turn_correction(actor: str, errors: list[str], chars: dict[str, dict[str, Any]],
+                           present: list[str]) -> str:
+    """声纹回合不合格定点纠偏：列角色 A 自己的口头禅/禁语 + 你写的 Y 属于角色 B。"""
+    card = chars.get(actor) or {}
+    flags = _voice_flags(card)
+    my_marks = [str(x) for x in (flags.get("marks") or []) if str(x)]
+    mine = "、".join(f"「{x}」" for x in my_marks) or "（无）"
+    lines: list[str] = []
+    for err in errors:
+        m = re.search(r"用了(.+?)的口头禅「(.+?)」", err)
+        if m:
+            other, phrase = m.group(1), m.group(2)
+            other_marks = [str(x) for x in (_voice_flags(chars.get(other) or {}).get("marks") or []) if str(x)]
+            tail = f"（属于{other}的口头禅" + (f"「{'、'.join(other_marks)}」" if other_marks else "") + "）"
+            lines.append(f"{actor} 的口头禅是{mine}，你写了「{phrase}」{tail}；重写本回合，不许用别人的口头禅。")
+            continue
+        m2 = re.search(r"命中禁语「(.+?)」", err)
+        if m2:
+            lines.append(f"{actor} 命中自己的禁语「{m2.group(1)}」；重写本回合，不许出现这个词。")
+            continue
+        if "单句超长" in err:
+            lines.append(f"{actor} 上一回合 {err}；拆成 2–3 个短句重写本回合。")
+            continue
+        lines.append(err)
+    return "；".join(lines) if lines else "；".join(errors)
+
+
+def _note_turn_retry(retry_log: list[dict[str, Any]] | None, actor: str, turn_index: int,
+                     attempt: int, error: str) -> None:
+    """记一条回合级重试审计（attempt + 失败原因 correction），供上层写 node_runs。"""
+    if retry_log is None:
+        return
+    retry_log.append({
+        "node": "draft",
+        "stage": f"turn:{actor}#{turn_index}",
+        "attempt": attempt,
+        "error": str(error or "")[:500],
+        "correction": str(error or "")[:1000],
+    })
+
+
 def generate_turn(
     state: SceneState,
     actor: str,
@@ -698,15 +810,17 @@ def generate_turn(
     model: str = "",
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
+    retry_log: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """让一个角色 agent 出**一个结构化回合**；不合格重试一次。"""
+    """让一个角色 agent 出**一个结构化回合**；不合格带定点 correction 在同回合内重试。"""
     chat_fn = chat_fn or llm_service._chat
     scene = state.scene
     scene_public = {k: v for k, v in scene.items() if k != "private_notes"}
     card = _char_card(state.characters[actor])
     correction = "（无）"
     last_error = ""
-    for _attempt in range(2):
+    attempts = 1 + node_retry_limit()
+    for _attempt in range(1, attempts + 1):
         prompt = get_prompt("scene_character").render(
             character_name=actor,
             character_card=json.dumps(card, ensure_ascii=False, indent=2),
@@ -732,13 +846,17 @@ def generate_turn(
         if r.get("cancelled"):
             raise SceneSimCancelled("用户取消（角色回合）")
         if not r.get("ok"):
-            raise SceneSimError(f"{actor} 角色回合模型失败：{r.get('error') or '未知错误'}")
+            last_error = f"{actor} 角色回合模型失败：{r.get('error') or '未知错误'}"
+            correction = last_error
+            _note_turn_retry(retry_log, actor, turn_index, _attempt, last_error)
+            continue
         raw = llm_service.parse_json_loose(llm_service.strip_code_fence(r.get("text") or ""))
         try:
             turn = _normalize_turn(raw, actor, scene["present"])
         except SceneSimError as e:
             last_error = str(e)
             correction = last_error
+            _note_turn_retry(retry_log, actor, turn_index, _attempt, last_error)
             continue
         # 沉默回合没有台词/动作，不跑扣留与声纹扫描；但仍记一个 silence 事件。
         if turn["pass"]:
@@ -746,6 +864,7 @@ def generate_turn(
         if turn["secret_leak"]:
             last_error = "这一回合把必须扣留的事说破了；重写，不要说出来"
             correction = last_error
+            _note_turn_retry(retry_log, actor, turn_index, _attempt, last_error)
             continue
         hits = must_not_say_hits(turn["line"] + "\n" + turn["action"], scene.get("must_not_say") or [])
         state.must_not_say_checked += 1
@@ -755,14 +874,16 @@ def generate_turn(
             state.must_not_say_rewrites += 1
             last_error = f"这一回合命中必须扣留项：{hits[:2]}；重写，不要说出来"
             correction = last_error
+            _note_turn_retry(retry_log, actor, turn_index, _attempt, last_error)
             continue
         errors = validate_turn_voice(actor, turn["line"], state.characters, scene["present"])
         if errors:
             last_error = "；".join(errors)
-            correction = last_error
+            correction = _voice_turn_correction(actor, errors, state.characters, scene["present"]) or last_error
+            _note_turn_retry(retry_log, actor, turn_index, _attempt, correction)
             continue
         return turn
-    raise SceneSimError(f"{actor} 第 {turn_index} 回合两次不合格：{last_error}")
+    raise SceneSimError(f"{actor} 第 {turn_index} 回合{attempts}次不合格：{last_error}")
 
 
 def simulate_scene(
@@ -776,6 +897,7 @@ def simulate_scene(
     cancel_check: Callable[[], bool] | None = None,
     progress: Callable[[int, str], None] | None = None,
     prev_memory: dict[str, str] | None = None,
+    retry_log: list[dict[str, Any]] | None = None,
 ) -> SceneState:
     """驱动多回合场景模拟直至完成或达上限，返回状态。"""
     state = SceneState(
@@ -790,7 +912,8 @@ def simulate_scene(
             raise SceneSimCancelled("用户取消（场景回合）")
         actor = pick_next_actor(state)
         turn = generate_turn(
-            state, actor, i, model=model, chat_fn=chat_fn, cancel_check=cancel_check
+            state, actor, i, model=model, chat_fn=chat_fn, cancel_check=cancel_check,
+            retry_log=retry_log,
         )
         state.apply(turn)
         if progress:
@@ -1218,6 +1341,7 @@ def run_scene_sim(
     save: bool = True,
 ) -> dict[str, Any]:
     """场景模拟主入口。返回 {ok,text,...}，由现有生成链路落草稿/质检/机检。"""
+    node_retries: list[dict[str, Any]] = []
     try:
         chars = load_characters(root)
         numbers = load_numbers(root)
@@ -1252,6 +1376,7 @@ def run_scene_sim(
                 ctx, chapter, chars, instruction=instruction, model=model,
                 chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
                 relations=relations_text(world_relations, 10),
+                retry_log=node_retries,
             )
             source = "llm" if source != "stale_card" else "llm_stale_card"
         plan = _normalize_plan(plan, chars, chapter)
@@ -1346,6 +1471,7 @@ def run_scene_sim(
                 scene, chars, plan["pov"], memories=memories,
                 chapter_memory=run_memory, model=model, chat_fn=chat_fn,
                 cancel_check=cancel_check, prev_memory=prev_ctx,
+                retry_log=node_retries,
                 progress=lambda i, note, _si=si: _progress(
                     hooks, 36 + int(42 * ((_si - 1) + i / max(1, int(scene.get("max_turns") or 5))) / max(1, total)),
                     note,
@@ -1484,33 +1610,47 @@ def run_scene_sim(
         )
         _progress(hooks, 92, "场景模拟完成，准备质检")
 
-        return {
+        sim_meta = {
+            "source": source,
+            "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
+            "events_path": _scene_rel(chapter, "events").replace("\\", "/"),
+            "run_memory_path": _scene_rel(chapter, "memory").replace("\\", "/"),
+            "scene_count": len(states),
+            "turn_count": events_doc["event_count"],
+            "must_not_say_checked": events_doc["must_not_say_checked"],
+            "must_not_say_hits": events_doc["must_not_say_hits"],
+            "must_not_say_rewrites": events_doc["must_not_say_rewrites"],
+            "pov": plan["pov"],
+            "plan_presence_issues": plan_presence_issues,
+            "prev_memory_chapter": events_doc["prev_memory_chapter"],
+            "relationship_changes": events_doc["relationship_changes"],
+            "tension_warnings": tension_warnings,
+        }
+        result = {
             **comp,
-            "scene_sim": {
-                "source": source,
-                "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
-                "events_path": _scene_rel(chapter, "events").replace("\\", "/"),
-                "run_memory_path": _scene_rel(chapter, "memory").replace("\\", "/"),
-                "scene_count": len(states),
-                "turn_count": events_doc["event_count"],
-                "must_not_say_checked": events_doc["must_not_say_checked"],
-                "must_not_say_hits": events_doc["must_not_say_hits"],
-                "must_not_say_rewrites": events_doc["must_not_say_rewrites"],
-                "pov": plan["pov"],
-                "plan_presence_issues": plan_presence_issues,
-                "prev_memory_chapter": events_doc["prev_memory_chapter"],
-                "relationship_changes": events_doc["relationship_changes"],
-                "tension_warnings": tension_warnings,
-            },
+            "scene_sim": sim_meta,
             "plan": plan,
             "scenes": [
                 {"scene": s.scene, "events": s.events} for s in states
             ],
         }
+        if node_retries:
+            sim_meta["node_retries"] = list(node_retries)
+            result["node_retries"] = list(node_retries)
+        return result
     except SceneSimCancelled as e:
-        return {"ok": False, "cancelled": True, "error": str(e)}
+        out = {"ok": False, "cancelled": True, "error": str(e)}
+        if node_retries:
+            out["node_retries"] = list(node_retries)
+        return out
     except SceneSimError as e:
-        return {"ok": False, "error": str(e)}
+        out = {"ok": False, "error": str(e)}
+        if node_retries:
+            out["node_retries"] = list(node_retries)
+        return out
     except Exception as e:  # noqa: BLE001
         # 不把未预期异常吞成“成功”；返回可读错误，让上层保留草稿/任务轨迹。
-        return {"ok": False, "error": f"场景模拟异常：{type(e).__name__}: {e}"}
+        out = {"ok": False, "error": f"场景模拟异常：{type(e).__name__}: {e}"}
+        if node_retries:
+            out["node_retries"] = list(node_retries)
+        return out

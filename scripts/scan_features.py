@@ -305,6 +305,16 @@ add("WorkBuddy多账号LRU均衡轮转（阶段AC：修积分压在排序第一�
                          and has("backend/tests/test_wb_rotation.py")) else "待确认"),
    note="阶段AC(实现agent)2026-12-21：候选按 last_used 升序→calls 少优先→id 升序；成功才 bump，失败/限流不 bump（限流走原 _set_cooldown）；默认模型仍 deepseek-v4.1-flash、倍率表未动；返回值 account/used_account 改为 8 位短前缀，不打印 token/完整 id")
 
+add("开书节点级重试与定点修复（阶段AE：节点失败只重跑该节点，不再整本从头）", {
+    "service": "backend/server/services/node_runner.py run_node_with_retry / node_retry_limit / persist_node_retries；backend/lib/config.py bootstrap_node_retries=2（单一来源）；book_bootstrap_service.py core/cast/world/volume/graph/storyline(+redo)/suspense/foreshadow/card 走节点级重试；scene_sim_service.py build_scene_plan/generate_turn 同回合重试+定点 correction",
+    "state": "每次失败写 node_runs 行（node_id=<节点>:retry，reason=node_retry，attempt，error=失败原因，summary=correction）；bootstrap.node_retries / scene_sim.node_retries 随结果回传",
+    "test": "backend/tests/test_ae_node_retry.py（13 例：AA 5 类失败 + arc_missing 的 correction、run_node_with_retry 只重跑目标节点/耗尽/取消、note_retry 截断、persist_node_retries 落库、重试上限单一来源）",
+    "verify": "temp/20261220_全盘升级/阶段AE_离线验证.json（AA 5 类+arc_missing 共 6 类离线复算全 true + 6 类 fake replay 单次重试）；阶段AE_实测/result.json（真跑 2 attempt：attempt1 失败于新类 arc_missing、attempt2 succeeded，foreshadow 节点带 correction 重试 1 次成功；轮转 48 次=4 账号各 12 次）",
+}, status=("已实现" if (has("backend/server/services/node_runner.py", "def run_node_with_retry")
+                         and has("backend/lib/config.py", "bootstrap_node_retries")
+                         and has("backend/tests/test_ae_node_retry.py")) else "待确认"),
+   note="阶段AE(实现agent)2026-12-21：重试上限单一来源 settings.bootstrap_node_retries=2；不改模型/题材/节点顺序/契约；world 节点前置校验卷弧弧界（_check_world_arc_heads 复用 book_consistency._parse_arcs）；真跑 2 attempt 里成功 1 次（不宣称 ≥80% 达标）")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

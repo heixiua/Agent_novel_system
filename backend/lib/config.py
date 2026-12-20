@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     # SceneSim 跨章记忆：每个在场角色从上一章 scene_第NN章_memory.json 最多注入几条（阶段X）
     scene_prev_memory_max_items: int = 8
 
+    # 阶段AE：节点级重试次数单一来源（开书各节点/拆场/回合失败后带 correction 只重调本节点，最多重试 N 次）
+    bootstrap_node_retries: int = 2
+
     @property
     def data_path(self) -> Path:
         """返回数据目录路径并确保目录存在。"""

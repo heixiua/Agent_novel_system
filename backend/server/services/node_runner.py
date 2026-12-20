@@ -16,8 +16,57 @@ from typing import Any, Callable
 
 from sqlalchemy import select
 
+from lib.config import settings
 from lib.models import NodeRun, Task
 from server.services import node_contract as nc
+
+
+def node_retry_limit() -> int:
+    """返回节点级重试上限（单一来源 settings.bootstrap_node_retries）。"""
+    return max(0, int(settings.bootstrap_node_retries))
+
+
+def run_node_with_retry(
+    node_id: str,
+    gen_fn: Callable[[int, str], Any],
+    validate_fn: Callable[[Any], Any],
+    *,
+    max_retries: int | None = None,
+    correction_fn: Callable[[Exception, Any, int], str] | None = None,
+    on_retry: Callable[[dict[str, Any]], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+) -> tuple[Any, int]:
+    """节点级重试：gen_fn(attempt, correction)→validate_fn(输出)，失败带 correction 只重调本节点，返回(结果,尝试次数)。"""
+    limit = node_retry_limit() if max_retries is None else max(0, int(max_retries))
+    correction = ""
+    last_err: Exception | None = None
+    raw: Any = None
+    for attempt in range(1, limit + 2):
+        if cancel_check is not None and cancel_check():
+            raise RuntimeError(f"节点 {node_id} 用户取消")
+        raw = None
+        try:
+            raw = gen_fn(attempt, correction)
+            return validate_fn(raw), attempt
+        except Exception as e:  # noqa: BLE001 - 校验/模型失败走节点级重试
+            if cancel_check is not None and cancel_check():
+                raise
+            last_err = e
+            try:
+                built = correction_fn(e, raw, attempt) if correction_fn else str(e)
+            except Exception:  # noqa: BLE001 - 纠偏提示构造失败不掩盖原错
+                built = str(e)
+            correction = str(built or e)
+            if on_retry is not None:
+                try:
+                    on_retry({"node": node_id, "attempt": attempt,
+                              "error": str(e), "correction": correction})
+                except Exception:  # noqa: BLE001 - 审计失败不阻断主流程
+                    pass
+            if attempt > limit:
+                break
+    assert last_err is not None
+    raise last_err
 
 
 class NodeRunner:
@@ -54,6 +103,18 @@ class NodeRunner:
         self.workflow = workflow or nc.load_workflow("book_bootstrap")
         self.task_id = str(task_id or getattr(hooks, "task_id", "") or "")
         self.results: list[nc.NodeResult] = []
+        self.retry_log: list[dict[str, Any]] = []
+
+    def note_retry(self, record: dict[str, Any]) -> None:
+        """记一条节点级重试审计（节点/阶段/attempt/失败原因/correction），随 node_runs 落盘。"""
+        item = {
+            "node": str(record.get("node") or ""),
+            "stage": str(record.get("stage") or ""),
+            "attempt": max(1, int(record.get("attempt") or 1)),
+            "error": str(record.get("error") or "")[:500],
+            "correction": str(record.get("correction") or "")[:1000],
+        }
+        self.retry_log.append(item)
 
     # ---------- 记录 ----------
     def record(
@@ -97,10 +158,16 @@ class NodeRunner:
 
     async def persist(self, session: Any, *, task_id: str | None = None) -> list[NodeRun]:
         """把本次执行结果批量写进 node_runs（6 态表）。"""
-        return await persist_results(
-            session, str(task_id or self.task_id or ""), self.results,
+        tid = str(task_id or self.task_id or "")
+        rows = await persist_results(
+            session, tid, self.results,
             book_id=self.book_id, workflow=self.workflow,
         )
+        await persist_node_retries(
+            session, tid, self.retry_log,
+            book_id=self.book_id, workflow=self.workflow,
+        )
+        return rows
 
     def check_outputs(self, node: str, produces: list[str]) -> None:
         """校验节点是否产出了它声明的东西；缺了立刻报「哪个节点（哪个 agent）缺什么」。"""
@@ -284,6 +351,42 @@ async def persist_results(
         row.error = res.error or ""
     await session.flush()
     return list(latest.values())
+
+
+async def persist_node_retries(
+    session: Any,
+    task_id: str,
+    retries: list[dict[str, Any]],
+    *,
+    book_id: str = "",
+    workflow: nc.WorkflowTemplate | None = None,
+) -> list[NodeRun]:
+    """把节点级重试审计写进 node_runs 表（node_id=<节点>:retry，error=失败原因，summary=correction）。"""
+    if not str(task_id or "").strip() or not retries:
+        return []
+    wf = workflow or nc.load_workflow("book_bootstrap")
+    rows: list[NodeRun] = []
+    for item in retries:
+        node = str(item.get("node") or "").strip() or "unknown"
+        spec = nc.get_node_spec(node, wf)
+        stage = str(item.get("stage") or "").strip()
+        error = str(item.get("error") or "")[:1000]
+        if stage:
+            error = f"[{stage}] {error}"[:1000]
+        row = NodeRun(
+            book_id=str(book_id or ""), task_id=str(task_id),
+            workflow_id=wf.id, node_id=f"{node}:retry",
+            kind=(spec.kind if spec else "agent"), agent=(spec.agent if spec else ""),
+            status="skipped", attempt=max(1, int(item.get("attempt") or 1)),
+            reason="node_retry", exit="",
+            session_id=nc.new_session_id(),
+            summary=str(item.get("correction") or "")[:2000],
+            produces="[]", error=error,
+        )
+        session.add(row)
+        rows.append(row)
+    await session.flush()
+    return rows
 
 
 async def transition_node_status(

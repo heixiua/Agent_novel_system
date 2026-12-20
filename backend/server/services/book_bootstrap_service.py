@@ -15,8 +15,14 @@ from lib.models import Book, User
 from server.prompting.registry import get_prompt
 from server.prompting.style_library import read_style_contract, render_style_contract
 from server.services import llm_service
+from server.services.node_runner import (
+    node_retry_limit,
+    persist_node_retries,
+    run_node_with_retry,
+)
 from server.services.book_consistency import (
     BIG_PAYOFF_MAX_GAP,
+    _parse_arcs,
     check_card_hook,
     check_chapter1_design,
     check_tone_leaks,
@@ -31,6 +37,7 @@ from server.services.book_bootstrap_content import (
     _FORESHADOW_REQUIRED,
     _STORY_LINES,
     _STORY_REQUIRED,
+    _STORY_REQUIRED_EXTENDED,
     _STORY_ROLES,
     _WORLD_BLOCKS,
     _append_card_foreshadows,
@@ -132,6 +139,215 @@ def _strip_code_fence(text: str) -> str:
     return t.strip()
 
 
+def _correction_block(correction: str, prev_raw: str = "", *, limit: int = 3000,
+                      tail: str = "只输出修正后的完整结果，不要解释。") -> str:
+    """拼自修复提示块：上次输出（供对照）+ correction 纠偏提示 + 输出要求。"""
+    out = "\n\n## 上次输出不合格（只修下面列出的问题）\n" + str(correction or "").strip()
+    if prev_raw:
+        out += "\n\n## 上次输出（供对照，不要照抄错误）\n" + str(prev_raw)[:limit]
+    return out + "\n\n" + tail
+
+
+def _json_invalid_correction(raw_text: str, fields: str, extra: str = "") -> str:
+    """拼 JSON 不合法纠偏：上次输出前 200 字 + 必须输出合法 JSON + 只含字段清单。"""
+    head = str(raw_text or "").strip()[:200]
+    lines = [
+        "上次输出前 200 字：" + (head or "（空）"),
+        f"必须输出合法 JSON（只输出一个 JSON 对象，不要代码围栏、不要解释），只含字段：{fields}。",
+    ]
+    if extra:
+        lines.append(extra)
+    return "\n".join(lines)
+
+
+def _core_correction(exc: Exception, raw_text: str) -> str:
+    """拼核心卡纠偏：JSON 不合法（前 200 字 + 字段清单）。"""
+    return _json_invalid_correction(
+        raw_text,
+        "title、logline、themes（数组）、setting、protagonist（name、identity、want、flaw、voice）",
+    )
+
+
+def _cast_correction(exc: Exception, raw_text: str) -> str:
+    """拼角色卡纠偏：JSON 不合法（前 200 字+字段清单）或 characters 缺失/不是数组。"""
+    msg = str(exc)
+    if "characters" in msg and "JSON" not in msg:
+        return (
+            f"上次输出不合格：{msg}\n"
+            "characters 必须是固定 7 个角色的非空数组（主角必须在第一位，每人 name/role/description/voice 齐全）；"
+            "chapter_seed 必须含 opening_event / chapter_question / ending_hook。"
+        )
+    return _json_invalid_correction(
+        raw_text,
+        "characters（固定 7 个角色的数组，主角第一，每人含 name/role/description/voice 等字段）、"
+        "chapter_seed（opening_event、chapter_question、ending_hook）",
+    )
+
+
+_WORLD_KEY_BLOCK = {
+    "worldview_md": "世界观设定", "canon_md": "口径表", "outline_md": "总纲",
+    "volume_md": "卷纲", "arc_md": "卷弧", "clock_md": "时间线", "price_md": "价目与道具",
+}
+_WORLD_ARC_SAMPLE = (
+    "<<<卷弧>>>\n# 第 1 卷卷弧\n"
+    "### 弧1：弧名（第1–14章）\n- 弧内节拍：……；……；……\n- 时间带：……\n- 必须回收：……\n- 弧末钩子：……\n"
+    "### 弧2：弧名（第15–28章）\n- 弧内节拍：……；……；……\n- 时间带：……\n- 必须回收：……\n- 弧末钩子：……\n"
+    "（至少两节 `### 弧N：…`，合计 ≥100 汉字）"
+)
+
+
+def _check_world_arc_heads(arc_md: str) -> None:
+    """卷弧弧界格式机检（与 book_consistency._check_arc_coverage 同口径），不合法抛 ValueError。"""
+    if not _parse_arcs(arc_md or ""):
+        raise ValueError("未识别到卷弧弧界（要求 `### 弧N：弧名（第X–Y章）`）")
+
+
+def _world_correction(exc: Exception, raw_text: str) -> str:
+    """拼世界观纠偏：缺字段列缺失块名+格式示例，缺节/过短列硬要求，带上次输出前 200 字。"""
+    msg = str(exc)
+    lines = [f"上次输出不合格：{msg}"]
+    m = re.search(r"缺字段：(\w+)", msg)
+    if m and m.group(1) in _WORLD_KEY_BLOCK:
+        key = m.group(1)
+        block = _WORLD_KEY_BLOCK[key]
+        lines.append(
+            f"缺的是 <<<{block}>>> 这一块（字段 {key}）。必须按顺序输出各块纯文本，分隔符独占一行："
+            "<<<世界观设定>>>、<<<口径表>>>、<<<总纲>>>、<<<卷弧>>>、<<<时间线>>>、<<<价目与道具>>>，最后 <<<END>>>。"
+        )
+        if key == "arc_md":
+            lines.append("卷弧格式示例：\n" + _WORLD_ARC_SAMPLE)
+        elif key == "worldview_md":
+            lines.append("世界观必须含七节：## 一、力量体系 … ## 七、开篇切入点（每节写满）。")
+        elif key == "outline_md":
+            lines.append("总纲必须含七节：## 一、一句话卖点 … ## 七、写作硬约束（每节写满）。")
+        elif key == "canon_md":
+            lines.append("口径表必须是 Markdown 表格：| 类别 | 口径 | 说明 |，≥8 行数据。")
+    elif "块分隔符" in msg:
+        lines.append(
+            "必须按顺序输出各块纯文本：<<<世界观设定>>>、<<<口径表>>>、<<<总纲>>>、<<<卷弧>>>、<<<时间线>>>、<<<价目与道具>>>，"
+            "最后 <<<END>>>；分隔符独占一行，块内不要写 JSON。"
+        )
+    elif "弧界" in msg or "弧N" in msg or "弧1" in msg:
+        lines.append(
+            "卷弧的每一条弧，标题行必须逐字符合 `### 弧N：弧名（第X–Y章）`（半角数字 + 全角冒号 + 全角括号写章界，"
+            "例：`### 弧1：分家的代价（第1–14章）`）；弧界从第 1 章起首尾相接覆盖到最后一章，"
+            "不能写成 `## 第一弧` 或漏掉（第X–Y章）。卷弧格式示例：\n" + _WORLD_ARC_SAMPLE
+        )
+    elif "缺节" in msg:
+        lines.append(
+            "缺的节标题必须原样照抄 prompt 列出的标题：世界观七节（## 一、力量体系 … ## 七、开篇切入点）、"
+            "总纲七节（## 一、一句话卖点 … ## 七、写作硬约束）、时间线（## 故事起点 / ## 已知信息边界）、"
+            "价目与道具（## 一、价目表 / ## 二、道具清单）。"
+        )
+    elif "卷弧" in msg:
+        lines.append("卷弧格式示例：\n" + _WORLD_ARC_SAMPLE)
+    elif "口径表" in msg:
+        lines.append("口径表格式示例：\n| 类别 | 口径 | 说明 |\n|---|---|---|\n| 时间锚 | 三月初三卯时开门 | 逐章沿用 |\n（≥8 行数据）")
+    elif "过短" in msg:
+        lines.append("各块汉字下限：世界观设定 ≥400、口径表 ≥120、总纲 ≥250、卷弧 ≥100，写满再输出。")
+    else:
+        lines.append("必须输出合法纯文本世界观（<<<世界观设定>>> … <<<END>>>），不要解释。")
+    head = str(raw_text or "").strip()[:200]
+    if head:
+        lines.append("上次输出前 200 字：" + head)
+    return "\n".join(lines)
+
+
+def _roster_names(core: dict) -> list[str]:
+    """角色表全部人名（主角 + characters，保序去重）。"""
+    names: list[str] = []
+    p = (core or {}).get("protagonist")
+    if isinstance(p, dict) and _text(p.get("name")):
+        names.append(_text(p.get("name")))
+    for c in (core or {}).get("characters") or []:
+        n = _text(c.get("name")) if isinstance(c, dict) else _text(c)
+        if n and n not in names:
+            names.append(n)
+    return names
+
+
+def _name_typo_correction(issues: list[dict], core: dict) -> str:
+    """人名错字定点纠偏：列角色表人名 + 你写的 X 不在其中 + 改成逐字一致的最近名。"""
+    roster = _roster_names(core)
+    roster_txt = "、".join(roster) or "（空）"
+    parts: list[str] = []
+    other: list[dict] = []
+    for i in issues:
+        if i.get("code") == "name_typo":
+            d = i.get("detail") or {}
+            wrong = str(d.get("found") or "")
+            right = str(d.get("expected") or "")
+            parts.append(
+                f"角色表人名：{roster_txt}；你写的「{wrong}」不在其中，改成逐字一致的最近名「{right}」（全文统一用角色表原名，不许改字）。"
+            )
+        else:
+            other.append(i)
+    if other:
+        parts.append(format_issues(other))
+    return "骨架一致性机检不通过：" + "；".join(parts)
+
+
+def _storyline_correction(exc: Exception, raw_text: str) -> str:
+    """拼故事线纠偏：具体校验错误 + 四线分隔符/必填字段/合法 role + 上次输出前 200 字。"""
+    need = "、".join(_STORY_REQUIRED_EXTENDED)
+    lines = [
+        f"上次输出不合格：{exc}",
+        f"必须输出四个块：<<<{'>>>、<<<'.join(_STORY_LINES)}>>>，每块块头第一行写 `读者主问题: ……？`；"
+        f"每个节点 `### 线名/NN｜标题` 下用 `- key: value` 写全：{need}；"
+        f"role 只能 {'/'.join(_STORY_ROLES)}；expected_payoff 写 `第X章·小兑现` 或 `第X章·大兑现`；touches 至少跨一条别的线。",
+    ]
+    head = str(raw_text or "").strip()[:200]
+    if head:
+        lines.append("上次输出前 200 字：" + head)
+    return "\n".join(lines)
+
+
+def _suspense_correction(exc: Exception, raw_text: str) -> str:
+    """拼悬念地图纠偏：四块分隔符 + 信息表 7 列 ≥6 条 + 上次输出前 200 字。"""
+    lines = [
+        f"上次输出不合格：{exc}",
+        "必须按顺序输出四块：<<<信息表>>>、<<<倒叙用法>>>、<<<读者的钟>>>、<<<阶段扣留清单>>>，最后 <<<END>>>；"
+        "信息表是 7 列（id + 6 字段）Markdown 表格、6–20 条数据行，reader_gap 列不许空，"
+        "forces_action 列写清谁因此改变了什么决定（≥6 字）。",
+    ]
+    head = str(raw_text or "").strip()[:200]
+    if head:
+        lines.append("上次输出前 200 字：" + head)
+    return "\n".join(lines)
+
+
+def _foreshadow_correction(exc: Exception, raw_text: str) -> str:
+    """拼伏笔纠偏：两块分隔符 + 五段必填/us 两处/discipline 禁令 + 上次输出前 200 字。"""
+    lines = [
+        f"上次输出不合格：{exc}",
+        "必须输出 <<<伏笔列表>>> 与 <<<不许埋伏>>> 两块（结束 <<<END>>>）；每条 `### F00N｜名称` 下用 `- key: value` 写全："
+        f"{'、'.join(_FORESHADOW_REQUIRED)}；use 至少 2 处（用 ｜ 分隔且作用不同）；recover ≥20 字；"
+        "reader_feel ≥15 字；discipline 必须含「不许/不得/禁止」。",
+    ]
+    head = str(raw_text or "").strip()[:200]
+    if head:
+        lines.append("上次输出前 200 字：" + head)
+    return "\n".join(lines)
+
+
+def _card_correction(exc: Exception, raw_text: str) -> str:
+    """拼章纲卡纠偏：JSON 不合法（前 200 字+字段清单）或五节结构缺节/空节。"""
+    msg = str(exc)
+    if "JSON" not in msg:
+        heads = "；".join(_CARD_REQUIRED)
+        return (
+            f"上次输出不合格：{msg}\n"
+            f"chapter_title 必填；chapter_card_md 必须含五个二级标题且每节有正文：{heads}；"
+            "chapter_cast 是对象数组（name/level/purpose）；foreshadows 是数组。\n"
+            "上次输出前 200 字：" + (str(raw_text or "").strip()[:200] or "（空）")
+        )
+    return _json_invalid_correction(
+        raw_text,
+        "chapter_title、chapter_card_md（必须含五节：本章必发生的 3 件事 / 必须扣留（信息边界） / 章末钩子 / "
+        "视角与 POV 不知道什么 / 给写手的口气与拍感）、chapter_cast（数组：name/level/purpose）、foreshadows（数组）",
+    )
+
+
 def _merge_volume_parts(parts: list[str]) -> str:
     """合并 6 段卷纲：骨架带总标题，其余段只保留各自的二级标题正文。"""
     if not parts:
@@ -161,8 +377,8 @@ def _volume_outline_problem(text: str) -> str:
 
 
 def _generate_volume_outline(book, core: dict, world: dict, style_contract: str,
-                             premise: str, writer_model: str, hooks) -> dict:
-    """阶段I：独立 prompt 分 6 次调用生成第 1 卷卷纲，合并后确定性校验。"""
+                             premise: str, writer_model: str, hooks, on_retry=None) -> dict:
+    """阶段I：独立 prompt 分 6 次调用生成第 1 卷卷纲，合并后确定性校验；失败段带纠偏同段重试。"""
     chapter_count = _volume_chapter_count(book)
     # 阶段I2：节点编号与大兑现章位由代码确定（T1），prompt 只负责照抄，
     # 避免模型在 40 行表里自己数错 主线/支线/大兑现间隔。
@@ -220,55 +436,60 @@ def _generate_volume_outline(book, core: dict, world: dict, style_contract: str,
         )
         last_err, last_raw, txt, used_model = "", "", "", ""
         accepted = False
-        for attempt in (1, 2):
+        total_attempts = 1 + node_retry_limit()
+        for attempt in range(1, total_attempts + 1):
             body = prompt if attempt == 1 else (
-                prompt + "\n\n## 上次输出不合格（只修下面列出的问题，只输出本轮指定段）\n"
-                + last_err + "\n\n## 上次输出（供对照，不要照抄错误）\n"
-                + last_raw[:4000] + "\n\n只输出本轮指定段，不要解释。"
+                prompt + _correction_block(last_err, last_raw, limit=4000, tail="只输出本轮指定段，不要解释。")
             )
             rr = llm_service._chat(
                 "writer", [{"role": "user", "content": body}],
                 max_tokens=8000, timeout=360,
                 model=writer_model, cancel_check=hooks.cancelled,
             )
+            err, raw_this = "", ""
             if not rr.get("ok"):
-                last_err = str(rr.get("error") or "模型调用失败")
-                last_raw = rr.get("text") or ""
-                if attempt == 2:
-                    raise RuntimeError(f"book_volume_outline[{part}] 模型调用失败：{last_err}")
-                continue
-            txt = _strip_code_fence(rr.get("text") or "")
-            last_raw = txt
-            if not txt:
-                last_err = "模型返回空"
-                continue
-            if part == "skeleton":
-                miss = [h for h in VOLUME_OUTLINE_SECTIONS[:3] if h not in txt]
-                if miss:
-                    last_err = "骨架缺段：" + "、".join(miss)
-                    continue
-                # 阶段I2：骨架先过卷纲自洽机检（章号越界/计数不一致/人名错字），
-                # 不合格当场触发本轮重试，避免后面 5 次调用白写。
-                sk_report = validate_book_consistency(
-                    core=core, arc_md="", outline_md="", volume_md=txt,
-                    chapter_count=chapter_count, check_arc=False,
-                )
-                blocking = sk_report["p1"] + [
-                    i for i in sk_report["p2"] if i.get("code") == "name_typo"
-                ]
-                if blocking:
-                    last_err = "骨架一致性机检不通过：" + format_issues(blocking)
-                    continue
+                err = f"book_volume_outline[{part}] 模型调用失败：{str(rr.get('error') or '模型调用失败')}"
+                raw_this = rr.get("text") or ""
             else:
-                # idx=2 stage_design -> sections[3]；idx=3 interface -> sections[4]；… idx=6 rules -> sections[7]
-                want_heading = VOLUME_OUTLINE_SECTIONS[idx + 1]
-                if want_heading not in txt:
-                    last_err = f"本轮必须且只能写「{want_heading}」，上次输出缺这个标题"
-                    continue
-            used_model = str(rr.get("model") or "")
-            accepted = True
-            break
+                txt = _strip_code_fence(rr.get("text") or "")
+                raw_this = txt
+                if not txt:
+                    err = "模型返回空"
+                elif part == "skeleton":
+                    miss = [h for h in VOLUME_OUTLINE_SECTIONS[:3] if h not in txt]
+                    if miss:
+                        err = "骨架缺段：" + "、".join(miss) + "（必须一次写全前三段）"
+                    else:
+                        # 阶段I2：骨架先过卷纲自洽机检（章号越界/计数不一致/人名错字），
+                        # 不合格当场触发本轮重试，避免后面 5 次调用白写。
+                        sk_report = validate_book_consistency(
+                            core=core, arc_md="", outline_md="", volume_md=txt,
+                            chapter_count=chapter_count, check_arc=False,
+                        )
+                        blocking = sk_report["p1"] + [
+                            i for i in sk_report["p2"] if i.get("code") == "name_typo"
+                        ]
+                        if blocking:
+                            err = _name_typo_correction(blocking, core)
+                else:
+                    # idx=2 stage_design -> sections[3]；idx=3 interface -> sections[4]；… idx=6 rules -> sections[7]
+                    want_heading = VOLUME_OUTLINE_SECTIONS[idx + 1]
+                    if want_heading not in txt:
+                        err = f"本轮必须且只能写「{want_heading}」，上次输出缺这个标题"
+            if not err:
+                used_model = str(rr.get("model") or "")
+                accepted = True
+                break
+            last_err, last_raw = err, raw_this
+            if on_retry is not None:
+                try:
+                    on_retry({"node": "world", "stage": f"volume_outline.{part}", "attempt": attempt,
+                              "error": err, "correction": err})
+                except Exception:  # noqa: BLE001 - 审计失败不阻断卷纲生成
+                    pass
         if not accepted or not txt:
+            if "模型调用失败" in last_err:
+                raise RuntimeError(last_err)
             raise ValueError(f"book_volume_outline[{part}] 输出不合格：{last_err or '空输出'}")
         parts.append(txt)
         models.append(used_model)
@@ -481,6 +702,10 @@ async def run(payload: dict, hooks) -> dict:
         _node_progress("core", step="bootstrap", pct=6, note="定书名、主角、核心冲突…")
         hooks.checkpoint({"stage": "bootstrap", "book_id": book_id})
 
+        def _on_node_retry(rec: dict) -> None:
+            """节点级重试审计：记进 runner.retry_log，收尾随 node_runs 落盘。"""
+            _runner.note_retry(rec)
+
         core_prompt = get_prompt("book_bootstrap").render(
             name=book.name,
             genre=book.genre or "（未指定）",
@@ -488,21 +713,46 @@ async def run(payload: dict, hooks) -> dict:
             premise=premise or "（作者未给一句话设定，请按书名与题材自行建立一个能写长的高概念）",
             target_words=str(book.target_words or 200000),
         )
-        r1 = llm_service._chat(
-            "writer",
-            [{"role": "user", "content": core_prompt}],
-            max_tokens=6000,
-            timeout=300,
-            model=writer_model,
-            cancel_check=hooks.cancelled,
-        )
-        if not r1.get("ok"):
-            return {"_failed": True, "error": str(r1.get("error") or "核心卡模型调用失败")}
-        raw_core = llm_service.parse_json_loose(r1.get("text") or "")
-        if not isinstance(raw_core, dict):
-            raw_path = _save_raw(book, "core", r1.get("text") or "")
-            preview = (r1.get("text") or "")[:600].replace("\n", " ")
-            return {"_failed": True, "error": f"核心卡没有返回合法 JSON（长度 {len(r1.get('text') or '')}，raw={raw_path}；前 600 字：{preview}）"}
+        _core_state = {"text": "", "model": ""}
+
+        def _gen_core(attempt: int, correction: str) -> str:
+            """调模型写书级核心卡；重试时带上次输出与纠偏提示。"""
+            body = core_prompt if attempt == 1 else core_prompt + _correction_block(
+                correction, _core_state["text"], limit=3000, tail="只输出修好的完整 JSON，不要解释。")
+            rr = llm_service._chat(
+                "writer", [{"role": "user", "content": body}],
+                max_tokens=6000, timeout=300, model=writer_model,
+                cancel_check=hooks.cancelled,
+            )
+            if hooks.cancelled():
+                raise RuntimeError("用户取消（核心卡）")
+            if not rr.get("ok"):
+                raise ValueError(str(rr.get("error") or "核心卡模型调用失败"))
+            _core_state["text"] = rr.get("text") or ""
+            _core_state["model"] = str(rr.get("model") or "")
+            return _core_state["text"]
+
+        def _validate_core(text: str) -> dict:
+            """校验核心卡是合法 JSON 对象（复用 parse_json_loose 容错）。"""
+            raw = llm_service.parse_json_loose(text)
+            if not isinstance(raw, dict):
+                raise ValueError("核心卡没有返回合法 JSON")
+            return raw
+
+        try:
+            raw_core, _core_attempts = run_node_with_retry(
+                "core", _gen_core, _validate_core,
+                correction_fn=lambda e, raw, a: _core_correction(e, raw or _core_state["text"]),
+                on_retry=_on_node_retry,
+                cancel_check=hooks.cancelled,
+            )
+        except Exception as e:  # noqa: BLE001
+            core_text = _core_state["text"]
+            if not core_text:
+                return {"_failed": True, "error": str(e)}
+            raw_path = _save_raw(book, "core", core_text)
+            preview = core_text[:600].replace("\n", " ")
+            return {"_failed": True, "error": f"核心卡没有返回合法 JSON（长度 {len(core_text)}，raw={raw_path}；前 600 字：{preview}）"}
 
         # 核心卡之后、角色卡之前：风格范式还没落盘，但同一份模板可以先用；
         # 写盘后 `write_core` 会把同一份写到 bible/风格范式.md，后续节点从这里读回。
@@ -519,25 +769,54 @@ async def run(payload: dict, hooks) -> dict:
             setting=_text(raw_core.get("setting")) or "（核心卡未给世界一句话，按书名与设定补一条能逼主角做选择的规则）",
             protagonist=json.dumps(raw_core.get("protagonist") or {}, ensure_ascii=False, indent=2),
         )
-        r1b = llm_service._chat(
-            "writer",
-            [{"role": "user", "content": cast_prompt}],
-            max_tokens=16000,
-            timeout=420,
-            model=writer_model,
-            cancel_check=hooks.cancelled,
-        )
-        if not r1b.get("ok"):
+        _cast_state = {"text": "", "model": ""}
+
+        def _gen_cast(attempt: int, correction: str) -> str:
+            """调模型写角色声纹卡；重试时带上次输出与纠偏提示。"""
+            body = cast_prompt if attempt == 1 else cast_prompt + _correction_block(
+                correction, _cast_state["text"], limit=3000, tail="只输出修好的完整 JSON，不要解释。")
+            rr = llm_service._chat(
+                "writer", [{"role": "user", "content": body}],
+                max_tokens=16000, timeout=420, model=writer_model,
+                cancel_check=hooks.cancelled,
+            )
+            if hooks.cancelled():
+                raise RuntimeError("用户取消（角色卡）")
+            if not rr.get("ok"):
+                raise ValueError(str(rr.get("error") or "角色卡模型调用失败"))
+            _cast_state["text"] = rr.get("text") or ""
+            _cast_state["model"] = str(rr.get("model") or "")
+            return _cast_state["text"]
+
+        def _validate_cast(text: str) -> dict:
+            """校验角色卡是合法 JSON 对象且 characters 不缺（复用 parse_json_loose）。"""
+            raw = llm_service.parse_json_loose(text)
+            if not isinstance(raw, dict):
+                raise ValueError("角色卡没有返回合法 JSON")
+            if not isinstance(raw.get("characters"), list) or not raw.get("characters"):
+                if not (isinstance(raw_core.get("characters"), list) and raw_core.get("characters")):
+                    raise ValueError("角色卡缺少 characters（必须是非空数组）")
+            return raw
+
+        try:
+            raw_cast, _cast_attempts = run_node_with_retry(
+                "core", _gen_cast, _validate_cast,
+                correction_fn=lambda e, raw, a: _cast_correction(e, raw or _cast_state["text"]),
+                on_retry=lambda rec: _on_node_retry({**rec, "stage": "cast"}),
+                cancel_check=hooks.cancelled,
+            )
+        except Exception as e:  # noqa: BLE001
+            cast_text = _cast_state["text"]
             # 旧格式核心卡可能已自带 characters / chapter_seed；有就继续，没有才失败。
-            if not (isinstance(raw_core.get("characters"), list) and raw_core.get("characters")):
-                return {"_failed": True, "error": str(r1b.get("error") or "角色卡模型调用失败")}
-            raw_cast = {}
-        else:
-            raw_cast = llm_service.parse_json_loose(r1b.get("text") or "")
-            if not isinstance(raw_cast, dict):
-                raw_path = _save_raw(book, "cast", r1b.get("text") or "")
-                preview = (r1b.get("text") or "")[:600].replace("\n", " ")
-                return {"_failed": True, "error": f"角色卡没有返回合法 JSON（长度 {len(r1b.get('text') or '')}，raw={raw_path}；前 600 字：{preview}）"}
+            if ("模型调用失败" in str(e)
+                    and isinstance(raw_core.get("characters"), list) and raw_core.get("characters")):
+                raw_cast = {}
+            elif not cast_text:
+                return {"_failed": True, "error": str(e)}
+            else:
+                raw_path = _save_raw(book, "cast", cast_text)
+                preview = cast_text[:600].replace("\n", " ")
+                return {"_failed": True, "error": f"角色卡没有返回合法 JSON（长度 {len(cast_text)}，raw={raw_path}；前 600 字：{preview}）"}
 
         merged = dict(raw_core)
         merged.update(raw_cast or {})
@@ -567,7 +846,8 @@ async def run(payload: dict, hooks) -> dict:
             _record("core", True, list(core_files),
                     summary=f"书名《{core.get('title')}》；主角 {str((core.get('protagonist') or {}).get('name') or '')}"
                             + (f"；改名《{rename_info.get('from')}》→《{rename_info.get('to')}》"
-                               if rename_info.get("renamed") else ""))
+                               if rename_info.get("renamed") else ""),
+                    attempt=max(_core_attempts, _cast_attempts))
         except Exception as e:  # noqa: BLE001
             return {"_failed": True, "error": f"核心卡写盘失败：{e}"}
 
@@ -588,22 +868,46 @@ async def run(payload: dict, hooks) -> dict:
             chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
             chapter_count=str(_volume_chapter_count(book)),
         )
-        r2 = llm_service._chat(
-            "writer",
-            [{"role": "user", "content": world_prompt}],
-            max_tokens=12000,
-            timeout=360,
-            model=writer_model,
-            cancel_check=hooks.cancelled,
-        )
-        if not r2.get("ok"):
-            return {"_failed": True, "error": str(r2.get("error") or "世界观模型调用失败")}
-        world_text = r2.get("text") or ""
-        raw_world = llm_service.parse_json_loose(world_text)
+        _world_state = {"text": "", "model": ""}
+
+        def _gen_world(attempt: int, correction: str) -> str:
+            """调模型写书级材料（六块纯文本）；重试时带上次输出与纠偏提示。"""
+            body = world_prompt if attempt == 1 else world_prompt + _correction_block(
+                correction, _world_state["text"], limit=4000, tail="只输出修正后的书级材料（<<<世界观设定>>> … <<<END>>>），不要解释。")
+            rr = llm_service._chat(
+                "writer", [{"role": "user", "content": body}],
+                max_tokens=12000, timeout=360, model=writer_model,
+                cancel_check=hooks.cancelled,
+            )
+            if hooks.cancelled():
+                raise RuntimeError("用户取消（世界观）")
+            if not rr.get("ok"):
+                raise ValueError(str(rr.get("error") or "世界观模型调用失败"))
+            _world_state["text"] = rr.get("text") or ""
+            _world_state["model"] = str(rr.get("model") or "")
+            return _world_state["text"]
+
+        def _validate_world(text: str) -> dict:
+            """校验并归一化世界观六块材料（复用 _normalize_world）；卷弧弧界格式前置到本节点校验。"""
+            raw = llm_service.parse_json_loose(text)
+            pkg = _normalize_world(
+                raw if isinstance(raw, dict) and raw.get("worldview_md") else text)
+            # 阶段AE 真跑 attempt1 实踩：弧标题不合 `### 弧N：弧名（第X–Y章）` → 后置 P1 直接整书失败；
+            # 这里前置到 world 节点校验，失败带 correction 只重跑 world。
+            _check_world_arc_heads(pkg.get("arc_md", ""))
+            return pkg
+
         try:
-            world = _normalize_world(raw_world if isinstance(raw_world, dict) and raw_world.get("worldview_md")
-                                     else world_text)
+            world, _world_attempts = run_node_with_retry(
+                "world", _gen_world, _validate_world,
+                correction_fn=lambda e, raw, a: _world_correction(e, raw or _world_state["text"]),
+                on_retry=_on_node_retry,
+                cancel_check=hooks.cancelled,
+            )
         except Exception as e:  # noqa: BLE001
+            world_text = _world_state["text"]
+            if not world_text and "模型调用失败" in str(e):
+                return {"_failed": True, "error": str(e)}
             raw_path = _save_raw(book, "world", world_text)
             preview = world_text[:600].replace("\n", " ")
             return {"_failed": True, "error": f"世界观不完整：{e}（raw={raw_path}；前 600 字：{preview}）"}
@@ -616,6 +920,7 @@ async def run(payload: dict, hooks) -> dict:
             volume_info = _generate_volume_outline(
                 book, core, world, style_contract,
                 premise or core["chapter_seed"]["opening_event"], writer_model, hooks,
+                on_retry=_on_node_retry,
             )
             world["volume_md"] = volume_info["text"]
             hooks.progress("world", 28, f"第 1 卷卷纲已分步生成：{volume_info['han']} 汉字（{volume_info['chapter_count']} 章）")
@@ -670,14 +975,11 @@ async def run(payload: dict, hooks) -> dict:
             """一块一块生成：单次输出短、校验失败只重试这一块，不拖垮整本开书。"""
             prompt = get_prompt(prompt_name).render(**vars_)
             last_error, last_raw, raw_path = "", "", ""
-            for attempt in (1, 2):
+            total_attempts = 1 + node_retry_limit()
+            for attempt in range(1, total_attempts + 1):
                 body = prompt if attempt == 1 else (
                     prompt
-                    + "\n\n## 上次输出不合格（只修下面列出的问题，重新输出完整 JSON）\n"
-                    + last_error
-                    + "\n\n## 上次输出（供你对照，不要照抄错误）\n"
-                    + last_raw[:4000]
-                    + "\n\n只输出修好的完整 JSON，不要解释。"
+                    + _correction_block(last_error, last_raw, limit=4000, tail="只输出修好的完整 JSON，不要解释。")
                 )
                 rr = llm_service._chat(
                     "writer",
@@ -690,16 +992,18 @@ async def run(payload: dict, hooks) -> dict:
                 if not rr.get("ok"):
                     last_error = str(rr.get("error") or "模型调用失败")
                     last_raw = rr.get("text") or ""
-                    if attempt == 2:
+                    if attempt >= total_attempts:
                         raw_path = _save_raw(book, f"{stage}_fail", last_raw)
                         raise RuntimeError(f"{stage} 模型调用失败：{last_error}")
-                    continue
-                raw = rr.get("text") or ""
-                try:
-                    return validator(llm_service.parse_json_loose(raw))
-                except Exception as e:  # noqa: BLE001
-                    last_error, last_raw = str(e), raw
-                    raw_path = _save_raw(book, f"{stage}_try{attempt}", raw)
+                else:
+                    raw = rr.get("text") or ""
+                    try:
+                        return validator(llm_service.parse_json_loose(raw))
+                    except Exception as e:  # noqa: BLE001
+                        last_error, last_raw = str(e), raw
+                        raw_path = _save_raw(book, f"{stage}_try{attempt}", raw)
+                _on_node_retry({"node": "world", "stage": stage, "attempt": attempt,
+                                "error": last_error, "correction": last_error})
             raise ValueError(f"{stage} 不合格：{last_error}（raw={raw_path}）")
 
         base = {
@@ -755,18 +1059,52 @@ async def run(payload: dict, hooks) -> dict:
         _node_progress("storyline", step="storyline", pct=30,
                        note="书级材料已落盘；生成故事线节点…")
 
-        def _call_txt(prompt_id: str, max_tokens: int = 8000, timeout: int = 300, **kw) -> str:
-            """跑一次模型拿纯文本；失败重试 1 次。"""
-            last = ""
-            for attempt in (1, 2):
-                pr = get_prompt(prompt_id).render(**kw)
-                rr = llm_service._chat("writer", [{"role": "user", "content": pr}],
-                                       max_tokens=max_tokens, timeout=timeout,
-                                       model=writer_model, cancel_check=hooks.cancelled)
-                if rr.get("ok") and (rr.get("text") or "").strip():
-                    return rr.get("text") or ""
-                last = str(rr.get("error") or "模型返回空")
-            raise ValueError(f"{prompt_id} 模型调用失败：{last}")
+        def _chat_once(prompt_id: str, *, max_tokens: int = 8000, timeout: int = 300,
+                       correction: str = "", prev_raw: str = "", tail: str = "",
+                       **kw) -> str:
+            """跑一次模型拿纯文本；失败直接抛 ValueError（由节点级重试接管）。"""
+            pr = get_prompt(prompt_id).render(**kw)
+            body = pr if not correction else pr + _correction_block(
+                correction, prev_raw, limit=3000, tail=tail or "只输出修正后的完整结果，不要解释。")
+            rr = llm_service._chat("writer", [{"role": "user", "content": body}],
+                                   max_tokens=max_tokens, timeout=timeout,
+                                   model=writer_model, cancel_check=hooks.cancelled)
+            if hooks.cancelled():
+                raise RuntimeError(f"{prompt_id} 用户取消")
+            if not rr.get("ok") or not (rr.get("text") or "").strip():
+                raise ValueError(f"{prompt_id} 模型调用失败：{str(rr.get('error') or '模型返回空')}")
+            return rr.get("text") or ""
+
+        story_md = ""
+        first_story_md = ""
+        first_story_blocks: dict[str, list[dict]] = {}
+        first_story_files: dict = {}
+        first_n = 0
+        story_kw = dict(
+            name=book.name,
+            genre=book.genre or "（未指定）",
+            style=book.style or "（未指定）",
+            premise=premise or core["chapter_seed"]["opening_event"],
+            worldview=world["worldview_md"],
+            volume=world["volume_md"],
+            arc=world["arc_md"],
+            characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+            chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
+        )
+        _story_state = {"raw": ""}
+
+        def _gen_story(attempt: int, correction: str) -> str:
+            """调模型写故事线四线节点文本；重试时带上次输出与纠偏提示。"""
+            _story_state["raw"] = _chat_once(
+                "book_storyline", max_tokens=16000, timeout=420,
+                correction=correction, prev_raw=_story_state["raw"], **story_kw)
+            return _story_state["raw"]
+
+        def _validate_story(text: str) -> dict:
+            """解析故事线四块文本并做硬校验（复用既有 _parse_storyline_text/_check_storyline）。"""
+            blocks = _parse_storyline_text(text)
+            _check_storyline(blocks, require_extended=True)
+            return blocks
 
         story_md = ""
         first_story_md = ""
@@ -774,20 +1112,12 @@ async def run(payload: dict, hooks) -> dict:
         first_story_files: dict = {}
         first_n = 0
         try:
-            raw_story = _call_txt(
-                "book_storyline", max_tokens=16000, timeout=420,
-                name=book.name,
-                genre=book.genre or "（未指定）",
-                style=book.style or "（未指定）",
-                premise=premise or core["chapter_seed"]["opening_event"],
-                worldview=world["worldview_md"],
-                volume=world["volume_md"],
-                arc=world["arc_md"],
-                characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
-                chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
+            story_blocks, _story_attempts = run_node_with_retry(
+                "storyline", _gen_story, _validate_story,
+                correction_fn=lambda e, raw, a: _storyline_correction(e, raw or _story_state["raw"]),
+                on_retry=_on_node_retry,
+                cancel_check=hooks.cancelled,
             )
-            story_blocks = _parse_storyline_text(raw_story)
-            _check_storyline(story_blocks, require_extended=True)
             story_files = write_storyline(book, story_blocks)
             final_story_blocks = story_blocks
             first_story_blocks = story_blocks
@@ -798,7 +1128,8 @@ async def run(payload: dict, hooks) -> dict:
             _old_n = len(getattr(story_files, "removed", []) or [])
             _record("storyline", True, list(story_files),
                     summary=f"{first_n} 个节点"
-                            + (f"；清理旧节点 {_old_n} 个" if _old_n else ""))
+                            + (f"；清理旧节点 {_old_n} 个" if _old_n else ""),
+                    attempt=_story_attempts)
 
             # 2026-12-09 加：故事线评审（对标官方「故事线评审」节点）
             # 注意：这里必须现场生成评审内容——story_md 在 try 块末尾才赋值，
@@ -812,16 +1143,21 @@ async def run(payload: dict, hooks) -> dict:
                 # 阶段O：重做稿必须先在内存里通过解析+硬校验，再覆盖磁盘；
                 # 任何一步失败都回退保留首次通过版 story_blocks/story_md，不再置空。
                 try:
-                    raw_story2 = _call_txt(
-                        "book_storyline", max_tokens=16000, timeout=420,
-                        name=book.name, genre=book.genre or "（未指定）", style=book.style or "（未指定）",
-                        premise=premise or core["chapter_seed"]["opening_event"],
-                        worldview=world["worldview_md"], volume=world["volume_md"], arc=world["arc_md"],
-                        characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
-                        chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
+                    _story_state2 = {"raw": ""}
+
+                    def _gen_story2(attempt: int, correction: str) -> str:
+                        """评审退回后重调模型重写故事线；重试时带上次输出与纠偏提示。"""
+                        _story_state2["raw"] = _chat_once(
+                            "book_storyline", max_tokens=16000, timeout=420,
+                            correction=correction, prev_raw=_story_state2["raw"], **story_kw)
+                        return _story_state2["raw"]
+
+                    sb2, _attempts2 = run_node_with_retry(
+                        "storyline", _gen_story2, _validate_story,
+                        correction_fn=lambda e, raw, a: _storyline_correction(e, raw or _story_state2["raw"]),
+                        on_retry=lambda rec: _on_node_retry({**rec, "stage": "storyline.redo"}),
+                        cancel_check=hooks.cancelled,
                     )
-                    sb2 = _parse_storyline_text(raw_story2)
-                    _check_storyline(sb2, require_extended=True)
                     story_files = write_storyline(book, sb2)
                     final_story_blocks = sb2
                     n_story2 = sum(len(v) for v in sb2.values())
@@ -894,23 +1230,42 @@ async def run(payload: dict, hooks) -> dict:
 
         _node_progress("suspense", step="suspense", pct=31,
                        note=f"故事线 {n_story} 个节点；生成信息悬念地图…")
+        _susp_state = {"raw": ""}
+        _susp_kw = dict(
+            name=book.name,
+            genre=book.genre or "（未指定）",
+            style=book.style or "（未指定）",
+            premise=premise or core["chapter_seed"]["opening_event"],
+            worldview=world["worldview_md"],
+            volume=world["volume_md"],
+            storyline=story_md or "（故事线缺失，按卷纲弧表自行排章）",
+            characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+        )
+
+        def _gen_susp(attempt: int, correction: str) -> str:
+            """调模型写信息悬念地图四块文本；重试时带上次输出与纠偏提示。"""
+            _susp_state["raw"] = _chat_once(
+                "book_suspense", correction=correction,
+                prev_raw=_susp_state["raw"], **_susp_kw)
+            return _susp_state["raw"]
+
+        def _validate_susp(text: str) -> dict:
+            """解析悬念地图四块并做硬校验（复用既有 _parse_suspense_text/_check_suspense）。"""
+            pkg = _parse_suspense_text(text)
+            _check_suspense(pkg)
+            return pkg
+
         try:
-            raw_susp = _call_txt(
-                "book_suspense",
-                name=book.name,
-                genre=book.genre or "（未指定）",
-                style=book.style or "（未指定）",
-                premise=premise or core["chapter_seed"]["opening_event"],
-                worldview=world["worldview_md"],
-                volume=world["volume_md"],
-                storyline=story_md or "（故事线缺失，按卷纲弧表自行排章）",
-                characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+            susp_pkg, _susp_attempts = run_node_with_retry(
+                "suspense", _gen_susp, _validate_susp,
+                correction_fn=lambda e, raw, a: _suspense_correction(e, raw or _susp_state["raw"]),
+                on_retry=_on_node_retry,
+                cancel_check=hooks.cancelled,
             )
-            susp_pkg = _parse_suspense_text(raw_susp)
-            _check_suspense(susp_pkg)
             susp_files = write_suspense(book, susp_pkg)
             _check_outputs("suspense", list(susp_files))
-            _record("suspense", True, list(susp_files), summary="信息悬念地图四块齐")
+            _record("suspense", True, list(susp_files), summary="信息悬念地图四块齐",
+                    attempt=_susp_attempts)
             susp_md = (Path(book.content_root) / "canon" / "信息悬念地图.md").read_text(encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             raw_path = _save_raw(book, "suspense_fail", str(e))
@@ -923,25 +1278,43 @@ async def run(payload: dict, hooks) -> dict:
         # ---------- 伏笔五段式（2026-12-09 新增）----------
         # 依赖故事线 + 悬念地图（知道哪些必须扣留，才知道伏笔能埋多深）。
         _node_progress("foreshadow", step="foreshadow", pct=31, note="生成伏笔五段式…")
+        _fore_state = {"raw": ""}
+        _fore_kw = dict(
+            name=book.name,
+            genre=book.genre or "（未指定）",
+            style=book.style or "（未指定）",
+            premise=premise or core["chapter_seed"]["opening_event"],
+            worldview=world["worldview_md"],
+            volume=world["volume_md"],
+            storyline=story_md or "（故事线缺失）",
+            suspense_map=susp_md or "（悬念地图缺失）",
+            characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+        )
+
+        def _gen_fore(attempt: int, correction: str) -> str:
+            """调模型写五段式伏笔文本；重试时带上次输出与纠偏提示。"""
+            _fore_state["raw"] = _chat_once(
+                "book_foreshadow", correction=correction,
+                prev_raw=_fore_state["raw"], **_fore_kw)
+            return _fore_state["raw"]
+
+        def _validate_fore(text: str) -> dict:
+            """解析伏笔五段式并做硬校验（复用既有 _parse_foreshadow_text/_check_foreshadow）。"""
+            pkg = _parse_foreshadow_text(text)
+            _check_foreshadow(pkg)
+            return pkg
+
         try:
-            raw_fore = _call_txt(
-                "book_foreshadow",
-                name=book.name,
-                genre=book.genre or "（未指定）",
-                style=book.style or "（未指定）",
-                premise=premise or core["chapter_seed"]["opening_event"],
-                worldview=world["worldview_md"],
-                volume=world["volume_md"],
-                storyline=story_md or "（故事线缺失）",
-                suspense_map=susp_md or "（悬念地图缺失）",
-                characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
+            fore_pkg, _fore_attempts = run_node_with_retry(
+                "foreshadow", _gen_fore, _validate_fore,
+                correction_fn=lambda e, raw, a: _foreshadow_correction(e, raw or _fore_state["raw"]),
+                on_retry=_on_node_retry,
+                cancel_check=hooks.cancelled,
             )
-            fore_pkg = _parse_foreshadow_text(raw_fore)
-            _check_foreshadow(fore_pkg)
             fore_files = write_foreshadow(book, fore_pkg)
             _check_outputs("foreshadow", list(fore_files))
             _record("foreshadow", True, list(fore_files),
-                    summary=f"{len(fore_pkg['items'])} 条五段式伏笔")
+                    summary=f"{len(fore_pkg['items'])} 条五段式伏笔", attempt=_fore_attempts)
         except Exception as e:  # noqa: BLE001
             raw_path = _save_raw(book, "foreshadow_fail", str(e))
             degraded.append(_degraded_entry(
@@ -976,24 +1349,47 @@ async def run(payload: dict, hooks) -> dict:
             characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
             chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
         )
-        r3 = llm_service._chat(
-            "writer",
-            [{"role": "user", "content": card_prompt}],
-            max_tokens=6000,
-            timeout=240,
-            model=writer_model,
-            cancel_check=hooks.cancelled,
-        )
-        if not r3.get("ok"):
-            return {"_failed": True, "error": str(r3.get("error") or "章纲卡模型调用失败")}
-        raw_card = llm_service.parse_json_loose(r3.get("text") or "")
-        if not isinstance(raw_card, dict):
-            raw_path = _save_raw(book, "card", r3.get("text") or "")
-            preview = (r3.get("text") or "")[:600].replace("\n", " ")
-            return {"_failed": True, "error": f"章纲卡没有返回合法 JSON（长度 {len(r3.get('text') or '')}，raw={raw_path}；前 600 字：{preview}）"}
+        _card_state = {"text": "", "model": ""}
+
+        def _gen_card(attempt: int, correction: str) -> str:
+            """调模型写第 1 章章纲卡 JSON；重试时带上次输出与纠偏提示。"""
+            body = card_prompt if attempt == 1 else card_prompt + _correction_block(
+                correction, _card_state["text"], limit=3000, tail="只输出修好的完整 JSON，不要解释。")
+            rr = llm_service._chat(
+                "writer", [{"role": "user", "content": body}],
+                max_tokens=6000, timeout=240, model=writer_model,
+                cancel_check=hooks.cancelled,
+            )
+            if hooks.cancelled():
+                raise RuntimeError("用户取消（章纲卡）")
+            if not rr.get("ok"):
+                raise ValueError(str(rr.get("error") or "章纲卡模型调用失败"))
+            _card_state["text"] = rr.get("text") or ""
+            _card_state["model"] = str(rr.get("model") or "")
+            return _card_state["text"]
+
+        def _validate_card(text: str) -> dict:
+            """校验章纲卡 JSON 并用既有 _normalize_card 归一化。"""
+            raw = llm_service.parse_json_loose(text)
+            if not isinstance(raw, dict):
+                raise ValueError("章纲卡没有返回合法 JSON")
+            return _normalize_card(raw, core)
+
         try:
-            card = _normalize_card(raw_card, core)
+            card, _card_attempts = run_node_with_retry(
+                "card", _gen_card, _validate_card,
+                correction_fn=lambda e, raw, a: _card_correction(e, raw or _card_state["text"]),
+                on_retry=_on_node_retry,
+                cancel_check=hooks.cancelled,
+            )
         except Exception as e:  # noqa: BLE001
+            card_text = _card_state["text"]
+            if not card_text or "模型调用失败" in str(e):
+                return {"_failed": True, "error": str(e)}
+            if str(e).startswith("章纲卡没有返回合法 JSON"):
+                raw_path = _save_raw(book, "card", card_text)
+                preview = card_text[:600].replace("\n", " ")
+                return {"_failed": True, "error": f"章纲卡没有返回合法 JSON（长度 {len(card_text)}，raw={raw_path}；前 600 字：{preview}）"}
             return {"_failed": True, "error": f"章纲卡不完整：{e}"}
 
         if hooks.cancelled():
@@ -1008,7 +1404,7 @@ async def run(payload: dict, hooks) -> dict:
             except Exception as e:  # noqa: BLE001
                 hooks.progress("card", 42, f"数字骨架补充失败（保留世界阶段骨架）：{str(e)[:60]}")
             _record("card", True, list(card_files),
-                    summary=f"第 1 章《{card.get('chapter_title')}》")
+                    summary=f"第 1 章《{card.get('chapter_title')}》", attempt=_card_attempts)
 
             # 2026-12-09 加：章纲卡评审（12 维度是否真的写了、能不能照着写）
             _card_txt = str(card.get("chapter_card_md") or "")
@@ -1088,12 +1484,34 @@ async def run(payload: dict, hooks) -> dict:
         "pause_at": payload.get("pause_at") or [],
     }, hooks)
     if isinstance(gen, dict) and gen.get("_failed"):
+        # 阶段AE：draft 节点（拆场/回合）失败时也把节点级重试审计写进 node_runs。
+        for _rec in (gen.get("node_retries") or []):
+            try:
+                _runner.note_retry(_rec)
+            except Exception:  # noqa: BLE001
+                pass
         gen["degraded"] = degraded
+        if _task_id and _runner.retry_log:
+            try:
+                async with factory() as _node_s:
+                    await persist_node_retries(
+                        _node_s, _task_id, _runner.retry_log,
+                        book_id=book_id, workflow=workflow,
+                    )
+                    await _node_s.commit()
+            except Exception as e:  # noqa: BLE001
+                gen["node_runs_error"] = str(e)[:200]
         return gen
     if isinstance(gen, dict) and gen.get("_paused"):
         gen["degraded"] = degraded
         return gen
     gen = dict(gen or {})
+    _draft_retries = list((gen.get("scene_sim") or {}).get("node_retries") or [])
+    for _rec in _draft_retries:
+        try:
+            _runner.note_retry(_rec)
+        except Exception:  # noqa: BLE001
+            pass
     gen["degraded"] = degraded
     gen["book_id"] = book_id
     seeded = {}
@@ -1113,7 +1531,8 @@ async def run(payload: dict, hooks) -> dict:
     # 2026-12-09 加：draft / commit 两个节点也要留痕（它们由 _async_generate 内部完成）
     try:
         _record("draft", bool(gen.get("draft")), [str(gen.get("draft") or "")],
-                summary=f"草稿 {gen.get('words') or '?'} 字；质检 {'过' if gen.get('check_pass') else '未过'}")
+                summary=f"草稿 {gen.get('words') or '?'} 字；质检 {'过' if gen.get('check_pass') else '未过'}",
+                attempt=1 + len(_draft_retries))
         _record("commit", bool(gen.get("chapter_written") or gen.get("seeded_draft")),
                 ["chapters/第01章.md"],
                 summary=("已采纳第 1 章" if gen.get("chapter_written")
@@ -1132,6 +1551,10 @@ async def run(payload: dict, hooks) -> dict:
                     _node_s, _task_id, _runner.results,
                     book_id=book_id, workflow=workflow,
                 )
+                await persist_node_retries(
+                    _node_s, _task_id, _runner.retry_log,
+                    book_id=book_id, workflow=workflow,
+                )
                 await _node_s.commit()
         except Exception as e:  # noqa: BLE001
             gen["node_runs_error"] = str(e)[:200]
@@ -1143,14 +1566,16 @@ async def run(payload: dict, hooks) -> dict:
         "book_name": book.name,
         "rename_info": rename_info,
         "logline": core.get("logline"),
-        "model": r1.get("model"),
-        "world_model": r2.get("model"),
+        "model": _core_state.get("model"),
+        "world_model": _world_state.get("model"),
         "volume_outline": volume_info or None,
         "book_consistency": consistency_report,
         "card_tone_leaks": _card_tone_leaks,
         # 阶段K（G-01）：降级但不静默；全绿场景为 []
         "degraded": degraded,
-        "card_model": r3.get("model"),
+        "card_model": _card_state.get("model"),
+        # 阶段AE：节点级重试审计（attempt+失败原因+correction），与 node_runs 同源
+        "node_retries": list(_runner.retry_log),
         "files": sorted(core_files) + sorted(world_files) + sorted(card_files),
         "world_graph": "canon/世界观图谱.json",
         "world_graph_counts": graph.get("assessment", {}).get("counts"),
