@@ -72,6 +72,7 @@ from server.services.book_bootstrap_content import (
     _storyline_markdown,
     _text,
     _write_verified,
+    check_world_era_naming,
     foreshadow_for_chapter,
     write_card,
     write_core,
@@ -650,6 +651,17 @@ async def run(payload: dict, hooks) -> dict:
         if consistency_report["p2"]:
             hooks.progress("world", 29,
                            "书级材料一致性提示（P2）：" + format_issues(consistency_report["p2"]))
+
+        # 阶段Z1：书级命名纪年提示（P2，不阻断）——书内用虚构纪年时，口径表/价目道具/世界观等
+        # 命名不得夹带真实朝代或纪年词（阶段Y 实证：架空「宁和」书里物件叫「民国座钟」→ 正文纪年打架）。
+        try:
+            era_naming = check_world_era_naming(world)
+        except Exception:  # noqa: BLE001
+            era_naming = []
+        if era_naming:
+            hooks.progress("world", 29,
+                           "书级命名纪年提示（P2）：" + "；".join(str(i.get("detail") or "")
+                                                              for i in era_naming[:3]))
 
         hooks.progress("world", 29, "书级材料已生成；正在压结构化世界图谱…")
         hooks.checkpoint({"stage": "graph", "book_id": book_id})

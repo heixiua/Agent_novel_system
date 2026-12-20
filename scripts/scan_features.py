@@ -281,7 +281,19 @@ add("跨段语义一致性机检（阶段Y3：道具状态 / 人物身份 / 纪�
 }, status=("已实现" if (has("backend/server/services/semantic_consistency.py", "check_prop_state")
                          and has("backend/server/services/gate_service.py", "semantic_consistency")
                          and has("backend/tests/test_stage_y_refine_and_semantic.py", "test_y3_prop_state_flags_hidden_then_held")) else "待确认"),
-   note="阶段Y(豆包)2026-12-20：保守正则、名词一致+极小别名表（字条↔纸条），不做指代消解；回放达标后才接 gate；已知漏报：塞进去(无把X紧邻)/按(无仍还又标记) 的藏后又被按不抓")
+   note="阶段Y(豆包)2026-12-20：保守正则、名词一致+极小别名表（字条↔纸条），不做指代消解；回放达标后才接 gate；阶段Z2 扩召回：藏句无紧邻名词时从本句/前句「把X…」补道具名、按句无仍/还/又也认（持握动词≤10字+道具名），仍保留取回动词豁免；回放 阶段Z_语义机检回放.json：Y2 终稿「塞进去压平→一把按在报价字条上」命中，O/Q/R/U/V 误报 0")
+
+add("书级命名纪年机检（阶段Z1：书内虚构纪年时，口径表/价目道具等命名不得夹带真实朝代/纪年词，P2 提示）", {
+    "prompt": "backend/server/prompting/prompts/book_world.md v9（口径表 + 价目与道具 + 铁律6：旧物用中性叫法如旧座钟，不写民国座钟）",
+    "service": "backend/server/services/book_bootstrap_content.py check_world_era_naming（复用 semantic_consistency._extract_anchor_eras / REAL_ERAS / _MODERN_YEAR_RE，不另起词表；锚取不到返回空不猜）",
+    "wiring": "backend/server/services/book_bootstrap_service.py world 节点 hooks.progress P2 提示（不阻断，不改现有语义机检逻辑）",
+    "test": "backend/tests/test_stage_z_era_naming_and_prop_recall.py::test_z1_*（prompt v9 规则 / 虚构锚下命中口径表+价目道具 / 干净不报 / 真实历史不报）",
+    "experiment": "阶段V 实测书 canon 复核：check_world_era_naming 命中 5 处（口径表/世界观×2/总纲/价目与道具均含「民国」）；只改 prompt/校验，不动 V 书数据",
+}, status=("已实现" if (has("backend/server/prompting/prompts/book_world.md", "不得夹带真实朝代或纪年词")
+                         and has("backend/server/services/book_bootstrap_content.py", "def check_world_era_naming")
+                         and has("backend/server/services/book_bootstrap_service.py", "check_world_era_naming")
+                         and has("backend/tests/test_stage_z_era_naming_and_prop_recall.py", "test_z1_check_world_era_naming_flags_real_era_only_when_fictional_anchor")) else "待确认"),
+   note="阶段Z(豆包)2026-12-20：只加提示与可选机检，下本书生效；阶段V/W 实测书数据未动")
 
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})

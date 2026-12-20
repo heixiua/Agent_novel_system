@@ -595,6 +595,58 @@ def _normalize_world(raw: Any) -> dict:
     return pkg
 
 
+def check_world_era_naming(world: dict) -> list[dict]:
+    """阶段Z1：书内用虚构纪年时，书级材料命名不得夹带真实朝代/纪年词（P2 提示，不阻断）。
+
+    根因（阶段Y 回放）：书是架空纪年「宁和十一年」，canon 口径表却把物件叫「民国座钟」，
+    正文一写就与书内纪年打架（gate 报 `语义·纪年混用`）。在源头（书级材料落盘前）提示。
+    复用 semantic_consistency 的纪年锚抽取（`_extract_anchor_eras`）与真实纪年词表
+    （`REAL_ERAS` / `_MODERN_YEAR_RE`），不另起一份词表；不动现有语义机检逻辑。
+    - 锚取不到（真实历史背景 / 未标纪年）→ 返回空，不猜；
+    - 锚存在 → 扫各书级块，逐行找真实纪年词与 19xx/20xx 年，每行命中一条 P2。
+    """
+    if not isinstance(world, dict):
+        return []
+    from server.services import semantic_consistency as _sc
+
+    anchor_src = "\n".join(str(world.get(k) or "") for k in ("canon_md", "clock_md"))
+    anchors = _sc._extract_anchor_eras(anchor_src)
+    if not anchors:
+        return []
+    blocks = (
+        ("口径表", "canon_md"),
+        ("时间线", "clock_md"),
+        ("世界观设定", "worldview_md"),
+        ("总纲", "outline_md"),
+        ("卷弧", "arc_md"),
+        ("卷纲", "volume_md"),
+        ("价目与道具", "price_md"),
+    )
+    ancs = "、".join(sorted(anchors))
+    issues: list[dict] = []
+    for label, key in blocks:
+        text = str(world.get(key) or "")
+        if not text:
+            continue
+        for line in text.splitlines():
+            hits = [e for e in _sc.REAL_ERAS if e in line]
+            m = _sc._MODERN_YEAR_RE.search(line)
+            if m:
+                hits.append(m.group(0).strip())
+            if not hits:
+                continue
+            uniq = list(dict.fromkeys(hits))
+            issues.append({
+                "level": "P2",
+                "kind": "语义·设定命名夹带真实纪年",
+                "from": "book_bootstrap_content",
+                "detail": (f"{label}出现真实纪年词「{'、'.join(uniq)}」（书内纪年为虚构纪年「{ancs}」）："
+                           f"「{_text(line)[:80]}」"),
+                "hint": "把带真实朝代/纪年词的命名改成中性叫法（如「旧座钟」），或统一到书内纪年",
+            })
+    return issues
+
+
 def _as_list(v: Any) -> list:
     return v if isinstance(v, list) else []
 

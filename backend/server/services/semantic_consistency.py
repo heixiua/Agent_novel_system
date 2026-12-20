@@ -55,8 +55,20 @@ _BAD_OBJS = {"东西", "玩意", "一半", "半截", "身后", "跟前", "这里
              "什么", "哪里", "这边", "那边", "手边", "手心", "掌心", "手里", "一块", "几块"}
 # "仍/还/又 + 拿/按/抽…"：物件被藏起之后又被按/拿在手上
 _HOLD_RE = re.compile(r"(?:仍|还|又|依旧|依然|照样|还是|照旧)[^。！？]{0,6}?(?:按|拿|捏|攥|握|压|抽|递|摊|举|抓|扯|夺|翻|抚|拍|提|亮)")
-# 中间有"取回"动作就不算矛盾
-_RETRIEVE_RE = re.compile(r"(取出|拿出|摸出|掏出|抽出|翻出|揭开|掀开|捡起|拿起|取回|拿回|找回|要回|夺回)")
+# 阶段Z2 扩召回：无「仍/还/又」时也认的持握动词（"一把按在那张折好的报价字条上"）
+_HOLD_VERB = r"(?:按|捏|攥|握|压|抽|递|摊|举|抓|扯|夺|翻|抚|拍|提|亮)"
+# 阶段Z2：藏句触发词（"塞进去/压平/塞好"这类无名词收尾也认得）
+_HIDE_TRIGGER_RE = re.compile(r"(?:塞|藏|收|掖|揣|压|锁|埋)(?:进|入|到|在|好|起来|进去)")
+# 阶段Z2：从「把/将 + 修饰 + 物件 + 动作」（如"把纸条对折又对折…塞进去"）补出具名道具
+_BA_OBJ_RE = re.compile(
+    r"(?:把|将)(?:那|这)?(?:一)?(?:块|张|份|个|只|根|封|叠|沓)?([\u4e00-\u9fff]{2,3}?)"
+    r"(?=对折|折|叠|揉|团|卷|搓|捏|压|塞|藏|收|掖|揣|撕|摊|按|拍|递|放|推|翻|抚|抽|扯|攥|握|拿)"
+)
+# 中间有"取回"动作就不算矛盾（Z2 补：抽回/拆开/翻开/打开/起出）
+_RETRIEVE_RE = re.compile(
+    r"(取出|拿出|摸出|掏出|抽出|翻出|揭开|掀开|捡起|拿起|取回|拿回|找回|要回|夺回|"
+    r"抽回|拆开|翻开|打开|起出|揭起|翻起)"
+)
 
 
 def _paras(text: str) -> list[str]:
@@ -92,20 +104,70 @@ def _extract_hidden_objects(sentence: str) -> list[str]:
     return out
 
 
+def _extract_ba_objects(sentence: str) -> list[str]:
+    """Z2：从「把/将 + 修饰 + 物件 + 动作」里补出具名道具（只认 2–3 字名词，滤掉方位/容器/泛称）。"""
+    out: list[str] = []
+    for m in _BA_OBJ_RE.finditer(sentence or ""):
+        obj = m.group(1)
+        if len(obj) < 2 or obj in _BAD_OBJS or any(c in _CONTAINER_CHARS for c in obj):
+            continue
+        out.append(obj)
+    return out
+
+
+def _hold_hit(psent: str, names: tuple[str, ...]) -> str:
+    """psent 里是否出现"物件被藏后又被拿在手上"的按句。
+
+    - 旧口径：句中有「仍/还/又…+持握动词」且句中有道具名；
+    - Z2 扩召回：句中有「持握动词 + ≤10 字 + 道具名」（如"一把按在那张折好的报价字条上"），
+      或「道具名 + ≤6 字 + 持握动词」（动词后不跟 在/进/入/到/回/出/起，排除"压在柜底"这类放置句）。
+    """
+    h = _HOLD_RE.search(psent)
+    if h:
+        return h.group(0)
+    for nm in names:
+        m = re.search(_HOLD_VERB + r"[^。！？]{0,10}?" + re.escape(nm), psent)
+        if m:
+            return m.group(0)
+        m = re.search(re.escape(nm) + r"[^。！？]{0,6}?" + _HOLD_VERB + r"(?![在进入到回出起])", psent)
+        if m:
+            return m.group(0)
+    return ""
+
+
 # ---------------------------------------------------------------- 1. 道具跨段状态
 
 def check_prop_state(text: str, window: int = 6) -> list[dict[str, Any]]:
     """道具跨段状态矛盾：同一具名道具被"藏/塞/收进某处"后，window 段内又被"仍/还/又 + 按/拿/抽…"。
 
-    保守口径：只认名词完全一致（含极小别名表）；只认"把X塞进/塞进X，"这种紧邻句法；
-    不做主语判定与指代消解；中间有取回动作则不算矛盾。
+    保守口径：只认名词完全一致（含极小别名表）；不做主语判定与指代消解；中间有取回动作则不算矛盾。
+    阶段Z2 扩召回（修 Y2 终稿漏报）：
+    - 藏句没有紧邻物件名（如"…塞进去压平"）时，从本句前文 / 上一句 / 上一段末句的
+      「把/将 + 物件 + 动作」补出具名道具；
+    - 按句允许没有「仍/还/又」：同句出现「持握动词 + 道具名」即可（如"一把按在那张报价字条上"）；
+    - 仍保守：按句本身或中间段出现取回动词（取出/拿出/摸出/掏出/抽回/掀开/拆开/翻开/打开…）就不报。
     """
     paras = _paras(text)
     issues: list[dict[str, Any]] = []
     emitted: set[tuple[str, int]] = set()
     for hi, para in enumerate(paras):
-        for hsent in _sents(para):
-            for obj in _extract_hidden_objects(hsent):
+        hsents = _sents(para)
+        for si, hsent in enumerate(hsents):
+            objs = _extract_hidden_objects(hsent)
+            if not objs and _HIDE_TRIGGER_RE.search(hsent):
+                # Z2：无名词收尾（"塞进去/压平"）→ 从本句（含"把纸条对折…"式前文）/ 前 1–2 句 / 上一段末句补道具名
+                cands = _extract_ba_objects(hsent)
+                if not cands:
+                    ctx_sents = list(reversed(hsents[:si]))[:2]
+                    if hi > 0:
+                        ctx_sents += list(reversed(_sents(paras[hi - 1])))[:1]
+                    for cs in ctx_sents:
+                        cands = _extract_ba_objects(cs)
+                        if cands:
+                            break
+                if cands:
+                    objs = cands[:1]
+            for obj in objs:
                 names = _aliases(obj)
                 for pi in range(hi + 1, min(len(paras), hi + 1 + window)):
                     if (obj, pi) in emitted:
@@ -113,10 +175,13 @@ def check_prop_state(text: str, window: int = 6) -> list[dict[str, Any]]:
                     for psent in _sents(paras[pi]):
                         if not any(nm in psent for nm in names):
                             continue
-                        h = _HOLD_RE.search(psent)
-                        if not h:
+                        hit = _hold_hit(psent, names)
+                        if not hit:
                             continue
-                        # 中间有取回动作 → 物件已回到手上，不算矛盾
+                        # 按句本身带取回动作 → 物件已回到手上，不算矛盾
+                        if _RETRIEVE_RE.search(psent):
+                            continue
+                        # 中间段有取回动作 → 不算矛盾
                         between = paras[hi + 1:pi]
                         if any(bn in s and _RETRIEVE_RE.search(s)
                                for b in between for s in _sents(b) for bn in names):
