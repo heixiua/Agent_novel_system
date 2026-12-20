@@ -137,14 +137,76 @@ def _pick_token() -> tuple[str, str]:
     return best
 
 
+def _short_account(account_id: str) -> str:
+    """账号 id 的短前缀（前 8 位）——可对外/落日志，绝不暴露完整 id 或 token。"""
+    return str(account_id or "")[:8]
+
+
+def _rotation_file() -> Path:
+    """轮转状态文件：与 wb_cooldowns.json 同目录（data_path/web_ai/），不进 git。"""
+    from lib.config import settings as cfg  # type: ignore
+
+    p = cfg.data_path / "web_ai" / "wb_rotation.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _load_rotation() -> dict:
+    """读 {account_id: {"last_used": ts, "calls": n}}；坏文件/缺失 → {}。"""
+    try:
+        d = json.loads(_rotation_file().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _bump_rotation(account_id: str) -> None:
+    """成功拿到回复后记一笔：last_used=now、calls+1。原子写（tmp→os.replace）；失败静默。"""
+    try:
+        p = _rotation_file()
+        d = _load_rotation()
+        rec = d.get(account_id) if isinstance(d.get(account_id), dict) else {}
+        try:
+            calls = int(rec.get("calls") or 0)
+        except Exception:
+            calls = 0
+        d[account_id] = {"last_used": time.time(), "calls": calls + 1}
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
+    except Exception:
+        pass
+
+
+def _order_candidates(candidates: list[tuple[str, str]], rotation: dict) -> list[tuple[str, str]]:
+    """阶段AC：LRU 排序——最久没用过的排前面（从未用过 last_used=0 最前）；同 last_used 按 calls 少优先；
+    再按 account id 升序保证确定性。只排未冷却的候选，冷却过滤已在候选构造时完成。"""
+    def _key(item: tuple[str, str]):
+        aid = item[1]
+        rec = rotation.get(aid) if isinstance(rotation.get(aid), dict) else {}
+        try:
+            last = float(rec.get("last_used") or 0)
+        except Exception:
+            last = 0.0
+        try:
+            calls = int(rec.get("calls") or 0)
+        except Exception:
+            calls = 0
+        return (last, calls, str(aid))
+
+    return sorted(candidates, key=_key)
+
+
 def workbuddy_chat(messages: list[dict], model: str = WB_DEFAULT_MODEL,
                    timeout: int = 120, max_tokens: int = 0) -> dict:
-    """用 WorkBuddy 积分发一次对话。**多账号轮转**，遇限流自动切下一个。
+    """用 WorkBuddy 积分发一次对话。**多账号主动均衡轮转（LRU）**，遇限流自动切下一个。
 
     账号朋友们扫码得来，是稀缺资源：
-    - 按冷却状态排序（没被限流的优先）
-    - 遇到 429 / code 6004（频率限制）就把该账号标记冷却到重置时间，立即换下一个
-    - 全部账号都限流才返回失败（并说明最早重置时间）
+    - 按轮转状态排序（`wb_rotation.json`：last_used 升序 → calls 少优先 → id 升序），
+      每次用最久没用的账号，避免全部积分压在排序第一的账号上
+    - 冷却中的账号跳过；遇到 429 / code 6004（频率限制）就把该账号标记冷却到重置时间，立即换下一个
+    - 成功拿到回复才 `_bump_rotation`（失败/限流不 bump）；全部账号都限流才返回失败
+    - 返回/错误里只带账号 id 的短前缀（前 8 位），绝不打印 token 或完整 id
     """
     t0 = time.time()
     base = os.environ.get("WORKBUDDY_CN_BASE", WB_CN_BASE).rstrip("/")
@@ -155,6 +217,7 @@ def workbuddy_chat(messages: list[dict], model: str = WB_DEFAULT_MODEL,
     body_json = json.dumps(body, ensure_ascii=False).encode("utf-8")
 
     cooldowns = _load_cooldowns()
+    rotation = _load_rotation()
     now = time.time()
     candidates = []
     for p in _vault_files():
@@ -182,6 +245,9 @@ def workbuddy_chat(messages: list[dict], model: str = WB_DEFAULT_MODEL,
         hint = f"；最早重置 {datetime.fromtimestamp(earliest).strftime('%Y-%m-%d %H:%M')}" if earliest > now else ""
         return {"ok": False, "error": "所有 WorkBuddy 账号都在限流冷却中" + hint,
                 "latency": round(time.time() - t0, 2)}
+
+    # 阶段AC：发请求前按 LRU 排 —— 最久没用的账号排第一
+    candidates = _order_candidates(candidates, rotation)
 
     errors = []
     for token, aid in candidates:
@@ -222,14 +288,17 @@ def workbuddy_chat(messages: list[dict], model: str = WB_DEFAULT_MODEL,
                             parts.append(c)
             text = "".join(parts)
             if text:
+                # 成功才记轮转（失败/限流不 bump，限流走 _set_cooldown）
+                _bump_rotation(aid)
+                short_aid = _short_account(aid)
                 # 2026-12-09 注：上游（腾讯 copilot）**不返回 usage**，所以 token 恒为 0。
                         # 这里显式标 usage_available=False，让上层日志能区分
                         # 「真的 0 token」和「provider 没给」（缺口 #18 的诚实边界）。
-                        return {"ok": True, "text": text, "prompt_tokens": 0,
+                return {"ok": True, "text": text, "prompt_tokens": 0,
                         "completion_tokens": 0, "cached_tokens": 0,
                         "usage_available": False,
                         "latency": round(time.time() - t0, 2),
-                        "account": aid, "model": model,
+                        "account": short_aid, "used_account": short_aid, "model": model,
                         "credit": WB_MODEL_CREDITS.get(model),
                         "tried_accounts": len(errors)}
             # 有错误但没切下一个的情况（已 break）继续下一个账号

@@ -295,6 +295,16 @@ add("书级命名纪年机检（阶段Z1：书内虚构纪年时，口径表/价
                          and has("backend/tests/test_stage_z_era_naming_and_prop_recall.py", "test_z1_check_world_era_naming_flags_real_era_only_when_fictional_anchor")) else "待确认"),
    note="阶段Z(豆包)2026-12-20：只加提示与可选机检，下本书生效；阶段V/W 实测书数据未动")
 
+add("WorkBuddy多账号LRU均衡轮转（阶段AC：修积分压在排序第一账号的根因）", {
+    "service": "engine/subscription_client.py _short_account / _rotation_file / _load_rotation / _bump_rotation / _order_candidates + workbuddy_chat",
+    "state": "data_path/web_ai/wb_rotation.json（{account_id: {last_used, calls}}，原子写，不进 git；与 wb_cooldowns.json 同目录）",
+    "test": "backend/tests/test_wb_rotation.py（7 例：读写往返 / LRU 排序 / 8 次两整轮 / 429 不 bump+冷却 / 6004 冷却 / 全冷却不发请求 / 返回只带 8 位短前缀）",
+    "verify": "temp/20261220_全盘升级/阶段AC_轮转验证.json（真实 4 vault 只读 + fake urlopen 模拟 20 次 → 4 账号各 5 次；real_http_calls=0）",
+}, status=("已实现" if (has("engine/subscription_client.py", "_order_candidates")
+                         and has("engine/subscription_client.py", "_bump_rotation")
+                         and has("backend/tests/test_wb_rotation.py")) else "待确认"),
+   note="阶段AC(实现agent)2026-12-21：候选按 last_used 升序→calls 少优先→id 升序；成功才 bump，失败/限流不 bump（限流走原 _set_cooldown）；默认模型仍 deepseek-v4.1-flash、倍率表未动；返回值 account/used_account 改为 8 位短前缀，不打印 token/完整 id")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
