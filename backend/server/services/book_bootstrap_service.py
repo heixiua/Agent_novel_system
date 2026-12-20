@@ -22,6 +22,9 @@ from server.services.node_runner import (
 )
 from server.services.book_consistency import (
     BIG_PAYOFF_MAX_GAP,
+    P1,
+    _check_arc_coverage,
+    _check_chapter_mentions,
     _parse_arcs,
     check_card_hook,
     check_chapter1_design,
@@ -200,6 +203,110 @@ def _check_world_arc_heads(arc_md: str) -> None:
     """卷弧弧界格式机检（与 book_consistency._check_arc_coverage 同口径），不合法抛 ValueError。"""
     if not _parse_arcs(arc_md or ""):
         raise ValueError("未识别到卷弧弧界（要求 `### 弧N：弧名（第X–Y章）`）")
+
+
+def _validate_world_consistency(world_pkg: dict, chapter_count: int) -> list[dict]:
+    """书级材料一致性前置机检（复用 book_consistency 同口径）：卷弧覆盖 + 总纲/卷纲章号范围，返回 P1 issues。"""
+    n = max(1, int(chapter_count or 1))
+    issues: list[dict] = []
+    stats: dict = {"chapter_count": n}
+    _check_arc_coverage(str((world_pkg or {}).get("arc_md") or ""), n, issues, stats)
+    _check_chapter_mentions(
+        str((world_pkg or {}).get("outline_md") or ""),
+        str((world_pkg or {}).get("volume_md") or ""),
+        n, issues, stats,
+    )
+    return [i for i in issues if i.get("level") == P1]
+
+
+def _world_consistency_error(issues: list[dict]) -> ValueError:
+    """把书级一致性 P1 issues 包成带明细的 ValueError（issues 挂在 err.issues 供纠偏取结构化字段）。"""
+    err = ValueError("书级材料一致性机检未通过（P1）：" + format_issues(issues, limit=10))
+    err.issues = issues  # type: ignore[attr-defined]
+    return err
+
+
+def _chapter_oob_correction(issues: list[dict], chapter_count: int) -> str:
+    """章号越界定点纠偏（总纲/卷纲）：列超界章号 + 合法范围 1..N + 改成范围内章号。"""
+    n = max(1, int(chapter_count or 1))
+    labels = {"outline": "总纲", "volume": "卷纲"}
+    parts: list[str] = []
+    for i in issues:
+        d = i.get("detail") or {}
+        src = labels.get(str(i.get("source") or ""), "书级材料")
+        nums = d.get("chapters") or []
+        nums_txt = "、".join(f"第{x}章" for x in nums) if nums else "（见上）"
+        parts.append(
+            f"书级材料一致性机检不通过（P1）：{src}出现{nums_txt}超出 1..{n}，改成范围内章号（1..{n}）；"
+            f"所有「第N章」的 N 必须是 1–{n} 的整数，后续卷的章号不要写进总纲/卷纲"
+        )
+    return "；".join(parts)
+
+
+def _world_consistency_correction(issues: list[dict], chapter_count: int, raw_text: str = "") -> str:
+    """书级一致性前置机检定点纠偏：按 issue 类型列弧号/弧段/章号/合法范围与改法 + 格式示例 + 上次输出前 200 字。"""
+    n = max(1, int(chapter_count or 1))
+    labels = {"outline": "总纲", "volume": "卷纲"}
+    arc_related = False
+    parts: list[str] = []
+    for i in issues:
+        code = str(i.get("code") or "")
+        d = i.get("detail") or {}
+        if code == "arc_missing":
+            arc_related = True
+            parts.append("未识别到卷弧弧界（要求 `### 弧N：弧名（第X–Y章）`）；每条弧标题行必须逐字符合该格式，如 `### 弧1：弧名（第1–14章）`")
+        elif code == "arc_range_invalid":
+            arc_related = True
+            parts.append(
+                f"弧{d.get('arc')} 章界须在 1..{n}，你写的 {d.get('start')}–{d.get('end')} 越界"
+                f"（起点 ≥1、终点 ≥起点、终点 ≤{n}）；把该弧章界改成 1..{n} 内且首尾相接"
+            )
+        elif code == "arc_chapter_gap":
+            arc_related = True
+            frm, to = d.get("from"), d.get("to")
+            if d.get("next_arc") is not None:
+                parts.append(
+                    f"卷弧须从第1章连续覆盖到第{n}章，缺第 {frm}–{to} 章（弧{d.get('next_arc')}从第{int(to) + 1}章起）；"
+                    f"把该弧起点改成第{frm}章或补上缺的弧，让相邻弧首尾相接"
+                )
+            else:
+                parts.append(
+                    f"卷弧须从第1章连续覆盖到第{n}章，缺第 {frm}–{to} 章（只覆盖到第{int(frm) - 1}章）；"
+                    f"把最后一弧的终点延到第{n}章"
+                )
+        elif code == "arc_chapter_overlap":
+            arc_related = True
+            parts.append(
+                f"弧{d.get('arc')} 与前一弧在第 {d.get('from')}–{d.get('to')} 章重叠，改首尾相接"
+                f"（弧{d.get('arc')}的起点应为上一弧终点+1，重叠章只能归一条弧）"
+            )
+        elif code == "chapter_out_of_range":
+            src = labels.get(str(i.get("source") or ""), "书级材料")
+            nums = d.get("chapters") or []
+            nums_txt = "、".join(f"第{x}章" for x in nums) if nums else "（见上）"
+            parts.append(
+                f"{src}出现{nums_txt}超出 1..{n}，改成范围内章号（1..{n}）；"
+                f"所有「第N章」的 N 必须是 1–{n} 的整数，后续卷的章号不要写进总纲/卷纲"
+            )
+        else:
+            parts.append(format_issues([i]))
+    lines = ["书级材料一致性机检未通过（P1）："]
+    lines.extend(f"- {p}。" for p in parts)
+    if arc_related:
+        lines.append("卷弧每条弧的标题行必须逐字符合 `### 弧N：弧名（第X–Y章）`；卷弧格式示例：\n" + _WORLD_ARC_SAMPLE)
+    lines.append("只改上面点名的问题，其余块内容与格式保持不变；输出完整七块书级材料（<<<世界观设定>>> … <<<END>>>），不要解释。")
+    head = str(raw_text or "").strip()[:200]
+    if head:
+        lines.append("上次输出前 200 字：" + head)
+    return "\n".join(lines)
+
+
+def _world_retry_correction(exc: Exception, raw_text: str, chapter_count: int) -> str:
+    """world 节点纠偏入口：带结构化 issues 的一致性错误走定点纠偏，其余（缺块/缺节/弧界格式）走 _world_correction。"""
+    issues = getattr(exc, "issues", None)
+    if isinstance(issues, list) and issues:
+        return _world_consistency_correction(issues, chapter_count, raw_text)
+    return _world_correction(exc, raw_text)
 
 
 def _world_correction(exc: Exception, raw_text: str) -> str:
@@ -425,20 +532,23 @@ def _generate_volume_outline(book, core: dict, world: dict, style_contract: str,
     parts: list[str] = []
     part_stats: list[dict] = []
     models: list[str] = []
-    for idx, (part, part_name, part_goal) in enumerate(_VOLUME_PARTS, start=1):
+    total_attempts = 1 + node_retry_limit()
+
+    def _gen_part(idx: int, prior_err: str = "", prior_raw: str = "", attempt_base: int = 0) -> tuple[str, str]:
+        """生成/修复第 idx 段卷纲（0 基）：校验失败带纠偏同段重试，最多 total_attempts 次。"""
+        part, part_name, part_goal = _VOLUME_PARTS[idx]
         if hooks.cancelled():
             raise ValueError("用户取消（卷纲生成中）")
-        previous = _merge_volume_parts(parts) if parts else "（这是第一部分，尚无前文；请先写骨架。）"
+        previous = _merge_volume_parts(parts[:idx]) if idx > 0 else "（这是第一部分，尚无前文；请先写骨架。）"
         if len(previous) > 8000:
             previous = previous[-8000:]
         prompt = get_prompt("book_volume_outline").render(
             **base, part=part, part_name=part_name, part_goal=part_goal, previous=previous,
         )
-        last_err, last_raw, txt, used_model = "", "", "", ""
+        last_err, last_raw, txt, used_model = prior_err, prior_raw, "", ""
         accepted = False
-        total_attempts = 1 + node_retry_limit()
         for attempt in range(1, total_attempts + 1):
-            body = prompt if attempt == 1 else (
+            body = prompt if (attempt == 1 and not last_err) else (
                 prompt + _correction_block(last_err, last_raw, limit=4000, tail="只输出本轮指定段，不要解释。")
             )
             rr = llm_service._chat(
@@ -470,10 +580,18 @@ def _generate_volume_outline(book, core: dict, world: dict, style_contract: str,
                             i for i in sk_report["p2"] if i.get("code") == "name_typo"
                         ]
                         if blocking:
-                            err = _name_typo_correction(blocking, core)
+                            # 阶段AF：章号越界走定点纠偏（与 world 前置同口径），其余沿用 _name_typo_correction
+                            oob = [i for i in blocking if i.get("code") == "chapter_out_of_range"]
+                            other = [i for i in blocking if i.get("code") != "chapter_out_of_range"]
+                            msgs = []
+                            if oob:
+                                msgs.append(_chapter_oob_correction(oob, chapter_count))
+                            if other:
+                                msgs.append(_name_typo_correction(other, core))
+                            err = "；".join(msgs)
                 else:
-                    # idx=2 stage_design -> sections[3]；idx=3 interface -> sections[4]；… idx=6 rules -> sections[7]
-                    want_heading = VOLUME_OUTLINE_SECTIONS[idx + 1]
+                    # idx（0 基）=1 stage_design -> sections[3]；=2 interface -> sections[4]；… =5 rules -> sections[7]
+                    want_heading = VOLUME_OUTLINE_SECTIONS[idx + 2]
                     if want_heading not in txt:
                         err = f"本轮必须且只能写「{want_heading}」，上次输出缺这个标题"
             if not err:
@@ -483,7 +601,8 @@ def _generate_volume_outline(book, core: dict, world: dict, style_contract: str,
             last_err, last_raw = err, raw_this
             if on_retry is not None:
                 try:
-                    on_retry({"node": "world", "stage": f"volume_outline.{part}", "attempt": attempt,
+                    on_retry({"node": "world", "stage": f"volume_outline.{part}",
+                              "attempt": attempt_base + attempt,
                               "error": err, "correction": err})
                 except Exception:  # noqa: BLE001 - 审计失败不阻断卷纲生成
                     pass
@@ -491,21 +610,68 @@ def _generate_volume_outline(book, core: dict, world: dict, style_contract: str,
             if "模型调用失败" in last_err:
                 raise RuntimeError(last_err)
             raise ValueError(f"book_volume_outline[{part}] 输出不合格：{last_err or '空输出'}")
+        return txt, used_model
+
+    for idx, (part, part_name, part_goal) in enumerate(_VOLUME_PARTS):
+        txt, used_model = _gen_part(idx)
         parts.append(txt)
         models.append(used_model)
         part_stats.append({"part": part, "han": _han_count(txt), "chars": len(txt)})
-        hooks.progress("world", 21 + idx,
-                       f"第 1 卷卷纲 {idx}/{len(_VOLUME_PARTS)}：{part_name}（{_han_count(txt)} 汉字）")
+        hooks.progress("world", 21 + idx + 1,
+                       f"第 1 卷卷纲 {idx + 1}/{len(_VOLUME_PARTS)}：{part_name}（{_han_count(txt)} 汉字）")
     merged = _merge_volume_parts(parts)
     problem = _volume_outline_problem(merged)
     if problem:
         raise ValueError(problem)
-    merged_report = validate_book_consistency(
-        core=core, arc_md="", outline_md=world.get("outline_md", ""),
-        volume_md=merged, chapter_count=chapter_count, check_arc=False,
-    )
-    if merged_report["p1"]:
-        raise ValueError("卷纲一致性机检未通过：" + format_issues(merged_report["p1"]))
+
+    def _merged_report() -> dict:
+        return validate_book_consistency(
+            core=core, arc_md="", outline_md=world.get("outline_md", ""),
+            volume_md=merged, chapter_count=chapter_count, check_arc=False,
+        )
+
+    merged_report = _merged_report()
+    # 阶段AF：合并后 P1 若只是「卷纲章号越界」，定位到含越界章号的具体段、只重跑该段（带定点 correction）；
+    # 重试上限仍走 bootstrap_node_retries；其它 P1 或修复耗尽才抛（保留原错误格式）。
+    repair_round = 0
+    while merged_report["p1"]:
+        p1 = merged_report["p1"]
+        oob = [i for i in p1 if i.get("code") == "chapter_out_of_range" and i.get("source") == "volume"]
+        if not oob or len(oob) != len(p1) or repair_round >= node_retry_limit():
+            raise ValueError("卷纲一致性机检未通过：" + format_issues(p1))
+        bad_idx: list[int] = []
+        for pi, ptxt in enumerate(parts):
+            tmp_issues: list[dict] = []
+            _check_chapter_mentions("", ptxt, chapter_count, tmp_issues, {})
+            if tmp_issues:
+                bad_idx.append(pi)
+        if not bad_idx:
+            raise ValueError("卷纲一致性机检未通过：" + format_issues(p1))
+        repair_round += 1
+        corr = _chapter_oob_correction(oob, chapter_count)
+        if on_retry is not None:
+            try:
+                on_retry({"node": "world", "stage": "volume_outline.merged",
+                          "attempt": repair_round * total_attempts,
+                          "error": format_issues(p1), "correction": corr})
+            except Exception:  # noqa: BLE001 - 审计失败不阻断卷纲修复
+                pass
+        for pi in bad_idx:
+            part = _VOLUME_PARTS[pi][0]
+            txt, used_model = _gen_part(
+                pi, prior_err=corr, prior_raw=parts[pi],
+                attempt_base=repair_round * total_attempts,
+            )
+            parts[pi] = txt
+            models[pi] = used_model
+            part_stats[pi] = {"part": part, "han": _han_count(txt), "chars": len(txt)}
+            hooks.progress("world", 21 + pi + 1,
+                           f"第 1 卷卷纲修复 {repair_round}/{node_retry_limit()}：{_VOLUME_PARTS[pi][1]}重写（{_han_count(txt)} 汉字）")
+        merged = _merge_volume_parts(parts)
+        problem = _volume_outline_problem(merged)
+        if problem:
+            raise ValueError(problem)
+        merged_report = _merged_report()
     return {
         "text": merged,
         "model": next((m for m in reversed(models) if m), ""),
@@ -856,6 +1022,9 @@ async def run(payload: dict, hooks) -> dict:
                        note="核心卡已落盘；生成世界观、口径表与第 1 卷卷纲…")
         hooks.checkpoint({"stage": "world", "book_id": book_id, "files": sorted(core_files)})
 
+        # 阶段AF：章节数沿用现有唯一口径 _volume_chapter_count(book)（按 book.target_words 估；core 卡无目标章节数字段），
+        # 与 world prompt / 卷纲生成 / 后置一致性机检同一来源，不另造。
+        world_chapter_count = _volume_chapter_count(book)
         world_prompt = get_prompt("book_world").render(
             name=book.name,
             genre=book.genre or "（未指定）",
@@ -866,7 +1035,7 @@ async def run(payload: dict, hooks) -> dict:
             protagonist=json.dumps(core.get("protagonist") or {}, ensure_ascii=False, indent=2),
             characters=json.dumps(core.get("characters") or [], ensure_ascii=False, indent=2),
             chapter_seed=json.dumps(core.get("chapter_seed") or {}, ensure_ascii=False, indent=2),
-            chapter_count=str(_volume_chapter_count(book)),
+            chapter_count=str(world_chapter_count),
         )
         _world_state = {"text": "", "model": ""}
 
@@ -888,19 +1057,22 @@ async def run(payload: dict, hooks) -> dict:
             return _world_state["text"]
 
         def _validate_world(text: str) -> dict:
-            """校验并归一化世界观六块材料（复用 _normalize_world）；卷弧弧界格式前置到本节点校验。"""
+            """校验并归一化世界观六块材料；书级一致性（弧界覆盖/章号范围）前置到本节点校验。"""
             raw = llm_service.parse_json_loose(text)
             pkg = _normalize_world(
                 raw if isinstance(raw, dict) and raw.get("worldview_md") else text)
-            # 阶段AE 真跑 attempt1 实踩：弧标题不合 `### 弧N：弧名（第X–Y章）` → 后置 P1 直接整书失败；
-            # 这里前置到 world 节点校验，失败带 correction 只重跑 world。
-            _check_world_arc_heads(pkg.get("arc_md", ""))
+            # 阶段AE：弧界格式；阶段AF：arc_range_invalid / arc_chapter_gap / arc_chapter_overlap /
+            # chapter_out_of_range 用 book_consistency 同一函数前置到 world 节点，issues 非空带明细抛错只重跑 world。
+            issues = _validate_world_consistency(pkg, world_chapter_count)
+            if issues:
+                raise _world_consistency_error(issues)
             return pkg
 
         try:
             world, _world_attempts = run_node_with_retry(
                 "world", _gen_world, _validate_world,
-                correction_fn=lambda e, raw, a: _world_correction(e, raw or _world_state["text"]),
+                correction_fn=lambda e, raw, a: _world_retry_correction(
+                    e, raw or _world_state["text"], world_chapter_count),
                 on_retry=_on_node_retry,
                 cancel_check=hooks.cancelled,
             )

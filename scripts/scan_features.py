@@ -315,6 +315,17 @@ add("开书节点级重试与定点修复（阶段AE：节点失败只重跑该�
                          and has("backend/tests/test_ae_node_retry.py")) else "待确认"),
    note="阶段AE(实现agent)2026-12-21：重试上限单一来源 settings.bootstrap_node_retries=2；不改模型/题材/节点顺序/契约；world 节点前置校验卷弧弧界（_check_world_arc_heads 复用 book_consistency._parse_arcs）；真跑 2 attempt 里成功 1 次（不宣称 ≥80% 达标）")
 
+add("world后置一致性P1前置到节点重试（阶段AF：卷弧章界越界/缺章/重叠、总纲卷纲章号越界，失败带定点correction只重跑world或越界段）", {
+    "service": "backend/server/services/book_bootstrap_service.py _validate_world_consistency / _world_consistency_error / _world_consistency_correction / _chapter_oob_correction / _world_retry_correction；run() world 节点 validate_fn+correction_fn 接 run_node_with_retry；_generate_volume_outline 6 段卷纲合并后 chapter_out_of_range 定位越界段只重写该段（_gen_part）",
+    "reuse": "book_consistency.py _check_arc_coverage / _check_chapter_mentions（同一函数同一口径，不另写）；重试上限仍 settings.bootstrap_node_retries=2",
+    "state": "node_runs 审计：node=world / stage=volume_outline.merged 或 volume_outline.<part>，attempt，error，summary=correction；bootstrap.node_retries 回传",
+    "test": "backend/tests/test_af_world_consistency.py（8 例：arc_range_invalid / arc_chapter_gap(弧间+末尾) / arc_chapter_overlap / chapter_out_of_range(总纲+卷纲) 前置抓到 + correction 内容 + 只重跑 world 不重跑上游；与 validate_book_consistency 同口径；6 段卷纲越界只重跑 interface 段；修复耗尽抛原格式 ValueError）",
+    "verify": "temp/20261220_全盘升级/阶段AF_离线验证.json（6 cases 全 true + replay 全单次重试 + 6 段卷纲 repair ok；real_model_calls=0）；阶段AF_实测/result.json（唯一一次真跑）",
+}, status=("已实现" if (has("backend/server/services/book_bootstrap_service.py", "def _validate_world_consistency")
+                         and has("backend/server/services/book_bootstrap_service.py", "def _world_consistency_correction")
+                         and has("backend/tests/test_af_world_consistency.py")) else "待确认"),
+   note="阶段AF(实现agent)2026-12-21：4 类 P1（arc_range_invalid/arc_chapter_gap/arc_chapter_overlap/chapter_out_of_range）前置；world 节点 chapter_count 复用 _volume_chapter_count(book)（core 卡无目标章节数字段）；不新增阈值/不改题材/不换模型/不改节点顺序；6 段卷纲越界由合并后定位越界段重跑闭合")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
