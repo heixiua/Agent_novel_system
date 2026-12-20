@@ -26,6 +26,7 @@ from server.routers import entities
 from server.routers import node_runs
 from server.routers import deai
 from server.routers import user_settings, ai_channels, usage
+from server.routers import self_refine
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -284,6 +285,8 @@ app.include_router(user_settings.router, prefix="/api/settings", tags=["settings
 app.include_router(usage.router, prefix="/api/usage", tags=["usage"])
 # 去AI味：检测 / 改写复检 / 检测历史（阶段B）
 app.include_router(deai.router, prefix="/api/deai", tags=["deai"])
+# 阶段Y1：可选「精修」（self-refine）端点——默认链路不调用，不写盘，人点采纳（双轨并存）
+app.include_router(self_refine.router, prefix="/api/books", tags=["self-refine"])
 # AI 通道（webai2api 网关：DeepSeek/Kimi/千问/智谱，同进程挂载）
 # 注：豆包 DOM 通道（Playwright 驱动）已按豆包审查 C-P1 删除——实测风控拦截+登录态丢失，不可用
 # 我方自己的 AI 通道接口（包装 vendored 后端能力，UI 由我方前端实现）

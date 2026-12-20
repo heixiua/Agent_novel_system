@@ -149,14 +149,33 @@ def _numbers_text(text: str, book_dir: Path | str | None = None) -> str:
     return "\n".join(lines) or "（实测数字不可用）"
 
 
+_LEVEL_RANK = {"P0": 0, "P1": 1, "P2": 2}
+
+
+def _issue_sort_key(it: Any) -> tuple[int, int]:
+    """机检 issues 排序键：级别优先；同级里「口癖贴片」类问题排最前。
+
+    阶段Y2 实测：gate 一次能报三十多条 P2，alive 的「生机感·口癖贴片过密」
+    排在二十名开外，format_issues 截到 24 条时被丢，模型根本看不到这条告警。
+    """
+    if not isinstance(it, dict):
+        return (3, 1)
+    lv = str(it.get("level") or "P2").upper()
+    if lv not in _LEVEL_RANK:
+        lv = "P2"
+    text = f"{it.get('kind') or ''}{it.get('detail') or ''}"
+    return (_LEVEL_RANK[lv], 0 if "口癖贴片" in text else 1)
+
+
 def format_issues(issues: Any) -> str:
     """把机检/质检 issues（dict 列表或字符串列表）排成给自审看的清单。"""
     if not issues:
         return "（无）"
     if isinstance(issues, str):
         return issues.strip() or "（无）"
+    ordered = sorted(list(issues), key=_issue_sort_key)
     lines: list[str] = []
-    for i, it in enumerate(list(issues)[:24], 1):
+    for i, it in enumerate(ordered[:24], 1):
         if isinstance(it, str):
             lines.append(f"{i}. {it.strip()[:240]}")
             continue

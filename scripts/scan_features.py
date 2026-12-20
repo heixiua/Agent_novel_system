@@ -262,6 +262,27 @@ add("自我返工闭环 self-refine（阶段W：无状态 API 上多轮 messages
                          and has("backend/tests/test_stage_w_self_refine.py")) else "待确认"),
    note="阶段W(豆包)2026-12-20：可选实验通道，默认一键开书/下一章未接线（单测断言 server 源码除自身外 0 引用）；不写盘；只验结构与单测，不宣称读感达标（T2）")
 
+add("精修模式端点（阶段Y1：self-refine 接成可选 API，默认链路零改动）", {
+    "router": "backend/server/routers/self_refine.py chapter_self_refine → POST /api/books/{book_id}/chapters/{number}/self-refine（app.py 挂载）",
+    "service": "backend/server/services/self_refine_service.py refine_chapter（已有草稿当 provided_draft → 自审重写 → 按 gate issues 再修）",
+    "prompt": "backend/server/prompting/prompts/chapter_self_review.md v2（阶段Y2：加 ⑦ 通用口语贴片检查，引用 style_library.AI_CLICHE_PHRASES，不硬编码阈值）；self_refine_service.format_issues 按级别排序且同级「口癖贴片」优先，保证截 24 条内不被丢",
+    "test": "backend/tests/test_stage_y_refine_and_semantic.py::test_y1_*（注册/内存精修不写盘/messages 含 assistant 真实上一稿/text 覆盖/封版 409/失败保留上一稿）",
+    "experiment": "temp/20261220_全盘升级/阶段Y_实测/result.json（v2 提示词重跑 1 章：初稿口癖 两清×1 0.527/千字 → 终稿 0；gate 0/8/19、V1 14/14）",
+}, status=("已实现" if (has("backend/server/routers/self_refine.py", "/self-refine")
+                         and has("backend/server/prompting/prompts/chapter_self_review.md", "version: 2")
+                         and has("backend/tests/test_stage_y_refine_and_semantic.py", "test_y1_endpoint_refines_in_memory_never_writes")) else "待确认"),
+   note="阶段Y(豆包)2026-12-20：可选端点、默认关、不写盘/不覆盖正式章（返回精修稿+messages_trace+机检前后对比，人点采纳）；一键开书/下一章/production/chapters 源码 0 引用（单测断言）；前端本阶段未接；不宣称读感达标（T2）")
+
+add("跨段语义一致性机检（阶段Y3：道具状态 / 人物身份 / 纪年，P2 只告警）", {
+    "service": "backend/server/services/semantic_consistency.py check_prop_state / check_character_identity / check_era_consistency + run_semantic_checks",
+    "gate": "backend/server/services/gate_service.py run_all 接入 results['semantic_consistency']（P2 不阻断；纪年锚取不到标 unavailable）",
+    "test": "backend/tests/test_stage_y_refine_and_semantic.py::test_y3_*（藏后仍按/有取回不报/超窗不报；姐名/你姐无获知告警、有获知放行；宁和+民国混用；gate 接入）",
+    "replay": "temp/20261220_全盘升级/阶段Y_语义机检回放.json（O/Q/R/U/V 五稿每类误报 0；阶段W 稿二三条全抓到：字条分身/守账人姐名/宁和+民国）",
+}, status=("已实现" if (has("backend/server/services/semantic_consistency.py", "check_prop_state")
+                         and has("backend/server/services/gate_service.py", "semantic_consistency")
+                         and has("backend/tests/test_stage_y_refine_and_semantic.py", "test_y3_prop_state_flags_hidden_then_held")) else "待确认"),
+   note="阶段Y(豆包)2026-12-20：保守正则、名词一致+极小别名表（字条↔纸条），不做指代消解；回放达标后才接 gate；已知漏报：塞进去(无把X紧邻)/按(无仍还又标记) 的藏后又被按不抓")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

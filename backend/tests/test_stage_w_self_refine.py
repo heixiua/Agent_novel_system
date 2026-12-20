@@ -55,9 +55,10 @@ def test_w1_prompts_registered_and_vars():
     reload_prompts()
     rev = get_prompt("chapter_self_review")
     assert rev.role == "writer"
-    assert rev.version == "1"
+    assert rev.version == "2"  # 阶段Y2：v1→v2 加通用口语贴片（AI_CLICHE_PHRASES）自审条
     assert set(rev.vars) == {"draft", "issues", "must_not_say", "numbers", "chapter_card", "word_target"}
-    for s in ("先读", "列问题", "整章重写", "不许逐句 patch", "【正文】", "不许新增"):
+    for s in ("先读", "列问题", "整章重写", "不许逐句 patch", "【正文】", "不许新增",
+              "通用口语贴片", "AI_CLICHE_PHRASES", "好家伙"):  # 阶段Y2
         assert s in rev.body, s
     dr = get_prompt("chapter_self_draft")
     assert dr.role == "writer"
@@ -216,11 +217,15 @@ def test_w1_split_review_output_and_format_helpers():
 
 
 def test_w1_not_wired_into_default_chain():
-    """双轨并存：默认一键开书 / 下一章 / scene_sim 源码不得引用 self_refine。"""
+    """双轨并存：默认一键开书 / 下一章 / scene_sim 不得引用 self_refine。
+
+    阶段Y1 起 self_refine 作为**可选端点**接进 routers/self_refine.py（app.py 只挂路由）；
+    允许清单仅：服务本体 / 可选端点 / app 路由挂载三处，其余 server 代码一律不得出现。
+    """
     server_dir = ROOT / "backend" / "server"
     hits = []
     for p in server_dir.rglob("*.py"):
-        if p.name == "self_refine_service.py":
+        if p.name in ("self_refine_service.py", "self_refine.py", "app.py"):
             continue
         txt = p.read_text(encoding="utf-8", errors="ignore")
         if "self_refine" in txt or "refine_chapter" in txt and "def refine_chapter" not in txt:
@@ -228,7 +233,12 @@ def test_w1_not_wired_into_default_chain():
     assert hits == [], hits
     for rel in ("backend/server/routers/production_generation_core.py",
                 "backend/server/services/book_bootstrap_service.py",
-                "backend/server/services/scene_sim_service.py"):
+                "backend/server/services/scene_sim_service.py",
+                "backend/server/routers/production.py",
+                "backend/server/routers/chapters.py"):
         src = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
-        assert "self_refine" not in src and "chapter_self_review" not in src, rel
+        assert "self_refine" not in src and "chapter_self_review" not in src and "self-refine" not in src, rel
     assert re.search(r"def refine_chapter\(", (server_dir / "services" / "self_refine_service.py").read_text(encoding="utf-8"))
+    # 可选端点确实接上了 refine_chapter（阶段Y1）
+    ep = (server_dir / "routers" / "self_refine.py").read_text(encoding="utf-8")
+    assert "refine_chapter(" in ep and "/self-refine" in ep

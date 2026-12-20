@@ -1282,6 +1282,20 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
     if not eg.get("ok"):
         problems.append(f"实体图谱检查不可用：{eg.get('error')}")
 
+    # 2026-12-20 阶段Y3：三类跨段语义一致性（道具状态 / 人物身份 / 纪年），P2 只告警不阻断。
+    # 回放验证（O/Q/R/U/V 零误报 + 抓到阶段W 稿二三处硬伤）达标后才接入此闸口。
+    try:
+        from server.services import semantic_consistency as _sem_svc
+
+        results["semantic_consistency"] = _sem_svc.run_semantic_checks(
+            text, book_dir=book_dir if book_dir else None)
+    except Exception as e:  # noqa: BLE001
+        results["semantic_consistency"] = {
+            "ok": False, "error": f"语义一致性检查失败：{e}",
+            "result": [], "p0": 0, "p1": 0, "p2": 0,
+        }
+        problems.append(f"语义一致性检查不可用：{e}")
+
     checks: dict[str, str] = {}
     for name, r in results.items():
         if not r.get("ok"):
