@@ -281,7 +281,7 @@ add("跨段语义一致性机检（阶段Y3：道具状态 / 人物身份 / 纪�
 }, status=("已实现" if (has("backend/server/services/semantic_consistency.py", "check_prop_state")
                          and has("backend/server/services/gate_service.py", "semantic_consistency")
                          and has("backend/tests/test_stage_y_refine_and_semantic.py", "test_y3_prop_state_flags_hidden_then_held")) else "待确认"),
-   note="阶段Y(豆包)2026-12-20：保守正则、名词一致+极小别名表（字条↔纸条），不做指代消解；回放达标后才接 gate；阶段Z2 扩召回：藏句无紧邻名词时从本句/前句「把X…」补道具名、按句无仍/还/又也认（持握动词≤10字+道具名），仍保留取回动词豁免；回放 阶段Z_语义机检回放.json：Y2 终稿「塞进去压平→一把按在报价字条上」命中，O/Q/R/U/V 误报 0")
+   note="阶段Y(豆包)2026-12-20：保守正则、名词一致+极小别名表（字条↔纸条），不做指代消解；回放达标后才接 gate；阶段Z2 扩召回：藏句无紧邻名词时从本句/前句「把X…」补道具名、按句无仍/还/又也认（持握动词≤10字+道具名），仍保留取回动词豁免；回放 阶段Z_语义机检回放.json：Y2 终稿「塞进去压平→一把按在报价字条上」命中，O/Q/R/U/V 误报 0；阶段AB 修纪年锚抽取：整词黑名单 _COMMON_WORD_YEARS 替代单字停用表（东升/永安/长乐等 2 字虚构年号不再被误杀；虚词粘字/数量短语/真实年号仍排除），回放 阶段AB_回放.json：AA 书锚={东升}、V 书锚={宁和}、10 稿 0 误报不回退，单测 test_stage_ab_era_anchor.py 4 例")
 
 add("书级命名纪年机检（阶段Z1：书内虚构纪年时，口径表/价目道具等命名不得夹带真实朝代/纪年词，P2 提示）", {
     "prompt": "backend/server/prompting/prompts/book_world.md v9（口径表 + 价目与道具 + 铁律6：旧物用中性叫法如旧座钟，不写民国座钟）",

@@ -278,8 +278,31 @@ _ERA_ANCHOR_FILES = (
     "outlines/01_大纲与规划/世界观设定.md",
 )
 _ERA_CUE_RE = re.compile(r"(纪年|年号|时间锚|朝代|架空|不写现代|古代|民国|背景)")
-_ERA_FULL_RE = re.compile(r"([\u4e00-\u9fff]{2})(元|[一二三四五六七八九十零〇\d]{1,4}年)")
-_ERA_STOP_CHARS = set("了的过在是有着这那一几多数余近约满整第头前后去来今明当半两三四五六七八九十万每各某同隔往下上中内外初末底老大小多少干住走坐等熬学做活打忙混呆待停存攒拖欠换租押收买卖修捏扛撑吃喝睡醒眨转晃动抖磨蹭腾歇缓挺挨忍怕盼想念记忘变长短好坏事成算讲问答喊叫骂笑哭看听见找摸拿放推拉提举按压折叠撕烧洗擦扫关开落起升降浮沉亮暗响止完尽没无不是不未别莫再才就只都也太更最越偏却倒竟终始曾经已将要想会能可该应须得需愿肯敢配值够剩缺差超逾达零旬岁载辈世代周天日月时刻分秒春夏秋冬早晚午夜晨昏昨次本它他她我你您咱谁人家里边旁顶左右东西南北首尾处点些")
+# 阶段AB：纪年数字写法 = 元年 / 一~四位数字+年（中文数字或阿拉伯数字）
+_ERA_YEAR_NUM_RE = re.compile(r"(?:元|[一二三四五六七八九十零〇\d]{1,4}年)")
+# 旧版 `_ERA_STOP_CHARS`（单字停用表：任一字符命中就丢）把 2 字虚构年号「东升」的 东/升 误杀；
+# 阶段AB 改为「整词黑名单 `_COMMON_WORD_YEARS`」——只有整个 2 字词是普通词时才丢。
+_ERA_LEAD_FUNC_CHARS = set("在于是为自至到从当于向由据按将经")
+_ERA_NUM_CHARS = set("一二三四五六七八九十零〇百千万两半几数")
+_ERA_PARTICLE_CHARS = set("了着过的地得")
+_COMMON_WORD_YEARS: frozenset[str] = frozenset({
+    # 时间/年龄/数量类整词
+    "今年", "明年", "去年", "前年", "后年", "当年", "次年", "翌年", "成年", "少年", "中年", "老年",
+    "童年", "幼年", "万年", "千年", "百年", "多年", "每年", "常年", "数年", "累年", "历年", "下年",
+    "上年", "头年", "末年", "初年", "终年", "全年", "半年", "整年", "隔年", "连年", "逐年", "往年",
+    "昔年", "来年", "开年", "此年", "该年", "本年", "同年", "各年", "世纪", "好几",
+    # 线索词自身/元词贴在「N年」前（如「背景2024年」「现代2024年」）
+    "背景", "纪年", "年号", "时间", "朝代", "架空", "现代", "古代",
+    # 数量/序数短语 + N年：第一年 / 这三年 / 近十年 / 数十年 / 上千年 / 好几年 …
+    *{p + n for p in ("这", "那", "每", "哪", "某", "头", "前", "后", "近", "约", "满", "整", "第",
+                      "余", "好几", "数", "隔", "往", "连", "逐", "同", "另", "下", "上", "初", "末",
+                      "成", "少", "中", "老", "童", "幼", "壮", "青", "好")
+      for n in "一二三四五六七八九十零〇百千万两半几数"},
+    # 动词/副词 + N年：过了三年 / 已有五年 / 大约十年 / 不到十年 …
+    "已有", "只有", "仅有", "足有", "共有", "约有", "大概", "大约", "将近", "接近", "超过", "不到",
+    "不足", "整整", "足足", "历经", "经过", "已经", "前后", "先后", "连续", "接连", "共计", "合计",
+    "约为", "约莫", "至少", "最多", "长达", "累计",
+})
 
 
 def _read(p: Path) -> str:
@@ -289,15 +312,39 @@ def _read(p: Path) -> str:
         return ""
 
 
+def _is_non_era_token(tok: str) -> bool:
+    """2 字候选 token 是否「普通词而非年号」（整词黑名单 + 数词/助词收尾 + 虚词粘字）。"""
+    if tok in _COMMON_WORD_YEARS:
+        return True
+    if tok[1] in _ERA_NUM_CHARS or tok[1] in _ERA_PARTICLE_CHARS:
+        return True
+    if tok[0] in _ERA_LEAD_FUNC_CHARS or tok[1] in _ERA_LEAD_FUNC_CHARS:
+        return True
+    return False
+
+
 def _extract_anchor_eras(canon_text: str) -> set[str]:
-    """从 canon/口径表里抽"书内纪年"（只抽带纪年线索词的行，且排除真实年号）。"""
+    """从 canon 的纪年线索行抽"书内纪年"（排除真实年号与常用非年号词；整词黑名单，不再用单字停用表）。
+
+    做法：逐行找「N年 / 元年」写法，从「年」前取紧邻的连续汉字（至少 2 字），再取紧邻年号的
+    后 2 字为候选年号；前 1 字若为虚词/介词（在/于/是/为/自/至/到/从/当…）只认后 2 字、不把
+    虚词粘进年号（如「在宁和九年」→「宁和」，「纪年是十年」这种虚词收尾直接不算）。
+    """
     eras: set[str] = set()
     for line in (canon_text or "").splitlines():
         if not _ERA_CUE_RE.search(line):
             continue
-        for m in _ERA_FULL_RE.finditer(line):
-            tok = m.group(1)
-            if tok in REAL_ERAS or any(c in _ERA_STOP_CHARS for c in tok):
+        for m in _ERA_YEAR_NUM_RE.finditer(line):
+            j = m.start()
+            while j > 0 and "\u4e00" <= line[j - 1] <= "\u9fff":
+                j -= 1
+            run = line[j:m.start()]
+            if len(run) < 2:
+                continue
+            if run[-1] in _ERA_LEAD_FUNC_CHARS:
+                continue  # 紧邻年号的前 1 字是虚词/介词 → 不构成 2 字年号
+            tok = run[-2:]
+            if tok in REAL_ERAS or _is_non_era_token(tok):
                 continue
             eras.add(tok)
     return eras
