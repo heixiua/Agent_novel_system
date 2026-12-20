@@ -511,7 +511,12 @@ def _previous_state(root: Path, chapter: int) -> str:
         if body.strip():
             bits.append("上一章章末原文（最后 700 字）：" + _one_line(body[-700:], 700))
         prev_card = _read(root / "outlines" / "02_章纲卡" / f"第{prev:02d}章.md")
-        hook = _section_body(prev_card, "## 五、章末钩子") if prev_card else ""
+        # 阶段V（V5）：新卡用「章末钩子」；旧卡兼容「章末停点」与更旧的「五、章末钩子」。
+        hook = ""
+        if prev_card:
+            hook = (_section_body(prev_card, "## 三、章末钩子")
+                    or _section_body(prev_card, "## 三、章末停点")
+                    or _section_body(prev_card, "## 五、章末钩子"))
         if hook:
             bits.append("上一章章末钩子：" + _one_line(hook, 300))
         cast = _read(root / "canon" / f"chapter_cast_第{prev:02d}章.md", 600)
@@ -643,7 +648,7 @@ async def ensure_chapter_card(
             strict_note = (
                 "\n\n## 输出前自检（本次必须完整）\n"
                 f"上一次输出被校验拒绝：{last_err}\n"
-                "请重新输出完整 JSON；`chapter_card_md` 必须逐字包含以下 12 个二级标题，"
+                "请重新输出完整 JSON；`chapter_card_md` 必须逐字包含以下 5 个二级标题，"
                 "每个标题下至少写 1 行正文。宁可每节短，不许缺节：\n"
                 + "\n".join(f"- {s}" for s in _CARD_REQUIRED)
             )

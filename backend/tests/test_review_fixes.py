@@ -19,7 +19,9 @@ def _mk_draft(book_root: str, number: int, text: str) -> str:
     d.mkdir(parents=True, exist_ok=True)
     name = f"ch{number:02d}_20261203_120000.json"
     (d / name).write_text(
-        json.dumps({"chapter": number, "text": text, "model": "test"}, ensure_ascii=False),
+        json.dumps({"chapter": number, "text": text, "model": "test",
+                    "check": {"pass": True, "p1_count": 0, "p2_count": 0}},
+                   ensure_ascii=False),
         encoding="utf-8", newline="\n",
     )
     return name

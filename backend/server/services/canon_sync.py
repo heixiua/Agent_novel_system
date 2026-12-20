@@ -279,7 +279,7 @@ def parse_foreshadow_meta(body: str) -> dict:
         if rch:
             planned_chapter = int(rch.group(1))
         if not planned_chapter:
-            # 五段式：`### 回收在哪` 下一行写“第4章揭出朱字来路”。
+            # 五段式：`### 回收在哪` 下一行写“第4章揭出伏笔来路”。
             rh = re.search(r"回收在哪\s*\n+\s*第\s*(\d+)\s*章", s)
             if rh:
                 planned_chapter = int(rh.group(1))
@@ -594,7 +594,7 @@ def collect_from_canon(content_root: Path) -> list[dict]:
         for name, summary in _parse_canon_md(txt, kind):
             rows.append(_asset_row("", kind, f"{prefix}：{name}", f"canon/{md_name}", summary))
 
-    # ⑧ 故事线节点（2026-12-09 新增，对标马良 51 份节点）
+    # ⑧ 故事线节点（2026-12-09 新增，对标官方 51 份节点）
     #    落盘：canon/故事线/<线名>/NN-<标题>.md，frontmatter 有 line/title/planned_chapter/role。
     #    每节点入一条 kind="storyline"，summary 带「作用 + 章号 + 读者在等什么」，
     #    这样资产面板能直接看到节点，不用去翻文件。

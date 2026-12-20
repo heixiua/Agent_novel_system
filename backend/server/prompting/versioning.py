@@ -1,6 +1,6 @@
 """Prompt 版本管理（2026-12-09 新增，缺口 #17）。
 
-马良把 system prompt 放 Langfuse 云端（`agent_prompt.md` v32 / sha `e42dcedff142`），
+官方把 system prompt 放 Langfuse 云端（`agent_prompt.md` v32 / sha `e42dcedff142`），
 好处是**不改代码就能迭代、能回滚、能灰度**。
 
 墨案原来只有 frontmatter 里的 `version` 字段和 `fingerprint()`，缺的是：
@@ -8,8 +8,8 @@
 2. **回滚**：能回到某一版；
 3. **灰度**：同一个 prompt id 可以按比例走不同版本（先小流量验证）。
 
-**设计取舍**：不接外部服务（Langfuse 是马良的选择，不是唯一解）。
-用本地文件实现，结构对齐马良的概念：
+**设计取舍**：不接外部服务（Langfuse 是官方的选择，不是唯一解）。
+用本地文件实现，结构对齐官方的概念：
 - 每次改 prompt 文件，自动归档旧版到 `prompts/_history/<id>/v<version>_<sha>.md`
 - `_active.json` 记录每个 id 的「当前生效版本」与「灰度比例」
 - 灰度用 `book_id` 的稳定哈希取模，**同一本书始终命中同一版本**（避免一章一个风格）

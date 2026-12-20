@@ -305,8 +305,47 @@ async def list_custom_models(
     return {"ok": True, "items": out}
 
 
+def _ssrf_host_error(host: str, port: int | None) -> str:
+    """解析主机并拒绝内网/链路本地（回环 127/8、::1 允许给本地模型）。"""
+    import ipaddress
+    import socket
+
+    h = (host or "").strip()
+    if not h:
+        return "Base URL 缺少主机名"
+    try:
+        infos = socket.getaddrinfo(h, port or 80, type=socket.SOCK_STREAM)
+    except Exception as e:  # noqa: BLE001
+        return f"Base URL 主机无法解析：{h}（DNS 解析失败：{type(e).__name__}），已拒绝"
+    seen: set[str] = set()
+    for info in infos:
+        raw = str(info[4][0]).split("%", 1)[0]
+        if not raw or raw in seen:
+            continue
+        seen.add(raw)
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            return f"Base URL 主机 {h} 解析到无法识别的地址 {raw}，已拒绝"
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        if ip.is_loopback:
+            continue  # 本地模型（Ollama 等）合法：127.0.0.0/8 与 ::1
+        if ip.is_link_local:
+            return (f"Base URL 指向链路本地地址 {ip}（主机 {h}），已拒绝；"
+                    f"含云元数据 169.254.169.254")
+        if ip.is_private:
+            return (f"Base URL 指向非回环内网地址 {ip}（主机 {h}），已拒绝；"
+                    f"10.0.0.0/8、172.16.0.0/12、192.168.0.0/16 及 IPv6 唯一本地地址不可访问")
+        if ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+            return f"Base URL 指向不可用地址 {ip}（主机 {h}），已拒绝"
+    if not seen:
+        return f"Base URL 主机无法解析：{h}（DNS 无结果），已拒绝"
+    return ""
+
+
 def _check_base_url(base_url: str) -> str:
-    """Base URL 合法性；返回错误文案，合法返回空串。"""
+    """Base URL 合法性；返回错误文案，合法返回空串。含 SSRF 防护（DNS 解析级）。"""
     u = (base_url or "").strip()
     if not u:
         return "Base URL 不能为空（本地模型可填 http://127.0.0.1:11434/v1）"
@@ -318,6 +357,14 @@ def _check_base_url(base_url: str) -> str:
         return f"Base URL 必须是 http/https 开头（当前：{u}）"
     if not p.netloc:
         return f"Base URL 缺少主机名（当前：{u}）"
+    try:
+        host = p.hostname or ""
+        port = p.port
+    except Exception:
+        return f"Base URL 主机/端口格式错误（当前：{u}）"
+    err = _ssrf_host_error(host, port or (443 if p.scheme == "https" else 80))
+    if err:
+        return err
     return ""
 
 

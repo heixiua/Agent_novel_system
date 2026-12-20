@@ -30,7 +30,7 @@ export const ASSET_KINDS: { key: string; label: string; children?: { key: string
   { key: "suspense", label: "悬念" },
   { key: "setting", label: "设定" },
   { key: "outline", label: "大纲" },
-  // 2026-12-09 新增（对标马良）：故事线节点 + 五段式伏笔。
+  // 2026-12-09 新增（对标官方）：故事线节点 + 五段式伏笔。
   // 两者都由一键开书产出并落 canon/，canon_sync 已把 storyline 收进资产库。
   { key: "storyline", label: "故事线" },
   { key: "foreshadow", label: "伏笔" },

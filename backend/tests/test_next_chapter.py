@@ -107,12 +107,14 @@ def test_next_chapter_auto_repair_and_apply(client, auth, book, monkeypatch):
     uid = client.get("/api/auth/me", headers=auth).json()["user"]["id"]
 
     calls = {"gen": 0, "check": 0, "repair": 0}
+    from server.services import scene_sim_service as S
     good_text = "第2章正文。沈砚推开门，屋里没有人。他看见桌上有一封信。"
 
-    def fake_generate(ctx, instruction="", model="", cancel_check=None):
+    def fake_generate(ctx, root, number, instruction="", model="", hooks=None, **kw):
         calls["gen"] += 1
         return {"ok": True, "text": "第2章坏稿。沈砚推开门，屋里没有人。",
-                "model": "fake", "tier": "fake", "degraded": False}
+                "model": "fake", "tier": "fake", "degraded": False,
+                "scene_sim": {"scene_count": 1, "turn_count": 1, "pov": "沈砚"}}
 
     def fake_check(ctx, draft_text, model="", cancel_check=None):
         calls["check"] += 1
@@ -136,7 +138,7 @@ def test_next_chapter_auto_repair_and_apply(client, auth, book, monkeypatch):
             "word_range": {"ok": True},
         }, "all_available": True, "checks": {}, "passed": [], "failed": []}
 
-    monkeypatch.setattr(L, "generate_chapter", fake_generate)
+    monkeypatch.setattr(S, "run_scene_sim", fake_generate)
     monkeypatch.setattr(L, "check_chapter", fake_check)
     monkeypatch.setattr(L, "repair_chapter", fake_repair)
     monkeypatch.setattr(G, "run_all", fake_gates)
@@ -176,6 +178,7 @@ def test_next_chapter_p1_remains_does_not_write(client, auth, book, monkeypatch)
     from server.routers import production as P
     from server.services import gate_service as G
     from server.services import llm_service as L
+    from server.services import scene_sim_service as S
     from server.services import task_worker as W
 
     P._register_runners_once()
@@ -189,9 +192,10 @@ def test_next_chapter_p1_remains_does_not_write(client, auth, book, monkeypatch)
     root = Path(b["content_root"])
     uid = client.get("/api/auth/me", headers=auth).json()["user"]["id"]
 
-    def fake_generate(ctx, instruction="", model="", cancel_check=None):
+    def fake_generate(ctx, root, number, instruction="", model="", hooks=None, **kw):
         return {"ok": True, "text": "第2章坏稿。沈砚推开门。",
-                "model": "fake", "tier": "fake", "degraded": False}
+                "model": "fake", "tier": "fake", "degraded": False,
+                "scene_sim": {"scene_count": 1, "turn_count": 1, "pov": "沈砚"}}
 
     def fake_check(ctx, draft_text, model="", cancel_check=None):
         return {"ok": True, "pass": False, "p1_count": 1, "p2_count": 0,
@@ -206,7 +210,7 @@ def test_next_chapter_p1_remains_does_not_write(client, auth, book, monkeypatch)
         return {"ok": True, "problems": [], "results": {}, "all_available": True,
                 "checks": {}, "passed": [], "failed": []}
 
-    monkeypatch.setattr(L, "generate_chapter", fake_generate)
+    monkeypatch.setattr(S, "run_scene_sim", fake_generate)
     monkeypatch.setattr(L, "check_chapter", fake_check)
     monkeypatch.setattr(L, "repair_chapter", fake_repair)
     monkeypatch.setattr(G, "run_all", fake_gates)
@@ -253,8 +257,11 @@ def test_machine_p1_blocks_auto_apply(client, auth, book, monkeypatch):
     root = Path(b["content_root"])
     uid = client.get("/api/auth/me", headers=auth).json()["user"]["id"]
 
-    monkeypatch.setattr(L, "generate_chapter", lambda *a, **k: {
-        "ok": True, "text": "第2章。沈砚推开门。", "model": "fake", "tier": "fake", "degraded": False})
+    from server.services import scene_sim_service as S
+
+    monkeypatch.setattr(S, "run_scene_sim", lambda ctx, root, number, instruction="", model="", hooks=None, **k: {
+        "ok": True, "text": "第2章。沈砚推开门。", "model": "fake", "tier": "fake", "degraded": False,
+        "scene_sim": {"scene_count": 1, "turn_count": 1, "pov": "沈砚"}})
     monkeypatch.setattr(L, "check_chapter", lambda *a, **k: {
         "ok": True, "pass": True, "p1_count": 0, "p2_count": 0, "issues": [], "summary": "通过"})
     monkeypatch.setattr(L, "repair_chapter", lambda *a, **k: {
@@ -308,8 +315,11 @@ def test_machine_unavailable_blocks_auto_apply(client, auth, book, monkeypatch):
     root = Path(b["content_root"])
     uid = client.get("/api/auth/me", headers=auth).json()["user"]["id"]
 
-    monkeypatch.setattr(L, "generate_chapter", lambda *a, **k: {
-        "ok": True, "text": "第2章。沈砚推开门。", "model": "fake", "tier": "fake", "degraded": False})
+    from server.services import scene_sim_service as S
+
+    monkeypatch.setattr(S, "run_scene_sim", lambda ctx, root, number, instruction="", model="", hooks=None, **k: {
+        "ok": True, "text": "第2章。沈砚推开门。", "model": "fake", "tier": "fake", "degraded": False,
+        "scene_sim": {"scene_count": 1, "turn_count": 1, "pov": "沈砚"}})
     monkeypatch.setattr(L, "check_chapter", lambda *a, **k: {
         "ok": True, "pass": True, "p1_count": 0, "p2_count": 0, "issues": [], "summary": "通过"})
     monkeypatch.setattr(L, "repair_chapter", lambda *a, **k: {

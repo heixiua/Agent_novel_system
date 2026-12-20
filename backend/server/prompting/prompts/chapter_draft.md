@@ -2,7 +2,7 @@
 id: chapter_draft
 version: 6
 role: writer
-vars: outline_card, worldview, master_outline, prev_state, volume_outline, volume_arc, story_nodes, prev_prose, voices, style, style_paradigm, foreshadow, suspense_map, clock, hard_rules, instruction
+vars: outline_card, worldview, master_outline, prev_state, volume_outline, volume_arc, story_nodes, prev_prose, voices, style, style_paradigm, foreshadow, suspense_map, clock, reader_contract, hard_rules, instruction
 ---
 
 你在写一部中文长篇小说的**一章正文**。下面是本章的全部写手指令与素材。
@@ -18,6 +18,12 @@ vars: outline_card, worldview, master_outline, prev_state, volume_outline, volum
 
 ## 二、上一章状态（衔接用）
 {{prev_state}}
+
+## 二·三、读者契约（上章 10 位读者中 ≥7 位的共识，本章必须守）
+{{reader_contract}}
+
+> 这些是**上一章**的读者意见，写本章时避开同类问题；不要求回头改已写章。
+> 契约是硬约束，和硬规则同级。
 
 ## 二·二、前文样本量化（你自己写出来的手感，新章要贴着这个区间）
 {{prev_prose}}

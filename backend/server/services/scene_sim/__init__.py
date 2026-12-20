@@ -1,0 +1,1 @@
+"""SceneSim 服务子包（按职责拆分；外部仍从 scene_sim_service 门面导入）。"""

@@ -21,11 +21,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_session
-from lib.models import Book, ChatMessage, ChatRevert, ChatSession, User
+from lib.models import Asset, Book, ChatMessage, ChatRevert, ChatSession, User
 from lib.timefmt import iso_utc
 from lib.path_safety import safe_join
 from server.auth import get_current_user
-from server.services import chat_materials, chat_service, llm_service
+from server.services import chat_materials, chat_service, llm_service, persona_service
 
 router = APIRouter()
 
@@ -39,6 +39,23 @@ class SessionIn(BaseModel):
 
 class MessageIn(BaseModel):
     content: str = Field(..., max_length=20000)
+    # 阶段E：技能/智能体 key（assistant|deai|opening|continue|diagnose|...）+ 显式选中的人设 id
+    agent: str = Field(default="assistant", max_length=32)
+    persona_id: str = Field(default="", max_length=64)
+
+
+class PersonaIn(BaseModel):
+    title: str = Field(..., max_length=200)
+    prompt: str = Field(..., max_length=20000)
+    agents: list[str] = Field(default_factory=list)
+    doc_ids: list[str] = Field(default_factory=list)
+
+
+class PersonaPatch(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    prompt: str | None = Field(default=None, max_length=20000)
+    agents: list[str] | None = None
+    doc_ids: list[str] | None = None
 
 
 class SessionPatch(BaseModel):
@@ -231,6 +248,121 @@ async def session_materials(
     }
 
 
+# ---- 阶段E：自定义 Persona（智能体人设）----
+def _persona_or_http(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except persona_service.PersonaError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+
+
+@router.get("/{book_id}/chat/personas")
+async def list_personas(
+    book_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """用户级智能体人设列表（官方 5 模板 + 自定义），附可绑定 Agent 字典。"""
+    await _own_book(book_id, user, session)
+    personas = _persona_or_http(persona_service.load_personas, user.id)
+    return {"ok": True, "personas": personas, "agents": persona_service.PERSONA_AGENTS}
+
+
+@router.post("/{book_id}/chat/personas")
+async def create_persona(
+    book_id: str,
+    body: PersonaIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    p = _persona_or_http(
+        persona_service.create_persona, user.id,
+        title=body.title, prompt=body.prompt, agents=body.agents, doc_ids=body.doc_ids,
+    )
+    return {"ok": True, "persona": p}
+
+
+@router.patch("/{book_id}/chat/personas/{pid}")
+async def update_persona(
+    book_id: str,
+    pid: str,
+    body: PersonaPatch,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    p = _persona_or_http(
+        persona_service.update_persona, user.id, pid,
+        title=body.title, prompt=body.prompt, agents=body.agents, doc_ids=body.doc_ids,
+    )
+    return {"ok": True, "persona": p}
+
+
+@router.delete("/{book_id}/chat/personas/{pid}")
+async def delete_persona(
+    book_id: str,
+    pid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    await _own_book(book_id, user, session)
+    _persona_or_http(persona_service.delete_persona, user.id, pid)
+    return {"ok": True, "persona_id": pid}
+
+
+@router.post("/{book_id}/chat/personas/{pid}/duplicate")
+async def duplicate_persona(
+    book_id: str,
+    pid: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """复制一个官方模板/自定义人设为新的自定义人设（官方模板本身不可改）。"""
+    await _own_book(book_id, user, session)
+    p = _persona_or_http(persona_service.duplicate_persona, user.id, pid)
+    return {"ok": True, "persona": p}
+
+
+async def _load_persona_docs(
+    session: AsyncSession, root: Path, book_id: str, doc_ids: list[str] | None,
+) -> tuple[list[dict], list[str]]:
+    """把 persona.doc_ids 解析成本书资产正文（按资产 id 取，单篇/总量截断）。"""
+    ids = [str(x) for x in (doc_ids or []) if x][: persona_service.MAX_DOCS]
+    if not ids:
+        return [], []
+    rows = (
+        await session.execute(
+            select(Asset).where(Asset.book_id == book_id, Asset.id.in_(ids))
+        )
+    ).scalars().all()
+    by_id = {a.id: a for a in rows}
+    docs: list[dict] = []
+    missing: list[str] = []
+    budget = persona_service.MAX_DOCS_TOTAL_CHARS
+    for aid in ids:
+        a = by_id.get(aid)
+        if a is None or not a.rel_path:
+            missing.append(aid)
+            continue
+        content = ""
+        try:
+            p = safe_join(root, a.rel_path)
+            if p.is_file():
+                content = p.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            content = ""
+        if not content.strip():
+            missing.append(aid)
+            continue
+        if budget <= 0:
+            break
+        take = content.strip()[: min(persona_service.MAX_DOC_CHARS, budget)]
+        budget -= len(take)
+        docs.append({"id": a.id, "title": a.name, "path": a.rel_path, "content": take})
+    return docs, missing
+
+
 @router.post("/{book_id}/chat/sessions/{sid}/messages")
 async def post_message(
     book_id: str,
@@ -245,6 +377,18 @@ async def post_message(
     book = await _own_book(book_id, user, session)
     cs = await _get_session(book_id, sid, session)
     root = Path(book.content_root)
+
+    # 阶段E：人设解析（显式 persona_id > 自定义绑定本 Agent > 官方模板绑定）。
+    agent = (body.agent or "assistant").strip() or "assistant"
+    if agent not in persona_service.PERSONA_AGENTS:
+        agent = "assistant"
+    persona = persona_service.resolve_persona(user.id, agent, body.persona_id)
+    if body.persona_id and persona is None:
+        raise HTTPException(status_code=404, detail="人设不存在")
+    persona_docs, persona_docs_missing = await _load_persona_docs(
+        session, root, book_id, (persona or {}).get("doc_ids") or []
+    )
+
     from server.services import quota_service
 
     await quota_service.assert_quota(session, user)  # 额度：超额直接 402
@@ -284,7 +428,11 @@ async def post_message(
     # 少了这一行，uid="" 会回退到"所有用户的 custom 模型"，多账号会串 key。
     llm_service.set_user_context(user.id)
     llm_service.set_book_context(book_id)
-    system = chat_service.build_system_prompt(book.name, mats_text, hint)
+    base_system = chat_service.build_system_prompt(book.name, mats_text, hint)
+    # 注入顺序：人设（最前）→ 该 Agent 原系统提示词 → 关联文档（末尾）
+    system, injection_log = persona_service.compose_injection(
+        base_system, agent=agent, persona=persona, docs=persona_docs,
+    )
     user_model = await llm_service.resolve_model_for_role(user.id, "assistant")
     user_temp = await llm_service.resolve_temperature_for_role(user.id, "assistant")
     r = llm_service._chat("assistant", [
@@ -293,6 +441,22 @@ async def post_message(
     ], max_tokens=6000, model=user_model, temperature=user_temp)
     if not r.get("ok"):
         raise HTTPException(status_code=502, detail=r.get("error") or "AI 回复失败")
+
+    injection_log.update({
+        "book_id": book_id,
+        "session_id": sid,
+        "persona_id": str((persona or {}).get("id") or ""),
+        "persona_title": str((persona or {}).get("title") or ""),
+        "missing_doc_ids": persona_docs_missing,
+        "model": r.get("model") or "",
+        "at": datetime.now().isoformat(timespec="seconds"),
+    })
+    try:
+        persona_service.log_injection(user.id, injection_log)
+    except Exception:
+        pass  # 日志落盘失败不阻断回复；同一份日志同时在响应 injection_log 里返回
+    if persona is not None:
+        cs.persona = str(persona.get("title") or "默认智能体")[:64]
 
     raw = (r.get("text") or "").strip()
     clean, proposals, proposal_errors = chat_service.parse_proposals(raw)
@@ -337,6 +501,12 @@ async def post_message(
         "proposal_parse_error": proposal_errors[0] if proposal_errors else "",
         "proposal_parse_errors": proposal_errors,
         "model": r.get("model"),
+        "agent": agent,
+        "persona": (
+            {"id": persona.get("id"), "title": persona.get("title"), "official": bool(persona.get("official"))}
+            if persona is not None else None
+        ),
+        "injection_log": injection_log,
         "tool_result": tool_result,
         "materials_used": {
             "items": bundle["items"],
@@ -381,7 +551,12 @@ async def _run_chat_tool(
         if not ch:
             tool_msg = ChatMessage(session_id=sid, role="tool", content="未挂载章节，无法整章生成", run_id=name)
         else:
-            gen = llm_service.generate_chapter(ctx, str(call.get("instruction") or ""), model=writer_model)
+            # 2026-12-13：整章生成只走多角色场景模拟，单写手 generate_chapter 已删除。
+            from server.services import scene_sim_service
+
+            gen = scene_sim_service.run_scene_sim(
+                ctx, root, int(ch),
+                instruction=str(call.get("instruction") or ""), model=writer_model)
             if gen.get("ok"):
                 content = "【整章草稿（未落盘，采纳需确认）】\n" + gen["text"]
                 # 生成一个待确认的写入提议（人确认才落盘）

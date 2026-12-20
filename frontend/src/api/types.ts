@@ -53,7 +53,7 @@ export type Task = {
   id: string;
   kind: string;
   book_id: string;
-  status: "pending" | "running" | "succeeded" | "failed" | "cancelled";
+  status: "pending" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
   step: string;
   progress: number;
   payload: Record<string, unknown>;
@@ -137,6 +137,22 @@ export type ContextPart = {
   missing: boolean;
   preview: string;
   text: string;
+  /** 阶段 A：full | name_only */
+  mode?: "full" | "name_only";
+  tokens_est?: number;
+  over?: boolean;
+};
+
+/** 阶段 A：按书保存的上下文装配配置（缺省=全开） */
+export type ContextConfig = {
+  version?: number;
+  setting: "full" | "name_only";
+  characters: "full" | "name_only";
+  suspense: "full" | "name_only";
+  outline_scope: "near" | "volume" | "recent" | "specified";
+  recent_n: number;
+  from_chapter: number;
+  to_chapter: number;
 };
 
 export type ContextAssembly = {
@@ -148,6 +164,13 @@ export type ContextAssembly = {
   within_budget: boolean;
   missing: string[];
   over_budget_parts: string[];
+  /** 阶段 A：token 估算（bytes/1.6）与双上限 */
+  tokens_est?: number;
+  token_budget?: { default: number; model: number };
+  token_model?: string;
+  token_limit_effective?: number;
+  over?: boolean;
+  config?: ContextConfig;
 };
 
 export type DraftItem = {
@@ -264,6 +287,107 @@ export type StyleCheckResult = {
   baseline?: string;
 };
 
+/** 去AI味检测（阶段B）：本地确定性扫描，零 token */
+export type DeaiWordHit = { word: string; count: number };
+
+export type DeaiParagraph = {
+  /** 段落号（1 起，跳过标题/空行/分隔线） */
+  idx: number;
+  words: DeaiWordHit[];
+  count: number;
+  /** 逐词修改建议合并串 */
+  fix: string;
+  excerpt?: string;
+};
+
+export type DeaiDeadFingerprint = {
+  key: string;
+  label: string;
+  hit: boolean;
+  detail: string;
+  fix: string;
+};
+
+export type DeaiGateCheck = { key: string; detail: string; pass: boolean };
+export type DeaiGate = { pass: boolean; checks: DeaiGateCheck[]; fails: string[] };
+
+export type DeaiHistoryRecord = {
+  ts: string;
+  chapter: number;
+  via: string;
+  source: string;
+  score: number;
+  band: string;
+  band_key?: string;
+  chars: number;
+  hits: number;
+  dead_hits: number;
+};
+
+export type DeaiReport = {
+  ok: boolean;
+  available: boolean;
+  reason?: string;
+  chapter?: number;
+  source?: string;
+  chars?: number;
+  /** 0–100，越高越像 AI 腔 */
+  score?: number;
+  band?: string;
+  band_key?: string;
+  components?: {
+    word_score: number;
+    word_density_per_k: number;
+    hits: number;
+    dead_score: number;
+    dead_hits: number;
+    dead_total: number;
+    style_score: number;
+    style_fails: string[];
+    weights?: Record<string, number>;
+  };
+  paragraphs?: DeaiParagraph[];
+  metrics?: Record<string, unknown>;
+  gates?: { opening_alive: DeaiGate; dialogue_alive: DeaiGate; rhythm_alive: DeaiGate };
+  dead_fingerprint?: DeaiDeadFingerprint[];
+  thresholds?: Record<string, unknown>;
+  history?: DeaiHistoryRecord[];
+  note?: string;
+};
+
+export type DeaiBeforeAfter = {
+  score_before: number;
+  score_after: number;
+  delta: number;
+  band_before: string;
+  band_after: string;
+  improved: boolean;
+  hits_before: number;
+  hits_after: number;
+  dead_hits_before: number;
+  dead_hits_after: number;
+  red_paragraphs_before: number;
+  red_paragraphs_after: number;
+  words_fixed: string[];
+  words_left: string[];
+  chars_before: number;
+  chars_after: number;
+};
+
+export type DeaiRewriteResult = {
+  ok: boolean;
+  available?: boolean;
+  reason?: string;
+  chapter?: number;
+  source?: string;
+  candidate?: string;
+  rewrite?: { model?: string; tier?: string };
+  before?: DeaiReport;
+  after?: DeaiReport;
+  before_after?: DeaiBeforeAfter | null;
+  note?: string;
+};
+
 /** AI 检测历史（evidence 记录全量） */
 export type GateHistoryRecord = {
   file: string;
@@ -349,6 +473,33 @@ export type ChatRevert = {
   created_at: string | null;
 };
 
+/** 阶段E：自定义 Persona（智能体人设）。官方模板 official=true，不可改删。 */
+export type Persona = {
+  id: string;
+  title: string;
+  desc?: string;
+  prompt: string;
+  agents: string[];
+  doc_ids: string[];
+  official: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+/** 阶段E：一次消息的注入顺序日志（人设 → Agent 系统提示词 → 关联文档） */
+export type PersonaInjectionLog = {
+  order: string[];
+  agent: string;
+  agent_label?: string;
+  persona_id: string;
+  persona_title: string;
+  docs: { id: string; title: string; chars: number }[];
+  parts: { kind: string; id?: string; title?: string; chars: number; sha256: string }[];
+  missing_doc_ids?: string[];
+  system_chars: number;
+  system_sha256: string;
+};
+
 /** 定向续写意图（借鉴 AI-Novel 6 种 + 旧稿创作交接语义） */
 export type ContinueIntent =
   | "continue"
@@ -427,4 +578,32 @@ export type AssetRelation = {
   symmetric: boolean;
   other_id: string;
   other_name: string;
+};
+
+/** 阶段M：命名器候选（本地带出处；AI 扩展带卖点） */
+export type NameCandidate = {
+  name: string;
+  from: string;
+  quote: string;
+  gender: string;
+  kind: string;
+  source: "local" | "ai";
+  selling_point?: string;
+};
+
+export type NameAssistResult = {
+  ok: boolean;
+  kind: string;
+  genre: string;
+  gender: string;
+  preference: string;
+  candidates: NameCandidate[];
+  ai_candidates: NameCandidate[];
+  ai_triggered: boolean;
+  ai_error: string;
+  text: string;
+  model: string;
+  prompt: { id: string; version: string; fingerprint: string } | null;
+  library: { path: string; total: number };
+  note: string;
 };

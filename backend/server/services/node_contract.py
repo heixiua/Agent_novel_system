@@ -1,8 +1,8 @@
-"""节点契约：多 agent 分工的骨架（2026-12-09 新增，对标马良 9 agent）。
+"""节点契约：多 agent 分工的骨架（2026-12-09 新增，对标官方 9 agent）。
 
 **为什么需要**：墨案原来是一条 405 行的 `run()` 从头跑到尾，所有步骤共用
 一个 writer 角色、一个 session、没有写权限边界，也没有"评审退回重做"。
-马良的做法是 9 个独立 agent，每个有 `can_write` 白名单 + `requires/produces` 契约
+官方的做法是 9 个独立 agent，每个有 `can_write` 白名单 + `requires/produces` 契约
 + 评审三种退出码（完成/修改/通过）。
 
 **本次改造的范围（刻意收窄）**：
@@ -18,35 +18,56 @@
 """
 from __future__ import annotations
 
+import copy
+import json
+import os
 import uuid
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 
-# 节点可写的目录白名单（对标马良 can_write）。
-# 越界写入一律拒绝 —— 由 _guard_write() 在落盘前检查。
-WRITE_SCOPES: dict[str, tuple[str, ...]] = {
-    # 核心卡：只写 book.json / characters / 角色.md
-    "core": ("outlines/00_元数据/", "canon/characters.json", "canon/角色.md"),
-    # 设定师：写世界观 / 口径表 / 总纲 / 卷纲 / 卷弧 / 时间线 / 价目与道具 / 图谱
-    "world": (
-        "outlines/01_大纲与规划/", "canon/世界观图谱.json", "canon/设定.md",
-        "canon/locations.json", "canon/items.json", "canon/clock.md",
-        "canon/价目与道具.md",
-    ),
-    # 故事架构师：只写故事线
-    "storyline": ("canon/故事线/",),
-    # 信息控制员：只写悬念地图
-    "suspense": ("canon/信息悬念地图.md",),
-    # 伏笔管理员：只写伏笔
-    "foreshadow": ("canon/伏笔.md", "canon/伏笔.json"),
-    # 章纲设计师：只写章纲卡与出场表
-    "card": ("outlines/02_章纲卡/", "canon/chapter_cast_"),
-    # 正文写手：只写草稿，不许碰 canon / outlines
-    "draft": ("drafts/",),
-    # 采纳：只写 chapters/
-    "commit": ("chapters/",),
+# ============ 阶段H：节点执行层常量（单一来源） ============
+# 6 态对齐马良：待开始 / 本次不执行 / 进行中 / 等待你处理 / 已完成 / 已结束
+NODE_STATUSES: tuple[str, ...] = ("todo", "before", "running", "waiting", "done", "skipped")
+NODE_STATUS_LABELS: dict[str, str] = {
+    "todo": "待开始",
+    "before": "本次不执行",
+    "running": "进行中",
+    "waiting": "等待你处理",
+    "done": "已完成",
+    "skipped": "已结束",
 }
+# 进入原因（attempt 语义，对齐马良 pe.reason 7 种）
+NODE_ENTRY_REASONS: tuple[str, ...] = (
+    "entry", "handoff", "switch", "restart", "review", "revise", "message",
+)
+# 等待原因（waiting 状态）
+NODE_WAIT_REASONS: tuple[str, ...] = (
+    "author_task", "handoff_confirmation", "script_failed",
+    "max_attempts", "interrupted", "stopped",
+)
+NODE_KINDS: tuple[str, ...] = ("agent", "author", "script", "review")
+# 状态流转表（允许回退的只有重跑类动作：done/skipped → todo）
+ALLOWED_STATUS_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "todo": ("before", "running", "waiting", "skipped"),
+    "before": ("todo", "running", "waiting", "skipped"),
+    "running": ("waiting", "done", "skipped"),
+    "waiting": ("running", "done", "skipped"),
+    "done": ("todo", "skipped"),
+    "skipped": ("todo", "running", "done"),
+}
+
+
+def validate_node_status(status: str) -> bool:
+    return str(status or "") in NODE_STATUSES
+
+
+def can_transition_status(old: str, new: str) -> bool:
+    if not validate_node_status(old) or not validate_node_status(new):
+        return False
+    return new in ALLOWED_STATUS_TRANSITIONS.get(old, ())
 
 
 @dataclass
@@ -60,54 +81,255 @@ class NodeResult:
     error: str = ""
     attempt: int = 1
     exit: str = ""                         # 评审节点：完成 / 修改 / 通过
+    kind: str = "agent"
+    status: str = "done"                   # 6 态之一
+    reason: str = ""
 
 
 @dataclass
 class NodeSpec:
-    """节点声明：读什么、写什么、谁负责。"""
+    """节点声明：读什么、写什么、谁负责、出口去哪。"""
     name: str
     agent: str                             # 角色名（策划研究员/设定师/…）
     requires: tuple[str, ...] = ()         # 必须存在的输入（相对路径前缀）
     produces: tuple[str, ...] = ()         # 必须产出的文件（相对路径前缀）
     can_write: tuple[str, ...] = ()        # 可写目录白名单
     is_review: bool = False                # 是否评审节点（有 exit 三种码）
+    kind: str = "agent"                    # agent|author|script|review
+    exits: dict[str, str] = field(default_factory=dict)       # 出口名 -> 下一节点 id（""=结束）
+    exit_notes: dict[str, str] = field(default_factory=dict)  # 出口说明（模板数据）
+    task: str = ""                         # 给 agent 的本节点步骤说明
+    pause: bool = False                    # 节点级停点配置
+    progress: dict[str, Any] = field(default_factory=dict)    # hooks.progress 配置
+
+    def exits_list(self) -> list[dict[str, str]]:
+        return [{"name": k, "to": v, **({"note": self.exit_notes[k]} if self.exit_notes.get(k) else {})}
+                for k, v in self.exits.items()]
 
 
-# 一键开书的节点顺序（对标马良 workflow）。
-BOOTSTRAP_NODES: tuple[NodeSpec, ...] = (
-    NodeSpec("core", "设定师",
-             requires=(),
-             produces=("outlines/00_元数据/book.json", "canon/characters.json"),
-             can_write=WRITE_SCOPES["core"]),
-    NodeSpec("world", "设定师",
-             requires=("outlines/00_元数据/book.json",),
-             produces=("outlines/01_大纲与规划/世界观设定.md", "canon/口径表.md"),
-             can_write=WRITE_SCOPES["world"]),
-    NodeSpec("storyline", "故事架构师",
-             requires=("outlines/01_大纲与规划/卷纲_第1卷.md",),
-             produces=("canon/故事线/",),
-             can_write=WRITE_SCOPES["storyline"]),
-    NodeSpec("suspense", "信息控制员",
-             requires=("canon/故事线/",),
-             produces=("canon/信息悬念地图.md",),
-             can_write=WRITE_SCOPES["suspense"]),
-    NodeSpec("foreshadow", "伏笔管理员",
-             requires=("canon/信息悬念地图.md",),
-             produces=("canon/伏笔.json",),
-             can_write=WRITE_SCOPES["foreshadow"]),
-    NodeSpec("card", "章纲设计师",
-             requires=("outlines/01_大纲与规划/卷纲_第1卷.md", "canon/故事线/"),
-             produces=("outlines/02_章纲卡/第01章.md",),
-             can_write=WRITE_SCOPES["card"]),
-    NodeSpec("draft", "正文写手",
-             requires=("outlines/02_章纲卡/第01章.md",),
-             produces=("drafts/",),
-             can_write=WRITE_SCOPES["draft"]),
-    NodeSpec("commit", "采纳",
-             requires=("drafts/",),
-             produces=("chapters/第01章.md",),
-             can_write=WRITE_SCOPES["commit"]),
-)
+@dataclass
+class WorkflowTemplate:
+    """workflow 模板（从 engine/workflows/<name>.json 读，数据不是代码）。"""
+    id: str
+    title: str
+    version: int
+    entry: str
+    end: str
+    nodes: tuple[NodeSpec, ...]
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    def node(self, node_id: str) -> NodeSpec | None:
+        return next((n for n in self.nodes if n.name == node_id), None)
+
+    def node_ids(self, *, include_review: bool = True) -> list[str]:
+        return [n.name for n in self.nodes if include_review or not n.is_review]
+
+    def main_nodes(self) -> list[NodeSpec]:
+        return [n for n in self.nodes if not n.is_review]
+
+    def next_node(self, node_id: str) -> str:
+        """默认沿第一个非空出口走（完成/通过）；没有则返回空串=结束。"""
+        spec = self.node(node_id)
+        if spec is None:
+            return ""
+        for to in spec.exits.values():
+            if to:
+                return to
+        return ""
+
+    def exit_target(self, node_id: str, exit_name: str) -> str | None:
+        spec = self.node(node_id)
+        if spec is None:
+            return None
+        return spec.exits.get(exit_name)
+
+    def downstream(self, node_id: str, *, include_review: bool = True) -> list[str]:
+        return downstream_nodes(node_id, self, include_review=include_review)
+
+    def to_dict(self) -> dict[str, Any]:
+        out = copy.deepcopy(self.raw)
+        out.setdefault("id", self.id)
+        out.setdefault("title", self.title)
+        out.setdefault("version", self.version)
+        out.setdefault("entry", self.entry)
+        out.setdefault("end", self.end)
+        return out
+
+
+def workflow_dir() -> Path:
+    raw = os.environ.get("MOAN_WORKFLOW_DIR", "").strip()
+    if raw:
+        return Path(raw)
+    return Path(__file__).resolve().parents[3] / "engine" / "workflows"
+
+
+@lru_cache(maxsize=16)
+def _load_workflow_cached(path_str: str) -> WorkflowTemplate:
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"workflow 模板不存在：{p}")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"workflow 模板不是 JSON 对象：{p}")
+    wf_id = str(data.get("id") or p.stem)
+    raw_nodes = data.get("nodes")
+    if not isinstance(raw_nodes, list) or not raw_nodes:
+        raise ValueError(f"workflow 模板缺 nodes：{p}")
+    specs: list[NodeSpec] = []
+    seen: set[str] = set()
+    for item in raw_nodes:
+        if not isinstance(item, dict):
+            raise ValueError(f"workflow 模板节点不是对象：{wf_id}")
+        nid = str(item.get("id") or item.get("name") or "").strip()
+        if not nid or nid in seen:
+            raise ValueError(f"workflow 模板节点 id 缺失或重复：{nid!r}")
+        seen.add(nid)
+        exits_raw = item.get("exits") or []
+        exits: dict[str, str] = {}
+        exit_notes: dict[str, str] = {}
+        if isinstance(exits_raw, dict):
+            for k, v in exits_raw.items():
+                exits[str(k)] = str(v or "")
+        else:
+            for ex in exits_raw:
+                if not isinstance(ex, dict):
+                    continue
+                en = str(ex.get("name") or "").strip()
+                if not en:
+                    continue
+                exits[en] = str(ex.get("to") or "")
+                if ex.get("note"):
+                    exit_notes[en] = str(ex.get("note"))
+        kind = str(item.get("kind") or ("review" if item.get("is_review") else "agent"))
+        specs.append(NodeSpec(
+            name=nid,
+            agent=str(item.get("agent") or ""),
+            requires=tuple(str(x) for x in (item.get("requires") or [])),
+            produces=tuple(str(x) for x in (item.get("produces") or [])),
+            can_write=tuple(str(x) for x in (item.get("can_write") or [])),
+            is_review=bool(item.get("is_review") or kind == "review"),
+            kind=kind,
+            exits=exits,
+            exit_notes=exit_notes,
+            task=str(item.get("task") or ""),
+            pause=bool(item.get("pause") or False),
+            progress=dict(item.get("progress") or {}),
+        ))
+    for s in specs:
+        for ex_name, to in s.exits.items():
+            if to and to not in seen:
+                raise ValueError(f"workflow {wf_id} 节点 {s.name} 出口「{ex_name}」指向不存在的节点 {to}")
+    entry = str(data.get("entry") or specs[0].name)
+    if entry not in seen:
+        raise ValueError(f"workflow {wf_id} entry 不存在：{entry}")
+    end = str(data.get("end") or "")
+    return WorkflowTemplate(
+        id=wf_id,
+        title=str(data.get("title") or wf_id),
+        version=int(data.get("version") or 1),
+        entry=entry,
+        end=end,
+        nodes=tuple(specs),
+        raw=data,
+    )
+
+
+def load_workflow(name_or_path: str = "book_bootstrap") -> WorkflowTemplate:
+    """加载 workflow 模板（名字对应 engine/workflows/<name>.json；也接受绝对路径）。"""
+    cand = Path(str(name_or_path))
+    if not cand.is_absolute():
+        cand = workflow_dir() / (str(name_or_path) if str(name_or_path).endswith(".json")
+                                 else f"{name_or_path}.json")
+    return _load_workflow_cached(str(cand.resolve()))
+
+
+_BOOTSTRAP_TEMPLATE = load_workflow("book_bootstrap")
+
+# 节点可写的目录白名单（对标官方 can_write）——从模板数据派生，单一来源。
+# 越界写入一律拒绝 —— 由 _guard_write() 在落盘前检查。
+WRITE_SCOPES: dict[str, tuple[str, ...]] = {
+    n.name: tuple(n.can_write) for n in _BOOTSTRAP_TEMPLATE.nodes if n.can_write
+}
+
+# 一键开书的节点顺序（对标官方 workflow）：主节点（不含 review 派生节点）。
+WORKFLOW_NODES: tuple[NodeSpec, ...] = tuple(_BOOTSTRAP_TEMPLATE.nodes)
+BOOTSTRAP_NODES: tuple[NodeSpec, ...] = tuple(_BOOTSTRAP_TEMPLATE.main_nodes())
+
+
+def get_node_spec(node: str, workflow: WorkflowTemplate | None = None) -> NodeSpec | None:
+    """按 id 取节点声明（先查指定模板，再查一键开书模板，再查主节点）。"""
+    wf = workflow or _BOOTSTRAP_TEMPLATE
+    spec = wf.node(node)
+    if spec is not None:
+        return spec
+    return next((s for s in BOOTSTRAP_NODES if s.name == node), None)
+
+
+def _produces_matches_requires(produced: str, required: str) -> bool:
+    p = str(produced or "").replace("\\", "/").rstrip("/")
+    r = str(required or "").replace("\\", "/").rstrip("/")
+    if not p or not r:
+        return False
+    return r == p or r.startswith(p + "/") or p.startswith(r + "/")
+
+
+def build_dependency_graph(workflow: WorkflowTemplate | None = None) -> dict[str, set[str]]:
+    """静态依赖图：出口连边 + requires/produces 文件匹配，两类边都算。"""
+    wf = workflow or _BOOTSTRAP_TEMPLATE
+    adj: dict[str, set[str]] = {n.name: set() for n in wf.nodes}
+    for n in wf.nodes:
+        for to in n.exits.values():
+            if to and to != n.name and to in adj:
+                adj[n.name].add(to)
+    for a in wf.nodes:
+        for b in wf.nodes:
+            if a.name == b.name:
+                continue
+            if any(_produces_matches_requires(p, r) for p in a.produces for r in b.requires):
+                adj[a.name].add(b.name)
+    return adj
+
+
+def downstream_nodes(node_id: str, workflow: WorkflowTemplate | None = None, *,
+                     include_review: bool = True) -> list[str]:
+    """确定性函数：改了节点 A 后，静态依赖会受影响的下游节点集合（按模板顺序）。"""
+    wf = workflow or _BOOTSTRAP_TEMPLATE
+    if wf.node(node_id) is None:
+        return []
+    adj = build_dependency_graph(wf)
+    seen: set[str] = {node_id}
+    queue: list[str] = [node_id]
+    while queue:
+        cur = queue.pop(0)
+        for nxt in adj.get(cur, set()):
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(nxt)
+    seen.discard(node_id)
+    order = {n.name: i for i, n in enumerate(wf.nodes)}
+    out = [n for n in sorted(seen, key=lambda x: order.get(x, 0))]
+    if not include_review:
+        out = [n for n in out if not (wf.node(n) and wf.node(n).is_review)]
+    return out
+
+
+def review_after_change(node_id: str, workflow: WorkflowTemplate | None = None) -> dict[str, Any]:
+    """改节点 A 后下游复核清单（数据层答复，不触发模型）。"""
+    wf = workflow or _BOOTSTRAP_TEMPLATE
+    affected = downstream_nodes(node_id, wf)
+    adj = build_dependency_graph(wf)
+    # 给每个受影响节点找直接上游（便于说明为什么受影响）
+    reasons: dict[str, list[str]] = {}
+    for target in affected:
+        ups = [src for src, outs in adj.items() if target in outs and src in {node_id, *affected}]
+        reasons[target] = sorted(ups, key=lambda x: [n.name for n in wf.nodes].index(x))
+    return {
+        "changed": node_id,
+        "affected": affected,
+        "affected_main": downstream_nodes(node_id, wf, include_review=False),
+        "review_nodes": [n for n in affected if wf.node(n) and wf.node(n).is_review],
+        "reasons": reasons,
+    }
 
 
 def new_session_id() -> str:
@@ -152,9 +374,12 @@ def node_chain_report(results: list[NodeResult]) -> dict:
         "nodes": [
             {
                 "node": r.node,
-                "agent": next((s.agent for s in BOOTSTRAP_NODES if s.name == r.node), ""),
+                "kind": r.kind,
+                "agent": (get_node_spec(r.node).agent if get_node_spec(r.node) else ""),
                 "ok": r.ok,
+                "status": r.status,
                 "attempt": r.attempt,
+                "reason": r.reason,
                 "exit": r.exit,
                 "session_id": r.session_id,
                 "summary": r.summary,
@@ -182,7 +407,7 @@ def review_prompt_vars(spec: NodeSpec, target_name: str, content: str) -> dict:
 def parse_review(raw: str, *, attempt: int = 1, max_attempt: int = 2) -> dict:
     """解析评审 JSON，并在超次时把「修改」改判为「通过」（防死循环）。
 
-    马良实测：第二次退回只会空转，故改判为转移项。这里照抄这个判断。
+    官方实测：第二次退回只会空转，故改判为转移项。这里照抄这个判断。
     """
     import json as _json
     import re as _re
@@ -250,7 +475,7 @@ class ReviewRejected(Exception):
 
 
 def review_exit(raw: str, *, max_attempt: int = 2, attempt: int = 1) -> str:
-    """解析评审节点的退出码，并在超次时改判（对标马良"第二次退回只会空转，故改判"）。
+    """解析评审节点的退出码，并在超次时改判（对标官方"第二次退回只会空转，故改判"）。
 
     raw 里出现「修改」→ 退回；出现「通过」/「完成」→ 通过。
     超过 max_attempt 次还退回，强制改判为通过，并把原因写进 summary（防死循环）。
@@ -260,6 +485,6 @@ def review_exit(raw: str, *, max_attempt: int = 2, attempt: int = 1) -> str:
     if not wants_change:
         return "通过"
     if attempt >= max_attempt:
-        # 马良实测：第二次退回只会空转，故改判为转移项
+        # 官方实测：第二次退回只会空转，故改判为转移项
         return "通过"
     return "修改"

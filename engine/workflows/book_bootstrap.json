@@ -1,0 +1,222 @@
+{
+  "id": "book_bootstrap",
+  "version": 1,
+  "title": "一键开书",
+  "entry": "core",
+  "end": "commit",
+  "nodes": [
+    {
+      "id": "core",
+      "kind": "agent",
+      "agent": "设定师",
+      "requires": [],
+      "produces": [
+        "outlines/00_元数据/book.json",
+        "canon/characters.json"
+      ],
+      "can_write": [
+        "outlines/00_元数据/",
+        "canon/characters.json",
+        "canon/角色.md",
+        "bible/风格范式.md"
+      ],
+      "exits": [
+        {"name": "完成", "to": "world"}
+      ],
+      "task": "定书名、主角、核心冲突与角色声纹，写核心卡与第 1 章种子。",
+      "pause": false,
+      "progress": {"step": "bootstrap", "pct": 6, "note": "定书名、主角、核心冲突…"}
+    },
+    {
+      "id": "world",
+      "kind": "agent",
+      "agent": "设定师",
+      "requires": [
+        "outlines/00_元数据/book.json"
+      ],
+      "produces": [
+        "outlines/01_大纲与规划/世界观设定.md",
+        "canon/口径表.md"
+      ],
+      "can_write": [
+        "outlines/01_大纲与规划/",
+        "canon/世界观图谱.json",
+        "canon/设定.md",
+        "canon/locations.json",
+        "canon/items.json",
+        "canon/clock.md",
+        "canon/价目与道具.md",
+        "canon/口径表.md",
+        "canon/numbers.json"
+      ],
+      "exits": [
+        {"name": "完成", "to": "storyline"}
+      ],
+      "task": "生成世界观、口径表、总纲、卷纲、卷弧、时间线与结构化世界观图谱。",
+      "pause": false,
+      "progress": {"step": "world", "pct": 20, "note": "核心卡已落盘；生成世界观、口径表与第 1 卷卷纲…"}
+    },
+    {
+      "id": "storyline",
+      "kind": "agent",
+      "agent": "故事架构师",
+      "requires": [
+        "outlines/01_大纲与规划/卷纲_第1卷.md"
+      ],
+      "produces": [
+        "canon/故事线/"
+      ],
+      "can_write": [
+        "canon/故事线/"
+      ],
+      "exits": [
+        {"name": "完成", "to": "storyline:review"}
+      ],
+      "task": "按四线与 9 字段生成故事线节点：每条线含读者主问题，touches 至少跨另一条线。",
+      "pause": false,
+      "progress": {"step": "storyline", "pct": 30, "note": "书级材料已落盘；生成故事线节点…"}
+    },
+    {
+      "id": "storyline:review",
+      "kind": "review",
+      "is_review": true,
+      "agent": "评审编辑",
+      "requires": [
+        "canon/故事线/"
+      ],
+      "produces": [],
+      "can_write": [],
+      "exits": [
+        {"name": "通过", "to": "suspense"},
+        {"name": "修改", "to": "storyline", "note": "退回故事线重做一次（attempt=2 强制改判通过，防死循环）"}
+      ],
+      "task": "评审故事线节点：检查读者主问题、跨线咬合与可兑现性；给出 通过 / 修改。",
+      "pause": false,
+      "progress": {"step": "storyline", "pct": 30, "note": "故事线评审"}
+    },
+    {
+      "id": "suspense",
+      "kind": "agent",
+      "agent": "信息控制员",
+      "requires": [
+        "canon/故事线/"
+      ],
+      "produces": [
+        "canon/信息悬念地图.md"
+      ],
+      "can_write": [
+        "canon/信息悬念地图.md"
+      ],
+      "exits": [
+        {"name": "完成", "to": "foreshadow"}
+      ],
+      "task": "生成信息悬念地图四块：信息表、倒叙用法、读者的钟、阶段扣留清单。",
+      "pause": false,
+      "progress": {"step": "suspense", "pct": 31, "note": "生成信息悬念地图…"}
+    },
+    {
+      "id": "foreshadow",
+      "kind": "agent",
+      "agent": "伏笔管理员",
+      "requires": [
+        "canon/信息悬念地图.md"
+      ],
+      "produces": [
+        "canon/伏笔.json"
+      ],
+      "can_write": [
+        "canon/伏笔.md",
+        "canon/伏笔.json"
+      ],
+      "exits": [
+        {"name": "完成", "to": "card"}
+      ],
+      "task": "按五段式生成伏笔（埋设/使用/回收/读者感受/纪律），只埋长线能回收的伏笔。",
+      "pause": false,
+      "progress": {"step": "foreshadow", "pct": 31, "note": "生成伏笔五段式…"}
+    },
+    {
+      "id": "card",
+      "kind": "agent",
+      "agent": "章纲设计师",
+      "requires": [
+        "outlines/01_大纲与规划/卷纲_第1卷.md",
+        "canon/故事线/"
+      ],
+      "produces": [
+        "outlines/02_章纲卡/第01章.md"
+      ],
+      "can_write": [
+        "outlines/02_章纲卡/",
+        "canon/chapter_cast_",
+        "canon/foreshadow.json",
+        "canon/伏笔.md",
+        "canon/章纲追加伏笔.md"
+      ],
+      "exits": [
+        {"name": "完成", "to": "card:review"}
+      ],
+      "task": "写第 1 章章纲卡：十二维度齐全，场景拍可照着写。",
+      "pause": false,
+      "progress": {"step": "plan", "pct": 32, "note": "书级材料已落盘；生成第 1 章章纲卡…"}
+    },
+    {
+      "id": "card:review",
+      "kind": "review",
+      "is_review": true,
+      "agent": "评审编辑",
+      "requires": [
+        "outlines/02_章纲卡/第01章.md"
+      ],
+      "produces": [],
+      "can_write": [],
+      "exits": [
+        {"name": "通过", "to": "draft"},
+        {"name": "修改", "to": "draft", "note": "现有行为：章纲卡评审退回仅记录提示，不重跑章纲，继续生成正文"}
+      ],
+      "task": "评审第 1 章章纲卡：检查十二维度是否真的写了、能不能照着写；给出 通过 / 修改。",
+      "pause": false,
+      "progress": {"step": "card", "pct": 42, "note": "章纲卡评审"}
+    },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "agent": "正文写手",
+      "requires": [
+        "outlines/02_章纲卡/第01章.md"
+      ],
+      "produces": [
+        "drafts/"
+      ],
+      "can_write": [
+        "drafts/"
+      ],
+      "exits": [
+        {"name": "完成", "to": "commit"}
+      ],
+      "task": "按你的职责只写第 1 章正文，先落草稿再走质检；不许直接改 canon 与 chapters。",
+      "pause": false,
+      "progress": {"step": "draft", "pct": 50, "note": "开始写第 1 章正文…"}
+    },
+    {
+      "id": "commit",
+      "kind": "agent",
+      "agent": "采纳",
+      "requires": [
+        "drafts/"
+      ],
+      "produces": [
+        "chapters/第01章.md"
+      ],
+      "can_write": [
+        "chapters/"
+      ],
+      "exits": [
+        {"name": "完成", "to": ""}
+      ],
+      "task": "按采纳闸口把第 1 章草稿写入 chapters/；P1 未过则只留草稿不采纳。",
+      "pause": false,
+      "progress": {"step": "commit", "pct": 90, "note": "采纳第 1 章…"}
+    }
+  ]
+}

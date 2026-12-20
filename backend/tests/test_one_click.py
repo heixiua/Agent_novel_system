@@ -71,18 +71,18 @@ def test_one_click_book_reaches_first_chapter(client, auth, monkeypatch):
         "volume_md": (
             "\n".join([
                 "# 第 1 卷卷纲", "## 卷目标", "卷末旧案翻过来。" * 20,
-                "## 弧表", "弧1｜抄供｜第1–30章｜失去靠山", "弧2｜查案｜第31–60章｜失去退路",
-                "弧3｜立规｜第61–100章｜失去名字", "## 卷末变化", "沈砚升一等，却被通缉。" * 20,
+                "## 弧表", "弧1｜抄供｜第1–14章｜失去靠山", "弧2｜查案｜第15–28章｜失去退路",
+                "弧3｜立规｜第29–40章｜失去名字", "## 卷末变化", "沈砚升一等，却被通缉。" * 20,
             ])
         ),
         "arc_md": (
             "\n".join([
                 "# 第 1 卷卷弧",
-                "### 弧1：抄供（第1–30章）", "- 弧内节拍：抄供；缺页；被警告；交底",
+                "### 弧1：抄供（第1–14章）", "- 弧内节拍：抄供；缺页；被警告；交底",
                 "- 时间带：三月初三到初五", "- 必须回收：缺页供词", "- 弧末钩子：吴掌柜失踪",
-                "### 弧2：查案（第31–60章）", "- 弧内节拍：查案；被栽赃；反查；烧档",
+                "### 弧2：查案（第15–28章）", "- 弧内节拍：查案；被栽赃；反查；烧档",
                 "- 时间带：三月中旬", "- 必须回收：漕帮账", "- 弧末钩子：县衙封铺",
-                "### 弧3：立规（第61–100章）", "- 弧内节拍：立规；试探；摊牌；代价",
+                "### 弧3：立规（第29–40章）", "- 弧内节拍：立规；试探；摊牌；代价",
                 "- 时间带：三月末", "- 必须回收：供词原卷", "- 弧末钩子：新规反噬",
                 "（弧内节拍必须落在章界内，跨弧即返修；时间带写清季节与时点。）" * 5,
             ])
@@ -99,18 +99,11 @@ def test_one_click_book_reaches_first_chapter(client, auth, monkeypatch):
         ),
         "chapter_card_md": (
             "# 章纲卡 · 第01章《抄供》\n\n"
-            "## 一、章节作用\n\n立起主角与死罪处境。\n\n"
-            "## 二、章节梗概（事实）\n\n1. 沈砚被带进公堂。\n2. 吴掌柜撇清。\n\n"
-            "## 三、场景拍\n\n### 拍1\n- 地点：公堂\n- POV：沈砚\n- 目标：活命\n- 冲突：被按跪\n- 转折：看见案卷缺页\n- 结果：罪名压下来\n- 伏笔：无\n\n"
-            "## 四、给写手的硬规则\n\n- 第三人称限知，过去时。\n- 沈砚短句。\n- 禁“不由得”。\n\n"
-            "## 五、章末钩子\n\n明日早堂再审。\n\n"
-            "## 六、本章起讫状态（含情绪起讫）\n\n从被按跪的懵 → 看到缺页后的发凉。\n\n"
-            "## 七、独立成章的依据\n\n缺页第一次出现，必须是本章的独立事件。\n\n"
-            "## 八、厚写与压缩安排\n\n厚写按跪与看见缺页；压缩押送路程。\n\n"
-            "## 九、本章情绪任务\n\n让读者先替他憋一口气，不许先爽。\n\n"
-            "## 十、章尾收尾（具体到最后一拍）\n\n他盯着缺页的茬口，听见上头说“明日再审”。\n\n"
-            "## 十一、章尾承诺与信息缺口\n\n承诺：缺页能翻案；缺口：谁撕的、为什么撕。\n\n"
-            "## 十二、信息边界\n\n只说缺一页，不许说撕页人是谁。"
+            "## 一、本章必发生的 3 件事\n\n1. 沈砚被带进公堂，听见吴掌柜撇清。（来源：第1卷卷纲第1章章位表）\n2. 案卷被摊开，沈砚看见缺页。（来源：故事线·悬疑线节点）\n3. 罪名压下来，沈砚记住缺页茬口。（来源：第1章种子）\n\n"
+            "## 二、必须扣留（信息边界）\n\n- 只说缺一页，不许说撕页人是谁。\n- 沈砚还不知道缺的那页在谁手里。\n- 不许出现“刑部回文”四个字。\n\n"
+            "## 三、章末停点\n\n他盯着缺页的茬口，听见上头说“明日再审”。\n\n"
+            "## 四、视角与 POV 不知道什么\n\n- POV：沈砚\n- POV 本章不知道：1. 谁撕了那页；2. 那页现在在谁手里。\n\n"
+            "## 五、给写手的口气与拍感\n\n念给写手听：沈砚嘴硬，跪着也不肯先服软，手指却一直抠着案卷边；吴掌柜说话带公堂油滑气。节奏从被按跪的憋闷起，到看见缺页那一拍收紧。"
         ),
         "chapter_cast": [{"name": "沈砚", "level": "A", "purpose": "POV"}],
         "foreshadows": [],
@@ -140,15 +133,15 @@ def test_one_click_book_reaches_first_chapter(client, auth, monkeypatch):
         ])
         + "\n<<<卷纲>>>\n" + "\n".join([
             "# 第 1 卷卷纲", "## 卷目标", "卷末旧案翻过来。" * 20,
-            "## 弧表", "弧1｜抄供｜第1–30章｜失去靠山", "弧2｜查案｜第31–60章｜失去退路",
-            "弧3｜立规｜第61–100章｜失去名字", "## 卷末变化", "沈砚升一等，却被通缉。" * 20,
+            "## 弧表", "弧1｜抄供｜第1–14章｜失去靠山", "弧2｜查案｜第15–28章｜失去退路",
+            "弧3｜立规｜第29–40章｜失去名字", "## 卷末变化", "沈砚升一等，却被通缉。" * 20,
         ])
         + "\n<<<卷弧>>>\n" + "\n".join([
-            "# 第 1 卷卷弧", "### 弧1：抄供（第1–30章）", "- 弧内节拍：抄供；缺页；被警告；交底",
+            "# 第 1 卷卷弧", "### 弧1：抄供（第1–14章）", "- 弧内节拍：抄供；缺页；被警告；交底",
             "- 时间带：三月初三到初五", "- 必须回收：缺页供词", "- 弧末钩子：吴掌柜失踪",
-            "### 弧2：查案（第31–60章）", "- 弧内节拍：查案；被栽赃；反查；烧档",
+            "### 弧2：查案（第15–28章）", "- 弧内节拍：查案；被栽赃；反查；烧档",
             "- 时间带：三月中旬", "- 必须回收：漕帮账", "- 弧末钩子：县衙封铺",
-            "### 弧3：立规（第61–100章）", "- 弧内节拍：立规；试探；摊牌；代价",
+            "### 弧3：立规（第29–40章）", "- 弧内节拍：立规；试探；摊牌；代价",
             "- 时间带：三月末", "- 必须回收：供词原卷", "- 弧末钩子：新规反噬",
             "（弧内节拍必须落在章界内，跨弧即返修；时间带写清季节与时点。）" * 5,
         ])
@@ -203,7 +196,9 @@ def test_one_click_book_reaches_first_chapter(client, auth, monkeypatch):
                 "tier": "fake", "degraded": False}
 
     def fake_expand(ctx, text, target_words=2200, model="", cancel_check=None):
-        return {"ok": True, "text": text + "他抬头看见堂上的人，心里一沉。" * 300}
+        # 2026-12-11：扩写必须落在 2200–2800 窗口内（超上限的扩写会被拒收），
+        # 这里原来 *300 会顶到 3600 字，本身就是 bug2 那种越扩越长。
+        return {"ok": True, "text": text + "他抬头看见堂上的人，心里一沉。" * 180}
 
     def fake_check(ctx, draft_text, model="", cancel_check=None):
         return {"ok": True, "pass": True, "p1_count": 0, "p2_count": 0,
@@ -216,7 +211,15 @@ def test_one_click_book_reaches_first_chapter(client, auth, monkeypatch):
     monkeypatch.setattr(L, "generation_readiness", fake_ready)
     monkeypatch.setattr(L, "resolve_model_for_role", fake_resolve)
     monkeypatch.setattr(L, "_chat", fake_chat)
-    monkeypatch.setattr(L, "generate_chapter", fake_generate)
+    # 2026-12-13：一键开书默认走 scene_sim（MiroFish 路线），测试不再走单写手。
+    from server.services import scene_sim_service as S
+
+    def fake_scene(ctx, root, number, instruction="", model="", hooks=None, **_kw):
+        return {"ok": True, "text": fake_generate(ctx, instruction)["text"],
+                "model": "fake-scene", "tier": "fake", "degraded": False,
+                "scene_sim": {"scene_count": 1, "turn_count": 2, "pov": "沈砚"}}
+
+    monkeypatch.setattr(S, "run_scene_sim", fake_scene)
     monkeypatch.setattr(L, "expand_chapter", fake_expand)
     monkeypatch.setattr(L, "check_chapter", fake_check)
     monkeypatch.setattr(G, "run_all", fake_gates)

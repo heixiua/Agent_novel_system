@@ -12,14 +12,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from lib.models import User
-from server.auth import get_current_user
+from server.auth import require_admin
 from server.services import web_ai_gateway as G
 
 router = APIRouter()
 
 
 class LoginIn(BaseModel):
-    password: str = Field(default="admin", max_length=200)
+    password: str = Field(default="", max_length=200)
 
 
 class AccountIn(BaseModel):
@@ -46,7 +46,7 @@ def _require():
 
 
 @router.get("")
-async def overview(user: User = Depends(get_current_user)) -> dict:
+async def overview(user: User = Depends(require_admin)) -> dict:
     """通道总览：每个平台几张卡（账号数/就绪数/是否需登录）+ 健康状态。
 
     这是我方 UI 的数据源，前端不感知上游实现。
@@ -67,7 +67,7 @@ async def overview(user: User = Depends(get_current_user)) -> dict:
 
 
 @router.post("/accounts/check-all")
-async def check_all(user: User = Depends(get_current_user)) -> dict:
+async def check_all(user: User = Depends(require_admin)) -> dict:
     """六轮 R5-A1：登录后短探活；只有 health=ok 才在 UI 显示可用。"""
     _require()
     monitor = G._STATE.get("health_monitor")
@@ -80,7 +80,7 @@ async def check_all(user: User = Depends(get_current_user)) -> dict:
 
 
 @router.post("/login")
-async def admin_login(body: LoginIn, user: User = Depends(get_current_user)) -> dict:
+async def admin_login(body: LoginIn, user: User = Depends(require_admin)) -> dict:
     """拿上游管理 token（保留兼容；我方接口已有 JWT，通常不需要）。"""
     _require()
     try:
@@ -92,7 +92,7 @@ async def admin_login(body: LoginIn, user: User = Depends(get_current_user)) -> 
 
 
 @router.post("/accounts")
-async def add_account(body: AccountIn, user: User = Depends(get_current_user)) -> dict:
+async def add_account(body: AccountIn, user: User = Depends(require_admin)) -> dict:
     """登记一个待登录账号（之后要触发浏览器登录）。"""
     _require()
     try:
@@ -121,7 +121,7 @@ async def add_account(body: AccountIn, user: User = Depends(get_current_user)) -
 
 
 @router.post("/accounts/login")
-async def start_login(body: AccountActionIn, user: User = Depends(get_current_user)) -> dict:
+async def start_login(body: AccountActionIn, user: User = Depends(require_admin)) -> dict:
     """触发内嵌 WebView2 登录（弹窗让用户扫码/密码登录）。"""
     _require()
     try:
@@ -131,7 +131,7 @@ async def start_login(body: AccountActionIn, user: User = Depends(get_current_us
 
 
 @router.get("/accounts/login-state")
-async def login_state(account_id: str, user: User = Depends(get_current_user)) -> dict:
+async def login_state(account_id: str, user: User = Depends(require_admin)) -> dict:
     """查登录进度（前端轮询用）。"""
     _require()
     try:
@@ -141,7 +141,7 @@ async def login_state(account_id: str, user: User = Depends(get_current_user)) -
 
 
 @router.post("/set-key")
-async def set_key(body: KeyIn, user: User = Depends(get_current_user)) -> dict:
+async def set_key(body: KeyIn, user: User = Depends(require_admin)) -> dict:
     """填 API Key（cantrust 等无需网页登录的平台）。"""
     _require()
     try:

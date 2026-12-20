@@ -33,547 +33,53 @@ if _ENGINE not in sys.path:
 
 from gates.checks.character_voice_check import parse_voice_flags  # noqa: E402
 
-ChatFn = Callable[..., dict[str, Any]]
-
-
-class SceneSimError(RuntimeError):
-    """场景模拟的可读失败（不是程序崩溃）。"""
-
-
-class SceneSimCancelled(SceneSimError):
-    """用户取消。"""
-
-
-# ---------------------------------------------------------------------------
-# 数据读取
-# ---------------------------------------------------------------------------
-
-
-def _read(path: Path) -> str:
-    if not path.is_file():
-        return ""
-    return path.read_text(encoding="utf-8", errors="replace")
-
-
-def _text(v: Any, limit: int = 0) -> str:
-    s = re.sub(r"\s+", " ", str(v or "")).strip()
-    return s[:limit] if limit else s
-
-
-def _as_list(v: Any, limit: int = 0) -> list[str]:
-    if isinstance(v, list):
-        out = [_text(x) for x in v if _text(x)]
-    elif v:
-        out = [_text(v)]
-    else:
-        out = []
-    return out[:limit] if limit else out
-
-
-def load_characters(root: Path) -> dict[str, dict[str, Any]]:
-    """读 canon/characters.json，按 id/name 建索引。"""
-    p = root / "canon" / "characters.json"
-    if not p.is_file():
-        raise SceneSimError("canon/characters.json 不存在，场景模拟没有角色卡")
-    try:
-        data = json.loads(_read(p))
-    except json.JSONDecodeError as e:
-        raise SceneSimError(f"canon/characters.json 不是合法 JSON：{e}") from e
-    entries = data.get("characters") if isinstance(data, dict) else data
-    if not isinstance(entries, list):
-        raise SceneSimError("canon/characters.json 里没有 characters 数组")
-    chars: dict[str, dict[str, Any]] = {}
-    for c in entries:
-        if not isinstance(c, dict):
-            continue
-        name = _text(c.get("id") or c.get("name"))
-        if not name:
-            continue
-        chars[name] = c
-    if not chars:
-        raise SceneSimError("canon/characters.json 里没有可用角色")
-    return chars
-
-
-def load_numbers(root: Path) -> dict[str, Any]:
-    """读 canon/numbers.json；没有就返回空，不阻断老书。"""
-    p = root / "canon" / "numbers.json"
-    if not p.is_file():
-        return {}
-    try:
-        data = json.loads(_read(p))
-    except json.JSONDecodeError:
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    facts = [f for f in (data.get("facts") or []) if isinstance(f, dict)]
-    forbidden = _as_list(data.get("forbidden"))
-    return {"facts": facts, "forbidden": forbidden}
-
-
-def _numbers_text(numbers: dict[str, Any]) -> str:
-    facts = numbers.get("facts") or []
-    if not facts:
-        return "（无数字清单）"
-    rows = []
-    for f in facts:
-        rows.append(f"- {f.get('key')}: {f.get('value')}（可用说法：{'、'.join(_as_list(f.get('aliases')))}）")
-    if numbers.get("forbidden"):
-        rows.append("- 全章禁用值：" + "、".join(_as_list(numbers.get("forbidden"))))
-    return "\n".join(rows)
-
-
-def load_world_relations(root: Path) -> list[dict[str, Any]]:
-    """读 canon/世界观图谱.json 的 relations；只取边，不整图塞进 prompt。"""
-    p = root / "canon" / "世界观图谱.json"
-    if not p.is_file():
-        return []
-    try:
-        data = json.loads(_read(p))
-    except json.JSONDecodeError:
-        return []
-    relations = data.get("relations") if isinstance(data, dict) else None
-    if not isinstance(relations, list):
-        return []
-    return [r for r in relations if isinstance(r, dict) and r.get("source") and r.get("target")]
-
-
-def relations_text(relations: list[dict[str, Any]], limit: int = 6) -> str:
-    rows: list[str] = []
-    for r in relations[:limit]:
-        src = _text(r.get("source"))
-        target = _text(r.get("target"))
-        rel = _text(r.get("relation")) or "相关"
-        tension = _text(r.get("tension"))
-        if tension:
-            rows.append(f"- {src} —{rel}→ {target}：{tension}")
-        else:
-            rows.append(f"- {src} —{rel}→ {target}")
-    return "\n".join(rows) or "（无关系图谱；不要替角色编关系）"
-
-
-def relations_for_scene(
-    relations: list[dict[str, Any]],
-    scene: dict[str, Any],
-    chars: dict[str, dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """按在场人物/地点取局部关系；不是整张图谱。"""
-    present = [str(n) for n in (scene.get("present") or []) if str(n)]
-    hay = " ".join(
-        str(scene.get(k) or "")
-        for k in ("title", "location", "goal", "conflict", "turn", "result")
-    ) + " " + " ".join(present)
-    matched: list[dict[str, Any]] = []
-    for r in relations:
-        src = str(r.get("source") or "")
-        target = str(r.get("target") or "")
-        endpoints = (src, target)
-        if any(ep and (ep in hay or any(name in ep for name in present)) for ep in endpoints):
-            matched.append(r)
-            continue
-        for name in present:
-            # 角色描述里常提到别人（周砚的描述就提到胡师爷），不能拿描述去扩大关系；
-            # 只用职位/身份做弱关联，真正的局部关系由地点和在场人名命中。
-            blob = str((chars.get(name) or {}).get("role") or "")
-            if any(ep and ep in blob for ep in endpoints):
-                matched.append(r)
-                break
-    # 去重，避免同一关系因多个人名重复注入。
-    out: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str]] = set()
-    for r in matched:
-        key = (str(r.get("source")), str(r.get("target")), str(r.get("relation")))
-        if key not in seen:
-            seen.add(key)
-            out.append(r)
-    return out[:8]
-
-
-
-def _memory_name(name: str) -> str:
-    """角色名做文件名；避免斜杠/冒号把路径带出 memory/。"""
-    return re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", name).strip("_") or "character"
-
-
-def _memory_path(root: Path, name: str) -> Path:
-    return safe_join(root, "memory", f"{_memory_name(name)}.json")
-
-
-def load_character_memories(root: Path, chars: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """读角色自己的跨章记忆；没有就空，不拿作者档案冒充角色记忆。"""
-    out: dict[str, dict[str, Any]] = {}
-    for name in chars:
-        p = _memory_path(root, name)
-        if not p.is_file():
-            continue
-        try:
-            data = json.loads(_read(p))
-        except json.JSONDecodeError:
-            continue
-        if isinstance(data, dict):
-            out[name] = data
-    return out
-
-
-def _memory_text(mem: dict[str, Any]) -> str:
-    """角色记忆渲染成短块；只给本人，不拼别人记忆。"""
-    chapters = mem.get("chapters") if isinstance(mem.get("chapters"), list) else []
-    if not chapters:
-        return "（没有跨章记忆；你只知道本场看到的、听到的和角色卡）"
-    chapters = sorted(
-        [c for c in chapters if isinstance(c, dict)],
-        key=lambda c: int(c.get("chapter") or 0),
-    )
-    lines: list[str] = []
-    for ch in chapters[-3:]:
-        head = f"第{ch.get('chapter')}章"
-        if ch.get("title"):
-            head += f"｜{ch.get('title')}"
-        lines.append(head)
-        for key, label in (
-            ("knows", "你知道"), ("saw", "你看见"), ("heard", "你听见"),
-            ("told_by", "别人对你说"), ("said", "你说过"), ("promised", "你答应过"),
-            ("secret", "只有你知道"), ("unresolved", "还没解决"),
-        ):
-            vals = [str(x).strip() for x in (ch.get(key) or []) if str(x).strip()]
-            if vals:
-                lines.append(f"- {label}：" + "；".join(vals[:6]))
-    text = "\n".join(lines).strip()
-    return text[:1200]
-
-
-_PROMISE_MARKERS = (
-    "答应", "记着", "许你", "给你", "三日", "五日", "明日", "后日",
-    "回头", "过两天", "等你", "换", "期限", "到期", "认账", "认下",
-    "交数", "销",
+from server.services.scene_sim.primitives import (
+    ChatFn,
+    SceneSimCancelled,
+    SceneSimError,
+    write_json_verified as _write_json_verified,
+)
+from server.services.scene_sim.world import (
+    as_list as _as_list,
+    clean_text as _text,
+    load_characters,
+    load_numbers,
+    load_world_relations,
+    numbers_text as _numbers_text,
+    read_text as _read,
+    relations_for_scene,
+    relations_text,
 )
 
 
-def _looks_like_promise(line: str) -> bool:
-    """粗筛承诺句；只用于记忆提示，不参与硬门禁。"""
-    s = str(line or "")
-    return any(m in s for m in _PROMISE_MARKERS)
+
+from server.services.scene_sim.memory import (
+    ChapterRunMemory,
+    _combined_memory_text,
+    _looks_like_promise,
+    _memory_path,
+    _memory_text,
+    _public_characters_block,
+    _save_memory_chapter,
+    _strip_withheld,
+    _visible_to,
+    _withheld_text,
+    bootstrap_character_memory,
+    load_character_memories,
+    write_character_memory_from_events,
+)
 
 
-def _brief_action(actor: str, action: str) -> str:
-    """动作里已经带角色名时去掉重复前缀，避免记忆块出现“老钱：老钱……”。"""
-    s = str(action or "").strip()
-    if actor and s.startswith(actor):
-        s = s[len(actor):].lstrip("：:，,、 ")
-    return s
 
 
-def _visible_to(event: dict[str, Any], actor: str) -> bool:
-    if str(event.get("visibility") or "public") == "public":
-        return True
-    return actor in [str(x) for x in (event.get("perceived_by") or [])]
-
-
-@dataclass
-class ChapterRunMemory:
-    """本章内的运行记忆：每场结束确定性提取，喂给后面的场。
-
-    只活在本次生成里，不写 `canon/memory`；正式采纳后仍由
-    `write_character_memory_from_events()` 写跨章记忆。
-    """
-
-    chapter: int
-    pov: str
-    scenes: list[dict[str, Any]] = field(default_factory=list)
-
-    def add_scene(self, scene: dict[str, Any], events: list[dict[str, Any]]) -> None:
-        present = [str(n) for n in (scene.get("present") or []) if str(n)]
-        rows: dict[str, dict[str, Any]] = {}
-        for name in present:
-            rows[name] = {
-                "knows": [], "did": [], "said": [], "promised": [],
-                "saw": [], "heard": [], "told_by": [], "unresolved": [],
-            }
-
-        for e in events:
-            actor = str(e.get("actor") or "")
-            action = _brief_action(actor, _text(e.get("action")))
-            line = _text(e.get("line"))
-            target = str(e.get("target") or "")
-            for name in present:
-                if not _visible_to(e, name):
-                    continue
-                row = rows[name]
-                if actor == name:
-                    if action:
-                        row["did"].append(action)
-                    if line:
-                        row["said"].append(line)
-                        if _looks_like_promise(line):
-                            row["promised"].append(line)
-                else:
-                    if action:
-                        row["saw"].append(f"{actor}：{action}")
-                    if line:
-                        row["heard"].append(f"{actor}：{line}")
-                if line and target == name and actor != name:
-                    row["told_by"].append(f"{actor}对我说：{line}")
-
-        if scene.get("result"):
-            rows.setdefault(self.pov, {
-                "knows": [], "did": [], "said": [], "promised": [],
-                "saw": [], "heard": [], "told_by": [], "unresolved": [],
-            })["knows"].append(f"本场落点：{scene['result']}")
-        else:
-            rows.setdefault(self.pov, {
-                "knows": [], "did": [], "said": [], "promised": [],
-                "saw": [], "heard": [], "told_by": [], "unresolved": [],
-            })["unresolved"].append(f"本场目标未明确落地：{scene.get('goal') or '（未写）'}")
-
-        for row in rows.values():
-            for key in row:
-                # 去重 + 限量，防止一场 8 回合把下一场 prompt 撑爆。
-                row[key] = list(dict.fromkeys(row[key]))[:6]
-
-        self.scenes.append({
-            "index": len(self.scenes) + 1,
-            "title": _text(scene.get("title")) or f"第{len(self.scenes) + 1}场",
-            "location": _text(scene.get("location")),
-            "time": _text(scene.get("time")),
-            "characters": rows,
-        })
-
-    def text_for(self, actor: str, max_chars: int = 1800) -> str:
-        rows: list[str] = []
-        labels = (
-            ("knows", "你知道"),
-            ("promised", "你答应过"),
-            ("said", "你说过"),
-            ("told_by", "别人对你说"),
-            ("heard", "你听见"),
-            ("saw", "你看见"),
-            ("did", "你做过"),
-            ("unresolved", "还没解决"),
-        )
-        for s in self.scenes:
-            row = (s.get("characters") or {}).get(actor)
-            if not row:
-                continue
-            lines = [f"第{s.get('index')}场｜{s.get('title')}"]
-            for key, label in labels:
-                vals = [str(x).strip() for x in (row.get(key) or []) if str(x).strip()]
-                if vals:
-                    lines.append(f"- {label}：" + "；".join(vals[:2]))
-            rows.append("\n".join(lines))
-        text = "\n\n".join(rows).strip()
-        return text[:max_chars]
-
-    def as_doc(self) -> dict[str, Any]:
-        return {"chapter": int(self.chapter), "pov": self.pov, "scenes": self.scenes}
-
-
-def _combined_memory_text(
-    cross_mem: dict[str, Any] | None,
-    run_mem: ChapterRunMemory | None,
-    actor: str,
-) -> str:
-    cross = _memory_text(cross_mem or {})
-    run = run_mem.text_for(actor) if run_mem else ""
-    if run:
-        out = "【本章已经发生】\n" + run
-        if cross and not cross.startswith("（没有跨章记忆"):
-            out += "\n\n【前几章】\n" + cross
-        return out
-    return cross
-
-
-def _save_memory_chapter(root: Path, name: str, chapter: int, entry: dict[str, Any], source: str) -> str:
-    path = _memory_path(root, name)
-    old: dict[str, Any] = {}
-    if path.is_file():
-        try:
-            loaded = json.loads(_read(path))
-            if isinstance(loaded, dict):
-                old = loaded
-        except json.JSONDecodeError:
-            old = {}
-    chapters = [
-        c for c in (old.get("chapters") or [])
-        if isinstance(c, dict) and c.get("chapter") != int(chapter)
-    ]
-    chapters.append(entry)
-    chapters = sorted(chapters, key=lambda c: int(c.get("chapter") or 0))[-5:]
-    doc = {
-        "character": name,
-        "updated_at": datetime.now().isoformat(),
-        "source": source,
-        "chapters": chapters,
-    }
-    _write_json_verified(path, doc)
-    return path.relative_to(Path(root).resolve()).as_posix()
-
-
-def write_character_memory_from_events(root: Path, chapter: int, events_doc: dict[str, Any]) -> dict[str, Any]:
-    """把已采纳章节的场景事件写成角色记忆（确定性，不调 LLM）。
-
-    只写该角色真正感知到的东西：public 事件给在场者；private 事件只给
-    perceived_by 里的人。本场 result 是作者级落点，只给 POV，不整句发给所有在场。
-    每章覆盖同章旧记录，按章号保留最近 5 章。
-    """
-    scenes = events_doc.get("scenes") or []
-    pov = str(events_doc.get("pov") or "")
-    by_char: dict[str, dict[str, Any]] = {}
-    for scene in scenes:
-        present = [str(n) for n in (scene.get("present") or []) if str(n)]
-        if not present:
-            continue
-        title = str(scene.get("title") or "")
-        result = str(scene.get("result") or "").strip()
-        private_notes = scene.get("private_notes") if isinstance(scene.get("private_notes"), dict) else {}
-        for name in present:
-            entry = by_char.setdefault(name, {
-                "chapter": int(chapter),
-                "title": title,
-                "scenes": [],
-                "knows": [],
-                "saw": [],
-                "heard": [],
-                "told_by": [],
-                "said": [],
-                "promised": [],
-                "secret": [],
-                "unresolved": [],
-            })
-            if title and title not in entry["scenes"]:
-                entry["scenes"].append(title)
-            # 作者级落点只给 POV；其他人没有“全知结果”。
-            if name == pov and result and result not in entry["knows"]:
-                entry["knows"].append(f"本场落点：{result}")
-            note = str(private_notes.get(name) or "").strip()
-            if note and note not in entry["secret"]:
-                entry["secret"].append(note)
-            for e in scene.get("events") or []:
-                actor = str(e.get("actor") or "")
-                action = str(e.get("action") or "").strip()
-                line = str(e.get("line") or "").strip()
-                if not _visible_to(e, name):
-                    continue
-                if actor == name:
-                    if action:
-                        entry["knows"].append(f"你做过：{action}")
-                    if line:
-                        entry["said"].append(line)
-                        if _looks_like_promise(line):
-                            entry["promised"].append(line)
-                else:
-                    if action:
-                        entry["saw"].append(f"{actor}：{action}")
-                    if line:
-                        entry["heard"].append(f"{actor}：{line}")
-                if actor and line and str(e.get("target") or "") == name and actor != name:
-                    entry["told_by"].append(f"{actor}对我说：{line}")
-    paths: list[str] = []
-    for name, entry in by_char.items():
-        paths.append(_save_memory_chapter(
-            root, name, chapter, entry,
-            source=f"drafts/scene_第{int(chapter):02d}章_events.json",
-        ))
-    return {"ok": True, "characters": len(by_char), "paths": paths}
-
-
-def _public_characters_block(chars: dict[str, dict[str, Any]]) -> str:
-    """只给 bootstrap 的公开角色卡：不要 want_deep / believes_wrong / tension。"""
-    rows = []
-    for name, c in chars.items():
-        rows.append({
-            "name": name,
-            "role": c.get("role"),
-            "description": c.get("description"),
-            "voice": c.get("voice"),
-            "syntax_ban": c.get("syntax_ban"),
-        })
-    return json.dumps(rows, ensure_ascii=False, indent=2)
-
-
-def _strip_withheld(card: str) -> str:
-    """bootstrap 只喂可公开内容；含“必须扣留”的行整行剔除。"""
-    return "\n".join(
-        line for line in card.splitlines()
-        if "必须扣留" not in line
-    )
-
-
-def _withheld_text(card: str) -> str:
-    lines = [
-        line.strip("- ").strip()
-        for line in card.splitlines()
-        if "必须扣留" in line
-    ]
-    return "\n".join(lines) or "（章纲卡未标必须扣留）"
-
-
-def bootstrap_character_memory(
-    root: Path,
-    chapter: int = 1,
-    model: str = "",
-    chat_fn: ChatFn | None = None,
-) -> dict[str, Any]:
-    """从已定稿正文/章纲 bootstrap 角色记忆；人工版第 1 章没有 scene events 时用。"""
-    chars = load_characters(root)
-    text = _read(root / "chapters" / f"第{int(chapter):02d}章.md")
-    if not text.strip():
-        raise SceneSimError(f"chapters/第{int(chapter):02d}章.md 不存在或为空，无法 bootstrap 角色记忆")
-    card = _read(root / "outlines" / "02_章纲卡" / f"第{int(chapter):02d}章.md")
-    state_doc: dict[str, Any] = {}
-    try:
-        loaded = json.loads(_read(root / "canon" / "character_state.json"))
-        if isinstance(loaded, dict):
-            state_doc = loaded.get("characters") or {}
-    except json.JSONDecodeError:
-        state_doc = {}
-    state_rows = {}
-    for name, entries in state_doc.items():
-        if not isinstance(entries, list):
-            continue
-        for item in entries:
-            if isinstance(item, dict) and int(item.get("chapter") or 0) == int(chapter):
-                state_rows[name] = item.get("state") or {}
-                break
-    prompt = get_prompt("character_memory_bootstrap").render(
-        chapter=str(chapter),
-        chapter_text=text,
-        chapter_card=_strip_withheld(card),
-        characters=_public_characters_block(chars),
-        state=json.dumps(state_rows, ensure_ascii=False, indent=2),
-        forbidden=_withheld_text(card),
-    )
-    chat_fn = chat_fn or llm_service._chat
-    r = chat_fn("writer", [{"role": "user", "content": prompt}],
-                max_tokens=3000, timeout=360, model=model)
-    if not r.get("ok"):
-        raise SceneSimError(f"角色记忆提取失败：{r.get('error') or '未知错误'}")
-    raw = llm_service.parse_json_loose(llm_service.strip_code_fence(r.get("text") or ""))
-    body = raw.get("characters") if isinstance(raw, dict) else None
-    if not isinstance(body, dict):
-        raise SceneSimError("角色记忆提取结果缺 characters 对象")
-    paths: list[str] = []
-    for name in chars:
-        row = body.get(name) if isinstance(body.get(name), dict) else {}
-        entry = {
-            "chapter": int(chapter),
-            "title": f"第{int(chapter)}章",
-            "scenes": [f"第{int(chapter)}章正文"],
-            "knows": _as_list(row.get("knows"), 8),
-            "saw": _as_list(row.get("saw"), 8),
-            "heard": _as_list(row.get("heard"), 8),
-            "told_by": _as_list(row.get("told_by"), 8),
-            # bootstrap 不造“我说过/我答应过”；这两类只从正文场景事件回写。
-            "said": [],
-            "promised": [],
-            # bootstrap 不从作者档案/章纲造秘密；秘密只能由私密事件/private_notes 写回。
-            "secret": [],
-            "unresolved": _as_list(row.get("unresolved"), 5),
-        }
-        paths.append(_save_memory_chapter(
-            root, name, chapter, entry,
-            source=f"chapters/第{int(chapter):02d}章.md",
-        ))
-    return {"ok": True, "characters": len(chars), "paths": paths}
+def _voice_samples(c: dict[str, Any]) -> list[str]:
+    """角色口气样本（正面示范句）；老卡没有该字段时返回空数组，向后兼容。"""
+    raw = c.get("voice_samples")
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [str(x).strip() for x in raw if str(x).strip()]
 
 
 def _char_card(c: dict[str, Any]) -> dict[str, Any]:
@@ -583,6 +89,7 @@ def _char_card(c: dict[str, Any]) -> dict[str, Any]:
         "role": _text(c.get("role")),
         "description": _text(c.get("description")),
         "voice": _text(c.get("voice")),
+        "voice_samples": _voice_samples(c),
         "syntax_ban": _text(c.get("syntax_ban")),
         "want_deep": _text(c.get("want_deep")),
         "believes_wrong": _text(c.get("believes_wrong")),
@@ -598,6 +105,7 @@ def _public_card(c: dict[str, Any]) -> dict[str, Any]:
         "role": _text(c.get("role")),
         "description": _text(c.get("description")),
         "voice": _text(c.get("voice")),
+        "voice_samples": _voice_samples(c),
         "syntax_ban": _text(c.get("syntax_ban")),
     }
 
@@ -623,13 +131,9 @@ def _shorten_secret(item: str) -> str:
         ("吞差价", "吞抚恤差价"),
         ("分账", "分账细节"),
         ("病故栏", "病故栏"),
-        ("人废", "满十道人废"),
         ("经手人", "认经手人"),
         ("书写机制", "书写机制"),
-        ("也能看见朱字", "也能看见朱字"),
         ("历年死账", "历年死账"),
-        ("来处", "朱字来处"),
-        ("全挂周砚", "全挂周砚名下"),
     ]
     for probe, term in keys:
         if probe in s:
@@ -726,7 +230,9 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
 
 
 def _hanzi_count(text: str) -> int:
-    return len(re.findall(r"[\u4e00-\u9fff]", text or ""))
+    from server.prompting.style_library import hanzi_count
+
+    return hanzi_count(text)
 
 
 def _dialogue_hanzi(text: str) -> int:
@@ -737,6 +243,17 @@ def _dialogue_hanzi(text: str) -> int:
     return total
 
 
+def _ensure_dialogue_floor(text: str, scenes: list[SceneState], floor: int = 900) -> tuple[str, int]:
+    """阶段Q：对白不足只返回告警差额，不插句、不改正文。
+
+    旧版（2026-12-10）会代码级往正文插「“原话”某某低声接了一句。」凑对白；
+    阶段Q（方案3）把量化契约撤出写手后，这类硬插句同样属于“代码替写手补活”，
+    降级为差额告警（结果字段 dialogue_shortfall），由 gate/人读决定是否返修。
+    """
+    cur = _dialogue_hanzi(text)
+    return text, max(0, floor - cur)
+
+
 def _compress_if_over(
     text: str,
     chapter: int,
@@ -744,36 +261,43 @@ def _compress_if_over(
     chat_fn: ChatFn,
     cancel_check: Callable[[], bool] | None,
 ) -> str:
-    """超过 2800 汉字时做一次压缩；只接受落在 2200–2800 的结果。"""
-    if _hanzi_count(text) <= 2800:
-        return text
-    try:
-        prompt = get_prompt("scene_compress").render(
-            text=text,
-            chapter_number=str(chapter),
-        )
-        r = chat_fn(
-            "writer", [{"role": "user", "content": prompt}],
-            max_tokens=16000, timeout=360, model=model,
-            cancel_check=cancel_check,
-        )
-        if r.get("cancelled"):
-            raise SceneSimCancelled("用户取消（压缩正文）")
-        if r.get("ok"):
+    """阶段Q（方案3）：只做硬上限裁剪，不偏置“先删叙述/保对白”。
+
+    超过 hi 时最多 3 轮压缩；只要模型给出更短的非空文本就接受并继续压到 hi 内；
+    对白占比不再作为硬守卫（压字数由写手/编辑按信息密度决定，gate 只报结果）。
+    """
+    floor, hi = 2200, 2800
+    cur = text
+    for _ in range(3):
+        if _hanzi_count(cur) <= hi:
+            return cur
+        try:
+            prompt = get_prompt("scene_compress").render(
+                text=cur,
+                chapter_number=str(chapter),
+            )
+            r = chat_fn(
+                "writer", [{"role": "user", "content": prompt}],
+                max_tokens=16000, timeout=360, model=model,
+                cancel_check=cancel_check,
+            )
+            if r.get("cancelled"):
+                raise SceneSimCancelled("用户取消（压缩正文）")
+            if not r.get("ok"):
+                break
             out = llm_service.strip_code_fence((r.get("text") or "").strip())
             n = _hanzi_count(out)
-            before_dialogue = _dialogue_hanzi(text)
-            after_dialogue = _dialogue_hanzi(out)
-            # 压缩只能砍旁白，不能拿对白换字数；对白掉超过 8% 或跌破 900 就拒收。
-            dialogue_ok = after_dialogue >= max(900, int(before_dialogue * 0.92))
-            if out and 2200 <= n <= 2800 and dialogue_ok:
-                return out
-    except SceneSimCancelled:
-        raise
-    except Exception:
-        # 压缩失败不阻断主链路；原稿交回质检，由机检报超字。
-        pass
-    return text
+            if not out or n >= _hanzi_count(cur):
+                break                      # 越压越长/空输出：停止，别把稿子弄坏
+            cur = out
+            if floor <= n <= hi:
+                return cur
+        except SceneSimCancelled:
+            raise
+        except Exception:
+            # 压缩失败不阻断主链路；原稿交回质检，由机检报超字。
+            break
+    return cur
 
 
 def _plan_prompt(
@@ -959,13 +483,33 @@ def _voice_flags(card: dict[str, Any]) -> dict[str, Any]:
 
 
 def _voice_guide(card: dict[str, Any]) -> str:
-    """给回合一个自然说话区间；不再按句长区间下“每句配额”。"""
+    """给回合一个自然说话区间；不再按句长区间下“每句配额”。
+
+    阶段O：把角色卡里的态度样本附在声纹提示里，让角色 agent 听得见“脾气钩子”，
+    而不是只拿到句长/口头禅这类冷规则（只学脾气，不照抄台词）。
+    阶段T（2026-12-20）：优先附角色卡的「生计口气」（这人靠什么吃饭、话从哪长），
+    让角色 agent 照生计写话，而不只是挑一句“带态度”的贴片。
+    """
     voice = _text(card.get("voice"))
+    samples = _voice_samples(card)
+    m_live = re.search(r"生计口气\s*[「『\"“]([^」』\"”]+)[」』\"”]", voice)
+    live_tail = (
+        f"；生计口气（只学这话从什么生计里长出来，不照抄原句）：「{m_live.group(1).strip()}」"
+        if m_live else ""
+    )
+    attitude = ""
+    for line in samples:
+        if re.search(r"[？?！!…]|——|难道|偏偏|怎么|凭什么|罢了|哼", line):
+            attitude = line.strip()
+            break
+    if not attitude and samples:
+        attitude = samples[0].strip()
+    tail = f"{live_tail}；态度样本（只学这股脾气/反应方式，不照抄原句）：「{attitude}」" if attitude else live_tail
     m = re.search(r"句长中位\s*(\d+)\s*[–\-~至]\s*(\d+)\s*字", voice)
     if m:
         lo, hi = m.group(1), m.group(2)
-        return f"2–3 句，合计 30–60 字；至少两句完整话，长短句混用，不要只丢一句电报。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字；数字多时拆成 2–3 个短句，一句一个数。"
-    return "2–3 句，合计 30–60 字；至少两句完整话，长短句混用，像人说话，不要只丢一句电报。"
+        return f"2–3 句，合计 30–60 字；至少两句完整话，长短句混用，不要只丢一句电报。你的声纹中位是 {lo}–{hi} 字，但这是事后统计，不是每句都要卡的数字；数字多时拆成 2–3 个短句，一句一个数{tail}。"
+    return f"2–3 句，合计 30–60 字；至少两句完整话，长短句混用，像人说话，不要只丢一句电报{tail}。"
 
 
 def validate_turn_voice(
@@ -993,7 +537,7 @@ def validate_turn_voice(
     cap = flags.get("max_len")
     if cap:
         # 声纹上限是“中位倾向”，不是每句配额；单回合只拦真正的失控长句。
-        # 27 字的整句在周砚 4-9 卡上也可能是自然口语，交给章级中位检查，
+        # 27 字的整句在某些角色的声纹卡上也可能是自然口语，交给章级中位检查，
         # 这里只兜底超过 3 倍上限 + 10 字的异常句。
         hard_cap = max(32, int(cap) * 3 + 10)
         for sentence in [x.strip() for x in re.split(r"[。！？；\n]+", line) if x.strip()]:
@@ -1285,6 +829,220 @@ def _pick(ctx: dict[str, Any], key: str) -> str:
     return "（无）"
 
 
+def _scene_block(scene: dict[str, Any]) -> str:
+    """本场场景的结构化文本（不带上层 public_facts / must_not_say / numbers，
+    避免把非 POV 可读信息混进叙述规划 prompt）。"""
+    def _join(v: Any) -> str:
+        if isinstance(v, list):
+            return "、".join(str(x) for x in v if str(x).strip())
+        return str(v or "").strip()
+
+    lines = [
+        f"标题：{_text(scene.get('title')) or '（未命名）'}",
+        f"地点：{_text(scene.get('location')) or '（未写）'}",
+        f"时间：{_text(scene.get('time')) or '（未写）'}",
+        f"在场：{_join(scene.get('present')) or '（未写）'}",
+        f"本场目标：{_text(scene.get('goal')) or '（未写）'}",
+    ]
+    for key, label in (
+        ("conflict", "本场冲突"),
+        ("turn", "本场转折"),
+        ("result", "本场落点"),
+        ("props", "道具"),
+        ("must_hit", "必须发生"),
+    ):
+        val = _join(scene.get(key))
+        if val:
+            lines.append(f"{label}：{val}")
+    return "\n".join(lines)
+
+
+def _narration_events_block(events: Any) -> str:
+    """本场 events → 叙述规划可读文本；只给非对白参考的事实边界。"""
+    if isinstance(events, str):
+        return events.strip() or "（本场无事件）"
+    if not isinstance(events, list):
+        return "（本场无事件）"
+    out: list[str] = []
+    for i, e in enumerate(events, 1):
+        if not isinstance(e, dict):
+            continue
+        if e.get("kind") == "silence":
+            out.append(f"{i}. {e.get('actor') or '某人'}：沉默，没接话")
+            continue
+        bits = [f"{e.get('actor') or '某人'}：动作「{e.get('action') or ''}」"]
+        if e.get("line"):
+            bits.append(f"台词「{e.get('line')}」")
+        if e.get("target"):
+            bits.append(f"对「{e.get('target')}」")
+        if e.get("intent"):
+            bits.append(f"目的「{e.get('intent')}」")
+        if e.get("subtext"):
+            bits.append(f"潜台词「{e.get('subtext')}」")
+        if e.get("emotion"):
+            bits.append(f"情绪「{e.get('emotion')}」")
+        out.append(f"{i}. " + "；".join(bits))
+    return "\n".join(out) or "（本场无事件）"
+
+
+def _parse_narration_beats(raw: Any) -> list[dict[str, Any]] | None:
+    """解析叙述规划器输出；只接受 JSON 数组（或 {"beats":[...]}），否则 None 触发降级。"""
+    if isinstance(raw, list):
+        obj: Any = raw
+    elif isinstance(raw, str):
+        txt = llm_service.strip_code_fence(raw.strip())
+        if not txt:
+            return None
+        try:
+            obj = json.loads(txt)
+        except (json.JSONDecodeError, TypeError):
+            m = re.search(r"\[[\s\S]*\]", txt)
+            if not m:
+                return None
+            try:
+                obj = json.loads(m.group(0))
+            except (json.JSONDecodeError, TypeError):
+                return None
+    elif isinstance(raw, dict):
+        obj = raw
+    else:
+        return None
+    if isinstance(obj, dict):
+        obj = obj.get("beats") if isinstance(obj.get("beats"), list) else None
+    if not isinstance(obj, list):
+        return None
+    allowed = {"observation", "reasoning", "cost", "transition", "voice", "idle"}
+    beats: list[dict[str, Any]] = []
+    for item in obj:
+        if not isinstance(item, dict):
+            continue
+        typ = str(item.get("type") or "").strip().lower()
+        text = str(item.get("text") or "").strip()
+        if typ not in allowed or not text:
+            continue
+        beat: dict[str, Any] = {"type": typ, "text": text}
+        if typ == "reasoning":
+            beat["flip"] = bool(item.get("flip"))
+        elif item.get("flip") is not None:
+            beat["flip"] = bool(item.get("flip"))
+        if item.get("cost_to") is not None:
+            beat["cost_to"] = str(item.get("cost_to") or "").strip()
+        anchors = item.get("anchors")
+        if isinstance(anchors, list):
+            clean_anchors = [str(a).strip() for a in anchors if str(a).strip()][:3]
+            if clean_anchors:
+                beat["anchors"] = clean_anchors
+        beats.append(beat)
+    return beats
+
+
+def _plan_narration(
+    scene: dict[str, Any],
+    events: Any,
+    ctx: dict[str, Any],
+    pov: str = "",
+    memory_text: str = "",
+    must_not_say: list[str] | None = None,
+    model: str = "",
+    chat_fn: ChatFn | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+    warnings: list[str] | None = None,
+    scene_index: int = 1,
+) -> list[dict[str, Any]]:
+    """叙述规划 pass：为单场生成结构化非对白 beats。
+
+    解析失败/模型失败降级返回 []（不阻断主流程），并在 warnings 记一条。
+    """
+    def _warn(msg: str) -> None:
+        if warnings is not None:
+            warnings.append(msg)
+
+    chat_fn = chat_fn or llm_service._chat
+    mn = list(must_not_say) if must_not_say is not None else list(scene.get("must_not_say") or [])
+    try:
+        prompt = get_prompt("scene_narration").render(
+            scene=_scene_block(scene),
+            events=_narration_events_block(events),
+            chapter_card=_pick(ctx, "章纲卡"),
+            pov=pov or "（未指定）",
+            memory=memory_text or "（无）",
+            style_paradigm=_pick(ctx, "风格范式"),
+            must_not_say="；".join(str(x) for x in mn if str(x).strip()) or "（无）",
+        )
+        r = chat_fn(
+            "writer", [{"role": "user", "content": prompt}],
+            max_tokens=4000, timeout=180, model=model,
+            cancel_check=cancel_check,
+        )
+        if r.get("cancelled"):
+            raise SceneSimCancelled("用户取消（叙述规划）")
+        if not r.get("ok"):
+            _warn(f"场景{scene_index} 叙述规划失败，降级空 beats：{r.get('error') or '未知错误'}")
+            return []
+        parsed = _parse_narration_beats(r.get("text") or "")
+        if parsed is None:
+            _warn(f"场景{scene_index} 叙述规划输出不是合法 JSON 数组，降级空 beats")
+            return []
+        return parsed
+    except SceneSimCancelled:
+        raise
+    except Exception as e:  # noqa: BLE001
+        _warn(f"场景{scene_index} 叙述规划异常，降级空 beats：{type(e).__name__}: {e}")
+        return []
+
+
+def _narration_text(narration: list[dict[str, Any]] | None) -> str:
+    """把 narration_scenes / beats 渲染成 composer prompt 里的可读骨架。"""
+    if not narration:
+        return "（本章无叙述规划；按事件日志与第九节非对白规则自由写，仍须遵守观察→推理→代价。）"
+    out: list[str] = []
+    scenes = narration
+    if all(isinstance(x, dict) and isinstance(x.get("beats"), list) for x in narration):
+        for si, s in enumerate(scenes, 1):
+            title = _text(s.get("title")) or f"场景{si}"
+            out.append(f"【场景{si}｜{title}】")
+            beats = s.get("beats") or []
+            if not beats:
+                out.append("- （本场无结构化 beats；按第九节非对白规则自由写）")
+                continue
+            for b in beats:
+                if not isinstance(b, dict):
+                    continue
+                typ = str(b.get("type") or "").strip().lower() or "observation"
+                line = f"- [{typ}] {str(b.get('text') or '').strip()}"
+                if typ == "reasoning" and b.get("flip"):
+                    line += "（flip=true：先错误安慰→再一想推翻，不许删翻层）"
+                if typ == "voice":
+                    line += "（voice：主角活气/态度，必须落进正文，不许洗成客观陈述）"
+                if typ == "idle":
+                    line += "（idle：闲笔/旁人一句人味/环境小意外，不推进事件；可挑一两处落进正文）"
+                if b.get("cost_to"):
+                    line += f"（cost_to={b.get('cost_to')}）"
+                anchors = b.get("anchors")
+                if isinstance(anchors, list) and anchors:
+                    line += f"（anchors: {'、'.join(str(a) for a in anchors)}）"
+                out.append(line)
+    else:
+        for b in narration:
+            if not isinstance(b, dict):
+                continue
+            typ = str(b.get("type") or "").strip().lower() or "observation"
+            line = f"- [{typ}] {str(b.get('text') or '').strip()}"
+            if typ == "reasoning" and b.get("flip"):
+                line += "（flip=true：先错误安慰→再一想推翻，不许删翻层）"
+            if typ == "voice":
+                line += "（voice：主角活气/态度，必须落进正文，不许洗成客观陈述）"
+            if typ == "idle":
+                line += "（idle：闲笔/旁人一句人味/环境小意外，不推进事件；可挑一两处落进正文）"
+            if b.get("cost_to"):
+                line += f"（cost_to={b.get('cost_to')}）"
+            anchors = b.get("anchors")
+            if isinstance(anchors, list) and anchors:
+                line += f"（anchors: {'、'.join(str(a) for a in anchors)}）"
+            out.append(line)
+    return "\n".join(out) or "（本章无叙述规划；按事件日志与第九节非对白规则自由写。）"
+
+
 def compose_chapter(
     plan: dict[str, Any],
     scenes: list[SceneState],
@@ -1295,6 +1053,7 @@ def compose_chapter(
     chat_fn: ChatFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
     numbers: dict[str, Any] | None = None,
+    narration: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """叙述者把事件日志渲染成正文；不是把四段 agent 文本拼起来。"""
     chat_fn = chat_fn or llm_service._chat
@@ -1308,13 +1067,14 @@ def compose_chapter(
         style=_pick(ctx, "文风"),
         style_paradigm=_pick(ctx, "风格范式"),
         hard_rules=hard_rules,
-        pov=plan.get("pov") or "周砚",
+        pov=plan.get("pov") or "（按章纲卡 POV）",
         must_not_say="；".join(plan.get("must_not_say") or []) or "（无）",
         public_facts="；".join(plan.get("public_facts") or []) or "（无）",
         clock=_pick(ctx, "时间线"),
         numbers=_numbers_text(numbers or {}),
         chapter_number=str(chapter),
         instruction=instruction or "（无额外要求）",
+        narration_beats=_narration_text(narration),
     )
     r = chat_fn(
         "writer", [{"role": "user", "content": prompt}],
@@ -1329,9 +1089,15 @@ def compose_chapter(
     if not text:
         raise SceneSimError("合成正文返回空文本")
     text = _compress_if_over(text, chapter, model, chat_fn, cancel_check)
+    # 阶段Q：只算对白告警差额，不往正文插句（旧版代码级保底已撤）
+    text, shortfall = _ensure_dialogue_floor(text, scenes)
     return {
         "ok": True,
         "text": text,
+        "dialogue_shortfall": shortfall,
+        "dialogue_floor_warning": (
+            f"对白汉字不足 900（差 {shortfall} 个），仅供返修参考，未自动补句" if shortfall > 0 else ""
+        ),
         "model": r.get("model"),
         "tier": r.get("tier_used"),
         "prompt_tokens": r.get("prompt_tokens"),
@@ -1344,17 +1110,6 @@ def compose_chapter(
 # ---------------------------------------------------------------------------
 
 
-def _json_text(obj: Any) -> str:
-    return json.dumps(obj, ensure_ascii=False, indent=2)
-
-
-def _write_json_verified(path: Path, obj: Any) -> None:
-    """T3：写盘后读回，不一致直接报错。"""
-    text = _json_text(obj)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
-    if path.read_text(encoding="utf-8") != text:
-        raise SceneSimError(f"写入后读回不一致：{path}")
 
 
 def _progress(hooks: Any, pct: int, note: str) -> None:
@@ -1381,6 +1136,10 @@ def _card_signature(root: Path, chapter: int) -> str:
     for rel in (
         f"outlines/02_章纲卡/第{int(chapter):02d}章.md",
         f"outlines/02_章纲卡/第{int(chapter):02d}章.beats.json",
+        # 2026-12-11 动态大纲（官方三级大纲页 L160-162）：
+        # 上游卷纲/卷弧一改，下游 scene plan 必须作废重拆。
+        "outlines/01_大纲与规划/卷纲_第1卷.md",
+        "outlines/01_大纲与规划/卷弧_第1卷.md",
     ):
         p = root / rel
         parts.append(p.read_text(encoding="utf-8") if p.is_file() else "")
@@ -1413,6 +1172,7 @@ def run_scene_sim(
         plan_path = safe_join(root, _scene_rel(chapter, "plan"))
         events_path = safe_join(root, _scene_rel(chapter, "events"))
         memory_path = safe_join(root, _scene_rel(chapter, "memory"))
+        narration_path = safe_join(root, _scene_rel(chapter, "narration"))
 
         source = "provided"
         card_sig = _card_signature(root, chapter)
@@ -1436,6 +1196,19 @@ def run_scene_sim(
             )
             source = "llm" if source != "stale_card" else "llm_stale_card"
         plan = _normalize_plan(plan, chars, chapter)
+        # 阶段V（V3）：场景计划在场人闭集 —— conflict/turn/result/must_hit 出现「住户/邻居/那人/有人」
+        # 这类称谓式他人 → P2 告警（不阻断），随 scene_sim 结果回传，gate 也会再查一遍。
+        plan_presence_issues: list[dict[str, Any]] = []
+        try:
+            from server.services import narrative_quality_service as _nq
+            plan_presence_issues = (_nq.run_plan_presence_check(plan, list(chars), chapter)
+                                    .get("result") or [])
+            if plan_presence_issues:
+                _progress(hooks, 33, "拆场告警（在场人闭集）：" + "；".join(
+                    f"[{i.get('level')}] {i.get('kind')}：{str(i.get('detail'))[:40]}"
+                    for i in plan_presence_issues[:3]))
+        except Exception:  # noqa: BLE001  告警失败不阻断拆场
+            plan_presence_issues = []
         # 全局扣留项必须下发到每一场；否则角色 agent 只看到本场空数组，
         # 会在对白里把“抚恤/病故/赵包头”这类后文信息提前说破。
         global_must = list(plan.get("must_not_say") or [])
@@ -1443,9 +1216,33 @@ def run_scene_sim(
             merged = list(dict.fromkeys(global_must + list(scene.get("must_not_say") or [])))
             scene["must_not_say"] = merged
             scene["numbers"] = numbers
-            scene["relations"] = relations_text(
-                relations_for_scene(world_relations, scene, chars), limit=6,
-            )
+            # 2026-12-11 升级：一跳局部关系 + 2 跳邻域（MiroFish GraphRAG 层的本地替代）。
+            # 一跳保住原有口径；多跳只补"在场人通过一层中间人连到谁"，带 hop/path 可回溯。
+            # must_not_say 仍逐场下发——多跳关系只是压力，不是可说破的事实。
+            try:
+                from server.services.relation_graph import (
+                    relation_neighborhood, neighborhood_text,
+                )
+                present = [str(n) for n in (scene.get("present") or []) if str(n)]
+                nb = relation_neighborhood(
+                    world_relations, present,
+                    hay=" ".join(str(scene.get(k) or "")
+                                 for k in ("title", "location", "goal", "conflict")),
+                    max_hops=2, max_edges=12,
+                )
+                far = [e for e in (nb.get("edges") or []) if int(e.get("hops") or 0) >= 2]
+                local_txt = relations_text(
+                    relations_for_scene(world_relations, scene, chars), limit=6,
+                )
+                if far:
+                    scene["relations"] = (local_txt + "\n**间接压力（2跳，仅供判断，不许说破）**\n"
+                                          + neighborhood_text({"edges": far}, limit=4))
+                else:
+                    scene["relations"] = local_txt
+            except Exception:  # noqa: BLE001  多跳失败退回一跳，不阻断
+                scene["relations"] = relations_text(
+                    relations_for_scene(world_relations, scene, chars), limit=6,
+                )
         if save:
             _write_json_verified(plan_path, {**plan, "source": source,
                                               "card_sig": card_sig,
@@ -1453,6 +1250,9 @@ def run_scene_sim(
 
         run_memory = ChapterRunMemory(chapter=chapter, pov=plan["pov"])
         states: list[SceneState] = []
+        narration_warnings: list[str] = []
+        narration_scenes: list[dict[str, Any]] = []
+        narration_beats: list[dict[str, Any]] = []
         total = len(plan["scenes"])
         for si, scene in enumerate(plan["scenes"], 1):
             if cancel_check is not None and cancel_check():
@@ -1470,6 +1270,32 @@ def run_scene_sim(
             )
             run_memory.add_scene(scene, st.events)
             states.append(st)
+            # 2026-12-19 阶段12：非对白叙述规划 pass（与对话 events 层对称）。
+            # 解析失败/模型失败降级空 beats，不阻断主流程；save=False 时不落盘。
+            _progress(hooks, 80, f"场景 {si}/{total}：叙述规划…")
+            try:
+                nb = _plan_narration(
+                    scene, st.events, ctx,
+                    pov=plan["pov"],
+                    memory_text=_combined_memory_text(
+                        memories.get(plan["pov"]), run_memory, plan["pov"],
+                    ),
+                    must_not_say=list(scene.get("must_not_say") or plan.get("must_not_say") or []),
+                    model=model, chat_fn=chat_fn, cancel_check=cancel_check,
+                    warnings=narration_warnings, scene_index=si,
+                )
+            except SceneSimCancelled:
+                raise
+            except Exception as e:  # noqa: BLE001
+                narration_warnings.append(f"场景{si} 叙述规划异常，降级空 beats：{type(e).__name__}: {e}")
+                nb = []
+            narration_scenes.append({
+                "scene_index": si,
+                "title": _text(scene.get("title")) or f"场景{si}",
+                "location": _text(scene.get("location")),
+                "beats": nb,
+            })
+            narration_beats.extend(nb)
 
         memory_doc = run_memory.as_doc()
         if save:
@@ -1498,10 +1324,66 @@ def run_scene_sim(
         if save:
             _write_json_verified(events_path, events_doc)
 
+        narration_doc = {
+            "chapter": int(chapter),
+            "pov": plan["pov"],
+            "plan_path": _scene_rel(chapter, "plan").replace("\\", "/"),
+            "events_path": _scene_rel(chapter, "events").replace("\\", "/"),
+            "scene_count": len(narration_scenes),
+            "beat_count": len(narration_beats),
+            "warnings": narration_warnings,
+            "created_at": datetime.now().isoformat(),
+            "scenes": narration_scenes,
+        }
+        if save:
+            _write_json_verified(narration_path, narration_doc)
+
+        # 2026-12-11：新实体回写（对标官方知识图谱「补进设定」）。
+        # 只写 canon/待确认实体.json，不自动建正式卡；人审后才提升。
+        # 章节档案回写（官方故事档案页）：本章发生了什么 + 角色当前状态（写到上一章为止）
+        try:
+            from server.services.chapter_archive import save_chapter_archive
+            arch = save_chapter_archive(root, int(chapter))
+            if arch.get("ok"):
+                _progress(hooks, 97,
+                    f"本章档案已落：{arch.get('beats')} 场 / {arch.get('characters')} 角色状态")
+        except Exception as e:  # noqa: BLE001
+            arch = {"ok": False, "error": str(e)[:120]}
+
+        # 2026-12-11：数值总账 / 时间线随章回写（官方故事档案页 L87-88）。
+        # 只记正文有依据的变化；推不出的进 pending 不凑结余；同章重跑幂等；失败不影响主流程。
+        try:
+            from server.services.chapter_archive import sync_ledger, sync_timeline
+            lg = sync_ledger(root, int(chapter))
+            tl = sync_timeline(root, int(chapter))
+            notes = []
+            if lg.get("ok"):
+                notes.append(f"总账 +{lg.get('moves', 0)} 笔 / 待确认 {lg.get('pending', 0)}")
+            else:
+                notes.append(f"总账未回写（{str(lg.get('error'))[:40]}）")
+            if tl.get("ok"):
+                notes.append(f"时间线「{tl.get('mark') or '未写'}」{tl.get('evidence', '')}")
+            else:
+                notes.append(f"时间线未回写（{str(tl.get('error'))[:40]}）")
+            _progress(hooks, 97, "档案回写：" + "；".join(notes))
+        except Exception as e:  # noqa: BLE001
+            lg = {"ok": False, "error": str(e)[:120]}
+            tl = {"ok": False, "error": str(e)[:120]}
+
+        try:
+            from server.services.entity_promotion import promote_to_pending
+            promo = promote_to_pending(root, int(chapter))
+            if promo.get("ok"):
+                _progress(hooks, 97,
+                    f"新实体待确认 {promo.get('added', 0)} 条（角色/地点/物品，均需人审）")
+        except Exception as e:  # noqa: BLE001
+            promo = {"ok": False, "error": str(e)[:120]}
+
         _progress(hooks, 82, "合成正文（叙述者）…")
         comp = compose_chapter(
             plan, states, ctx, chapter, instruction=instruction, model=model,
             chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
+            narration=narration_scenes,
         )
         _progress(hooks, 92, "场景模拟完成，准备质检")
 
@@ -1518,6 +1400,7 @@ def run_scene_sim(
                 "must_not_say_hits": events_doc["must_not_say_hits"],
                 "must_not_say_rewrites": events_doc["must_not_say_rewrites"],
                 "pov": plan["pov"],
+                "plan_presence_issues": plan_presence_issues,
             },
             "plan": plan,
             "scenes": [

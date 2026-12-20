@@ -32,19 +32,69 @@ binaries = collect_dynamic_libs("wasmtime") + collect_dynamic_libs("curl_cffi")
 # （playwright 已移除：豆包 DOM 通道按审查 C-P1 删除，driver 108MB 不再打包）
 _data_extra = collect_data_files("deepseek_pow")
 
+
+def _walk_data_files(src_root, dst_root, skip_dirs=("__pycache__",)):
+    """遍历目录构造 PyInstaller datas，跳过开发缓存 __pycache__ 与 .pyc/.pyo。"""
+    import os
+
+    skip = set(skip_dirs)
+    out = []
+    for cur, dirnames, filenames in os.walk(src_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip)
+        rel = os.path.relpath(cur, src_root)
+        dst = dst_root if rel == "." else dst_root + "/" + rel.replace("\\", "/")
+        for fn in sorted(filenames):
+            if fn.lower().endswith((".pyc", ".pyo")):
+                continue
+            out.append((os.path.join(cur, fn), dst))
+    return out
+
+
+def _engine_data_files():
+    """engine 运行数据过滤：排除开发缓存 __pycache__ 与用户审核数据 05_审核台。
+
+    保留顶层 .py 与 config/ gates/ roles/ templates/ 等运行必需内容。
+    """
+    import os
+
+    return _walk_data_files(
+        os.path.join(ROOT, "engine"), "engine", skip_dirs=("__pycache__", "05_审核台")
+    )
+
+
+def _router_subpkg_datas():
+    """routers 下与门面同名的子包（production/、assets/）作为数据带入。
+
+    PyInstaller 静态分析识别不了门面里动态挂的 __path__，会把这些子模块报 missing；
+    直接复制 .py 到 _MEIPASS/server/routers/<子包>/，frozen 运行时按门面 __path__ 导入。
+    """
+    import os
+
+    out = []
+    for pkg in ("production", "assets"):
+        src_root = os.path.join(BACKEND, "server", "routers", pkg)
+        if os.path.isdir(src_root):
+            out += _walk_data_files(src_root, f"server/routers/{pkg}")
+    return out
+
+
+def _webai2api_data_files():
+    """vendored webai2api 源码带入，但排除 __pycache__。"""
+    import os
+
+    return _walk_data_files(os.path.join(BACKEND, "webai2api"), "webai2api")
+
+
 # 内嵌前端构建产物 + 引擎配置（providers.json 等）
 datas = [
     (ROOT + r"\frontend\dist", "frontend/dist"),
     (ROOT + r"\engine\config", "engine/config"),
-    # engine 顶层 .py（api_client / web_ai_client / subscription_client 等）
-    # 必须作为数据带进去；settings.engine_path=MEIPASS/engine，import 从这里找
-    (ROOT + r"\engine", "engine"),
+    # engine 顶层 .py（api_client / subscription_client 等）与 config/gates/roles/templates
+    # 必须作为数据带进去；settings.engine_path=MEIPASS/engine，import 从这里找。
+    # 用 os.walk 过滤：不带 __pycache__ 与 05_审核台（用户审核数据/开发缓存不进发行包）。
     # prompt 注册制真源（registry.py 从 __file__/prompts 读，打包后必须带）
     (ROOT + r"\backend\server\prompting\prompts", "server/prompting/prompts"),
-    # webai2api 是 vendored 包（不在 site-packages），collect_submodules 抓不到，
-    # 直接把整个包目录作为数据带进去，运行时从 _MEIPASS 导入
-    (BACKEND + r"\webai2api", "webai2api"),
-] + _data_extra
+] + _router_subpkg_datas() + _engine_data_files() + _webai2api_data_files() + _data_extra
 
 a = Analysis(
     [ROOT + r"\_poc_exe\shell_v3.py"],

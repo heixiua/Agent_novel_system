@@ -145,6 +145,8 @@ def test_gate_service_run_all_emits_level_summary(monkeypatch):
     monkeypatch.setattr(gs, "run_word_range", lambda *a, **k: {
         "ok": True, "range": [1, 2], "drift": [], "drift_count": 0, "status": "checked"})
     monkeypatch.setattr(gs, "run_style_guard", lambda *a, **k: {"ok": True, "result": []})
+    monkeypatch.setattr(gs, "run_alive_check", lambda *a, **k: {
+        "ok": True, "result": [], "p0": 0, "p1": 0, "p2": 0, "metrics": {}})
 
     gates = gs.run_all("正文", "任务", Path("."), "测试书", baseline="基准")
     s = gates["level_summary"]

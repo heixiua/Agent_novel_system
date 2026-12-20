@@ -1,7 +1,9 @@
 """登录 / 注册 / 当前用户。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +22,50 @@ from server.auth import (
 )
 
 router = APIRouter()
+
+# 登录失败限速（P2-07）：进程内滑动窗口，不落盘/不改表/无新依赖。
+# 同一用户名 + 客户端 IP 在 60 秒内失败 5 次后，后续请求 429 直到最早一次滑出窗口；
+# 成功登录清零该键；字典设上限防内存无限增长。
+_LOGIN_MAX_FAILS = 5
+_LOGIN_FAIL_WINDOW_SEC = 60.0
+_LOGIN_MAX_TRACKED_KEYS = 1024
+_LOGIN_FAILS: dict[str, list[float]] = {}
+
+
+def reset_login_rate_limit() -> None:
+    """清空登录失败限速状态（测试夹具/运维排障用）。"""
+    _LOGIN_FAILS.clear()
+
+
+def _login_rate_key(username: str, request: Request | None) -> str:
+    host = request.client.host if (request is not None and request.client) else ""
+    return f"{(username or '').strip().lower()}|{host}"
+
+
+def _login_retry_after(key: str, now: float) -> int:
+    times = [t for t in _LOGIN_FAILS.get(key, []) if now - t < _LOGIN_FAIL_WINDOW_SEC]
+    if times:
+        _LOGIN_FAILS[key] = times
+    else:
+        _LOGIN_FAILS.pop(key, None)
+    if len(times) >= _LOGIN_MAX_FAILS:
+        return max(1, int(_LOGIN_FAIL_WINDOW_SEC - (now - times[0])) + 1)
+    return 0
+
+
+def _note_login_failure(key: str, now: float) -> None:
+    times = [t for t in _LOGIN_FAILS.get(key, []) if now - t < _LOGIN_FAIL_WINDOW_SEC]
+    times.append(now)
+    if key not in _LOGIN_FAILS and len(_LOGIN_FAILS) >= _LOGIN_MAX_TRACKED_KEYS:
+        for k in list(_LOGIN_FAILS):
+            fresh = [t for t in _LOGIN_FAILS[k] if now - t < _LOGIN_FAIL_WINDOW_SEC]
+            if fresh:
+                _LOGIN_FAILS[k] = fresh
+            else:
+                _LOGIN_FAILS.pop(k, None)
+        while len(_LOGIN_FAILS) >= _LOGIN_MAX_TRACKED_KEYS:
+            _LOGIN_FAILS.pop(next(iter(_LOGIN_FAILS)))
+    _LOGIN_FAILS[key] = times
 
 
 class LoginIn(BaseModel):
@@ -45,10 +91,25 @@ def _user_dict(u: User) -> dict:
 
 
 @router.post("/login", response_model=TokenOut)
-async def login(body: LoginIn, session: AsyncSession = Depends(get_session)) -> TokenOut:
+async def login(
+    body: LoginIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> TokenOut:
+    key = _login_rate_key(body.username, request)
+    now = time.monotonic()
+    wait = _login_retry_after(key, now)
+    if wait > 0:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"登录失败次数过多，请 {wait} 秒后再试",
+            headers={"Retry-After": str(wait)},
+        )
     user = (await session.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
     if user is None or not verify_password(body.password, user.password_hash):
+        _note_login_failure(key, time.monotonic())
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码不正确")
+    _LOGIN_FAILS.pop(key, None)
     return TokenOut(access_token=create_access_token(user.id, await get_pwd_ver(session, user.id)),
                     user=_user_dict(user))
 

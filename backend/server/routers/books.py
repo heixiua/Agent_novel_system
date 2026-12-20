@@ -79,8 +79,14 @@ class BookIn(BaseModel):
 
 
 class OneClickIn(BookIn):
-    """一键开书：书名/题材/风格/目标字数 + 一句话设定。"""
+    """一键开书：书名/题材/风格/目标字数 + 一句话设定 + 可选简介。"""
     premise: str = Field(default="", max_length=4000)
+    # 阶段J：可选简介（表单可手填或由「生成简介」候选点选）；作为 premise 补充，向后兼容
+    intro: str = Field(default="", max_length=4000)
+    # 阶段28 缺口④：默认按占位名自动采用核心卡 title；传 true 则任何书名都以核心卡 title 为准。
+    auto_name: bool = False
+    # 阶段E：流程停点（如 ["check"]）——一键开书跑到 check 步停住，等作者确认后继续。
+    pause_at: list[str] = Field(default_factory=list)
 
 
 class BookPatch(BaseModel):
@@ -212,13 +218,20 @@ async def create_book_one_click(
         target_words=body.target_words,
     )
 
+    premise = (body.premise or "").strip()
+    intro = (body.intro or "").strip()
+    if intro:
+        # 简介只作为一句话设定的补充材料，不改变开书节点链路
+        premise = f"{premise}\n\n【作品简介】\n{intro}" if premise else f"【作品简介】\n{intro}"
     r = await task_worker.submit_async(
         "book_bootstrap",
         book.id,
         {
             "user_id": user.id,
             "book_id": book.id,
-            "premise": body.premise,
+            "premise": premise,
+            "auto_name": bool(body.auto_name),
+            "pause_at": [str(x) for x in (body.pause_at or [])],
         },
         timeout_s=2700,
     )
@@ -568,6 +581,7 @@ async def _build_book_export(book_id: str, fmt: str, user: User, session: AsyncS
 
     from lib.path_safety import safe_join
     from lib.textfmt import titled_chapter_label
+    from server.prompting.style_library import hanzi_count
 
     parts: list[str] = []
     missing: list[int] = []
@@ -585,7 +599,7 @@ async def _build_book_export(book_id: str, fmt: str, user: User, session: AsyncS
             parts.append(f"\n## {label}\n\n{text}\n")
         else:
             parts.append(f"\n{label}\n\n{text}\n")
-        total += len(re.sub(r"\s+", "", text))
+        total += hanzi_count(text)
 
     body = "".join(parts)
     # 体积保护：整书正文塞进 JSON 会撑爆内存/超时（实测 500 章 1.7s/1.4MB 没问题，

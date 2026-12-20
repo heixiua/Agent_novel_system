@@ -109,6 +109,7 @@ def test_cancel_running_task_stops_before_draft(client, auth, book, monkeypatch)
 
     from server.routers import production as P
     from server.services import llm_service as L
+    from server.services import scene_sim_service as S
     from server.services import task_worker as W
 
     P._register_runners_once()
@@ -129,16 +130,17 @@ def test_cancel_running_task_stops_before_draft(client, auth, book, monkeypatch)
 
     monkeypatch.setattr(L, "generation_readiness", _ready)
 
-    def fake_generate(ctx, instruction="", model="", cancel_check=None):
+    def fake_generate(ctx, root, number, instruction="", model="", hooks=None, **kw):
         called["n"] += 1
         started.set()
         # 模拟：请求已经压到上游，取消不能收回，1 秒后才返回
         for _ in range(20):
             time.sleep(0.05)
         return {"ok": True, "text": "这段不该落盘", "model": "fake",
-                "tier": "fake", "degraded": False}
+                "tier": "fake", "degraded": False,
+                "scene_sim": {"scene_count": 1, "turn_count": 1, "pov": "沈砚"}}
 
-    monkeypatch.setattr(L, "generate_chapter", fake_generate)
+    monkeypatch.setattr(S, "run_scene_sim", fake_generate)
 
     r = W.submit("generate_chapter", bid,
                  {"user_id": uid, "chapter": 1, "book_id": bid,

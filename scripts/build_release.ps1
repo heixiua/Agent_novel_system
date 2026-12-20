@@ -81,29 +81,62 @@ if ($Setup) {
 if ($LASTEXITCODE -ne 0) { throw "brand gate dist failed" }
 
 if (-not $SkipSmoke) {
-    Step "smoke: isolated DATA_DIR"
-    $SmokeData = Join-Path $Root ("temp\" + $Version + "_smoke\data")
+    Step "smoke: isolated DATA_DIR + dedicated port"
+    $SmokeRoot = Join-Path $Root ("temp\" + $Version + "_smoke_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+    $SmokeData = Join-Path $SmokeRoot "data"
     New-Item -ItemType Directory -Path $SmokeData -Force | Out-Null
+
+    $SmokePort = $env:MOAN_SMOKE_PORT
+    if (-not $SmokePort) {
+        $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+        $l.Start()
+        $SmokePort = [string]$l.LocalEndpoint.Port
+        $l.Stop()
+    }
+
     $OldData = $env:DATA_DIR
     $OldPort = $env:MOAN_PORT
+    $OldHost = $env:MOAN_HOST
+    $OldSmoke = $env:MOAN_SMOKE
     $env:DATA_DIR = $SmokeData
-    $env:MOAN_PORT = "8796"
+    $env:MOAN_PORT = $SmokePort
+    $env:MOAN_HOST = "127.0.0.1"
+    $env:MOAN_SMOKE = "1"
     $p = Start-Process -FilePath $Exe -PassThru -WindowStyle Hidden
     try {
         $ok = $false
-        for ($i = 0; $i -lt 30; $i++) {
+        $h = $null
+        for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
+            if ($p.HasExited) { break }
             try {
-                $h = Invoke-RestMethod -Uri "http://127.0.0.1:8796/api/health" -TimeoutSec 3
+                $h = Invoke-RestMethod -Uri ("http://127.0.0.1:" + $SmokePort + "/api/health") -TimeoutSec 3
                 if ($h.ok) { $ok = $true; break }
             } catch { }
         }
-        if (-not $ok) { throw "smoke health check failed" }
+        if (-not $ok) {
+            $logFile = Join-Path $SmokeData "shell.log"
+            if (Test-Path -LiteralPath $logFile) { Get-Content -LiteralPath $logFile -Tail 40 | Write-Host }
+            throw "smoke health check failed (port=$SmokePort, data=$SmokeData)"
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $SmokeData "shell.log"))) {
+            throw "smoke did not use isolated DATA_DIR: $SmokeData"
+        }
         $h | ConvertTo-Json -Depth 4
     } finally {
-        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        if ($p -and -not $p.HasExited) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            try { $p.WaitForExit(5000) | Out-Null } catch { }
+        }
         $env:DATA_DIR = $OldData
         $env:MOAN_PORT = $OldPort
+        $env:MOAN_HOST = $OldHost
+        $env:MOAN_SMOKE = $OldSmoke
+        for ($k = 0; $k -lt 10 -and (Test-Path -LiteralPath $SmokeRoot); $k++) {
+            Remove-Item -LiteralPath $SmokeRoot -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $SmokeRoot) { Start-Sleep -Milliseconds 300 }
+        }
+        if (Test-Path -LiteralPath $SmokeRoot) { throw "smoke temp dir not cleaned: $SmokeRoot" }
     }
 }
 

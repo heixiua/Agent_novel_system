@@ -57,6 +57,18 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
+# 绞杀榕门面 re-export：这些文件里的 import 是给调用方转发的公共入口，
+# 即使本模块内未直接引用也不是死代码；F401 属误报，删除会破坏调用方。
+# 因此只对以下门面文件豁免 F401，不全局放弃该规则（其他文件仍可检出真未用 import）。
+# lint 门禁不进 pytest 默认流程（避免环境无 ruff 时 CI 变红）；发版前手工跑：
+#   cd backend; .\.venv\Scripts\ruff.exe check --select F841,E722 server/ lib/
+[tool.ruff.lint.per-file-ignores]
+"server/services/book_bootstrap_service.py" = ["F401"]
+"server/routers/production.py" = ["F401"]
+"server/services/scene_sim_service.py" = ["F401"]
+"server/services/llm_service.py" = ["F401"]
+"server/routers/assets.py" = ["F401"]
+
 # 架构分层强制（学到 Shotwise）：依赖只能单向，lib 不得反向依赖 server
 [tool.importlinter]
 root_packages = ["lib"]

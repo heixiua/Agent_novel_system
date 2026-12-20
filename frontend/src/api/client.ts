@@ -158,8 +158,8 @@ export const api = {
       method: "POST",
       body: { name, genre, style, target_words: targetWords },
     }),
-  /** 一键开书：建书 + 生成开书材料 + 写第 1 章（异步任务） */
-  oneClickBook: (name: string, genre = "", style = "", premise = "", targetWords = 0) =>
+  /** 一键开书：建书 + 生成开书材料 + 写第 1 章（异步任务）；intro 为可选简介补充 */
+  oneClickBook: (name: string, genre = "", style = "", premise = "", targetWords = 0, intro = "") =>
     request<{
       ok: boolean;
       book: import("./types").Book;
@@ -168,7 +168,44 @@ export const api = {
       note: string;
     }>("/books/one-click", {
       method: "POST",
-      body: { name, genre, style, premise, target_words: targetWords },
+      body: { name, genre, style, premise, intro, target_words: targetWords },
+    }),
+  /** 阶段J：建书辅助——生成书名候选（只返回候选，不写书稿/表单） */
+  assistTitle: (brief: string, genre = "", benchmark = "") =>
+    request<{
+      ok: boolean;
+      kind: "title";
+      candidates: string[];
+      text: string;
+      model: string;
+      note: string;
+    }>("/books/assist/title", {
+      method: "POST",
+      body: { brief, genre, benchmark },
+    }),
+  /** 阶段J：建书辅助——生成简介候选（只返回候选，不写书稿/表单） */
+  assistIntro: (brief: string, genre = "") =>
+    request<{
+      ok: boolean;
+      kind: "intro";
+      candidates: string[];
+      text: string;
+      model: string;
+      note: string;
+    }>("/books/assist/intro", {
+      method: "POST",
+      body: { brief, genre },
+    }),
+  /** 阶段M：命名器——本地典故库 12 个带出处候选，非角色/有偏好时 AI 扩 8~12 个（只返回候选） */
+  assistNames: (params: { kind?: string; genre?: string; preference?: string; gender?: string }) =>
+    request<import("./types").NameAssistResult>("/books/assist/names", {
+      method: "POST",
+      body: {
+        kind: params.kind || "角色",
+        genre: params.genre || "",
+        preference: params.preference || "",
+        gender: params.gender || "",
+      },
     }),
   getBook: (id: string) => request<{ ok: boolean; book: import("./types").Book }>(`/books/${id}`),
   patchBook: (id: string, patch: Partial<Pick<import("./types").Book, "name" | "genre" | "style" | "target_words" | "phase" | "flow">>) =>
@@ -291,6 +328,18 @@ export const api = {
   /** AI 检测历史：evidence/*第NN章*.json 全量（不是只取最新） */
   gateHistory: (bookId: string, n: number) =>
     request<import("./types").GateHistory>(`/books/${bookId}/chapters/${n}/gate-history`),
+  /** 去AI味检测：本地确定性（零 token）→ 评分分档 + 红线段落 + 检测历史 */
+  deaiDetect: (bookId: string, n: number, text?: string) =>
+    request<import("./types").DeaiReport>("/deai/detect", {
+      method: "POST",
+      body: text == null ? { book_id: bookId, chapter: n } : { book_id: bookId, chapter: n, text },
+    }),
+  /** 去AI味改写 + 自动复检：复用 AI text-task 出候选，再用同一个 detect 跑 before/after（不写正文） */
+  deaiRewrite: (bookId: string, n: number, text?: string) =>
+    request<import("./types").DeaiRewriteResult>("/deai/rewrite", {
+      method: "POST",
+      body: text == null ? { book_id: bookId, chapter: n } : { book_id: bookId, chapter: n, text },
+    }),
   listBackups: (bookId: string) =>
     request<{ ok: boolean; book: string; backups: { name: string; bytes: number; size_mb: number; mtime: string }[]; note: string }>(
       `/books/${bookId}/backups`,
@@ -478,13 +527,13 @@ export const api = {
     request<{ ok: boolean; saved: Record<string, string> }>("/settings", { method: "PATCH", body: { values } }),
 
   // 网页 AI 网关状态（webai2api，保留：/web-ai/gateway 查的是网关而非豆包 DOM 通道）
-  // 生成正文：默认单写手；sceneSim=true 时走角色 agent + 叙述者合成（慢，但非问答）
-  generateChapterAsync: (bookId: string, n: number, instruction = "", check = true, force = true, sceneSim = false) =>
+  // 生成正文：默认走角色 agent + 叙述者合成（MiroFish 路线）；sceneSim=false 才用单写手
+  generateChapterAsync: (bookId: string, n: number, instruction = "", check = true, force = true, sceneSim = true) =>
     request<{ ok: boolean; task_id: string; poll: string; note: string }>(
       `/books/${bookId}/chapters/${n}/generate-async`,
       { method: "POST", body: { instruction, check, model: "", force, scene_sim: sceneSim } },
     ),
-  generateNextChapterAsync: (bookId: string, instruction = "", repairRounds = 2, force = true, sceneSim = false) =>
+  generateNextChapterAsync: (bookId: string, instruction = "", repairRounds = 2, force = true, sceneSim = true) =>
     request<{ ok: boolean; task_id: string; chapter: number; poll: string; note: string }>(
       `/books/${bookId}/next-chapter/generate-async`,
       { method: "POST", body: { instruction, check: true, model: "", force, repair_rounds: repairRounds, scene_sim: sceneSim } },
@@ -498,6 +547,17 @@ export const api = {
     request<{ ok: boolean; task?: { status: string }; note?: string }>(`/tasks/${taskId}/retry`, {
       method: "POST",
     }),
+  // 阶段E：流程停点——暂停在 check 的任务点「继续」，从 check 接着跑（新任务入队）
+  continueTask: (taskId: string) =>
+    request<{
+      ok: boolean;
+      task?: { id: string; status: string };
+      continued_from?: string;
+      paused_at?: string;
+      queued?: boolean;
+      queue_error?: string | null;
+      note?: string;
+    }>(`/tasks/${taskId}/continue`, { method: "POST" }),
   exportBook: (bookId: string, fmt: "md" | "txt" = "md") =>
     request<{ ok: boolean; filename: string; text: string; chapters: number; words: number; missing_files: number[]; note: string }>(
       `/books/${bookId}/export?fmt=${fmt}`,
@@ -793,6 +853,15 @@ export const api = {
   // 生产（上下文装配 / 草稿）
   getContext: (bookId: string, n: number) =>
     request<import("./types").ContextAssembly>(`/books/${bookId}/chapters/${n}/context`),
+  getContextConfig: (bookId: string) =>
+    request<{ ok: boolean; book_id: string; config: import("./types").ContextConfig }>(
+      `/books/${bookId}/context-config`,
+    ),
+  saveContextConfig: (bookId: string, config: import("./types").ContextConfig) =>
+    request<{ ok: boolean; book_id: string; config: import("./types").ContextConfig }>(
+      `/books/${bookId}/context-config`,
+      { method: "PUT", body: { config } },
+    ),
   createDraft: (bookId: string, n: number, instruction: string, model = "") =>
     request<{ ok: boolean; draft: string; context_total_bytes: number; within_budget: boolean; missing: string[]; note: string }>(
       `/books/${bookId}/chapters/${n}/draft`,
@@ -879,7 +948,7 @@ export const api = {
     request<{ ok: boolean; title: string; materials: Record<string, unknown> }>(`/books/${bookId}/chat/sessions/${sid}`, {
       method: "PATCH", body: patch,
     }),
-  postChatMessage: (bookId: string, sid: string, content: string) =>
+  postChatMessage: (bookId: string, sid: string, content: string, opts?: { agent?: string; persona_id?: string }) =>
     request<{
       ok: boolean;
       user_message?: import("./types").ChatMessage;
@@ -887,6 +956,9 @@ export const api = {
       rejected_proposals: string[];
       model?: string;
       note?: string;
+      agent?: string;
+      persona?: { id: string; title: string; official: boolean } | null;
+      injection_log?: import("./types").PersonaInjectionLog;
       materials_used?: {
         items: import("./types").ChatMaterial[];
         budget: number;
@@ -894,7 +966,45 @@ export const api = {
         included_count: number;
         missing: string[];
       };
-    }>(`/books/${bookId}/chat/sessions/${sid}/messages`, { method: "POST", body: { content } }),
+    }>(`/books/${bookId}/chat/sessions/${sid}/messages`, {
+      method: "POST",
+      body: {
+        content,
+        agent: opts?.agent || "assistant",
+        persona_id: opts?.persona_id || "",
+      },
+    }),
+  // 阶段E：自定义 Persona（官方模板 + 自定义；官方不可改删，可复制）
+  listChatPersonas: (bookId: string) =>
+    request<{ ok: boolean; personas: import("./types").Persona[]; agents: Record<string, string> }>(
+      `/books/${bookId}/chat/personas`,
+    ),
+  createChatPersona: (
+    bookId: string,
+    payload: { title: string; prompt: string; agents: string[]; doc_ids: string[] },
+  ) =>
+    request<{ ok: boolean; persona: import("./types").Persona }>(`/books/${bookId}/chat/personas`, {
+      method: "POST",
+      body: payload,
+    }),
+  updateChatPersona: (
+    bookId: string,
+    pid: string,
+    payload: { title?: string; prompt?: string; agents?: string[]; doc_ids?: string[] },
+  ) =>
+    request<{ ok: boolean; persona: import("./types").Persona }>(
+      `/books/${bookId}/chat/personas/${pid}`,
+      { method: "PATCH", body: payload },
+    ),
+  deleteChatPersona: (bookId: string, pid: string) =>
+    request<{ ok: boolean; persona_id: string }>(`/books/${bookId}/chat/personas/${pid}`, {
+      method: "DELETE",
+    }),
+  duplicateChatPersona: (bookId: string, pid: string) =>
+    request<{ ok: boolean; persona: import("./types").Persona }>(
+      `/books/${bookId}/chat/personas/${pid}/duplicate`,
+      { method: "POST" },
+    ),
   confirmChatProposal: (bookId: string, mid: string) =>
     request<{ ok: boolean; written_to: string; backup: string; revert_id: string; remaining_proposals: number }>(
       `/books/${bookId}/chat/messages/${mid}/confirm`, { method: "POST" },

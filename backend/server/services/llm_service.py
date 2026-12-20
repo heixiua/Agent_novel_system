@@ -14,6 +14,22 @@ from pathlib import Path
 from typing import Any, Callable
 
 from lib.config import settings
+from server.services.llm.measure import (
+    detect_style_drift,
+    format_measure,
+    measure_style,
+    word_count,
+)
+from server.services.llm.json_repair import (
+    _clean_parsed_strings,
+    _repair_json_backslashes,
+    _repair_smart_quote_values,
+    _repair_unclosed_json_lines,
+    _repair_unquoted_string_values,
+    parse_json_loose,
+    strip_code_fence,
+)
+
 
 # engine 目录加入 import 路径（api_client 是现成实现，不重写）
 _engine = str(settings.engine_path)
@@ -670,178 +686,6 @@ async def resolve_temperature_for_role(user_id: str, role: str) -> float | None:
             return None
 
 
-def strip_code_fence(text: str) -> str:
-    """模型常把 JSON 包在 ```json 里，剥掉。"""
-    t = text.strip()
-    m = re.match(r"^```[a-zA-Z]*\s*\n(.*?)\n```\s*$", t, re.S)
-    return (m.group(1) if m else t).strip()
-
-
-def _repair_smart_quote_values(text: str) -> str:
-    """把模型把 JSON 字符串边界写成中文弯引号的常见畸形修回 ASCII。
-
-    只处理“键: “值””整行形态，值内部的弯引号保持原样（它们不是 JSON 边界）。
-    典型：`"quote": “我要搬鱼。”沈砚说，“筐太重了。”`
-    """
-    out: list[str] = []
-    pat = re.compile(r'^(\s*"(?:[^"\\]|\\.)*"\s*:\s*)“(.+)”(\s*[,}]?\s*)$')
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        m = pat.match(line)
-        if not m:
-            out.append(line)
-            continue
-        inner = m.group(2).replace('"', '\\"')
-        suffix = m.group(3)
-        if not suffix.strip():
-            # 原模型经常漏掉字符串后的逗号；只有下一行还是键时才补，避免尾逗号。
-            j = i + 1
-            while j < len(lines) and not lines[j].strip():
-                j += 1
-            if j < len(lines) and re.match(r'\s*"', lines[j]):
-                suffix = ","
-        out.append(f'{m.group(1)}"{inner}"{suffix}')
-    return "\n".join(out)
-
-
-def _repair_unquoted_string_values(text: str) -> str:
-    """修模型漏写字符串起始引号的行：`"role":功能性角色",`。
-
-    只处理“键: 非引号开头 + 行尾闭合引号”的非法行；合法 JSON 行以
-    引号开头，不会被误改。
-    """
-    out: list[str] = []
-    pat = re.compile(
-        r'^(\s*"(?:[^"\\]|\\.)*"\s*:\s*)'
-        r'([^\s"\[\]{},][^"\n]*?)"(\s*[,}]?\s*)$'
-    )
-    for line in text.splitlines():
-        m = pat.match(line)
-        if m:
-            out.append(f'{m.group(1)}"{m.group(2)}"{m.group(3)}')
-        else:
-            out.append(line)
-    return "\n".join(out)
-
-
-def _repair_unclosed_json_lines(text: str) -> str:
-    """模型经常在长句 why/fix 末尾漏掉 ASCII 引号/逗号；按行补齐。"""
-    lines = text.splitlines()
-    out: list[str] = []
-    key_re = re.compile(r'^\s*"(?:[^"\\]|\\.)*"\s*:')
-    for i, line in enumerate(lines):
-        if key_re.match(line) and line.count('"') % 2 == 1:
-            line += '"'
-        stripped = line.rstrip()
-        # 对象/数组的开头不是“缺逗号的值行”，不能补逗号（`"protagonist": {`）。
-        if key_re.match(line) and not stripped.endswith(("{", "[")):
-            if not stripped.endswith((",", "}")):
-                j = i + 1
-                while j < len(lines) and not lines[j].strip():
-                    j += 1
-                if j < len(lines) and re.match(r'\s*"(?:[^"\\]|\\.)*"\s*:', lines[j]):
-                    line = line.rstrip() + ","
-        out.append(line)
-    return "\n".join(out)
-
-
-def _clean_parsed_strings(obj: Any) -> Any:
-    """清掉 JSON 里被当成转义解析出来的回车（2026-12-08 实包）。
-
-    `$\\rightarrow$` 在 JSON 里是合法转义 `\\r`，json.loads 会解析成「CR + ightarrow」，
-    写盘时再被 T3 读回校验判成不一致。这里统一把这段还原成箭头，其余裸 CR 删除。
-    """
-    if isinstance(obj, str):
-        return obj.replace("\rightarrow", "→").replace("\r", "")
-    if isinstance(obj, list):
-        return [_clean_parsed_strings(x) for x in obj]
-    if isinstance(obj, dict):
-        return {k: _clean_parsed_strings(v) for k, v in obj.items()}
-    return obj
-
-
-def _repair_json_backslashes(t: str) -> str:
-    """修模型把 LaTeX 命令写进 JSON 字符串导致的非法转义（2026-12-08 实包）。
-
-    实测：章纲卡写 `$\\le$` / `$\\rightarrow$`，`JSONDecodeError` 直接判整卡失败。
-    规则：`\\` 后跟合法单字母转义（n/r/t/b/f）或 `\\u` 保持原样；其余字母串
-    （如 `\\le`、`\\rightarrow`）补成 `\\\\`，让原文按字面保留。
-    """
-    def repl(m: re.Match) -> str:
-        word = m.group(1)
-        if word in ("n", "r", "t", "b", "f", "u"):
-            return m.group(0)
-        return "\\\\" + word
-
-    return re.sub(r"\\([A-Za-z]+)", repl, t)
-
-
-def parse_json_loose(text: str) -> Any:
-    """宽容解析模型返回的 JSON（剥 fence → 直接 loads → 抓第一个完整 JSON 值）。
-
-    同时支持 **对象 `{...}` 和数组 `[...]`**（2026-11-30 修：原来只抓花括号，
-    导致关系抽取返回数组时解析成 None）。
-    2026-12-07：修模型用中文弯引号当 JSON 字符串边界（Agnes 实测会把
-    `"quote": “原文”` 写成非法 JSON，导致整章质检被判 failed）。
-    """
-    t = strip_code_fence(text)
-    # 先按原样解析：模型有时输出完全合法的 JSON，后面的“修补”反而会把它改坏。
-    # strict=False 允许字符串里的裸换行（模型长 logline 常见），但不接受缺引号/缺逗号。
-    try:
-        return _clean_parsed_strings(json.loads(t, strict=False))
-    except json.JSONDecodeError:
-        pass
-    t = _repair_smart_quote_values(t)
-    t = _repair_json_backslashes(t)
-    try:
-        return _clean_parsed_strings(json.loads(t, strict=False))
-    except json.JSONDecodeError:
-        pass
-    t = _repair_unquoted_string_values(t)
-    try:
-        return _clean_parsed_strings(json.loads(t, strict=False))
-    except json.JSONDecodeError:
-        pass
-    t = _repair_unclosed_json_lines(t)
-    try:
-        return _clean_parsed_strings(json.loads(t, strict=False))
-    except json.JSONDecodeError:
-        pass
-
-    # 抓第一段完整的 [] 或 {}
-    starts = [i for i in (t.find("["), t.find("{")) if i >= 0]
-    if not starts:
-        return None
-    start = min(starts)
-    opener = t[start]
-    closer = "]" if opener == "[" else "}"
-
-    # 括号配对扫描（跳过字符串内的括号）
-    depth = 0
-    in_str = False
-    esc = False
-    for i in range(start, len(t)):
-        ch = t[i]
-        if in_str:
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == '"':
-                in_str = False
-            continue
-        if ch == '"':
-            in_str = True
-        elif ch == opener:
-            depth += 1
-        elif ch == closer:
-            depth -= 1
-            if depth == 0:
-                try:
-                    return _clean_parsed_strings(json.loads(t[start: i + 1]))
-                except json.JSONDecodeError:
-                    return None
-    return None
 
 
 def _hard_rules_with_settings(parts: dict[str, str]) -> str:
@@ -861,67 +705,6 @@ def _hard_rules_with_settings(parts: dict[str, str]) -> str:
             + extra
         )
     return base
-
-
-def generate_chapter(ctx: dict, instruction: str = "", model: str = "",
-                     cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
-    """用装配好的上下文生成一章草稿。
-
-    ctx: assemble_context() 的返回（parts 里有每件的 text）
-    model: 用户为 writer 角色配置的模型；空串走默认降级链。
-    cancel_check: 用户取消检查（异步任务用），取消后不再尝试下一档。
-    """
-    from server.prompting.registry import get_prompt
-
-    parts = {p["label"]: p["text"] for p in ctx.get("parts", [])}
-
-    def pick(*keys: str) -> str:
-        for k in keys:
-            for label, text in parts.items():
-                if k in label and text.strip():
-                    return text
-        return "（无）"
-
-    prompt = get_prompt("chapter_draft").render(
-        outline_card=pick("章纲卡"),
-        prev_state=pick("上一章状态"),
-        voices=pick("声纹"),
-        style=pick("文风"),
-        foreshadow=pick("伏笔"),
-        hard_rules=_hard_rules_with_settings(parts),
-        # 以下 6 块原先装配了却没进 prompt（assemble_context 白读盘）。v3 起接上。
-        # 注意：style_paradigm 必须用「风格范式」，不能用「文风」——后者会撞「文风指纹」。
-        worldview=pick("世界观设定"),
-        master_outline=pick("总纲"),
-        volume_outline=pick("卷纲"),
-        volume_arc=pick("卷弧"),
-        style_paradigm=pick("风格范式"),
-        clock=pick("clock"),
-        # 2026-12-09 加：故事线节点 + 信息悬念地图（对标马良 51 份节点 / 30 条悬念）
-        story_nodes=pick("故事线节点"),
-        suspense_map=pick("信息悬念地图"),
-        prev_prose=pick("前文样本量化"),
-        instruction=instruction or "（无额外要求）",
-    )
-
-    r = _chat("writer", [{"role": "user", "content": prompt}], max_tokens=16000, model=model,
-              cancel_check=cancel_check)
-    if not r.get("ok"):
-        return {"ok": False, "error": r.get("error") or "生成失败",
-                "cancelled": bool(r.get("cancelled")),
-                "attempts": r.get("attempts", [])}
-
-    text = (r.get("text") or "").strip()
-    return {
-        "ok": bool(text),
-        "text": text,
-        "model": r.get("model"),
-        "tier": r.get("tier_used"),
-        "degraded": r.get("degraded", False),
-        "prompt_tokens": r.get("prompt_tokens"),
-        "completion_tokens": r.get("completion_tokens"),
-        "error": "" if text else "模型返回空文本",
-    }
 
 
 def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = "",
@@ -988,6 +771,18 @@ def repair_chapter(ctx: dict, draft_text: str, issues: list[dict], model: str = 
         "completion_tokens": r.get("completion_tokens"),
         "error": "" if text else "修稿返回空文本",
     }
+
+
+def polish_chapter(ctx: dict, draft_text: str, facts_boundary: str, model: str = "",
+                   *, root: Path | None = None, instruction: str = "",
+                   cancel_check: Callable[[], bool] | None = None) -> dict[str, Any]:
+    """B 方案章后精修 pass：只改表达不改事实；失败/空返回回退原稿。"""
+    from server.services.chapter_polish_service import polish_chapter_impl
+
+    return polish_chapter_impl(
+        ctx, draft_text, facts_boundary, model=model, root=root,
+        instruction=instruction, cancel_check=cancel_check, chat_fn=_chat,
+    )
 
 
 def expand_chapter(ctx: dict, draft_text: str, target_words: int = 2200, model: str = "",
@@ -1181,144 +976,6 @@ def _clean_qc_issue(issue: Any) -> Any:
         if k in out:
             out[k] = _clean_qc_text(out[k])
     return out
-
-
-def detect_style_drift(draft_text: str, baseline: dict) -> list[dict]:
-    """文风漂移检测（2026-12-09 新增，缺口 #14）。
-
-    和「对阈值」不同：这里比的是**本草稿 vs 本书前文均值**，看的是"是不是换了个人在写"。
-    baseline 来自 production._prev_prose_fingerprint（第 2 章起才有）。
-
-    返回 issues 列表（可直接塞进质检结果），无漂移时返回空列表。
-    """
-    import re as _re
-    if not baseline:
-        return []
-
-    body = _re.sub(r"^---\n.*?\n---\n", "", draft_text or "", flags=_re.S)
-
-    def han(x: str) -> int:
-        return len(_re.findall(r"[\u4e00-\u9fff]", x))
-
-    total = han(body)
-    if total < 100:
-        return []
-
-    sents = [s.strip() for s in _re.split(r"[。！？…]", body) if han(s) > 0]
-    slens = sorted(han(s) for s in sents)
-    paras = [x.strip() for x in body.split("\n") if x.strip()]
-    plens = sorted(han(x) for x in paras if han(x) > 0)
-    quotes = _re.findall(r"[“「]([^”」]{1,400})[”」]", body)
-    dlg = sum(han(q) for q in quotes)
-    now = {
-        "sent_median": slens[len(slens) // 2] if slens else 0,
-        "para_median": plens[len(plens) // 2] if plens else 0,
-        "dialogue_ratio": round(dlg / total * 100, 1),
-        "exclamation": body.count("！") + body.count("!"),
-    }
-
-    issues: list[dict] = []
-
-    def add(kind: str, cur, base, why: str, level: str = "P2"):
-        issues.append({
-            "level": level,
-            "type": "文风量化",
-            "quote": "",
-            "why": f"{kind}漂移：本章 {cur}，前文均值 {base:.0f}。{why}",
-            "fix": f"按前文区间调整（目标是回到 {base:.0f} 附近），不要建立新的写法习惯",
-        })
-
-    b = baseline
-    # 句长漂移：偏离 40% 以上
-    if b.get("sent_median") and now["sent_median"]:
-        d = abs(now["sent_median"] - b["sent_median"]) / b["sent_median"]
-        if d > 0.40:
-            add("句长中位", f"{now['sent_median']} 字", b["sent_median"],
-                "句子忽长忽短会让读者觉得换了个人在写。")
-    # 段长漂移：偏离 50% 以上
-    if b.get("para_median") and now["para_median"]:
-        d = abs(now["para_median"] - b["para_median"]) / b["para_median"]
-        if d > 0.50:
-            add("段长中位", f"{now['para_median']} 字", b["para_median"],
-                "段落节奏变了，读者会感到读起来不像同一本书。")
-    # 对白占比漂移：绝对差 >12 个百分点
-    if b.get("dialogue_ratio"):
-        d = abs(now["dialogue_ratio"] - b["dialogue_ratio"])
-        if d > 12:
-            add("对白占比", f"{now['dialogue_ratio']}%", b["dialogue_ratio"],
-                "对白比例突变是最明显的文风漂移信号。")
-
-    return issues
-
-
-def measure_style(text: str) -> dict[str, Any]:
-    """确定性算出文风量化指标（不靠模型自带的感觉）。
-
-    为什么必须代码算：模型自己数不准汉字数和对白占比，
-    让它"自己判断对白够不够"等于没检查（AGENTS T1：不能靠 AI 自觉）。
-    """
-    import re as _re
-
-    body = _re.sub(r"^---\n.*?\n---\n", "", text or "", flags=_re.S)
-
-    def han(s: str) -> int:
-        return len(_re.findall(r"[\u4e00-\u9fff]", s))
-
-    total = han(body)
-    quotes = _re.findall(r"[“「]([^”」]{1,400})[”」]", body)
-    dlg = sum(han(q) for q in quotes)
-    paras = [p.strip() for p in body.split("\n") if p.strip()]
-    lens = sorted(han(p) for p in paras if han(p) > 0)
-    return {
-        "han": total,
-        "dialogue_han": dlg,
-        "dialogue_ratio": round(dlg / total * 100, 1) if total else 0.0,
-        "dialogue_lines": len(quotes),
-        "paragraphs": len(lens),
-        "para_median": lens[len(lens) // 2] if lens else 0,
-        "para_longest": lens[-1] if lens else 0,
-        "exclamation": body.count("！") + body.count("!"),
-    }
-
-
-def format_measure(m: dict[str, Any]) -> str:
-    """把量化结果写成给质检看的事实清单。
-
-    ⚠ 口径单一来源：全部从 style_library.QUANT 取，不在这里另写一套数字。
-    （2026-12-09 踩过：契约写 2200–2600、质检判 2200–2800，模型按契约写却被判超标/漏判）
-    """
-    from server.prompting.style_library import QUANT
-
-    lo, hi = 40, 55
-    ratio = m["dialogue_ratio"]
-    dh_lo, dh_hi = QUANT["dialogue_han_lo"], QUANT["dialogue_han_hi"]
-    dlg = m["dialogue_han"]
-    # 绝对量优先：模型看百分比要做除法，看"对白汉字够不够"是直接可数的。
-    if dlg < dh_lo:
-        d_verdict = f"**低于下限，必须补对话**（还差 {dh_lo - dlg} 字）"
-    elif dlg > dh_hi:
-        d_verdict = f"高于上限（多了 {dlg - dh_hi} 字），可删冗余寒暄"
-    else:
-        d_verdict = "达标"
-
-    ratio_note = "达标" if lo <= ratio <= hi else ("偏低" if ratio < lo else "偏高")
-
-    w_lo, w_hi = QUANT["chapter_words_lo"], QUANT["chapter_words_hi"]
-    han = m["han"]
-    w_verdict = "达标" if w_lo <= han <= w_hi else ("**低于下限，要补场面**" if han < w_lo else "**高于上限，要删重复与无效描写（先删叙述，别删对白）**")
-
-    pm, pl = QUANT["para_median_max"], QUANT["para_longest_max"]
-    ex = QUANT["exclamation_max"]
-    return "\n".join([
-        f"- **对白汉字：{dlg} 字**（硬指标 {dh_lo}–{dh_hi}）→ {d_verdict}",
-        f"- 对白占比：{ratio}%（参考值 {lo}–{hi}%，{ratio_note}；占比受字数影响，**以绝对量为准**）",
-        f"- 对白句数：{m['dialogue_lines']}",
-        f"- 全章汉字：{han}（要求 {w_lo}–{w_hi}）→ {w_verdict}",
-        f"- 段落数：{m['paragraphs']}",
-        f"- **段长中位：{m['para_median']} 字**（要求 ≤{pm}）→ {'达标' if m['para_median'] <= pm else '**超标**'}",
-        f"- **最长段：{m['para_longest']} 字**（要求 ≤{pl}）→ {'达标' if m['para_longest'] <= pl else '**超标**'}",
-        f"- 感叹号：{m['exclamation']}（要求 ≤{ex}）→ {'达标' if m['exclamation'] <= ex else '**超标**'}",
-    ])
 
 
 def check_chapter(ctx: dict, draft_text: str, model: str = "",
@@ -1520,10 +1177,6 @@ def _parse_candidates(raw: str, n: int) -> list[dict[str, str]]:
             }
         )
     return out
-
-
-def word_count(text: str) -> int:
-    return len(re.sub(r"\s+", "", text))
 
 
 def save_draft_file(root: Path, rel: str, payload: dict) -> Path:

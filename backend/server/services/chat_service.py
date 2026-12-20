@@ -25,6 +25,15 @@ WRITE_OPS: dict[str, tuple[str, ...]] = {
     "write_asset": ("canon/", "assets/"),
 }
 
+# 正式卡与待确认清单是结构化真源：只允许 promote_entity / 设定页单卡编辑写，
+# 不许对话整份覆写（否则一句话就能绕过"先待确认、人审提升"）。
+FORMAL_CARD_TARGETS = {
+    "canon/characters.json",
+    "canon/locations.json",
+    "canon/items.json",
+    "canon/待确认实体.json",
+}
+
 PROPOSE_RE = re.compile(r"<<PROPOSE>>\s*(.*?)\s*<<END>>", re.S)
 TOOL_RE = re.compile(r"<<TOOL>>\s*(.*?)\s*<<END>>", re.S)
 
@@ -226,6 +235,16 @@ def guard_proposal(p: dict[str, str], book_root: Path | None) -> dict[str, Any]:
             result["renames"] = [{"old": o, "new": n} for o in removed for n in added]
             pairs = "、".join(f"{o}→{n}" for o in removed for n in added[:1])
             result["reason"] = f"疑似角色改名：{pairs}；如确需改名，请先明确确认"
+    elif target in FORMAL_CARD_TARGETS:
+        # 2026-12-11 修 bug1：正式卡是结构化真源，不许对话整份覆写。
+        # 原先 write_asset 允许把 canon/characters.json 整段盖掉 —— 新名字可以
+        # 一句话就"进正式卡"，绕过待确认→人审提升门禁（T1：门禁在代码里）。
+        result["ok"] = False
+        result["reason"] = (
+            "正式卡不能由对话整份覆写：新角色/地点/物品先落 canon/待确认实体.json，"
+            "人审后调 POST /api/books/{id}/entities/promote 建卡；"
+            "已有条目请到设定页改单张卡"
+        )
     elif target == "canon/伏笔.md":
         old_entries = foreshadow_entries_from_md(old_text)
         new_entries = foreshadow_entries_from_md(content)

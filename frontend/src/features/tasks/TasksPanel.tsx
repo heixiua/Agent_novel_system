@@ -15,6 +15,7 @@ const STEP_LABEL: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = {
   pending: "排队",
   running: "运行中",
+  paused: "等待确认",
   succeeded: "完成",
   failed: "失败",
   cancelled: "取消",
@@ -180,6 +181,27 @@ export function TasksPanel() {
             <p className="mb-4 rounded-[7px] bg-[rgb(246_232_233)] px-3 py-2 text-sm leading-relaxed text-danger">
               {detail.task.error}
             </p>
+          )}
+
+          {detail.task.status === "paused" && (
+            <div className="mb-4 flex items-center gap-2 rounded-[7px] bg-active/60 px-3 py-2 text-xs text-ink-2">
+              <span>停在 {detail.task.step || "check"} 步，等待作者确认后继续。</span>
+              <button
+                onClick={async () => {
+                  try {
+                    await api.continueTask(detail.task.id);
+                    await load();
+                    const r = await api.getTask(detail.task.id);
+                    setDetail(r);
+                  } catch (e) {
+                    setErr(e instanceof Error ? e.message : "继续任务失败");
+                  }
+                }}
+                className="ml-auto rounded bg-accent px-2.5 py-1 text-2xs text-white hover:opacity-90"
+              >
+                继续
+              </button>
+            </div>
           )}
 
           <p className="ph-emboss mb-2 mt-5">事件</p>

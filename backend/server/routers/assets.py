@@ -10,6 +10,10 @@ import json
 import re
 from pathlib import Path
 
+# 子包目录与本门面文件同名：显式把目录挂成 __path__（不建 __init__.py，避免遮蔽本文件），
+# 使 server.routers.assets.search 等子模块可被导入，调用方仍 import 本门面。
+__path__ = [str(Path(__file__).resolve().parent / "assets")]
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -45,6 +49,14 @@ class AssetIn(BaseModel):
     aliases: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     attributes: list[dict] = Field(default_factory=list)
+
+
+class PromoteIn(BaseModel):
+    """待确认实体 → 正式卡（人审确认后才调，不自动提升）。"""
+
+    kind: str = Field(min_length=1, max_length=8)
+    name: str = Field(min_length=1, max_length=24)
+    as_name: str = Field(default="", max_length=24)
 
 
 class AssetPatch(BaseModel):
@@ -296,6 +308,48 @@ async def sync_from_canon(
     return await sync_assets(session, book)
 
 
+# ============ 待确认实体 → 正式卡（人审提升，续写流程 P0 收尾） ============
+
+
+@router.post("/{book_id}/entities/promote")
+async def promote_pending_entity(
+    book_id: str,
+    body: PromoteIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """把 canon/待确认实体.json 里一条（status=待确认）提升为正式卡。
+
+    只在人调本接口时发生：写 characters/locations/items.json（文件即真源），
+    待确认条目改「已提升」并记 promoted_to/promoted_at，保留 seen_in 与原引文。
+    落盘后再把 canon 重同步进 DB，设定页立刻能看到新卡；同步失败不影响已落盘真源。
+    """
+    from server.services.canon_sync import sync_assets
+    from server.services.entity_promotion import promote_entity
+
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root)
+    safe_join(root, "canon")  # 防穿越：目标文件在服务内部再各自 safe_join
+
+    res = promote_entity(root, body.kind, body.name, as_name=body.as_name or None)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error") or "提升失败")
+
+    try:
+        assets_sync: dict = await sync_assets(session, book)
+    except Exception as e:  # noqa: BLE001
+        assets_sync = {"ok": False, "error": str(e)[:160]}
+    return {
+        "ok": True,
+        "saved_to": res["saved_to"],
+        "kind": res["kind"],
+        "name": res["name"],
+        "pending_to": res["pending_to"],
+        "card": res.get("card"),
+        "assets_sync": assets_sync,
+    }
+
+
 @router.get("/{book_id}/assets/canon-preview")
 async def preview_canon(
     book_id: str,
@@ -383,9 +437,10 @@ async def read_asset(
         # 共享 md 的卡片摘要取当前段/行的短句，避免“简述比详述还长”
         asset_payload["summary"] = _shared_md_display_summary(excerpt or text, a.rel_path or "")
     if show_full_text:
+        is_foreshadow_item = (a.rel_path or "").replace("\\", "/") == "canon/伏笔.md"
         note = (
             f"来源：{a.rel_path}（共享文件，只改当前"
-            f"{'条' if (a.rel_path or '').replace('\\', '/') == 'canon/伏笔.md' else '段'}；"
+            f"{'条' if is_foreshadow_item else '段'}；"
             "保存不会动其他内容）"
             + (f" · 已定位到 {focus_label}" if focus_label else "")
         )
@@ -1219,32 +1274,10 @@ async def extract_assets(
     }
 
 
+from server.routers.assets.search import (
+    router as search_router,
+    search_entity,
+    search_text,
+)
 
-# ============ 跨章检索（2026-12-09 新增，缺口 #16）============
-# 对标马良：点开人物能看出现在哪些章节；问「那块玉佩最早在哪一章出现」并给出处。
-# 纯文件扫描，不依赖 DB，也不调用模型。
-
-@router.get("/{book_id}/search/entity")
-async def search_entity(
-    book_id: str,
-    q: str,
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    """查某个实体（人物/地点/物品/故事线节点）出现在哪些章，带原文摘句。"""
-    book = await _own_book(book_id, user, session)
-    from server.services.entity_search import find_entity_in_chapters
-    return find_entity_in_chapters(Path(book.content_root), q)
-
-
-@router.get("/{book_id}/search/text")
-async def search_text(
-    book_id: str,
-    q: str,
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> dict:
-    """自由文本检索：任意词/句在哪些章哪一段，返回原文摘句（可回溯出处）。"""
-    book = await _own_book(book_id, user, session)
-    from server.services.entity_search import search_chapters
-    return search_chapters(Path(book.content_root), q)
+router.include_router(search_router)

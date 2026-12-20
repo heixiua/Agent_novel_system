@@ -1,4 +1,4 @@
-"""一键开书链路的确定性回归：章纲 12 节、角色深度、伏笔不被覆盖、卷纲读取。"""
+"""一键开书链路的确定性回归：章纲 5 节、角色深度、伏笔不被覆盖、卷纲读取。"""
 from __future__ import annotations
 
 import json
@@ -10,18 +10,11 @@ import pytest
 
 def _card(chapter: int = 1) -> dict:
     sections = [
-        "## 一、章节作用\n\n立起主角与差评处境。",
-        "## 二、章节梗概\n\n1. 主角翻开税册。\n2. 夹页出现朱字。",
-        "## 三、场景拍\n\n- 地点：户房\n- POV：周砚\n- 目标：核税\n- 冲突：朱字无人认\n- 转折：纸是真的\n- 结果：接差\n- 伏笔：考成簿",
-        "## 四、给写手的硬规则\n\n- 第三人称限知。\n- 段落/字数按风格范式执行。",
-        "## 五、章末钩子\n\n朱字是谁写的？",
-        "## 六、本章起讫状态（含情绪起讫）\n\n从例行核税的疲倦 → 看见朱字后的发凉。",
-        "## 七、独立成章的依据\n\n朱字第一次出现，必须由本章独立完成。",
-        "## 八、厚写与压缩安排\n\n厚写翻册与试纸；压缩交差路程。",
-        "## 九、本章情绪任务\n\n让读者先觉得是恶作剧，再发现不是。",
-        "## 十、章尾收尾（具体到最后一拍）\n\n他把纸夹回册子，听见门外叫他的名字。",
-        "## 十一、章尾承诺与信息缺口\n\n承诺：朱字能改差事；缺口：谁写的、为什么写。",
-        "## 十二、信息边界\n\n只说朱字存在，不许说写的人是谁。",
+        "## 一、本章必发生的 3 件事\n\n1. 周砚翻开税册，夹页露出朱字。（来源：第1卷卷纲第1章章位表）\n2. 朱字无人认，户房众人互相推诿。（来源：故事线·悬疑线节点）\n3. 周砚接下核税差事，发现纸是真的。（来源：第1章种子）",
+        "## 二、必须扣留（信息边界）\n\n- 本章不许说出朱字是谁写的。\n- 周砚还不知道朱字能改差事。\n- 不许出现“考成簿”三个字。",
+        "## 三、章末停点\n\n他把纸夹回册子，门外有人叫他的名字。",
+        "## 四、视角与 POV 不知道什么\n\n- POV：周砚\n- POV 本章不知道：1. 朱字是谁写的；2. 朱字能改差事。",
+        "## 五、给写手的口气与拍感\n\n念给写手听：周砚嘴硬心软，嘴上先顶一句，手上却把纸边抹平；户房的人说话带县衙油滑气。节奏从慢翻册子起，到看见朱字收紧。",
     ]
     return {
         "chapter_title": f"第{chapter}章 朱字",
@@ -36,17 +29,19 @@ def _card(chapter: int = 1) -> dict:
     }
 
 
-def test_normalize_card_requires_all_twelve_sections():
+def test_normalize_card_requires_all_five_sections():
     from server.services.book_bootstrap_service import _normalize_card
 
     bad = _card()
-    bad["chapter_card_md"] = bad["chapter_card_md"].replace("## 十二、信息边界\n\n只说朱字存在，不许说写的人是谁。", "")
+    bad["chapter_card_md"] = bad["chapter_card_md"].replace(
+        "## 五、给写手的口气与拍感\n\n念给写手听：周砚嘴硬心软，嘴上先顶一句，手上却把纸边抹平；户房的人说话带县衙油滑气。节奏从慢翻册子起，到看见朱字收紧。", ""
+    )
     try:
         _normalize_card(bad, {"protagonist": {"name": "周砚"}})
     except ValueError as e:
-        assert "## 十二、信息边界" in str(e)
+        assert "## 五、给写手的口气与拍感" in str(e)
     else:
-        raise AssertionError("缺十二节必须报错")
+        raise AssertionError("缺第五节必须报错")
 
 
 def test_characters_json_keeps_depth_fields():
@@ -280,9 +275,9 @@ async def test_chapter_card_retries_once_when_sections_missing(tmp_path: Path, m
     good = _card(3)
     bad = json.loads(json.dumps(good, ensure_ascii=False))
     bad["chapter_card_md"] = bad["chapter_card_md"].replace(
-        "## 七、独立成章的依据\n\n朱字第一次出现，必须由本章独立完成。\n\n", ""
+        "## 三、章末停点\n\n他把纸夹回册子，门外有人叫他的名字。\n\n", ""
     ).replace(
-        "## 八、厚写与压缩安排\n\n厚写翻册与试纸；压缩交差路程。\n\n", ""
+        "## 四、视角与 POV 不知道什么\n\n- POV：周砚\n- POV 本章不知道：1. 朱字是谁写的；2. 朱字能改差事。\n\n", ""
     )
     calls: list[str] = []
 
@@ -303,8 +298,8 @@ async def test_chapter_card_retries_once_when_sections_missing(tmp_path: Path, m
 
     assert r["ok"] and r["generated"], r
     assert len(calls) == 2, calls
-    assert "## 七、独立成章的依据" in calls[1]
-    assert "## 八、厚写与压缩安排" in calls[1]
+    assert "## 三、章末钩子" in calls[1]
+    assert "## 四、视角与 POV 不知道什么" in calls[1]
     assert (tmp_path / "outlines" / "02_章纲卡" / "第03章.md").is_file()
 
 

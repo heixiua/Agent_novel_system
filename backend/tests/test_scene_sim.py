@@ -346,6 +346,8 @@ def test_adopt_writes_character_memory(client, auth, book):
     )
     draft = {
         "chapter": 1, "text": "甲把账收进袖子。", "model": "test",
+        # 2026-12-19 A1 人审闸口：本用例测角色记忆，草稿按已过审构造
+        "check": {"pass": True, "p1_count": 0, "p2_count": 0},
         "scene_sim": {"events_path": "drafts/scene_第01章_events.json"},
     }
     (root / "drafts" / "ch01_memory.json").write_text(
@@ -413,19 +415,23 @@ def test_must_not_say_hits_exact_phrase_and_quoted_term():
 
 
 def test_secret_list_shortens_long_must_not_say_items():
+    """扣留说明压成可原文命中短词：先查通用关键词表，无命中则正则取最长片段。
+    输入必须是中性的，不绑定任何一本书的专名（旧用例曾用'朱字/周砚'，已随旧设定清理）。"""
     from server.services.scene_sim_service import _secret_list
 
+    # 前六条命中通用关键词表；后两条走正则兜底（取 4–12 字最长片段）。
     assert _secret_list([
-        "朱字差评的来处与书写机制",
-        "胡师爷是否也能看见朱字",
-        "赵包头与工房师爷的具体分账方式",
-        "周砚手背暗记满十道会人废的具体症状",
-        "朱字认经手人的规则",
-        "王氏丈夫抚恤被赵包头吞差价",
-        "王氏丈夫名字被划到病故栏",
-        "胡师爷要把历年死账全挂周砚名下",
+        "那批旧账的来处与书写机制",
+        "掌柜和账房的具体分账方式",
+        "经由谁认经手人的规则",
+        "寡妇抚恤被人吞差价",
+        "亡夫名字被划到病故栏",
+        "有人要把历年死账全记下",
+        "这笔抚恤究竟落在谁手里没人说得清",
+        "账页夹层里那张凭证的去向",
     ]) == [
-        "书写机制", "也能看见朱字", "分账细节", "满十道人废", "认经手人", "吞抚恤差价", "病故栏", "历年死账",
+        "书写机制", "分账细节", "认经手人", "吞抚恤差价", "病故栏", "历年死账",
+        "这笔抚恤究竟落在谁手里没人说得清", "账页夹层里那张凭证",
     ]
 
 

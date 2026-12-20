@@ -5,11 +5,17 @@
 不需要额外依赖，也不需要自己管主密钥。
 
 非 Windows 或调用失败时回退到明文（带前缀标识），保证功能不中断。
+已知风险：非 Windows 部署（Linux/macOS/Docker）没有 DPAPI，自定义模型 api_key
+会以 ``plain:<明文>`` 写库；单机自用可接受，多用户/公网部署前必须接入系统密钥库
+或 Fernet 等加密方案（本轮不引入新加密依赖）。回退时打 warning 日志，不打印明文。
 """
 from __future__ import annotations
 
 import base64
+import logging
 import sys
+
+log = logging.getLogger("novel.secret_store")
 
 PREFIX = "dpapi:"       # 加密数据前缀
 PLAIN = "plain:"        # 明文回退前缀
@@ -62,6 +68,10 @@ def encrypt(plain: str) -> str:
     raw = _win_crypt(plain.encode("utf-8"), protect=True)
     if raw:
         return PREFIX + base64.b64encode(raw).decode("ascii")
+    log.warning(
+        "secret_store: DPAPI 不可用（非 Windows 或调用失败），敏感值将以 plain: 明文存储；"
+        "非 Windows 部署属已知风险，仅单机自用可接受，多用户/公网部署前须接入加密存储"
+    )
     return PLAIN + plain
 
 

@@ -19,13 +19,15 @@ from server.auth import get_current_user
 router = APIRouter()
 
 STEPS = ("plan", "draft", "check", "commit")
-STATUSES = ("pending", "running", "succeeded", "failed", "cancelled")
+STATUSES = ("pending", "running", "paused", "succeeded", "failed", "cancelled")
 
 
 class TaskIn(BaseModel):
     kind: str = Field(max_length=64)
     book_id: str = Field(default="", max_length=32)
     payload: dict = Field(default_factory=dict)
+    # 阶段E：流程停点（如 ["check"]），合并进 payload.pause_at
+    pause_at: list[str] = Field(default_factory=list)
 
 
 class TaskPatch(BaseModel):
@@ -109,7 +111,18 @@ async def create_task(
         # 无 book_id 的系统任务只允许管理员建（否则普通用户建了也看不见）
         raise HTTPException(status_code=403, detail="系统任务仅管理员可创建")
 
-    task = Task(kind=body.kind, book_id=body.book_id, payload=json.dumps(body.payload, ensure_ascii=False))
+    payload = dict(body.payload or {})
+    raw_pause = list(payload.get("pause_at") or []) + list(body.pause_at or [])
+    pause_at: list[str] = []
+    for step in raw_pause:
+        s = str(step)
+        if s not in STEPS:
+            raise HTTPException(status_code=400, detail=f"未知停点步骤：{s}（可选：{'/'.join(STEPS)}）")
+        if s not in pause_at:
+            pause_at.append(s)
+    if pause_at:
+        payload["pause_at"] = pause_at
+    task = Task(kind=body.kind, book_id=body.book_id, payload=json.dumps(payload, ensure_ascii=False))
     session.add(task)
     await session.flush()
     session.add(TaskEvent(task_id=task.id, message=f"任务已创建：{body.kind}"))
@@ -269,13 +282,98 @@ async def cancel_task(
             "note": "已取消；可以重新发起同一请求" if released else "已取消"}
 
 
+@router.post("/{task_id}/continue")
+async def continue_task(
+    task_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """阶段E：作者确认停点后「继续」——从停点接着跑（不是从头重跑）。
+
+    仅 status == "paused" 可用；新任务 payload 带 `_resume_from_pause` +
+    `_resume_draft`（暂停时落盘的断点草稿），并消费掉本次停点（从 pause_at 移除），
+    避免续跑时在同一停点再次暂停。
+    """
+    await _own_task(task_id, user, session)
+    ok, why, old = await _can_resume(task_id, session)
+    if not ok:
+        raise HTTPException(status_code=400, detail=why)
+    if old.status != "paused":
+        raise HTTPException(
+            status_code=400,
+            detail=f"当前状态 {old.status} 不在等待确认，只有 paused 任务可点继续",
+        )
+
+    def _obj(s: str) -> dict:
+        try:
+            v = json.loads(s or "{}")
+            return v if isinstance(v, dict) else {}
+        except Exception:
+            return {}
+
+    res = _obj(old.result)
+    ckpt = _obj(old.checkpoint)
+    paused_at = str(res.get("paused_at") or ckpt.get("paused_at") or old.step or "check")
+    draft = str(res.get("draft") or ckpt.get("draft") or "")
+    if paused_at == "check" and not draft:
+        raise HTTPException(status_code=409, detail="等待确认的任务缺少断点草稿，无法从 check 继续")
+
+    payload = _payload(old)
+    pause_list = [str(x) for x in (payload.get("pause_at") or [])]
+    new_payload = dict(payload)
+    new_payload.update({
+        "_resume_of": task_id,
+        "_resume_from_pause": paused_at,
+        "_resume_draft": draft,
+        "pause_at": [p for p in pause_list if p != paused_at],
+        "_resume_at_step": old.step,
+        "_resume_at_progress": old.progress,
+    })
+    new = Task(
+        kind=old.kind, book_id=old.book_id,
+        payload=json.dumps(new_payload, ensure_ascii=False),
+        status="pending", step=old.step or paused_at, progress=old.progress or 0,
+    )
+    session.add(new)
+    await session.flush()
+    session.add(TaskEvent(task_id=task_id,
+                          message=f"作者已确认停点 {paused_at}，创建续跑任务 → 新任务 {new.id}",
+                          level="info"))
+    session.add(TaskEvent(task_id=new.id,
+                          message=f"从 {task_id} 的 {paused_at} 停点继续（草稿 {draft or '—'}）",
+                          level="info"))
+    await session.commit()
+    await session.refresh(new)
+
+    from server.services import task_worker
+
+    q = task_worker.enqueue_existing(new.id)
+    queued = bool(q.get("ok"))
+    queue_error = None if queued else (q.get("error") or "入队失败")
+    return {
+        "ok": True,
+        "task": _task_dict(new),
+        "continued_from": task_id,
+        "paused_at": paused_at,
+        "queued": queued,
+        "queue_error": queue_error,
+        "note": (f"已从 {paused_at} 停点继续，新任务已入队"
+                 if queued else
+                 f"新任务已保存为 pending，但入队失败：{queue_error}；可稍后重试入队"),
+    }
+
+
 @router.post("/{task_id}/resume")
 async def resume_task(
     task_id: str,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """从失败/取消/暂停的任务续跑：创建新任务继承输入，记断点，链回原任务。"""
+    """从失败/取消/暂停的任务创建续跑任务：沿用原输入，重新入队从头执行。
+
+    断点字段（_resume_at_*）只作追溯；通用 worker 不保证各 kind 能从中间步跳跑，
+    因此实际语义是「用原 payload 重新入队从头执行」，响应文案如实说明。
+    """
     await _own_task(task_id, user, session)   # 归属校验（防跨用户续跑）
     ok, why, old = await _can_resume(task_id, session)
     if not ok:
@@ -295,12 +393,27 @@ async def resume_task(
     )
     session.add(new)
     await session.flush()
-    session.add(TaskEvent(task_id=task_id, message=f"已续跑 → 新任务 {new.id}", level="info"))
+    session.add(TaskEvent(task_id=task_id, message=f"已创建续跑任务 → 新任务 {new.id}", level="info"))
     session.add(TaskEvent(task_id=new.id,
-                          message=f"从 {task_id} 续跑（原进度 {old.progress}% {old.step}）", level="info"))
+                          message=f"从 {task_id} 续跑：沿用原输入从头执行（原进度 {old.progress}% {old.step} 仅作追溯）",
+                          level="info"))
     await session.commit()
     await session.refresh(new)
-    return {"ok": True, "task": _task_dict(new), "resumed_from": task_id}
+    from server.services import task_worker
+
+    q = task_worker.enqueue_existing(new.id)
+    queued = bool(q.get("ok"))
+    queue_error = None if queued else (q.get("error") or "入队失败")
+    return {
+        "ok": True,
+        "task": _task_dict(new),
+        "resumed_from": task_id,
+        "queued": queued,
+        "queue_error": queue_error,
+        "note": ("已重新入队执行，沿用原任务输入从头开始（断点仅作追溯，不从中间步跳跑）"
+                 if queued else
+                 f"新任务已保存为 pending，但入队失败：{queue_error}；可稍后重试入队"),
+    }
 
 
 @router.post("/{task_id}/retry")
@@ -309,7 +422,7 @@ async def retry_task(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """重跑失败任务：进度归零从头开始（区别于 resume 保留断点）。"""
+    """重跑失败任务：创建新任务归零进度，沿用原输入重新入队从头执行。"""
     await _own_task(task_id, user, session)   # 归属校验
     ok, why, old = await _can_resume(task_id, session)
     if not ok:
@@ -324,11 +437,26 @@ async def retry_task(
     )
     session.add(new)
     await session.flush()
-    session.add(TaskEvent(task_id=task_id, message=f"已重跑 → 新任务 {new.id}", level="info"))
-    session.add(TaskEvent(task_id=new.id, message=f"从 {task_id} 重新开始（进度归零）", level="info"))
+    session.add(TaskEvent(task_id=task_id, message=f"已创建重跑任务 → 新任务 {new.id}", level="info"))
+    session.add(TaskEvent(task_id=new.id, message=f"从 {task_id} 重跑：进度归零，沿用原输入从头执行",
+                          level="info"))
     await session.commit()
     await session.refresh(new)
-    return {"ok": True, "task": _task_dict(new), "retried_from": task_id}
+    from server.services import task_worker
+
+    q = task_worker.enqueue_existing(new.id)
+    queued = bool(q.get("ok"))
+    queue_error = None if queued else (q.get("error") or "入队失败")
+    return {
+        "ok": True,
+        "task": _task_dict(new),
+        "retried_from": task_id,
+        "queued": queued,
+        "queue_error": queue_error,
+        "note": ("已重新入队执行，沿用原任务输入从头开始"
+                 if queued else
+                 f"新任务已保存为 pending，但入队失败：{queue_error}；可稍后重试入队"),
+    }
 
 
 @router.get("/{task_id}/chain")

@@ -15,7 +15,9 @@ backend/        FastAPI + SQLAlchemy(async) + SQLite，JWT 鉴权、多用户隔
 frontend/       React 19 + TypeScript + Vite + Tailwind
   src/api/      统一 fetch 封装与错误规范化
   src/features/ 书架 / 写作台 / 设定 / 章纲 / 生产 / 审查 / 会话
-engine/         Python 引擎：门禁、角色 prompt、装配、机检、审计脚本
+engine/         Python 引擎：门禁、路径出口(paths.py)、机检、离线 CLI 审计脚本
+  roles/        3 份「会话级 XX 岗 SKILL.md」离线 CLI 角色归档；**backend 运行期不引用**
+  config/       providers.json 等运行配置（唯一真源）
 docs/           架构、部署、审查与决策记录
 workbench-legacy/  旧单页实现（归档留档，不再维护）
 _poc_exe/       打包脚本（PyInstaller spec + NSIS 安装器），产物不入库
@@ -35,18 +37,21 @@ _poc_exe/       打包脚本（PyInstaller spec + NSIS 安装器），产物不�
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+# 源码以 pyproject.toml 为依赖真源（无 requirements.txt）；requirements.lock 是实测冻结快照
+.venv\Scripts\pip install -e .
 .venv\Scripts\python -m uvicorn server.app:app --host 127.0.0.1 --port 8770
 ```
+
+> 需要可复现的精确版本时用 `pip install -r requirements.lock`（由本仓 venv `pip freeze` 生成，Python 3.13）。
 
 前端：
 
 ```powershell
 cd frontend
-npm install
-npm run dev        # 开发服务器，/api 代理到后端
-npm run typecheck
-npm run build
+pnpm install       # 真源是 pnpm-lock.yaml，勿用 npm（会另生成 package-lock 造成漂移）
+pnpm dev           # 开发服务器，/api 代理到后端
+pnpm typecheck
+pnpm build
 ```
 
 打包 Windows 单机版：

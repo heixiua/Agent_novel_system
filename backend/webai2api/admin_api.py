@@ -133,6 +133,46 @@ def _range_window(
     return None, None
 
 
+def _new_gateway_admin_password() -> str:
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(20))
+
+
+def ensure_admin_password(store: Store, logger: Logger) -> tuple[str, bool]:
+    """网关管理口令不再使用写死的 ``admin``。
+
+    首次启动（设置项缺失/为空，或老库里仍是字面 ``admin``）时生成随机口令，
+    持久化到 settings，并落盘到网关数据目录 ``admin_password.txt``（POSIX 0600）。
+    返回 (当前口令, 是否本次新生成)。
+    """
+    cur = str(store.get_setting("admin_password", "") or "").strip()
+    if cur and cur != "admin":
+        return cur, False
+    pwd = _new_gateway_admin_password()
+    store.set_setting("admin_password", pwd)
+    try:
+        from pathlib import Path
+
+        p = Path(store.db_path).parent / "admin_password.txt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "AI 通道网关管理密码（首次启动随机生成）\n"
+            f"密码：{pwd}\n\n"
+            "仅用于本机 127.0.0.1 单机网关；请勿多用户或公网共享。\n",
+            encoding="utf-8", newline="\n",
+        )
+        try:
+            import os
+
+            os.chmod(p, 0o600)
+        except Exception:
+            pass
+        logger.warning("AI 通道网关管理密码未设置或仍为默认 admin，已生成随机口令并落盘：%s", p)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("AI 通道网关已生成随机管理口令（落盘失败：%s）", e)
+    return pwd, True
+
+
 def create_admin_router(
     store: Store, registry: ProviderRegistry, login_mgr, logger: Logger
 ) -> APIRouter:
@@ -140,6 +180,10 @@ def create_admin_router(
     # 共存时（测试/热重载）闭包捕获旧 store，先注册先匹配 → 泄漏
     router = APIRouter(prefix="/admin/api")
     toks = _TOKENS
+    try:
+        ensure_admin_password(store, logger)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("初始化网关管理口令失败（登录时仍会重试生成）：%s", e)
 
     def _guard(request: Request):
         # 2026-11-28 用户拍板：面板不再有密码/登录页。/admin/api 全部由
@@ -187,7 +231,7 @@ def create_admin_router(
         if body is None:
             return {"ok": False, "error": "请求格式错误"}
         pw = str(body.get("password", ""))
-        expect = await run_in_threadpool(store.get_setting, "admin_password", "admin")
+        expect, _ = await run_in_threadpool(ensure_admin_password, store, logger)
         no_pw = str(body.get("no_password", "")).strip().lower() in ("1", "true", "yes", "on")
         # 免密登录：必须已在设置里开启，且客户端显式声明 no_password。
         # 开关默认关；只有先用密码登录进面板才能打开它。

@@ -33,8 +33,10 @@ def _md5(text: str) -> str:
 
 
 def _count_words(text: str) -> int:
-    # 中文按字符计（去掉空白），接近现有口径
-    return len(re.sub(r"\s+", "", text))
+    # 汉字口径与 QUANT/机检一致（2026-12-13 统一，不再把标点算成字）
+    from server.prompting.style_library import hanzi_count
+
+    return hanzi_count(text)
 
 
 class ChapterIn(BaseModel):
@@ -834,6 +836,8 @@ async def chapter_gate_run(
 
     r = gate_service.run_all(text=text, task=task_card, book_dir=root, book_slug=book.slug,
                              baseline=baseline, chapter=number)
+    # 2026-12-11（bug2）：字数超上限并进体检，标 P1 而不是只记 P2 建议。
+    r = gate_service.apply_word_window(r, text)
 
     # 2026-12-08：统一汇总，不再只读正判据/文风/区间三份输出。
     # 原来番茄必查跑完被丢掉，ai_tone 等新项更是无处分发。

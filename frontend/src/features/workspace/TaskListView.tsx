@@ -12,6 +12,7 @@ import type { Task } from "@/api/types";
 const STATUS_LABEL: Record<string, string> = {
   pending: "排队中",
   running: "进行中",
+  paused: "等待确认",
   succeeded: "已完成",
   failed: "失败",
   cancelled: "已取消",
@@ -20,6 +21,7 @@ const STATUS_LABEL: Record<string, string> = {
 const STATUS_COLOR: Record<string, string> = {
   pending: "text-ink-3",
   running: "text-accent",
+  paused: "text-accent",
   succeeded: "text-ok",
   failed: "text-danger",
   cancelled: "text-ink-3",
@@ -43,7 +45,8 @@ export function TaskListView({ bookId }: { bookId: string }) {
       const mine = r.tasks.filter((t) => !bookId || t.book_id === bookId);
       // 进行中优先，其次按时间倒序
       mine.sort((a, b) => {
-        const rank = (t: Task) => (t.status === "running" ? 0 : t.status === "pending" ? 1 : 2);
+        const rank = (t: Task) =>
+          t.status === "running" ? 0 : t.status === "paused" ? 1 : t.status === "pending" ? 2 : 3;
         const d = rank(a) - rank(b);
         return d !== 0 ? d : (b.created_at || "").localeCompare(a.created_at || "");
       });
@@ -62,10 +65,11 @@ export function TaskListView({ bookId }: { bookId: string }) {
     return () => window.clearInterval(t);
   }, [load]);
 
-  async function act(t: Task, kind: "cancel" | "retry") {
+  async function act(t: Task, kind: "cancel" | "retry" | "continue") {
     setBusy(t.id);
     try {
       if (kind === "cancel") await api.cancelTask(t.id);
+      else if (kind === "continue") await api.continueTask(t.id);
       else await api.retryTask(t.id);
       await load();
     } catch (e) {
@@ -111,8 +115,20 @@ export function TaskListView({ bookId }: { bookId: string }) {
                     <div className="h-full bg-accent transition-all" style={{ width: `${Math.max(4, t.progress)}%` }} />
                   </div>
                 )}
+                {t.status === "paused" && (
+                  <p className="mt-1 text-2xs text-accent">停在 {t.step || "check"} 步，等待作者确认</p>
+                )}
                 {t.error && <p className="mt-1 text-2xs leading-relaxed text-danger">{t.error}</p>}
                 <div className="mt-1 flex gap-2">
+                  {t.status === "paused" && (
+                    <button
+                      disabled={busy === t.id}
+                      onClick={() => void act(t, "continue")}
+                      className="rounded bg-accent px-2 py-0.5 text-2xs text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      继续
+                    </button>
+                  )}
                   {(t.status === "running" || t.status === "pending") && (
                     <button
                       disabled={busy === t.id}

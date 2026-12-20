@@ -157,6 +157,39 @@ class TaskEvent(Base):
     message: Mapped[str] = mapped_column(Text, default="")
 
 
+class NodeRun(Base):
+    """节点运行态（阶段H 数据层）：一个任务里每个工作流节点的 6 态状态机。
+
+    6 态对齐马良：todo / before / running / waiting / done / skipped。
+    status 的合法值与流转校验在 server.services.node_contract（单一来源），
+    这里只存状态；不存正文。
+    """
+
+    __tablename__ = "node_runs"
+    __table_args__ = (
+        Index("ix_node_run_task_node", "task_id", "node_id"),
+        Index("ix_node_run_book", "book_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    book_id: Mapped[str] = mapped_column(String(32), index=True, default="")
+    task_id: Mapped[str] = mapped_column(String(32), index=True, default="")
+    workflow_id: Mapped[str] = mapped_column(String(64), default="book_bootstrap")
+    node_id: Mapped[str] = mapped_column(String(64), index=True, default="")
+    kind: Mapped[str] = mapped_column(String(32), default="agent")
+    agent: Mapped[str] = mapped_column(String(64), default="")
+    status: Mapped[str] = mapped_column(String(16), default="todo", index=True)
+    attempt: Mapped[int] = mapped_column(default=1)
+    reason: Mapped[str] = mapped_column(String(64), default="")
+    exit: Mapped[str] = mapped_column(String(64), default="")
+    session_id: Mapped[str] = mapped_column(String(64), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    produces: Mapped[str] = mapped_column(Text, default="[]")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
+
+
 class Setting(Base):
     """用户设置（每个用户一份，按 key 存取；只存配置，不存内容）。
 

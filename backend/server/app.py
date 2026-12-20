@@ -21,7 +21,10 @@ from lib.config import settings
 from lib.db import close_db, get_session_factory, init_db
 from server.auth import ensure_default_user, require_admin
 from server.error_handlers import register_error_handlers
-from server.routers import archive, assets, auth, books, chapters, chat, health, outlines, production, system, tasks
+from server.routers import archive, assets, auth, book_assist, books, chapters, chat, health, outlines, production, system, tasks
+from server.routers import entities
+from server.routers import node_runs
+from server.routers import deai
 from server.routers import user_settings, ai_channels, usage
 
 logging.basicConfig(
@@ -265,16 +268,22 @@ async def password_gate_middleware(request, call_next):
 app.include_router(health.router)
 app.include_router(system.router)
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(book_assist.router, prefix="/api/books", tags=["book-assist"])
 app.include_router(books.router, prefix="/api/books", tags=["books"])
 app.include_router(chapters.router, prefix="/api/books", tags=["chapters"])
 app.include_router(assets.router, prefix="/api/books", tags=["assets"])
 app.include_router(outlines.router, prefix="/api/books", tags=["outlines"])
 app.include_router(archive.router, prefix="/api/books", tags=["archive"])
 app.include_router(production.router, prefix="/api/books", tags=["production"])
+app.include_router(entities.entities_router, prefix="/api/entities", tags=["entities"])
+app.include_router(entities.book_graph_router, prefix="/api/books", tags=["entities"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
+app.include_router(node_runs.router, prefix="/api", tags=["node-runs"])
 app.include_router(chat.router, prefix="/api/books", tags=["chat"])
 app.include_router(user_settings.router, prefix="/api/settings", tags=["settings"])
 app.include_router(usage.router, prefix="/api/usage", tags=["usage"])
+# 去AI味：检测 / 改写复检 / 检测历史（阶段B）
+app.include_router(deai.router, prefix="/api/deai", tags=["deai"])
 # AI 通道（webai2api 网关：DeepSeek/Kimi/千问/智谱，同进程挂载）
 # 注：豆包 DOM 通道（Playwright 驱动）已按豆包审查 C-P1 删除——实测风控拦截+登录态丢失，不可用
 # 我方自己的 AI 通道接口（包装 vendored 后端能力，UI 由我方前端实现）

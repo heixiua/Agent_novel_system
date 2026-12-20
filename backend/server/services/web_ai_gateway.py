@@ -31,6 +31,42 @@ log = logging.getLogger("novel.web_ai_gateway")
 _STATE: dict = {"store": None, "registry": None, "mounted": False}
 
 
+def _is_loopback(host: str) -> bool:
+    """判断主机名/IP 是否本机回环；测试客户端虚拟主机名仅在 pytest 下放行。"""
+    import ipaddress
+
+    h = (host or "").strip().lower()
+    if h in ("localhost",):
+        return True
+    if h in ("testclient", "testserver") and os.environ.get("PYTEST_CURRENT_TEST"):
+        return True
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
+async def require_local_request(request) -> None:
+    """单机限定：AI 通道网关只允许 127.0.0.1 本机访问（拒绝代理/非回环来源）。"""
+    from fastapi import HTTPException
+
+    proxy = any(request.headers.get(k) for k in (
+        "cf-connecting-ip", "cf-ray", "x-forwarded-for", "x-real-ip", "forwarded"))
+    client = request.client.host if request.client else ""
+    host_hdr = (request.headers.get("host") or "").strip().lower()
+    host_name = host_hdr.rsplit(":", 1)[0] if "@" not in host_hdr else ""
+    if proxy or not _is_loopback(client) or not _is_loopback(host_name):
+        raise HTTPException(
+            status_code=403,
+            detail="AI 通道网关仅允许本机 127.0.0.1 访问；单机自用，多用户/公网请勿共用网关",
+        )
+
+
 def _prepare_env() -> Path:
     """把上游的数据目录指到我方 storage。"""
     from lib.config import settings as cfg
@@ -87,7 +123,12 @@ def mount_api(app, prefix: str = "/api/ai-channels", admin_dependencies: list | 
     if _STATE["mounted"]:
         return True
     try:
+        from fastapi import Depends
+
         store, registry = _build_core()
+        log.warning(
+            "AI 通道网关单机限定 127.0.0.1：账号 auth_token/cookie 明文存 SQLite（%s）；"
+            "属已知风险，仅单机自用，请勿多用户/公网共享", store.db_path)
         from webai2api.admin_api import create_admin_router  # type: ignore
         from webai2api.gateway import create_gateway_router  # type: ignore
         from webai2api.login import LoginManager  # type: ignore
@@ -119,14 +160,18 @@ def mount_api(app, prefix: str = "/api/ai-channels", admin_dependencies: list | 
         app.include_router(
             admin_router,
             prefix=prefix,
-            dependencies=list(admin_dependencies or []),
+            dependencies=list(admin_dependencies or []) + [Depends(require_local_request)],
             tags=["ai-channels"],
         )
 
         # ② OpenAI 兼容接口：/v1/models、/v1/chat/completions（path 本就无前缀）
         gw_router = create_gateway_router(store, registry, logger)
         gw_prefix = prefix  # /api/ai-channels → 最终 /api/ai-channels/v1/models
-        app.include_router(gw_router, prefix=gw_prefix, tags=["ai-channels-openai"])
+        app.include_router(
+            gw_router, prefix=gw_prefix,
+            dependencies=[Depends(require_local_request)],
+            tags=["ai-channels-openai"],
+        )
 
         _STATE["mounted"] = True
         _STATE["login_manager"] = login_mgr

@@ -95,7 +95,7 @@ async def reload_prompts(user: User = Depends(get_current_user)) -> dict:
 
 
 # ============ Prompt 版本管理（2026-12-09 新增，缺口 #17）============
-# 对标马良把 prompt 放 Langfuse 的做法，但不依赖外部服务：
+# 对标官方把 prompt 放 Langfuse 的做法，但不依赖外部服务：
 # 本地归档历史 + 回滚 + 灰度（按 book_id 稳定哈希，同一本书始终同一版本）。
 
 @router.get("/api/prompts/versions")

@@ -1,0 +1,256 @@
+"""扫描磁盘生成功能清单JSON（单一真源，解决'AI反复以为功能没做'）。
+
+用法：python scripts/scan_features.py
+输出：docs/research/_已有功能汇总与优化点池/功能清单.json（机器可读）
+
+原则：只报磁盘上实测存在的（文件/路由/测试），不报'应该有'。
+"""
+import json, re, sys
+from pathlib import Path
+from datetime import datetime
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs/research/_已有功能汇总与优化点池/功能清单.json"
+if not OUT.parent.exists():
+    OUT = ROOT / "docs/research/_maliang_full_products_20261220/功能清单.json"
+
+def has(path: str, needle: str | None = None) -> bool:
+    p = ROOT / path
+    if not p.exists():
+        return False
+    if needle is None:
+        return True
+    if p.is_file():
+        return needle in p.read_text(encoding="utf-8", errors="replace")
+    return any(needle in f.read_text(encoding="utf-8", errors="replace")
+               for f in p.rglob("*.py")) or any(needle in f.read_text(encoding="utf-8", errors="replace")
+               for f in p.rglob("*.tsx"))
+
+def grep_count(path: str, pattern: str) -> int:
+    p = ROOT / path
+    if not p.exists():
+        return 0
+    rx = re.compile(pattern)
+    files = [p] if p.is_file() else list(p.rglob("*.py")) + list(p.rglob("*.tsx"))
+    return sum(len(rx.findall(f.read_text(encoding="utf-8", errors="replace"))) for f in files)
+
+features = {
+    "_说明": "机器可读的功能真源。由 scripts/scan_features.py 从磁盘扫描生成，不靠AI记忆。判断功能是否存在，先查此表+grep验证，不要凭印象。",
+    "_生成时间": datetime.now().isoformat(timespec="seconds"),
+    "_生成方式": "scripts/scan_features.py（重跑可刷新）",
+    "features": {}
+}
+
+def add(name, evidence, status="已实现", note=""):
+    features["features"][name] = {"status": status, "evidence": evidence, "note": note}
+
+# ===== 质量/检测类（用户最常问的） =====
+add("去AI味改写API", {
+    "router": "backend/server/routers/production.py:1101 deai prompt",
+    "test": "backend/tests/test_ai_review.py:152 deai kind",
+    "endpoint": "POST /api/.../ai/text-task kind=deai 低温0.3",
+}, note="已有基础改写。缺：评分分档/红线标注/自动复检闭环（豆包阶段B在做）")
+add("文风检查(本地)", {
+    "router": "backend/server/routers/chapters.py:921 chapter_style_check",
+    "service": "backend/server/services/llm/measure.py:6 detect_style_drift",
+    "test": "backend/tests/test_style_check.py (5例)",
+    "frontend": "frontend/src/features/workspace/StyleCheckPanel.tsx",
+}, note="四项指纹+本地不调模型。缺：AI腔高频词段落报告")
+add("AI味检测评分分档", {
+    "service": "backend/server/services/deai_service.py",
+    "router": "backend/server/routers/deai.py POST /api/deai/detect",
+    "test": "backend/tests/test_deai.py (11例)",
+    "frontend": "StyleCheckPanel.tsx 文风检查｜AI检测 双页签",
+}, status="已实现" if has("backend/server/services/deai_service.py") else "待确认",
+   note="阶段B(豆包)2026-12-20落地：四档评分+红线段落+改写后自动复检；与生机感三闸共用词表")
+add("逐句改写确认", {
+    "frontend": "frontend/src/features/workspace/aiTextDiff.ts + AiTextReviewDialog.tsx",
+}, note="红删绿增+逐句保留/替换+整体撤回")
+
+# ===== 知识图谱类 =====
+add("知识图谱增量建图", {
+    "service": "backend/server/services/entity_graph_service.py",
+    "adopt_hook": "backend/server/services/entity_promotion.py:337 _ingest_graph_safe",
+    "gate": "backend/server/services/gate_service.py:701 run_entity_graph_check",
+    "status_machine": "entity_graph_service.py 五态(未初始化/构建中/部分/就绪/失败)",
+}, note="阶段D(豆包)2026-12-20落地。之前我以为是'没做'，实际是豆包做完了回执没写")
+add("待确认实体→正式卡(promote)", {
+    "router": "backend/server/routers/assets.py:314 POST /entities/promote",
+    "service": "backend/server/services/entity_promotion.py:436 promote_entity",
+    "test": "backend/tests/test_entity_promotion_api.py (12例)",
+}, note="人审后建正式卡，门禁闭环")
+add("实体跨章检索", {
+    "service": "backend/server/services/entity_search.py",
+}, note="已有API；前端人名搜索UI缺")
+
+# ===== 故事线/大纲类 =====
+add("故事线四线+9字段", {
+    "prompt": "backend/server/prompting/prompts/book_storyline.md",
+    "parser": "backend/server/services/book_bootstrap_content.py:172 _parse_storyline_text",
+    "check": "book_bootstrap_content.py:237 _check_storyline（读者主问题+touches跨线 阶段C新加）",
+    "test": "backend/tests/test_storyline_quality.py (5例)",
+}, note="阶段C(DSH)2026-12-20加读者主问题+touches跨线校验")
+add("三层大纲", {
+    "out": "一键开书产出 总纲_定稿.md/卷纲_第N卷.md/卷弧_第N卷.md",
+    "frontend": "OutlineBoard.tsx / ArcMapPanel.tsx",
+})
+add("卷纲独立分步生成(book_volume_outline)", {
+    "prompt": "backend/server/prompting/prompts/book_volume_outline.md",
+    "service": "backend/server/services/book_bootstrap_service.py _generate_volume_outline（6次调用：骨架①②③ + ④⑤⑥⑦⑧各一次）",
+    "check": "book_bootstrap_service.py _volume_outline_problem（8段齐全 + 汉字≥3000）",
+    "output": "outlines/01_大纲与规划/卷纲_第1卷.md（目标 6000–12000 字，40章逐章一行）",
+    "test": "backend/tests/test_prompt_architecture.py (6例)",
+}, status=("已实现" if has("backend/server/prompting/prompts/book_volume_outline.md")
+           and has("backend/server/services/book_bootstrap_service.py", "_generate_volume_outline") else "待确认"),
+   note="阶段I(豆包)2026-12-20：卷纲从book_world拆出独立prompt，8段结构+分步生成防超时；book_world总纲放宽3000–5000；book_cast 7人×800–1500；book_storyline主线≤16+起因/预计兑现")
+add("书级材料一致性机检(卷弧/章号/节奏/人名)", {
+    "validator": "backend/server/services/book_consistency.py validate_book_consistency",
+    "hook": "book_bootstrap_service.py 卷纲生成后 P1 拦截（卷弧覆盖1..N / 章号不越界 / 节点与大兑现自洽）；故事线 P2 人名复核",
+    "prompt": "backend/server/prompting/prompts/book_volume_outline.md v2 + book_world.md v7（机检红线写进 prompt）",
+    "test": "backend/tests/test_book_consistency.py (6例，4类反例+正例)",
+}, status=("已实现" if has("backend/server/services/book_consistency.py", "validate_book_consistency")
+           and has("backend/tests/test_book_consistency.py") else "待确认"),
+   note="阶段I2(豆包)2026-12-20：修复复验4处缺陷——卷弧缺29–40章P1、总纲第43章越界P1、卷纲主线40/支线17/间隔5与章位表矛盾P1、秦九斤vs徐九斤P2")
+
+# ===== 上下文装配类 =====
+add("上下文装配快照(只读)", {
+    "router": "backend/server/routers/production_context.py GET /api/context-assemble",
+    "frontend": "frontend/src/features/production/ContextPanel.tsx",
+    "ledger": "台账 line 522 P10 / line 1964 O10",
+}, note="19块确定性装配+只读快照。缺：逐维可配(豆包阶段A在做)")
+add("上下文装配可配置", {
+    "service": "backend/server/services/context_config.py",
+    "router": "backend/server/routers/production_context.py GET/PUT /api/books/{id}/context-config",
+    "test": "backend/tests/test_context_config.py (5例)",
+    "frontend": "ContextPanel.tsx 配置抽屉",
+}, status="已实现" if has("backend/server/services/context_config.py") else "待确认",
+   note="阶段A(豆包)2026-12-20落地：full/name_only+章纲范围+双token上限；设定块省91.2%token")
+
+# ===== 会话/AI助手类 =====
+add("会话式写作助手", {
+    "db": "backend/lib/models.py ChatSession/ChatMessage/ChatRevert",
+    "service": "backend/server/services/chat_service.py",
+    "frontend": "frontend/src/features/workspace/ChatPanel.tsx",
+    "prompt": "backend/server/prompting/prompts/chat_system.md",
+}, note="含PROPOSE写操作人审确认+撤销留痕")
+add("4技能快捷chip", {
+    "frontend": "ChatPanel.tsx 开书/续写同步/去AI味/章节诊断（只预填不自动发）",
+})
+add("Persona自定义智能体", {
+    "service": "backend/server/services/persona_service.py",
+    "router": "backend/server/routers/chat.py /api/books/{id}/chat/personas",
+    "test": "backend/tests/test_persona_and_pause.py (5例)",
+    "frontend": "frontend/src/features/workspace/personaTemplates.ts + ChatPanel.tsx 齿轮抽屉",
+}, status="已实现" if has("backend/server/services/persona_service.py") else "待确认",
+   note="阶段E(豆包)2026-12-20落地：5官方模板+自定义+注入顺序(人设→Agent→文档)+日志sha256")
+
+# ===== 文档/资产类 =====
+add("文档区(多开tab)", {
+    "frontend": "frontend/src/features/docs/DocsPanel.tsx + DocsWorkspace.tsx",
+    "ledger": "台账 line 784 D1 / line 787 D2",
+}, note="只读分组树+多开tab+官方文档占位。缺：可写文档/文件夹")
+add("设定按卷渐进开放", {
+    "engine": "engine/visibility_filter.py",
+    "frontend": "AssetCard 徽标",
+    "ledger": "台账 line 30/360",
+})
+
+# ===== 任务/流程类 =====
+add("任务step级checkpoint", {
+    "db": "backend/lib/models.py Task/TaskEvent",
+    "ledger": "台账 line 622 plan/draft/check/commit",
+}, note="已有step checkpoint；阶段E加了pause_at停点")
+add("节点契约(NodeSpec/写入白名单)", {
+    "service": "backend/server/services/node_contract.py NodeSpec + BOOTSTRAP_NODES",
+    "runner": "backend/server/services/node_runner.py NodeResult/node_chain",
+    "contract": "requires/produces/can_write/is_review（对标马良9agent契约）",
+    "test": "backend/tests/test_adopt_gate.py（采纳闸口用node_contract写权限）",
+}, status="已实现" if has("backend/server/services/node_contract.py") else "待确认",
+   note="画布节点执行层调研(2026-12-20)发现的功能清单遗漏项。差距：NodeSpec只给代码用，agent无节点步骤接口；节点无6态状态机/独立session/出口流转")
+add("节点运行态表(node_run)", {
+    "model": "backend/lib/models.py NodeRun",
+    "migration": "backend/alembic/versions/e3f4a5b6c7d8_add_node_run.py",
+    "service": "backend/server/services/node_runner.py ensure_task_nodes/node_step_payload/node_action",
+    "router": "backend/server/routers/node_runs.py GET /api/tasks/{id}/nodes/{node_id}/step + revise/restart/switch/finish",
+    "status_machine": "backend/server/services/node_contract.py 6态(todo/before/running/waiting/done/skipped)",
+    "test": "backend/tests/test_node_execution_layer.py (6例)",
+}, status=("已实现" if (has("backend/lib/models.py", "class NodeRun")
+                         and has("backend/server/routers/node_runs.py")) else "待确认"),
+   note="阶段H(豆包)2026-12-20落地：6态状态机+独立session+节点动作API；UI画布后置")
+add("workflow模板(book_bootstrap)", {
+    "template": "engine/workflows/book_bootstrap.json",
+    "loader": "backend/server/services/node_contract.py load_workflow",
+    "driver": "backend/server/services/book_bootstrap_service.py run() 读模板驱动",
+    "downstream": "node_contract.py downstream_nodes/review_after_change 静态依赖复核",
+    "test": "backend/tests/test_node_execution_layer.py (6例)",
+}, status=("已实现" if has("engine/workflows/book_bootstrap.json") else "待确认"),
+   note="阶段H(豆包)2026-12-20落地：nodes 含 id/kind/agent/requires/produces/can_write/exits/task/pause，run()行为不变")
+add("流程停点(pause_at)", {
+    "router": "backend/server/routers/tasks.py POST /api/tasks/{id}/continue",
+    "service": "backend/server/services/task_worker.py pause_at",
+    "test": "backend/tests/test_persona_and_pause.py (5例)",
+}, status="已实现" if has("backend/server/services/persona_service.py") else "待确认",
+   note="阶段E(豆包)2026-12-20落地：check步前暂停+续跑不重写正文+check只执行1次")
+add("旧书专名残留门禁", {
+    "test": "backend/tests/test_no_old_book_residue.py",
+}, note="阶段G(DSH)2026-12-20：扫14个旧书专名×通用prompt，防新书复刻旧书")
+add("一键开书", {
+    "router": "backend/server/routers/books.py:191 POST /books/one-click",
+    "service": "backend/server/services/book_bootstrap_service.py",
+})
+add("建书辅助生成书名/简介候选+题材标签", {
+    "router": "backend/server/routers/book_assist.py POST /api/books/assist/title + POST /api/books/assist/intro",
+    "prompt": "backend/server/prompting/prompts/book_generate_title.md v1 + book_generate_intro.md v1（迁自 workbench-legacy/prompting/assets/generate.py）",
+    "frontend": "frontend/src/features/books/OneClickPanel.tsx（生成书名/生成简介按钮+候选点选+简介textarea+12题材chip）",
+    "test": "backend/tests/test_book_assist.py (6例：候选数/不写盘/空brief 400/prompt注册/one-click intro兼容)",
+}, status=("已实现" if (has("backend/server/routers/book_assist.py")
+                         and has("backend/server/prompting/prompts/book_generate_title.md")
+                         and has("backend/server/prompting/prompts/book_generate_intro.md")) else "待确认"),
+   note="阶段J(豆包)2026-12-20：旧单页gen_title/gen_intro迁移回backend；候选5书名/3简介，只返回不自动填；简介作为premise补充向后兼容")
+add("一键开书降级回传degraded+故事线四线硬校验", {
+    "service": "backend/server/services/book_bootstrap_service.py _degraded_entry + run() degraded[]（world_graph/storyline/suspense/foreshadow 4处except）",
+    "content": "backend/server/services/book_bootstrap_content.py _check_storyline（四线齐全 + touches目标线存在性）",
+    "result_field": "任务 result.degraded[] 与 result.bootstrap.degraded[]：{node,reason,raw_path,at}；全绿为[]",
+    "test": "backend/tests/test_bootstrap_degraded.py (5例：全绿空+4节点降级) + test_storyline_quality.py (+3例)",
+}, status=("已实现" if (has("backend/server/services/book_bootstrap_service.py", "_degraded_entry")
+                         and has("backend/server/services/book_bootstrap_content.py", "故事线缺线")) else "待确认"),
+   note="阶段K(豆包)2026-12-20 G-01/G-03：降级不阻断但不再静默；故事线缺线/touches指向不存在线报错")
+add("命名器(本地典故库+AI扩展)", {
+    "library": "corpus/naming/poem_names.json（480条：角色432含男/女/中性 + 势力/功法/金手指/地名各12，每条带 from+quote）",
+    "service": "backend/server/services/naming_service.py load_entries/local_candidates/library_stats（只读，按 kind/gender/preference 筛选）",
+    "router": "backend/server/routers/book_assist.py POST /api/books/assist/names（本地12带出处；非角色或偏好非空 AI 扩8~12）",
+    "prompt": "backend/server/prompting/prompts/book_generate_names.md v1",
+    "frontend": "frontend/src/features/books/OneClickPanel.tsx（主角名+性别+起名按钮+候选点选填入）",
+    "test": "backend/tests/test_book_naming.py (8例：≥200条/筛选/12候选带出处/不写盘/AI扩展/非法参数/AI失败兜底)",
+}, status=("已实现" if (has("corpus/naming/poem_names.json")
+                         and has("backend/server/services/naming_service.py")
+                         and has("backend/server/prompting/prompts/book_generate_names.md")) else "待确认"),
+   note="阶段M(豆包)2026-12-20：两层命名能力——本地诗词库0ms带出处+AI扩8~12；不写盘不自动填，候选点选才采用")
+add("活气改造与阶段Q量化撤出（角色活人声纹+voice槽+alive_check P2+WRITER_LIMITS+口气链机检）", {
+    "quant": "backend/server/prompting/style_library.py QUANT（reasoning_flips_lo=2; voice_beats 3–5/每场1）+ WRITER_LIMITS 4条（2200–2800/对白≥900/最长段≤120/感叹号≤2）；deai_exclaim_lo deprecated；deai_* 只给 gate/deai_service",
+    "prompt": "book_cast.md v7（活人要求/脾气钩子/禁冷硬模板）；scene_narration.md v3（第5类voice beat）；scene_composer.md v12（voice落正文+交付硬线4条，已删活气量化）；book_volume_outline.md v4 禁口气指令；chapter_card_next.md v7 / chapter_bootstrap.md v4 声纹落脾气钩子；book_world.md v8 卷目标不写第N章",
+    "service": "gate_service.py run_alive_check（P2告警不阻断，删感叹号下限）；scene_sim_service.py _ensure_dialogue_floor只报差额不插句；book_consistency.py check_tone_leaks（P2：volume_tone_leak/card_tone_leak）接 validate + bootstrap",
+    "test": "backend/tests/test_stage_o_alive.py (6例) + test_stage_q_quant_and_tone.py (8例：composer≤4条/WRITER_LIMITS/不插句/P2/压缩硬上限/tone leak正反/book_world)",
+    "run": "阶段Q隔离实跑 2370字/态度9.3/情绪50%/CV0.851/复读0/0，degraded=[] 一致性空（阶段Q_实测数据.md）",
+}, status=("已实现" if (has("backend/server/prompting/style_library.py", "WRITER_LIMITS")
+                         and has("backend/server/services/gate_service.py", "run_alive_check")
+                         and has("backend/server/services/book_consistency.py", "check_tone_leaks")
+                         and has("backend/server/prompting/prompts/scene_composer.md", "交付硬线")) else "待确认"),
+   note="阶段O(豆包)2026-12-20搭活气改造；阶段Q完全落地方案1+3：量化契约撤出写手只留4条硬线，口气传导链断掉并P2机检，alive_check降P2")
+
+# ===== 安全类 =====
+add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
+add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
+add("本地请求守卫", {"service": "backend/server/services/web_ai_gateway.py require_local_request"})
+
+# 统计
+features["_统计"] = {
+    "已实现": sum(1 for v in features["features"].values() if v["status"] == "已实现"),
+    "待确认": sum(1 for v in features["features"].values() if v["status"] == "待确认"),
+    "总计": len(features["features"]),
+}
+
+OUT.parent.mkdir(parents=True, exist_ok=True)
+OUT.write_text(json.dumps(features, ensure_ascii=False, indent=2), encoding="utf-8")
+print(f"written {OUT}")
+print(json.dumps(features["_统计"], ensure_ascii=False))

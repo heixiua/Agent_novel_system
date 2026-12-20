@@ -61,7 +61,7 @@ def _run_async(coro):
       不能嵌套 asyncio.run（会 RuntimeError）
     """
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         # 没有运行中的循环
         return asyncio.run(coro)
@@ -129,6 +129,38 @@ def _finish(task_id: str, status: str, result: str = "", error: str = "") -> Non
         _run_async(_go())
     except Exception as e:  # noqa: BLE001
         log.warning("结束任务 %s 失败：%s", task_id, e)
+
+
+def _pause(task_id: str, result: dict) -> None:
+    """阶段E：runner 返回 {"_paused": True, "paused_at": ...} → 任务置等待态（paused）。
+
+    与 failed/cancelled 不同：已落盘的草稿/断点保留，作者点「继续」后
+    （POST /api/tasks/{id}/continue）创建续跑任务从停点接着跑。
+    """
+    from lib.db import get_session_factory
+    from lib.models import Task, TaskEvent
+    from sqlalchemy import select
+
+    async def _go():
+        factory = get_session_factory()
+        async with factory() as s:
+            t = (await s.execute(select(Task).where(Task.id == task_id))).scalar_one_or_none()
+            if t is None:
+                return
+            t.status = "paused"
+            t.result = _json_dumps(result)
+            at = str(result.get("paused_at") or "?")
+            s.add(TaskEvent(
+                task_id=task_id,
+                message=f"任务停在 {at} 步，等待作者确认后继续（断点草稿已保留）",
+                level="warning",
+            ))
+            await s.commit()
+
+    try:
+        _run_async(_go())
+    except Exception as e:  # noqa: BLE001
+        log.warning("暂停任务 %s 失败：%s", task_id, e)
 
 
 def _load_payload(task_id: str) -> dict | None:
@@ -229,6 +261,39 @@ def submit(kind: str, book_id: str, payload: dict, timeout_s: int = 900) -> dict
     except queue.Full:
         _finish(tid, "failed", error="任务队列已满（最多 32 个），请稍后重试")
         return {"ok": False, "task_id": tid, "error": "任务队列已满，已标记失败"}
+
+
+def enqueue_existing(task_id: str) -> dict:
+    """把**已存在**的 pending 任务 re-enqueue 进 worker 队列，不新建 Task。
+
+    用途：resume/retry 已在路由里 commit 了新 Task，需要把它交给现有 worker 消费。
+    - 任务不存在：返回错误，不炸
+    - 非 pending：返回错误，不覆盖任务状态
+    - 队列满：返回 ``{"ok": False, "error": "队列已满"}``，不改任务状态（仍 pending）
+    """
+    from lib.db import get_session_factory
+    from lib.models import Task
+    from sqlalchemy import select
+
+    async def _probe():
+        factory = get_session_factory()
+        async with factory() as s:
+            t = (await s.execute(select(Task).where(Task.id == task_id))).scalar_one_or_none()
+            return t.status if t is not None else None
+
+    try:
+        st = _run_async(_probe())
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"读取任务失败：{e}"}
+    if st is None:
+        return {"ok": False, "error": "任务不存在"}
+    if st != "pending":
+        return {"ok": False, "error": f"任务状态 {st} 不是 pending，不能入队"}
+    try:
+        _QUEUE.put_nowait(task_id)
+    except queue.Full:
+        return {"ok": False, "error": "队列已满"}
+    return {"ok": True, "task_id": task_id, "queued": True}
 
 
 def _json_dumps(d: dict) -> str:
@@ -337,6 +402,8 @@ def _loop() -> None:
             else:
                 if hooks.cancelled():
                     _finish(tid, "cancelled", error="用户取消")
+                elif isinstance(res, dict) and res.get("_paused"):
+                    _pause(tid, res)
                 elif isinstance(res, dict) and res.get("_failed"):
                     _finish(tid, "failed", error=str(res.get("error") or "任务失败"))
                 else:

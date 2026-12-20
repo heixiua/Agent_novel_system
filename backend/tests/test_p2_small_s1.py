@@ -155,7 +155,8 @@ def test_s1_adopt_zero_byte_target_no_zero_bak(client, auth, book):
     drafts.mkdir(parents=True, exist_ok=True)
     dname = "ch04_20261207_120000_003.json"
     (drafts / dname).write_text(
-        json.dumps({"chapter": 4, "text": "采纳后的新正文。", "model": "test"},
+        json.dumps({"chapter": 4, "text": "采纳后的新正文。", "model": "test",
+                    "check": {"pass": True, "p1_count": 0, "p2_count": 0}},
                    ensure_ascii=False),
         encoding="utf-8", newline="\n",
     )

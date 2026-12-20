@@ -53,7 +53,7 @@ import { UsagePanel } from "@/features/workspace/UsagePanel";
 import { StructureView } from "@/features/workspace/StructureView";
 import { TaskListView } from "@/features/workspace/TaskListView";
 import { TypographyPanel } from "@/features/workspace/TypographyPanel";
-import { StyleCheckPanel } from "@/features/workspace/StyleCheckPanel";
+import { StyleCheckPanel, type StylePanelTab } from "@/features/workspace/StyleCheckPanel";
 import { GateHistoryPanel } from "@/features/workspace/GateHistoryPanel";
 import { ChapterTrashDialog } from "@/features/workspace/ChapterTrashDialog";
 import { PolishPanel } from "@/features/workspace/PolishPanel";
@@ -202,9 +202,9 @@ export function WorkspacePage({ user }: { user: User }) {
   // 侧栏「存储说明」浮层：顶栏 msg 只有 24ch，说明会被截成半句，单独给可读浮层
   const [storageTip, setStorageTip] = useState<{ x: number; y: number } | null>(null);
   const [bottomHidden, setBottomHidden] = useState(false);
-  // 章头 Aa 排版面板 / 文风检查面板（P0-4）
+  // 章头 Aa 排版面板 / 文风检查面板（P0-4）/ AI 检测（阶段B：同一浮窗两个页签）
   const [typoOpen, setTypoOpen] = useState(false);
-  const [styleOpen, setStyleOpen] = useState(false);
+  const [styleOpen, setStyleOpen] = useState<StylePanelTab | false>(false);
   // 写作治理面板（P2：一键网文排版 / 节奏分析 / 投稿合规）
   const [polishTab, setPolishTab] = useState<null | "format" | "rhythm" | "compliance">(null);
   // 编辑提醒条（P2 标注层的落地版：不上标注层，改在正文上方挂可关闭提醒条）
@@ -398,7 +398,7 @@ export function WorkspacePage({ user }: { user: User }) {
   // 整章生成的指令（留空则按章纲卡写）
   const [genInstruction, setGenInstruction] = useState("");
   // 多角色场景模拟：角色 agent 出回合，叙述者写非对白；慢，默认关
-  const [sceneSim, setSceneSim] = useState(false);
+  const [sceneSim, setSceneSim] = useState(true);
   // AI 文本处理（去AI味/标题）：先出逐句对照，人确认后再改正文/标题
   const [aiTextReview, setAiTextReview] = useState<null | {
     kind: "deai" | "title";
@@ -1719,7 +1719,7 @@ export function WorkspacePage({ user }: { user: User }) {
       onClick: () => void runAiTextTask("deai") },
     // 「基准对比」接的是真判据：本章正文 vs 文风基准样本（engine style_guard 四项指纹）
     { kind: "item", key: "style-check", label: "基准对比（文风）", icon: IconSearch,
-      onClick: () => { if (activeCh != null) setStyleOpen(true); } },
+      onClick: () => { if (activeCh != null) setStyleOpen("style"); } },
     // 「AI 检测历史」数据源是书里真实的 evidence/*.json，全量列出
     { kind: "item", key: "gate-history", label: "AI 检测历史", icon: IconList,
       onClick: () => { if (activeCh != null) setGateHistoryOpen(true); } },
@@ -2435,13 +2435,24 @@ export function WorkspacePage({ user }: { user: User }) {
                     </button>
                   {/* 文风检查：本章 vs 文风基准样本（engine style_guard 判据） */}
                   <button
-                    onClick={() => setStyleOpen(true)}
+                    onClick={() => setStyleOpen("style")}
                     disabled={activeCh == null}
                     className="abtn"
                     title="文风检查（本章正文与文风基准比句长/短句/文白/对白/AI味）"
                   >
                     <IconSearch size={13} />
                     文风检查
+                  </button>
+                  {/* AI 检测（阶段B）：本地词表红线 + 评分四档 + 死气指纹 + 改写复检（同一浮窗） */}
+                  <button
+                    onClick={() => setStyleOpen("deai")}
+                    disabled={activeCh == null}
+                    className="abtn"
+                    title="AI 检测（去AI味：AI 腔词表红线 / 评分分档 / 死气指纹 / 改写复检对比）"
+                    aria-label="AI 检测"
+                  >
+                    <IconSparkle size={13} />
+                    AI 检测
                   </button>
                   <button
                     onClick={() => openAiReview()}
@@ -2872,7 +2883,7 @@ export function WorkspacePage({ user }: { user: User }) {
                               disabled={genRunning}
                               className="h-3 w-3 accent-[var(--accent)]"
                             />
-                            多角色场景模拟（慢）
+                            多角色场景模拟（默认开）
                           </label>
                           <button
                             onClick={() => void runGenerateNext(genInstruction.trim())}
@@ -3395,13 +3406,21 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* 章头 Aa 排版面板 */}
       {typoOpen && <TypographyPanel onClose={() => setTypoOpen(false)} />}
 
-      {/* 章头「文风检查」面板 */}
+      {/* 章头「文风检查 / AI 检测」面板（同一浮窗两个页签；AI 检测 = 阶段B 去AI味闭环） */}
       {styleOpen && activeCh != null && (
         <StyleCheckPanel
           bookId={bookId}
           chapter={activeCh}
           liveText={text}
+          initialTab={styleOpen}
           onClose={() => setStyleOpen(false)}
+          onApplyText={(next) => {
+            // 只有人点「采用」才进编辑区；不写盘，仍需人点保存（可撤回）
+            setAiTextUndo(text);
+            setText(next);
+            setDirty(true);
+            setMsg("已应用AI检测改写，改动未保存");
+          }}
         />
       )}
 

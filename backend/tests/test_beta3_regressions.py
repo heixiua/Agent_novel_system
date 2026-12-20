@@ -113,7 +113,7 @@ def test_custom_model_rejects_401(client, auth, monkeypatch):
                                          "detail": "HTTP 401: invalid api key"})
     r = client.post("/api/settings/custom-models", headers=auth, json={
         "provider": "authgw", "model": "auth-1", "label": "401",
-        "base_url": "https://example.com/v1", "api_key": "sk-INVALID",
+        "base_url": "https://1.1.1.1/v1", "api_key": "sk-INVALID",
     })
     assert r.status_code == 400, r.text
     assert "认证失败" in r.json()["detail"]
@@ -128,7 +128,7 @@ def test_custom_model_unverified_is_saved_with_flag(client, auth, monkeypatch):
                                          "detail": "URLError: timed out"})
     r = client.post("/api/settings/custom-models", headers=auth, json={
         "provider": "offgw", "model": "off-1", "label": "离线",
-        "base_url": "https://10.255.255.1/v1", "api_key": "sk-x",
+        "base_url": "https://1.1.1.1/v1", "api_key": "sk-x",
     })
     assert r.status_code == 200, r.text
     body = r.json()

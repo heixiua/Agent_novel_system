@@ -200,7 +200,7 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
 
     # [TRACE-ONLY] 对比测评探针：仅当显式设 MOAN_TRACE_DIR 时，把每次模型调用的
     # role/messages 原文落盘（不含 key）。默认不写，产品行为不变。
-    # 用途：马良/墨案这类"注入块对比"测评要拿到 writer 实际 prompt 原文。
+    # 用途：同类产品"注入块对比"测评要拿到 writer 实际 prompt 原文。
     _trace_dir = os.environ.get("MOAN_TRACE_DIR", "").strip()
     if _trace_dir:
         try:
@@ -354,6 +354,13 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
             "degraded": True, "text": ""}
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """探测不跟随重定向：避免 302 指向内网/元数据地址绕过 base_url SSRF 校验。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
 def probe_openai_endpoint(base_url: str, api_key: str, timeout: float = 4.0) -> dict:
     """自定义模型保存前的连通性探测（P2-14）。
 
@@ -361,7 +368,7 @@ def probe_openai_endpoint(base_url: str, api_key: str, timeout: float = 4.0) -> 
     - ok：`GET {base}/models` 200（不算生成可用，但至少 URL/Key 通）
     - auth：401/403 → **拒绝保存**（Key/权限明确不对）
     - unreachable：DNS/超时/拒连 → 允许保存但标 unverified
-    - http_error：其它状态（如 404 没实现 /models）→ 允许保存但标 unverified
+    - http_error：其它状态（如 404 没实现 /models、3xx 重定向不跟随）→ 允许保存但标 unverified
     """
     base = (base_url or "").strip().rstrip("/")
     if base.endswith("/chat/completions"):
@@ -374,7 +381,8 @@ def probe_openai_endpoint(base_url: str, api_key: str, timeout: float = 4.0) -> 
         req.add_header("Authorization", f"Bearer {api_key}")
     t0 = time.time()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        opener = urllib.request.build_opener(_NoRedirectHandler())
+        with opener.open(req, timeout=timeout) as r:
             r.read(1024)
         return {"status": "ok", "code": r.status, "detail": f"HTTP {r.status}",
                 "latency_ms": int((time.time() - t0) * 1000)}

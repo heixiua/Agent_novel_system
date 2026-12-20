@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { appConfirm } from "@/features/ui/appDialogs";
-import type { ChatMaterial, ChatMessage, ChatRevert, ChatSession } from "@/api/types";
-import { IconClose, IconDoc, IconPlus, IconSparkle } from "@/components/icons";
+import type {
+  Asset, ChatMaterial, ChatMessage, ChatRevert, ChatSession, Persona, PersonaInjectionLog,
+} from "@/api/types";
+import { IconClose, IconDoc, IconGear, IconPlus, IconSparkle } from "@/components/icons";
+import { INJECTION_KIND_LABEL, PERSONA_TEMPLATES, SKILL_AGENT } from "./personaTemplates";
 
 /**
  * 统一 AI 会话 · 右侧面板（照旧稿：可拖宽，写作时默认收起）
@@ -56,6 +59,18 @@ export function ChatPanel({
   }, [seed?.at, seed?.text]);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
+  // 阶段E：自定义 Persona（人设）—— 顶栏齿轮 → 抽屉；技能/智能体绑定 + 关联文档
+  const [personas, setPersonas] = useState<Persona[]>([]);
+  const [personaAgents, setPersonaAgents] = useState<Record<string, string>>({});
+  const [personaOpen, setPersonaOpen] = useState(false);
+  const [selectedPersonaId, setSelectedPersonaId] = useState("");
+  const [activeAgent, setActiveAgent] = useState("assistant");
+  const [lastInjection, setLastInjection] = useState<PersonaInjectionLog | null>(null);
+  const [docAssets, setDocAssets] = useState<Asset[]>([]);
+  const [pEdit, setPEdit] = useState<
+    { id?: string; title: string; prompt: string; agents: string[]; doc_ids: string[] } | null
+  >(null);
+  const [pBusy, setPBusy] = useState(false);
   // 确认卡：待写入全文是否展开（长文默认折叠，可展开看全文，P2-04）
   const [fullOpen, setFullOpen] = useState<Record<string, boolean>>({});
   const [width, setWidth] = useState(() => {
@@ -146,6 +161,75 @@ export function ChatPanel({
     }
   }
 
+  async function loadPersonas() {
+    try {
+      const r = await api.listChatPersonas(bookId);
+      setPersonas(r.personas);
+      setPersonaAgents(r.agents);
+    } catch {
+      /* 人设接口异常不阻断会话主流程 */
+    }
+  }
+
+  async function savePersona() {
+    if (!pEdit || pBusy) return;
+    const title = pEdit.title.trim();
+    const prompt = pEdit.prompt.trim();
+    if (!title || !prompt) {
+      setErr("人设标题和提示词都不能为空");
+      return;
+    }
+    setPBusy(true);
+    try {
+      if (pEdit.id) {
+        const r = await api.updateChatPersona(bookId, pEdit.id, {
+          title, prompt, agents: pEdit.agents, doc_ids: pEdit.doc_ids,
+        });
+        setPersonas((ps) => ps.map((p) => (p.id === r.persona.id ? r.persona : p)));
+      } else {
+        const r = await api.createChatPersona(bookId, {
+          title, prompt, agents: pEdit.agents, doc_ids: pEdit.doc_ids,
+        });
+        setPersonas((ps) => [...ps, r.persona]);
+        setSelectedPersonaId(r.persona.id);
+      }
+      setPEdit(null);
+      await loadPersonas();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "保存人设失败");
+    } finally {
+      setPBusy(false);
+    }
+  }
+
+  async function removePersona(id: string) {
+    if (!(await appConfirm("删除这个人设？不可撤销。", {
+      title: "删除人设",
+      confirmText: "删除",
+      tone: "danger",
+    }))) return;
+    try {
+      await api.deleteChatPersona(bookId, id);
+      if (selectedPersonaId === id) setSelectedPersonaId("");
+      await loadPersonas();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "删除人设失败");
+    }
+  }
+
+  async function duplicatePersona(id: string) {
+    try {
+      const r = await api.duplicateChatPersona(bookId, id);
+      await loadPersonas();
+      setPEdit({
+        id: r.persona.id, title: r.persona.title, prompt: r.persona.prompt,
+        agents: [...r.persona.agents], doc_ids: [...r.persona.doc_ids],
+      });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "复制人设失败");
+    }
+  }
+
   async function send() {
     const text = input.trim();
     if (!text || !sid || sending) return;
@@ -154,13 +238,22 @@ export function ChatPanel({
     setInput("");
     // 乐观插入用户消息
     setMessages((m) => [...m, { id: "tmp-" + Date.now(), role: "user", content: text, run_id: "", proposed: [], created_at: null }]);
+    const sendAgent = activeAgent;
     try {
-      const r = await api.postChatMessage(bookId, sid, text);
+      const r = await api.postChatMessage(bookId, sid, text, {
+        agent: sendAgent,
+        persona_id: selectedPersonaId,
+      });
       setMessages((m) => [
         ...m.filter((x) => !x.id.startsWith("tmp-")),
         ...(r.user_message ? [r.user_message] : []),
         r.message,
       ]);
+      if (r.injection_log) setLastInjection(r.injection_log);
+      if (r.persona) {
+        setSessions((ss) => ss.map((s) => (s.id === sid ? { ...s, persona: r.persona!.title } : s)));
+      }
+      setActiveAgent("assistant");
       if (r.rejected_proposals?.length) {
         setErr(`已拦截 ${r.rejected_proposals.length} 条非法写操作提议`);
       }
@@ -217,6 +310,13 @@ export function ChatPanel({
   }
 
   useEffect(() => { void loadSessions(); /* eslint-disable-next-line */ }, [bookId]);
+  useEffect(() => {
+    void loadPersonas();
+    api.listAssets(bookId)
+      .then((r) => setDocAssets(r.assets))
+      .catch(() => setDocAssets([]));
+    /* eslint-disable-next-line */
+  }, [bookId]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   // 切会话时先收起，避免上一会话的撤销列表带过来。
   useEffect(() => {
@@ -251,6 +351,15 @@ export function ChatPanel({
   }, []);
 
   const cur = sessions.find((s) => s.id === sid);
+
+  // 生效人设预览（与后端 resolve_persona 同序：显式选用 > 自定义绑定本 Agent 最近更新 > 官方模板绑定）
+  const customHits = personas
+    .filter((p) => !p.official && p.agents.includes(activeAgent))
+    .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+  const autoPersona = customHits[0] || personas.find((p) => p.official && p.agents.includes(activeAgent)) || null;
+  const effectivePersona = selectedPersonaId
+    ? personas.find((p) => p.id === selectedPersonaId) || null
+    : autoPersona;
 
   // 4 个技能快捷入口（对齐旧稿 AI 会话：开书/续写同步/去AI味/章节诊断）
   // 只预填消息，不自动发送——人可改、可确认，符合 T1。
@@ -298,6 +407,9 @@ export function ChatPanel({
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
         <IconSparkle size={14} />
         <span className="truncate text-xs font-medium text-ink">{cur?.persona || "默认智能体"}</span>
+        <button className="tool-btn" title="智能体人设（齿轮）" aria-label="智能体人设设置" onClick={() => setPersonaOpen(true)}>
+          <IconGear size={13} />
+        </button>
         {cur?.model && <span className="text-2xs text-ink-3">{cur.model}</span>}
         <div className="ml-auto flex items-center gap-1">
           <button className="tool-btn" title="会话历史" onClick={() => void loadSessions()}>
@@ -343,8 +455,16 @@ export function ChatPanel({
           <button
             key={s.key}
             title={s.title}
-            onClick={() => { setInput(s.prompt); document.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.focus(); }}
-            className="rounded-full border border-line bg-white px-2 py-0.5 text-2xs text-ink-2 transition-colors hover:border-accent hover:text-accent"
+            onClick={() => {
+              setInput(s.prompt);
+              setActiveAgent(SKILL_AGENT[s.key] || "assistant");
+              document.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.focus();
+            }}
+            className={`rounded-full border px-2 py-0.5 text-2xs transition-colors ${
+              activeAgent === (SKILL_AGENT[s.key] || "assistant")
+                ? "border-accent bg-active text-accent"
+                : "border-line bg-white text-ink-2 hover:border-accent hover:text-accent"
+            }`}
           >
             {s.label}
           </button>
@@ -543,6 +663,26 @@ export function ChatPanel({
 
       {/* 输入区 */}
       <div className="shrink-0 border-t border-line p-2.5">
+        {(activeAgent !== "assistant" || selectedPersonaId) && (
+          <div className="mb-1.5 flex items-center gap-1.5 text-2xs text-ink-3">
+            <span className="min-w-0 flex-1 truncate">
+              本次发送：{personaAgents[activeAgent] || activeAgent}
+              {effectivePersona ? ` · 人设「${effectivePersona.title}」` : " · 默认人设"}
+            </span>
+            <button
+              type="button"
+              onClick={() => { setActiveAgent("assistant"); setSelectedPersonaId(""); }}
+              className="shrink-0 underline hover:text-ink-2"
+            >恢复默认</button>
+          </div>
+        )}
+        {lastInjection && (
+          <div className="mb-1.5 truncate text-2xs text-ink-3" title={`system_sha256 ${lastInjection.system_sha256}`}>
+            注入顺序：{lastInjection.order.map((k) => INJECTION_KIND_LABEL[k] || k).join(" → ")}
+            {lastInjection.persona_title ? ` · 人设「${lastInjection.persona_title}」` : ""}
+            {lastInjection.docs?.length ? ` · 关联文档 ${lastInjection.docs.length} 篇` : ""}
+          </div>
+        )}
         <textarea
           data-chat-input
           value={input}
@@ -560,6 +700,216 @@ export function ChatPanel({
           {sending ? "思考中…" : "发送"}
         </button>
       </div>
+
+      {/* 阶段E：智能体人设抽屉（顶栏齿轮打开）：官方 5 模板 + 自定义增删改 + 绑定 Agent + 关联文档 */}
+      {personaOpen && (
+        <>
+          <div className="absolute inset-0 z-20 bg-ink/10" onClick={() => { setPersonaOpen(false); setPEdit(null); }} />
+          <div className="absolute inset-y-0 right-0 z-30 flex w-[320px] max-w-full flex-col border-l border-line bg-paper">
+            <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
+              <span className="text-xs font-medium text-ink">智能体人设</span>
+              <span className="text-2xs text-ink-3">
+                官方 {personas.filter((p) => p.official).length} · 自定义 {personas.filter((p) => !p.official).length}
+              </span>
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  className="tool-btn"
+                  title="新建人设"
+                  onClick={() => setPEdit({ title: "", prompt: "", agents: [], doc_ids: [] })}
+                >
+                  <IconPlus size={13} />
+                </button>
+                <button
+                  className="tool-btn"
+                  title="关闭"
+                  onClick={() => { setPersonaOpen(false); setPEdit(null); }}
+                >
+                  <IconClose size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
+              {pEdit ? (
+                <div className="flex flex-col gap-2">
+                  <label className="text-2xs text-ink-3">
+                    标题
+                    <input
+                      value={pEdit.title}
+                      maxLength={60}
+                      onChange={(e) => setPEdit({ ...pEdit, title: e.target.value })}
+                      className="mt-1 w-full rounded border border-line bg-white px-2 py-1 text-xs text-ink outline-none focus:border-accent"
+                      placeholder="如：我的去AI味写法"
+                    />
+                  </label>
+                  <label className="text-2xs text-ink-3">
+                    提示词（注入在最前）
+                    <textarea
+                      value={pEdit.prompt}
+                      maxLength={8000}
+                      rows={9}
+                      onChange={(e) => setPEdit({ ...pEdit, prompt: e.target.value })}
+                      className="mt-1 w-full resize-y rounded border border-line bg-white px-2 py-1 text-xs leading-relaxed text-ink outline-none focus:border-accent"
+                      placeholder="写给模型的人设与写法要求"
+                    />
+                  </label>
+                  <div>
+                    <p className="mb-1 text-2xs text-ink-3">绑定智能体（绑定哪一个，就在哪个入口自动生效）</p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {Object.entries(personaAgents).map(([k, label]) => (
+                        <label key={k} className="flex cursor-pointer items-center gap-1 text-2xs text-ink-2">
+                          <input
+                            type="checkbox"
+                            checked={pEdit.agents.includes(k)}
+                            onChange={(e) => setPEdit({
+                              ...pEdit,
+                              agents: e.target.checked
+                                ? [...pEdit.agents, k]
+                                : pEdit.agents.filter((x) => x !== k),
+                            })}
+                            className="h-3 w-3 accent-[rgb(52,84,71)]"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1 text-2xs text-ink-3">关联文档（注入在末尾，仅作参考数据）</p>
+                    <div className="max-h-28 space-y-1 overflow-y-auto rounded border border-line bg-white/60 px-2 py-1.5">
+                      {docAssets.length === 0 ? (
+                        <p className="text-2xs text-ink-3">本书暂无可选资产文档。</p>
+                      ) : docAssets.map((a) => (
+                        <label key={a.id} className="flex cursor-pointer items-start gap-1.5 text-2xs text-ink-2">
+                          <input
+                            type="checkbox"
+                            checked={pEdit.doc_ids.includes(a.id)}
+                            onChange={(e) => setPEdit({
+                              ...pEdit,
+                              doc_ids: e.target.checked
+                                ? [...pEdit.doc_ids, a.id]
+                                : pEdit.doc_ids.filter((x) => x !== a.id),
+                            })}
+                            className="mt-0.5 h-3 w-3 shrink-0 accent-[rgb(52,84,71)]"
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {a.name}
+                            <span className="ml-1 text-ink-3">{a.kind}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => void savePersona()}
+                      disabled={pBusy}
+                      className="rounded bg-accent px-2.5 py-1 text-2xs text-white disabled:opacity-40"
+                    >
+                      {pBusy ? "保存中…" : "保存"}
+                    </button>
+                    <button
+                      onClick={() => setPEdit(null)}
+                      className="rounded px-2.5 py-1 text-2xs text-ink-2 hover:bg-line/60"
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="mb-1.5 text-2xs font-medium text-ink-2">官方模板</p>
+                  <ul className="mb-3 flex flex-col gap-1.5">
+                    {PERSONA_TEMPLATES.map((t) => {
+                      const p = personas.find((x) => x.id === t.id);
+                      const on = selectedPersonaId === t.id;
+                      return (
+                        <li key={t.id} className="rounded border border-line bg-white/60 px-2 py-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-2xs font-medium text-ink">{t.title}</span>
+                            {on && <span className="rounded bg-active px-1 text-2xs text-accent">已选</span>}
+                            <div className="ml-auto flex items-center gap-1">
+                              <button
+                                onClick={() => setSelectedPersonaId(on ? "" : t.id)}
+                                className="rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                              >
+                                {on ? "取消选用" : "选用"}
+                              </button>
+                              <button
+                                onClick={() => p && void duplicatePersona(p.id)}
+                                className="rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                              >
+                                复制为自定义
+                              </button>
+                            </div>
+                          </div>
+                          <p className="mt-0.5 text-2xs text-ink-3">{t.desc}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <p className="mb-1.5 text-2xs font-medium text-ink-2">自定义</p>
+                  {personas.filter((p) => !p.official).length === 0 ? (
+                    <p className="text-2xs leading-relaxed text-ink-3">
+                      还没有自定义人设。点右上角 ＋ 新建，或从官方模板「复制为自定义」。
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col gap-1.5">
+                      {personas.filter((p) => !p.official).map((p) => {
+                        const on = selectedPersonaId === p.id;
+                        return (
+                          <li key={p.id} className="rounded border border-line bg-white/60 px-2 py-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-2xs font-medium text-ink">{p.title}</span>
+                              {on && <span className="rounded bg-active px-1 text-2xs text-accent">已选</span>}
+                              <div className="ml-auto flex shrink-0 items-center gap-1">
+                                <button
+                                  onClick={() => setSelectedPersonaId(on ? "" : p.id)}
+                                  className="rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                                >
+                                  {on ? "取消选用" : "选用"}
+                                </button>
+                                <button
+                                  onClick={() => setPEdit({
+                                    id: p.id, title: p.title, prompt: p.prompt,
+                                    agents: [...p.agents], doc_ids: [...p.doc_ids],
+                                  })}
+                                  className="rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                                >
+                                  编辑
+                                </button>
+                                <button
+                                  onClick={() => void duplicatePersona(p.id)}
+                                  className="rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
+                                >
+                                  复制
+                                </button>
+                                <button
+                                  onClick={() => void removePersona(p.id)}
+                                  className="rounded border border-line px-1.5 py-0.5 text-2xs text-danger hover:bg-danger/10"
+                                >
+                                  删除
+                                </button>
+                              </div>
+                            </div>
+                            <p className="mt-0.5 truncate text-2xs text-ink-3">
+                              {p.agents.length
+                                ? `绑定：${p.agents.map((k) => personaAgents[k] || k).join(" / ")}`
+                                : "未绑定智能体（只能手动选用）"}
+                              {p.doc_ids.length ? ` · 关联文档 ${p.doc_ids.length} 篇` : ""}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </aside>
   );
 }

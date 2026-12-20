@@ -16,7 +16,7 @@ type Props = {
 
 const STATUS_TEXT: Record<string, string> = {
   draft: "草稿",
-  review: "待审",
+  review: "未过审",
   sealed: "已封",
 };
 

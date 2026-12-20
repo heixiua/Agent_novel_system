@@ -79,7 +79,7 @@ def test_context_and_assets_from_fixture(client, auth):
 def test_generate_async_checkpoint_uses_same_context(client, auth, monkeypatch):
     """generate-async 的 checkpoint 必须与 GET /context 同一份装配结果。"""
     from server.routers import production
-    from server.services import gate_service, llm_service
+    from server.services import gate_service, llm_service, scene_sim_service
 
     r = client.post("/api/books", json={"name": "第六轮 checkpoint", "genre": "悬疑"}, headers=auth)
     book = r.json().get("book") or r.json()
@@ -94,8 +94,9 @@ def test_generate_async_checkpoint_uses_same_context(client, auth, monkeypatch):
 
     monkeypatch.setattr(llm_service, "generation_readiness", ready)
     monkeypatch.setattr(
-        llm_service, "generate_chapter",
-        lambda *_a, **_k: {"ok": True, "text": "第六轮 checkpoint 测试正文。" * 20, "model": "fake"},
+        scene_sim_service, "run_scene_sim",
+        lambda *_a, **_k: {"ok": True, "text": "第六轮 checkpoint 测试正文。" * 20,
+                           "model": "fake", "scene_sim": {"scene_count": 1, "turn_count": 1}},
     )
     monkeypatch.setattr(llm_service, "check_chapter", lambda *_a, **_k: {"ok": True, "pass": True})
     monkeypatch.setattr(gate_service, "run_all", lambda **_k: {"ok": True})

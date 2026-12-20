@@ -124,6 +124,9 @@ def _single_instance_guard() -> bool:
     """
     if os.name != "nt":
         return True
+    # 构建 smoke 专用：用独立 DATA_DIR + 独立端口做健康检查，不抢全局单实例锁、不弹窗。
+    if os.environ.get("MOAN_SMOKE", "").strip() == "1":
+        return True
     import ctypes
     from ctypes import wintypes
 
@@ -152,10 +155,18 @@ def _single_instance_guard() -> bool:
 def main() -> None:
     import time
     import urllib.request
-    import webview
 
     if not _single_instance_guard():
         return
+
+    if os.environ.get("MOAN_SMOKE", "").strip() == "1":
+        # 构建 smoke 专用：只起 uvicorn 供 /api/health 检查，不创建 WebView 窗口。
+        print(f"[v3] smoke mode frozen={FROZEN} DATA_DIR={DATA_DIR} port={PORT}")
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        start_server()
+        return
+
+    import webview
 
     print(f"[v3] frozen={FROZEN} MEIPASS={MEIPASS}")
     print(f"[v3] DATA_DIR_NAME={DATA_DIR.name} source={DATA_DIR_SOURCE}")
