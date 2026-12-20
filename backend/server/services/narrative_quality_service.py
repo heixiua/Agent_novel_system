@@ -639,3 +639,143 @@ def is_modern_genre(genre: str) -> bool:
     """判断题材名是否属于现代题材。"""
     g = str(genre or "")
     return any(m in g for m in MODERN_GENRE_MARKERS)
+
+
+# ============================================================ AG 对白落地（P1 打回）
+DIALOGUE_LANDING_RATE_MIN = 0.7        # events.line 落地率下限（< 0.7 → P1）
+DIALOGUE_LANDING_FLOOR_FALLBACK = 900  # 读不到 QUANT 时的兜底；正常取 style_library.QUANT["dialogue_han_lo"]
+_DIALOGUE_QUOTE_RE = re.compile(r"[“「]([^”」]*)[”」]")  # 与 scene_sim_service._dialogue_hanzi 同口径
+
+
+def _dialogue_floor_default() -> int:
+    """对白汉字下限的单一来源：style_library.QUANT["dialogue_han_lo"]（=900），取不到才用兜底。"""
+    try:
+        from server.prompting.style_library import QUANT
+        return int(QUANT.get("dialogue_han_lo", DIALOGUE_LANDING_FLOOR_FALLBACK))
+    except Exception:  # noqa: BLE001
+        return DIALOGUE_LANDING_FLOOR_FALLBACK
+
+
+def _dialogue_hanzi(text: str) -> int:
+    """只数中文引号“”/「」内的汉字（与 scene_sim_service._ensure_dialogue_floor 同口径）。"""
+    total = 0
+    for m in _DIALOGUE_QUOTE_RE.finditer(str(text or "")):
+        total += len(re.findall(r"[\u4e00-\u9fff]", m.group(1)))
+    return total
+
+
+def _extract_event_lines(events_doc: Any) -> list[dict[str, Any]]:
+    """从 events.json 抽每条 events[].line（跳过空 line），返回 [{scene, event, actor, line}]。"""
+    if isinstance(events_doc, dict):
+        scenes = events_doc.get("scenes")
+        if not isinstance(scenes, list):
+            ev = events_doc.get("events")
+            scenes = [{"events": ev}] if isinstance(ev, list) else []
+    elif isinstance(events_doc, list):
+        scenes = events_doc
+    else:
+        scenes = []
+    rows: list[dict[str, Any]] = []
+    for si, scene in enumerate(scenes, 1):
+        if not isinstance(scene, dict):
+            continue
+        events = scene.get("events")
+        if not isinstance(events, list):
+            continue
+        for ei, ev in enumerate(events, 1):
+            if not isinstance(ev, dict):
+                continue
+            line = str(ev.get("line") or "").strip()
+            if not line:
+                continue
+            rows.append({
+                "scene": si, "event": ei,
+                "actor": str(ev.get("actor") or "").strip(), "line": line,
+            })
+    return rows
+
+
+def check_dialogue_landing(text: str, events_doc: Any, floor: int | None = None) -> dict[str, Any]:
+    """AG 对白落地机检（P1）：events 每条 line 须以对白落进正文，且对白汉字不低于下限。
+
+    - 对白汉字：只数中文引号内汉字（同 scene_sim_service._ensure_dialogue_floor）；
+      floor 默认取 style_library.QUANT["dialogue_han_lo"]（900），不在本模块另写数字。
+    - 落地判定：复用 V1 `_beat_landing_score`（去标点归一后 4-gram 覆盖率 ≥0.55 或 LCS ≥8 字）。
+    - 判据：对白汉字 < floor 或 events.line 落地率 < 0.7 → P1「对白未落地」，detail 列实际对白字数/下限、
+      落地条数/总数、未落地前 3 条 line 原文。
+    - events 没有 line → status=unavailable（跳过，不误报）。
+    """
+    body = str(text or "")
+    limit = _dialogue_floor_default() if floor is None else int(floor)
+    if not isinstance(events_doc, (dict, list)):
+        return {"ok": True, "status": "unavailable", "note": "events.json 不是对象/数组，对白落地未检测",
+                "result": [], "p0": 0, "p1": 0, "p2": 0}
+    event_lines = _extract_event_lines(events_doc)
+    if not event_lines:
+        return {"ok": True, "status": "unavailable", "note": "本事件日志没有 line（无角色台词），对白落地未检测",
+                "result": [], "p0": 0, "p1": 0, "p2": 0,
+                "thresholds": {"floor": limit, "landing_rate_min": DIALOGUE_LANDING_RATE_MIN}}
+
+    body_norm = _norm_for_landing(body)
+    body_grams4 = {body_norm[i:i + 4] for i in range(len(body_norm) - 3)}
+    checked: list[dict[str, Any]] = []
+    unlanded: list[dict[str, Any]] = []
+    for row in event_lines:
+        lnorm = _norm_for_landing(row["line"])
+        cov, lcs = _beat_landing_score(lnorm, body_norm, body_grams4)
+        landed = (cov >= BEAT_LANDING_COVERAGE_MIN) or (lcs >= BEAT_LANDING_LCS_MIN)
+        rec = dict(row)
+        rec.update({"coverage": cov, "lcs": lcs, "landed": landed})
+        checked.append(rec)
+        if not landed:
+            unlanded.append(rec)
+
+    total = len(checked)
+    landed_n = total - len(unlanded)
+    rate = round(landed_n / total, 3) if total else 1.0
+    dlg_han = _dialogue_hanzi(body)
+    total_han = len(_han_only(body))
+    ratio = round(dlg_han / total_han * 100, 1) if total_han else 0.0
+    floor_short = dlg_han < limit
+    land_short = rate < DIALOGUE_LANDING_RATE_MIN
+
+    issues: list[dict[str, Any]] = []
+    if floor_short or land_short:
+        parts: list[str] = []
+        if floor_short:
+            parts.append(f"对白汉字 {dlg_han} < 下限 {limit}（差 {limit - dlg_han} 字；对白占全章 {ratio}%）")
+        if land_short:
+            parts.append(f"events.line 落地率 {landed_n}/{total}={rate:.2f} < {DIALOGUE_LANDING_RATE_MIN}")
+        head = "；".join(parts)
+        if unlanded:
+            shown = "；".join(
+                f"第{u['scene']}场第{u['event']}条{u['actor']}「{u['line']}」" for u in unlanded[:3])
+            tail = f"；未落地前 {min(3, len(unlanded))} 条 line 原文：{shown}"
+        else:
+            tail = "；未落地 0 条"
+        issues.append(_issue(
+            "P1", "对白未落地",
+            head + f"；落地 {landed_n}/{total} 条" + tail,
+            "把 events 里未落地的 line 以人物对白写回正文（可口语化改写，关键短语与意思要在，不许改成叙述或整条省略）；"
+            "对白不足时用角色对话推进冲突，不要靠加叙述凑字",
+        ))
+    return {
+        "ok": True,
+        "status": "checked",
+        "source": "text+drafts/scene_第NN章_events.json",
+        "dialogue_han": dlg_han,
+        "floor": limit,
+        "dialogue_shortfall": max(0, limit - dlg_han),
+        "dialogue_ratio": ratio,
+        "line_total": total,
+        "line_landed": landed_n,
+        "landing_rate": rate,
+        "unlanded": unlanded,
+        "lines": checked,
+        "thresholds": {"floor": limit, "landing_rate_min": DIALOGUE_LANDING_RATE_MIN,
+                       "coverage_min": BEAT_LANDING_COVERAGE_MIN, "lcs_min": BEAT_LANDING_LCS_MIN},
+        "result": issues,
+        "p0": 0,
+        "p1": len(issues),
+        "p2": 0,
+    }

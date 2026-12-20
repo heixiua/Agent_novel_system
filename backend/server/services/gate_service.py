@@ -1249,6 +1249,32 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
             results["rule_terms_check"] = {
                 "ok": True, "status": "unavailable", "note": "未指定章节，规则原词未检测",
                 "result": [], "p0": 0, "p1": 0, "p2": 0}
+        # AG（2026-12-21）：对白落地机检（P1 打回）——events.line 必须落成正文对白 + 对白汉字不低于 QUANT 下限。
+        # 读 drafts/scene_第NN章_events.json；文件缺失标 unavailable，读取失败标 failed，不静默当通过。
+        _ev_doc = None
+        _ev_err = ""
+        if chapter:
+            _ev_path = Path(book_dir) / "drafts" / f"scene_第{int(chapter):02d}章_events.json"
+            if _ev_path.is_file():
+                try:
+                    import json as _json3
+                    _ev_doc = _json3.loads(_ev_path.read_text(encoding="utf-8-sig"))
+                except Exception as e:  # noqa: BLE001
+                    _ev_err = f"events.json 读取失败：{e}"
+        if _ev_err:
+            results["dialogue_landing_check"] = {
+                "ok": False, "error": _ev_err, "result": [], "p0": 0, "p1": 0, "p2": 0}
+        elif _ev_doc is not None:
+            try:
+                results["dialogue_landing_check"] = _nq.check_dialogue_landing(text, _ev_doc)
+            except Exception as e:  # noqa: BLE001
+                results["dialogue_landing_check"] = {
+                    "ok": False, "error": f"对白落地检查失败：{e}", "result": [], "p0": 0, "p1": 0, "p2": 0}
+        else:
+            results["dialogue_landing_check"] = {
+                "ok": True, "status": "unavailable",
+                "note": "未找到本章 events.json（无事件日志），对白落地未检测",
+                "result": [], "p0": 0, "p1": 0, "p2": 0}
 
     # 2026-12-19 阶段14：正文推理翻层句式复读兜底（不依赖 narration.json，纯正文计数）。
     results["narration_repetition"] = run_narration_repetition(text)

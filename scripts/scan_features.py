@@ -326,6 +326,17 @@ add("world后置一致性P1前置到节点重试（阶段AF：卷弧章界越界
                          and has("backend/tests/test_af_world_consistency.py")) else "待确认"),
    note="阶段AF(实现agent)2026-12-21：4 类 P1（arc_range_invalid/arc_chapter_gap/arc_chapter_overlap/chapter_out_of_range）前置；world 节点 chapter_count 复用 _volume_chapter_count(book)（core 卡无目标章节数字段）；不新增阈值/不改题材/不换模型/不改节点顺序；6 段卷纲越界由合并后定位越界段重跑闭合")
 
+add("对白落地机检（阶段AG：events.line 必须落成正文对白 + 对白汉字不低于 QUANT 下限，P1 打回阻断自动采纳）", {
+    "service": "backend/server/services/narrative_quality_service.py check_dialogue_landing / _dialogue_hanzi / _extract_event_lines / _dialogue_floor_default（复用 _norm_for_landing / _beat_landing_score / BEAT_LANDING_COVERAGE_MIN=0.55 / BEAT_LANDING_LCS_MIN=8）；gate_service.py run_all 读 drafts/scene_第NN章_events.json → results['dialogue_landing_check']（P1，与 V1 节拍落地并列）",
+    "thresholds": "对白汉字下限取 style_library.QUANT['dialogue_han_lo']=900（_dialogue_floor_default 单一来源）；events.line 落地率下限 DIALOGUE_LANDING_RATE_MIN=0.7；不写进写手 prompt",
+    "state": "issue {level:P1, kind:'对白未落地', detail: 对白汉字X<下限900（差N字；占比%）/落地率/落地条数/总数/未落地前3条line原文}; result 含 dialogue_han/floor/dialogue_shortfall/landing_rate/unlanded/lines；events 无 line → unavailable 不误报；events.json 缺失 unavailable、损坏 failed",
+    "test": "backend/tests/test_ag_dialogue_landing.py（7 例：对白足+落地不报；对白不足 P1 detail；对白足但 line 未落地列前 3 条原文；events 无 line 跳过；正文无引号 P1；阈值同源/短行子串/LCS≥8；gate run_all 有/无/损坏 events 接线）",
+    "verify": "temp/20261220_全盘升级/阶段AG_离线验证.json（AA 稿 363<900 P1、落地 13/14=0.93；阶段V 稿 848<900 P1 差52、落地 18/18=1.00；gate run_all 离线各检出 1 条 from=dialogue_landing_check；real_model_calls=0）；阶段AG_实测/result.json（唯一一次真跑）",
+}, status=("已实现" if (has("backend/server/services/narrative_quality_service.py", "def check_dialogue_landing")
+                         and has("backend/server/services/gate_service.py", '"dialogue_landing_check"')
+                         and has("backend/tests/test_ag_dialogue_landing.py")) else "待确认"),
+   note="阶段AG(实现agent)2026-12-21：scene_sim_service._ensure_dialogue_floor 保持现状（只告警不插句）；gate P1 只阻断自动采纳，不自动插对白；CJK 引号口径同 scene_sim_service._dialogue_hanzi；不恢复写手端对白数字硬约束、不动 UI/前端/节点顺序")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
