@@ -138,11 +138,13 @@ def test_generate_onebrain_failure_and_empty_text():
 
 def test_structure_mode_onebrain_parallel_and_default_zero_change():
     from server.services.structure_mode import (
-        STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_MODES, STRUCTURE_ONEBRAIN,
+        STRUCTURE_AM, STRUCTURE_AN, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_MODES, STRUCTURE_ONEBRAIN,
         allowed_structure, is_minimal, is_onebrain, normalize_structure,
     )
 
-    assert STRUCTURE_MODES == (STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN)
+    assert STRUCTURE_MODES == (
+        STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
+    )
     assert normalize_structure(None) == "full"
     assert normalize_structure("") == "full"
     assert normalize_structure("full") == "full"

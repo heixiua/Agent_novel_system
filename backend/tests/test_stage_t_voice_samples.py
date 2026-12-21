@@ -146,7 +146,7 @@ def test_t4_prompts_and_tone_and_assembly():
 
     reload_prompts()
     cast, sketch, comp = get_prompt("book_cast"), get_prompt("chapter_sketch"), get_prompt("scene_composer")
-    assert cast.version == "10" and sketch.version == "2" and comp.version == "15"
+    assert cast.version == "10" and sketch.version == "2" and comp.version == "16"
     assert "生计口气" in cast.body and "禁止用抽象形容代替生计口气" in cast.body
     assert "照角色卡的生计口气写" in sketch.body
     assert "照角色卡的生计口气写对白" in comp.body

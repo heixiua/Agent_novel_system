@@ -177,7 +177,7 @@ def test_v2_prompts_quota_landed():
     cast = get_prompt("book_cast")
     comp = get_prompt("scene_composer")
     ch = get_prompt("scene_character")
-    assert cast.version == "10" and comp.version == "15" and ch.version == "5"
+    assert cast.version == "10" and comp.version == "16" and ch.version == "5"
     for s in ("至多 1 条", "每章最多用 1 次", "你记着点", "先说好", "两个角色的口头禅不得相同", "自称同章 ≤3 次"):
         assert s in cast.body, s
     assert "口头禅不是每句都能用的词" in comp.body

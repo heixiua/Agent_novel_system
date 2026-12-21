@@ -97,7 +97,7 @@ def test_scene_narration_prompt_renders_and_parses():
     assert "全章至少 3 种不同写法轮换" in body
     assert "「再一想」≤2 次" in body and "「他先」≤3 次" in body
     composer_asset = get_prompt("scene_composer")
-    assert composer_asset.version == "15"
+    assert composer_asset.version == "16"
     assert "beats 是素材清单，不是逐字稿" in composer_asset.body
     assert "95 条 beats 落成正文应是 20–30 段" not in composer_asset.body
     assert "2200–2800 汉字是硬上限" not in composer_asset.body

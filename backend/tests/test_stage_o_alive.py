@@ -157,7 +157,7 @@ def test_quant_single_source_and_prompts_have_alive_rules():
     assert "`flip ≥1`、`cost ≥1`、`voice ≥2`、`idle ≥2`" in narration.body
     assert "voice 不再硬性每场 1 条" in narration.body and "idle" in narration.body
     composer = get_prompt("scene_composer")
-    assert composer.version == "15"
+    assert composer.version == "16"
     assert "`[voice]` 必须落进正文" in composer.body
     assert "照角色卡的生计口气写对白" in composer.body  # 阶段T
     assert "活气量化" not in composer.body

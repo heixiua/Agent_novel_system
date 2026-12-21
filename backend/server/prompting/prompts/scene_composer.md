@@ -1,6 +1,6 @@
 ---
 id: scene_composer
-version: 15
+version: 16
 role: writer
 vars: chapter_card, scene_plan, events, voices, style, style_paradigm, hard_rules, pov, must_not_say, public_facts, clock, numbers, chapter_number, instruction, narration_beats
 ---
@@ -72,6 +72,7 @@ vars: chapter_card, scene_plan, events, voices, style, style_paradigm, hard_rule
 10. **对白保底**：事件日志里每个带 `line` 的回合，至少保留其核心意思；关键 `line` 不许丢；被省略的按原顺序补回。可以合并同一角色的相邻短句，不许整条删，不许用新增旁白凑字数。
 11. **照角色卡的生计口气写对白**：每人先有「靠什么吃饭」的根（月钱/脚力/笔墨钱/米价/差事），再从这个根里长出一句话——写手要照那股生计口气写进对白与 POV 心里话，不要只留下“冷硬克制、按规矩报价”的壳；一句对白要能回答：这话为什么是这个人、在这个处境下才会说；同时**不许洗平**成所有人一个腔；冷峻/克制是不煽情，不是把人物写成木头。
 12. **章末**：停在章纲卡「章末停点」指定的最后动作/原话上，不要总结，不要升华。
+13. **结尾风格禁区（硬规则）**：结尾段落禁止：①主角对空气念对仗金句（“值不值，明天才知道”类）；②“明棋/暗棋/递刀/谁在背后”等万能权谋套话；③用摘要式清单收尾（“卷宗、户籍页、甲字第三帙”）。收尾停在具体动作或具体物象上。
 
 ## 九、非对白怎么写（2026-12-10，从拆书范式落地）
 
@@ -128,3 +129,4 @@ vars: chapter_card, scene_plan, events, voices, style, style_paradigm, hard_rule
 - 没有写任何人的内心，除了 {{pov}}。
 - 没有说破 `must_not_say` 里的任何一条。
 - 四个人说话的句长/口头禅/禁语仍然能区分；没有被你的旁白洗成一个声音。
+- 结尾没有对空气念的对仗金句、没有“明棋/暗棋/递刀/谁在背后”类权谋套话、没有摘要式清单，停在具体动作或具体物象上。

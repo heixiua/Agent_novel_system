@@ -410,6 +410,53 @@ add("单脑自规划一次成稿实验模式（阶段AL：structure=onebrain + o
                          and has("backend/tests/test_al_onebrain.py", "def test_generate_onebrain_single_call_same_context_and_meta")) else "待确认"),
    note="阶段AL(实现agent)2026-12-21：决定性对照实验（单脑自规划+一次成稿）；不改默认链路/不动 UI/不上 V4-pro；单样本仅 1 章，判据只作方向性结论；分数由 Gemini 盲评，系统不自评；不宣称读感达标（T2）")
 
+# ===== 复现马良完整内核实验模式（阶段AM：外化章纲→依据章纲成稿→会话级定向自审返工） =====
+add("复现马良完整内核实验模式（阶段AM：structure=am + am_service——①外化详细 5 拍章纲（每拍物理状态/道具位置、主角算盘、规则伏笔露出层，约 2200 字）②同一会话带 assistant 章纲原文照章纲成稿 ③会话级 2 轮定向自审返工（物理时间线/动机/规则数字名词/对白模板腔四类硬伤，引原句、出整章）；不动温度/effort/底模、默认链路零改动）", {
+    "service": "backend/server/services/am_service.py：prepare_loop_inputs、generate_with_maliang_loop(topic, core, tone, rounds=2, model)（chat_fn or llm_service._chat，不传 temperature/effort，不写盘）；4 次调用：beats_out → draft_from_beats（messages=[user, assistant 章纲原文, user]）→ targeted_review×2（history 末尾 assistant 始终是上一轮真实输出，echo 断言+sha256，split 自审清单/正文取整章）；返回 beats/beats_meta/drafts[]/final_text/calls[]/calls_count/echo_all_ok/model/tier/temperature_note/messages_trace，不写盘；structure_mode.py 加 STRUCTURE_AM='am'/is_am，books.py 与 production.py 对显式 am 400 拒绝；默认 full/minimal/onebrain 零改动",
+    "prompt": "backend/server/prompting/prompts/chapter_beats_out.md（v1，role=writer：输出外化 5 拍章纲，每拍约 600/600/500/700/500 字，写清①事与物理状态/光线/道具在谁哪只手什么状态②主角算盘想掩什么怕什么咽回哪句算到什么数③规则/伏笔露到哪层；总约 2200 字）；chapter_from_beats.md（v1：带章纲原文【你自己写的 5 拍章纲（原文）】，按 5 拍兑现，只输出正文）；chapter_targeted_review.md（v1：4 类硬伤清单逐条引自己正文原句、禁泛泛润色、输出【自审清单】+【正文】整章）",
+    "thresholds": "每拍字数预算 600/600/500/700/500；章纲总约 2200 字；正文目标约 3000 字；返工 2 轮；不喂 events.json/plan.json/narration.json/声纹 JSON/gate 禁令/态度词/数字阈值；不喂马良 5 拍明细（模型自己外化）",
+    "state": "结构模式并列 full/minimal/onebrain/am；am 仅由 am_service 独立实验调用，不接默认生成链路；显式传 am 路由 400；默认 full/minimal/onebrain 行为逐字不变；WorkBuddy 通道不传 temperature/effort（本轮未改，与 AL 同底模同通道）",
+    "test": "backend/tests/test_am_maliang_loop.py（5 例：三 prompt 硬约束；prepare_loop_inputs 校验与口气首行；完整 4 轮链路 fake chat 断言角色链/assistant echo/sha256/返回结构；rounds=1 与返工失败保留上一稿/章纲失败；structure_mode am + 路由 400 + 服务源码无写盘/无传 temperature/effort）",
+    "verify": "temp/20261220_全盘升级/阶段AM_实测/{result.json,calls.json,messages_trace.json,beats.txt,draft_round1_from_beats.txt,draft_round2_review1.txt,draft_round3_review2.txt,final_draft.txt}（V4.1-Flash/workbuddy 4 次调用成功 calls=4 echo_all_ok=true elapsed 37.26s；章纲 2189 字符/1709 汉字；终稿 2227 字符/1854 汉字）；阶段AM_盲评材料.md（稿一 马良 9 分稿 / 稿二 AM 稿，匿名，6 问）；Gemini审稿指令_阶段AM.md（含开封后额外一问）；阶段AM_回执.md；阶段AM_pytest_full.log（727 passed, 1 skipped）",
+}, status=("已实现" if (has("backend/server/prompting/prompts/chapter_beats_out.md", "外化的 5 拍章纲")
+                         and has("backend/server/prompting/prompts/chapter_from_beats.md", "你自己写的 5 拍章纲")
+                         and has("backend/server/prompting/prompts/chapter_targeted_review.md", "禁止泛泛润色")
+                         and has("backend/server/services/am_service.py", "def generate_with_maliang_loop")
+                         and has("backend/server/services/structure_mode.py", "STRUCTURE_AM")
+                         and has("backend/tests/test_am_maliang_loop.py", "def test_loop_chain_echo_sha_and_return_shape")) else "待确认"),
+   note="阶段AM(实现agent)2026-12-22：复现马良完整内核（外化章纲→照章纲成稿→定向自审返工）；同底模同通道不动温度/effort/底模；不改默认链路/不动 UI；单样本仅 1 章，判据只作方向性结论；分数由 Gemini 盲评，系统不自评；不宣称读感达标（T2）")
+
+# ===== AM + AK 捉虫接入定向返工实验模式（阶段AN，开关形式） =====
+add("AM+AK捉虫接入定向返工实验模式（阶段AN：structure=an / am_service.generate_with_maliang_loop(with_debug=True)——每轮定向返工前对当前草稿跑 AK 四类一致性捉虫（数字自洽/钱流权责/专名归属/整句重复），把 issues 追加到返工 user 消息，只标红硬伤不改文风；每轮记 debug_issues_count；默认链路零改动，盲评≥7 才切默认）", {
+    "service": "backend/server/services/am_service.py：format_debug_feedback（DEBUG_FEEDBACK_HEADER 固定块；四类 issue→数字自洽/钱流权责/专名归属/整句重复 + detail + quotes；无命中→本轮捉虫无命中，按 4 类硬伤清单自检即可；末尾边界：只标红物理位置/时间跨度/规则边界/情绪优先级+四类代码捉虫，文风/句式/节奏/已写好的细节一律不动）；generate_with_maliang_loop(..., with_debug=True) 每轮返工前调 manuscript_debug_service.run_manuscript_debug(last_text)，review_prompt 追加 debug block；calls/drafts/debug_rounds 记 debug_issues_count/debug_counts/debug_block_sha256；默认 with_debug=False 与 AM 逐字一致；不引 self_refine、不写盘、不传 temperature/effort；structure_mode.py 加 STRUCTURE_AN='an'/is_an，books.py 与 production.py 对显式 an 400 拒绝；默认 full/minimal/onebrain/am 零改动",
+    "prompt": "不新增 prompt 文件：chapter_targeted_review.md v1 原样保留，AN 只在每轮返工 user 消息末尾追加代码级捉虫块（review_prompt_round1/2.txt 存档，round1 752 字符含 120 字符捉虫块）",
+    "thresholds": "AK 四类：数字自洽 / 钱流权责 / 专名归属 / 整句重复（全 P2 提示，不阻断）；有 issue 逐条列 detail+原文 quotes，无 issue 明写本轮捉虫无命中；边界：不改文风/句式/节奏/已写好的细节；章纲/成稿/返工 2 轮参数与 AM 相同（目标 3000 字、max_tokens 8000）",
+    "state": "结构模式并列 full/minimal/onebrain/am/an；an 仅由 am_service(with_debug=True) 独立实验调用，不接默认链路；显式传 an 路由 400；不切默认（等 AN 真盲评 ≥7 才由用户拍板）；WorkBuddy 通道不传 temperature/effort（本轮未改，与 AL/AM 同底模同通道）",
+    "test": "backend/tests/test_an_debug_refine.py（5 例：format_debug_feedback 标签/引句/空命中/边界；with_debug=True 注入 AK issues 并记 debug_issues_count（假捉虫）；with_debug=False 零改动；真实整句重复被检出并注入；structure_mode an + 路由 400 + 守卫）",
+    "verify": "temp/20261220_全盘升级/阶段AN_实测/{result.json,calls.json,debug_rounds.json,messages_trace.json,review_prompt_round1.txt,review_prompt_round2.txt,final_draft.txt}（V4.1-Flash/workbuddy attempt 1/1 成功 calls=4 echo_all_ok=true elapsed 35.38s；4 次调用轮转 4 个不同账号；章纲 1912 字符/1408 汉字；初稿 2253/1838 → 返工1 2285/1868 → 返工2 2372/1939；两轮 debug_issues_count=0，捉虫块均已注入）；阶段AN_盲评材料.md（只放 AN 终稿一篇 + 6 问 + 额外一问，无对照无来源，3054 字符）；Gemini审稿指令_阶段AN.md（新会话独立打分）；阶段AN_回执.md；阶段AN_pytest_full.log（732 passed, 1 skipped）",
+}, status=("已实现" if (has("backend/server/services/am_service.py", "def format_debug_feedback")
+                         and has("backend/server/services/am_service.py", "with_debug")
+                         and has("backend/server/services/structure_mode.py", "STRUCTURE_AN")
+                         and has("backend/tests/test_an_debug_refine.py", "def test_loop_with_debug_injects_ak_issues_and_counts")
+                         and has("backend/tests/test_an_debug_refine.py", "def test_structure_mode_an_parallel_and_routes_reject")) else "待确认"),
+   note="阶段AN(实现agent)2026-12-22：AM+AK 捉虫接进定向返工（开关形式）；本轮 AK 四类命中 0，未触及道具瞬移/时间硬跳（AK 不检测这两类）；同底模同通道不动温度/effort/底模；不切默认/不动 UI/不改 README；单样本 1 章，判据只作方向性；分数由 Gemini 新会话评，系统不自评；不宣称读感达标（T2）")
+
+# ===== 跨场状态账本 + 两条假 C 真工程（阶段AO，P2 提示不阻断） =====
+add("跨场状态账本 + 两条假C真工程（阶段AO：cross_scene_ledger.py——四类跨场比对（时间与环境·角色状态·身份标签·招牌动作）+ 规则无代价 + 结尾套话；全 P2 提示不阻断，查不准标 unknown 不硬报）", {
+    "service": "backend/server/services/cross_scene_ledger.py：check_cross_scene_ledger(text, characters=None) 四类账本（时间与环境：时辰vs光照方向物理冲突/相邻时辰跳跃无过渡/天气自相矛盾；角色状态：暂押收监后无保释改判直接回家回铺/位置瞬移无转移句；身份标签：正文过半才首次出现原身穿越夺舍等标签→硬贴；招牌动作：同一人物同一动作同章≥3次→复读）；build_cross_scene_ledger 逐场记录 time_anchors/light/weather/locations/custody/identity_tags/actions/scenes；check_card_rule_cost(card_text, chapter_number=1) 第1章规则段缺触发/代价/边界/不能/耗类词→规则无代价；check_ending_cliche(text, window=200) 结尾200字命中①对空气念对仗金句②明棋/暗棋/递刀/谁在背后万能权谋套话③摘要式清单收尾→结尾套话；run_cross_scene_ledger(text, card_text=..., chapter_number=1, characters=None) 返回 issues/result/counts/checks/ledger/p0=0/p1=0/p2，全部 level=P2 source=cross_scene_ledger；机器查不准标 unknown/跳过（宁漏勿误）；独立模块不塞进 AK 四类、不改默认链路",
+    "prompt": "chapter_card_next.md v11 与 chapter_bootstrap.md v8：第1章金手指/核心规则首次亮相必须同时写清至少一个触发条件或代价/边界（会耗什么/有什么不能查/查错会怎样），只写「会翻页能看到死期」不算立住规则；scene_composer.md v16：结尾风格禁区（硬规则）禁止①对空气念对仗金句②明棋/暗棋/递刀/谁在背后万能权谋套话③摘要式清单收尾，收尾停在具体动作或具体物象上（+自检）；AM/AN writer 三份 prompt 升 v2：chapter_beats_out 加第1章规则代价要求，chapter_from_beats 加规则代价+结尾禁区，chapter_targeted_review 加结尾段落只许停在具体动作或物象；am_service.AM_PROMPT_VERSION='2'",
+    "thresholds": "时间跳：有过渡词（小半个时辰等）时 gap≥150min 且未解释≥120min，或无缝过渡 gap>240min；身份标签：首次出现位置≥正文 45% 且前缀≥500 汉字；招牌动作：同一人物同一动作≥3次；规则代价仅第1章检查；结尾禁区看最后 200 字；全部 P2 不阻断",
+    "state": "独立检测器模块（默认出稿链路零改动、不动 UI、不上 V4-pro/C2、不动温度/effort/底模、不真跑一键开书）；阶段AO回放仅离线跑 AN 终稿+AN 章纲；不切默认；不宣称读感达标（T2）",
+    "test": "backend/tests/test_ao_cross_scene_ledger.py（11 例：四类账本各触发/不触发 2 例（时间光照冲突、时间跳跃、天气矛盾、暂押落空、位置瞬移、身份硬贴、压卷册3次复读）；规则无代价与结尾套话各 2 例；run 结构与全 P2/unknown；AO3 prompt 版本与硬约束落盘）",
+    "verify": "temp/20261220_全盘升级/阶段AO_回放.json（AN 终稿 2372 字符/1939 汉字 sha16=d1ea45bbc6e6bbf7 + AN 章纲；counts: time_environment=2/character_state=1/identity_tags=1/signature_actions=1/ending_cliche=2/card_rule_cost=1，共 8 条全 P2；7 项必抓全部命中（巳时三刻西窗斜光、时间跳两时辰、暂押落空、原身硬贴、压册3次、规则无代价、结尾套话）；误报 0/类≤2；阴性对照 0 命中）；阶段AO_pytest_targeted.log（99 passed in 2.18s）；阶段AO_pytest_full.log（743 passed, 1 skipped in 34.10s）；阶段AO_回执.md",
+}, status=("已实现" if (has("backend/server/services/cross_scene_ledger.py", "def run_cross_scene_ledger")
+                         and has("backend/server/services/cross_scene_ledger.py", "def check_card_rule_cost")
+                         and has("backend/server/services/cross_scene_ledger.py", "def check_ending_cliche")
+                         and has("backend/server/prompting/prompts/chapter_card_next.md", "必须同时写清至少一个触发条件或代价/边界")
+                         and has("backend/server/prompting/prompts/scene_composer.md", "结尾风格禁区（硬规则）")
+                         and has("backend/tests/test_ao_cross_scene_ledger.py", "def test_ao_run_cross_scene_ledger_structure_and_p2_only")) else "待确认"),
+   note="阶段AO(实现agent)2026-12-22：跨场状态账本+两条假C真工程；全 P2 提示不阻断、独立模块、默认链路零改动；AK 四类未改；不真跑一键开书；不宣称读感达标（T2），硬伤清零后由用户新会话真盲评，判据仍≤6.5才切B")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

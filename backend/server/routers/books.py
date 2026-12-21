@@ -215,15 +215,19 @@ async def create_book_one_click(
     await quota_service.assert_quota(session, user)
     await production_router._ensure_model_ready(user, "writer")
     production_router.ensure_generation_worker()
-    # 阶段AL：onebrain 为独立实验模式，不走一键开书；显式拒绝而非静默回落 full。
+    # 阶段AL/AM/AN：onebrain、am、an 为独立实验模式，不走一键开书；显式拒绝而非静默回落 full。
     from server.services.structure_mode import (
-        STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, allowed_structure, normalize_structure,
+        STRUCTURE_AM, STRUCTURE_AN, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, allowed_structure, normalize_structure,
     )
     if not allowed_structure(body.structure):
-        raise HTTPException(status_code=400, detail="structure 只支持 full、minimal 或 onebrain")
+        raise HTTPException(status_code=400, detail="structure 只支持 full、minimal、onebrain、am 或 an")
     structure = normalize_structure(body.structure)
     if structure == STRUCTURE_ONEBRAIN:
         raise HTTPException(status_code=400, detail="structure=onebrain 是单脑一次成稿实验模式，请用 onebrain_service 独立调用；一键开书只支持 full 或 minimal")
+    if structure == STRUCTURE_AM:
+        raise HTTPException(status_code=400, detail="structure=am 是复现马良内核实验模式，请用 am_service 独立调用；一键开书只支持 full 或 minimal")
+    if structure == STRUCTURE_AN:
+        raise HTTPException(status_code=400, detail="structure=an 是 AM+AK 捉虫实验模式，请用 am_service(with_debug=True) 独立调用；一键开书只支持 full 或 minimal")
 
     book = await _create_book_record(
         session, user,
