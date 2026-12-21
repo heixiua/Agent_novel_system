@@ -55,6 +55,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [webBusy, setWebBusy] = useState("");  // AI 通道按钮的忙碌态
+  // 豆包 CLI 扫码登录（channel="doubao"）
+  const [doubaoLoggedIn, setDoubaoLoggedIn] = useState<boolean | null>(null);
+  const [doubaoDetail, setDoubaoDetail] = useState("");
+  const [doubaoQr, setDoubaoQr] = useState("");
   const [dataDir, setDataDir] = useState("");
   const [dataDirSource, setDataDirSource] = useState("");
   const [openingDir, setOpeningDir] = useState(false);
@@ -118,9 +122,56 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         setGateway({ enabled: false, channels: [], hint: "查询 AI 通道状态失败" });
       }
     })();
+    void refreshDoubaoState();
     void loadCustomModels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function refreshDoubaoState() {
+    try {
+      const st = await api.aiChannelLoginState("doubao");
+      setDoubaoLoggedIn(!!st.logged_in);
+      setDoubaoDetail(st.detail || "");
+    } catch {
+      setDoubaoLoggedIn(false);
+      setDoubaoDetail("查询豆包登录状态失败");
+    }
+  }
+
+  /** 豆包 CLI 扫码登录：起 login 拿二维码 → 轮询 login-state 直到已登录 */
+  async function doubaoLogin() {
+    setWebBusy("login-doubao"); setErr(""); setMsg(""); setDoubaoQr("");
+    try {
+      const started = await api.aiChannelLogin("doubao", "doubao");
+      if (!started.ok) throw new Error(started.error || "无法启动豆包扫码登录");
+      if (started.already_logged_in) {
+        setDoubaoLoggedIn(true);
+        setDoubaoDetail(started.detail || "已登录");
+        setMsg("豆包：当前已登录");
+        return;
+      }
+      if (!started.qr_data_url && !started.qr_path) throw new Error("未返回登录二维码");
+      setDoubaoQr(started.qr_data_url || "");
+      setDoubaoDetail(started.detail || "等待手机扫码确认");
+      setMsg("豆包：请用手机豆包 App 扫码并在手机上确认…");
+      let loggedIn = false;
+      for (let i = 0; i < 150; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const st = await api.aiChannelLoginState("doubao");
+        if (st.logged_in) {
+          loggedIn = true;
+          setDoubaoLoggedIn(true);
+          setDoubaoDetail(st.detail || "已登录");
+          setDoubaoQr("");
+          setMsg("豆包：登录成功");
+          break;
+        }
+      }
+      if (!loggedIn) throw new Error("豆包登录未完成（5 分钟未收到成功状态），请重新扫码");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "豆包登录失败");
+    } finally { setWebBusy(""); }
+  }
 
   async function loadCustomModels() {
     try {
@@ -547,6 +598,46 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                   ))}
                 </div>
               )}
+
+              {/* 豆包（CLI 扫码）：不依赖 webai2api 网关，走本机 doubao CLI 登录态 */}
+              <div className="mt-3 rounded-[7px] bg-well/40 p-2.5" data-testid="settings-doubao-channel">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{
+                      background: doubaoLoggedIn
+                        ? "rgb(var(--accent))"
+                        : "rgb(var(--line-strong))",
+                    }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-xs text-ink">豆包（CLI 扫码）</span>
+                      <span className="text-2xs text-ink-3">
+                        {doubaoLoggedIn === null ? "查询中…" : doubaoLoggedIn ? "已登录" : "未登录"}
+                      </span>
+                    </div>
+                    {doubaoDetail && <div className="truncate text-2xs text-ink-4" title={doubaoDetail}>{doubaoDetail}</div>}
+                  </div>
+                  <button
+                    onClick={() => void doubaoLogin()}
+                    disabled={!!webBusy}
+                    className="btn-ghost h-7 shrink-0 px-2.5 text-2xs"
+                  >
+                    {webBusy === "login-doubao" ? "处理中…" : doubaoLoggedIn ? "重新登录" : "扫码登录"}
+                  </button>
+                </div>
+                {doubaoQr && (
+                  <div className="mt-2 flex flex-col items-center gap-1">
+                    <img
+                      src={doubaoQr}
+                      alt="豆包登录二维码"
+                      className="h-[180px] w-[180px] rounded bg-white p-1"
+                    />
+                    <p className="text-2xs text-ink-3">请用豆包 App 扫码并在手机上确认</p>
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}

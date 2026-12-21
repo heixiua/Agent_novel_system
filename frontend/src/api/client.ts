@@ -653,13 +653,22 @@ export const api = {
       "/ai-channels-mine/accounts",
       { method: "POST", body: { provider, name: label } },
     ),
-  aiChannelLogin: (accountId: string) =>
-    request<{ ok: boolean; state?: string; error?: string }>(
+  // channel="doubao"：走本机豆包 CLI 扫码登录（返回 qr_path + qr_data_url）
+  aiChannelLogin: (accountId: string, channel?: string) =>
+    request<{
+      ok: boolean;
+      state?: string;
+      error?: string;
+      qr_path?: string;
+      qr_data_url?: string;
+      detail?: string;
+      already_logged_in?: boolean;
+    }>(
       "/ai-channels-mine/accounts/login",
-      { method: "POST", body: { account_id: accountId } },
+      { method: "POST", body: channel ? { account_id: accountId, channel } : { account_id: accountId } },
     ),
   aiChannelLoginState: (accountId: string) =>
-    request<{ ok: boolean; state: string }>(
+    request<{ ok: boolean; state: string; logged_in?: boolean; detail?: string }>(
       `/ai-channels-mine/accounts/login-state?account_id=${encodeURIComponent(accountId)}`,
     ),
   aiChannelCheckAll: () =>

@@ -13,9 +13,13 @@ from pydantic import BaseModel, Field
 
 from lib.models import User
 from server.auth import require_admin
+from server.services import doubao_channel
 from server.services import web_ai_gateway as G
 
 router = APIRouter()
+
+# 豆包 CLI 通道的固定标识（不走 webai2api 网关，账号即 CLI 本机登录态）
+DOUBAO_CHANNEL = "doubao"
 
 
 class LoginIn(BaseModel):
@@ -35,6 +39,8 @@ class KeyIn(BaseModel):
 
 class AccountActionIn(BaseModel):
     account_id: str = Field(..., max_length=64)
+    # 阶段AR：channel=="doubao" 走本机豆包 CLI 扫码登录；默认仍走 webai2api 网关
+    channel: str = Field(default="", max_length=40)
 
 
 def _require():
@@ -122,7 +128,19 @@ async def add_account(body: AccountIn, user: User = Depends(require_admin)) -> d
 
 @router.post("/accounts/login")
 async def start_login(body: AccountActionIn, user: User = Depends(require_admin)) -> dict:
-    """触发内嵌 WebView2 登录（弹窗让用户扫码/密码登录）。"""
+    """触发登录。
+
+    - 默认：内嵌 WebView2 登录（弹窗让用户扫码/密码登录）；
+    - channel=="doubao"：起本机 `doubao login --qr=png`，返回二维码路径 + data URL，
+      不依赖 webai2api 网关是否挂载。
+    """
+    if body.channel == DOUBAO_CHANNEL or body.account_id == DOUBAO_CHANNEL:
+        from starlette.concurrency import run_in_threadpool
+
+        res = await run_in_threadpool(doubao_channel.start_login)
+        if res.get("ok") and res.get("qr_path"):
+            res["qr_data_url"] = doubao_channel.qr_data_url(res["qr_path"])
+        return res
     _require()
     try:
         return G._STATE["login_manager"].start(body.account_id)
@@ -132,7 +150,17 @@ async def start_login(body: AccountActionIn, user: User = Depends(require_admin)
 
 @router.get("/accounts/login-state")
 async def login_state(account_id: str, user: User = Depends(require_admin)) -> dict:
-    """查登录进度（前端轮询用）。"""
+    """查登录进度（前端轮询用）。account_id=="doubao" 时查本机 CLI 登录态。"""
+    if account_id == DOUBAO_CHANNEL:
+        from starlette.concurrency import run_in_threadpool
+
+        st = await run_in_threadpool(doubao_channel.login_state)
+        return {
+            "ok": True,
+            "state": "success" if st.get("logged_in") else "waiting",
+            "logged_in": bool(st.get("logged_in")),
+            "detail": st.get("detail", ""),
+        }
     _require()
     try:
         return {"ok": True, "state": G._STATE["login_manager"].state(account_id)}
