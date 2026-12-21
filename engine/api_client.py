@@ -69,6 +69,12 @@ WORKBUDDY_TIER = {
     "keys": [], "special": "workbuddy",
     "note": "订阅积分；明文 JWT 从 DSH vault 读，stream=true 直连网关；默认 deepseek-v4.1-flash(x0.11)",
 }
+# 阶段AP：AMD 官方中转（OpenAI 兼容）实验档 —— 可选、默认关（MOAN_ENABLE_AMD=1 才进链）。
+# Key 不写死：运行时按 env → .env/DSH credentials 解析；日志/返回值只记是否送达，不记 Key。
+AMD_TIER = {
+    "name": "amd", "base": os.environ.get("AMD_API_URL", "https://developer.amd.com.cn/radeon/api/v1"),
+    "model": "DeepSeek-V4.1-Flash", "keys": [], "special": "openai_compat",
+}
 API_TIERS: list[dict] = []
 
 
@@ -77,9 +83,57 @@ def workbuddy_enabled() -> bool:
     return os.environ.get("MOAN_ENABLE_WORKBUDDY", "").strip() == "1"
 
 
+def amd_enabled() -> bool:
+    """AMD 实验档是否启用：只有显式 MOAN_ENABLE_AMD=1 才进链（交付构建默认关闭）。"""
+    return os.environ.get("MOAN_ENABLE_AMD", "").strip() == "1"
+
+
+def resolve_amd_key() -> str:
+    """AMD Key 解析：系统 env → .env（含 ~/.dsh/.env）→ DSH credentials（只读）。
+
+    只返回字符串；调用方不得打印/落盘。找不到返回空串，由上层给出明确报错。
+    """
+    v = (os.environ.get("AMD_API_KEY") or "").strip()
+    if v:
+        return v
+    try:
+        v = str(load_env().get("AMD_API_KEY") or "").strip()
+        if v:
+            return v
+    except Exception:
+        pass
+    cred_paths = []
+    dsh_home = (os.environ.get("DSH_HOME") or "").strip()
+    if dsh_home:
+        cred_paths.append(Path(dsh_home) / ".credentials.yaml")
+    cred_paths.append(Path.home() / ".dsh" / ".credentials.yaml")
+    for cp in cred_paths:
+        try:
+            if not cp.is_file():
+                continue
+            for line in cp.read_text(encoding="utf-8", errors="replace").splitlines():
+                m = re.match(r"^\s*AMD_API_KEY\s*:\s*(.+?)\s*$", line)
+                if m:
+                    val = m.group(1).strip().strip('"').strip("'")
+                    if val:
+                        return val
+        except Exception:
+            continue
+    return ""
+
+
+def amd_tier() -> dict:
+    """返回当前进程的 AMD tier（base 每次从 env 现读，避免 import 时固化）。"""
+    t = dict(AMD_TIER)
+    t["base"] = (os.environ.get("AMD_API_URL") or t["base"] or "").strip()
+    return t
+
+
 def default_tiers() -> list[dict]:
     """当前进程的默认链。每次重新算，env 改了不用重载模块。"""
     chain = [dict(WORKBUDDY_TIER)] if workbuddy_enabled() else []
+    if amd_enabled():
+        chain.append(amd_tier())
     chain += [dict(t) for t in API_TIERS]
     return chain
 
@@ -134,10 +188,13 @@ def quality_check(text: str) -> tuple[bool, str]:
 
 
 def call_once(base: str, model: str, key: str, messages: list, temperature: float,
-              max_tokens: int, timeout: int = 180, cache_rounds: int = 0) -> dict:
+              max_tokens: int, timeout: int = 180, cache_rounds: int = 0,
+              include_temperature: bool = True) -> dict:
     url = base.rstrip("/") + "/chat/completions"
-    body = {"model": model, "messages": messages, "temperature": temperature,
+    body = {"model": model, "messages": messages,
             "max_tokens": max_tokens, "stream": False}
+    if include_temperature:
+        body["temperature"] = temperature
     # 火山方舟 DeepSeek 是思考模型：默认先写 reasoning_content，短 JSON 调用会被思考
     # 吃满 max_tokens 而正文为空。这里对 Ark 的 deepseek-* 显式关闭思考，正文直接输出。
     if "ark.cn-beijing.volces.com" in base and model.startswith("deepseek-"):
@@ -170,7 +227,9 @@ def call_once(base: str, model: str, key: str, messages: list, temperature: floa
         return {"ok": True, "text": text, "prompt_tokens": usage.get("prompt_tokens", 0),
                 "completion_tokens": usage.get("completion_tokens", 0),
                 "cached_tokens": cached,
-                "latency": round(time.time() - t0, 2)}
+                "latency": round(time.time() - t0, 2),
+                "temperature_sent": "temperature" in body,
+                "request_temperature": body.get("temperature")}
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
         return {"ok": False, "error": f"HTTP {e.code}: {detail}", "latency": round(time.time() - t0, 2)}
@@ -188,7 +247,7 @@ def log_call(rec: dict) -> None:
 def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
          tiers: list | None = None, quality: bool = True, cache_rounds: int = 0,
          temperature: float | None = None,
-         cancel_check=None) -> dict:
+         cancel_check=None, include_temperature: bool = True) -> dict:
     """按降级链发一次无状态请求。返回 text + 用了哪档 + 是否降级 + 每档尝试记录。
     cache_rounds>0：给前 N 条消息打缓存断点（C方案，章内迭代复用稳定前缀）。
     temperature 非 None 时显式覆盖该 role 默认温度（不污染全局，豆包审查 C-P1）。
@@ -291,6 +350,15 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
             keys = [tier["api_key"]]
         else:
             keys = [env[k] for k in tier["keys"] if env.get(k)]
+        # 阶段AP：AMD（openai_compat）Key 优先级 env → .env/DSH credentials；缺失明确跳过，不静默换档
+        if not keys and tier.get("special") == "openai_compat":
+            _ak = resolve_amd_key()
+            if _ak:
+                keys = [_ak]
+            else:
+                attempts.append({"tier": tier["name"],
+                                 "skip": "无密钥（AMD_API_KEY 未配置，且 DSH credentials 无此 key）"})
+                continue
         if not keys and not tier.get("skip"):
             attempts.append({"tier": tier["name"], "skip": "无密钥"})
             continue
@@ -302,10 +370,16 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
             if cancel_check is not None and cancel_check():
                 attempts.append({"tier": tier["name"], "skip": "用户取消"})
                 return _cancel_result()
-            r = call_once(base, tier["model"], key, messages, temp, max_tokens, timeout,
-                          cache_rounds=cache_rounds)
+            if include_temperature:
+                r = call_once(base, tier["model"], key, messages, temp, max_tokens, timeout,
+                              cache_rounds=cache_rounds)
+            else:
+                r = call_once(base, tier["model"], key, messages, temp, max_tokens, timeout,
+                              cache_rounds=cache_rounds, include_temperature=False)
             rec = {"tier": tier["name"], "model": tier["model"], "role": role,
-                   "temp": temp, "ok": r["ok"]}
+                   "temp": temp, "ok": r["ok"],
+                   "temperature_sent": bool(r.get("temperature_sent", include_temperature)),
+                   "request_temperature": r.get("request_temperature")}
             if not r["ok"]:
                 rec["error"] = r["error"]
                 attempts.append(rec)
@@ -328,6 +402,8 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
             log_call(rec)
             return {"ok": True, "text": r["text"], "tier_used": tier["name"],
                     "model": tier["model"], "temperature": temp,
+                    "temperature_sent": bool(r.get("temperature_sent", include_temperature)),
+                    "request_temperature": r.get("request_temperature"),
                     "degraded": len(attempts) > 0, "attempts": attempts,
                     "prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"]}
     # 审查 P3（#16）：原来只回「全部档位失败」，断网和密钥过期长得一模一样。

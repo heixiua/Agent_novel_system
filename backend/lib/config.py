@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     # 默认开；关闭时生成链与旧版逐字一致（不调统稿、不写 unify 审计文件）。测试 conftest 关掉避免污染旧用例。
     chapter_unify_enabled: bool = True
 
+    # 阶段AP：AMD OpenAI 兼容通道（可选实验档，默认关；仅 MOAN_ENABLE_AMD=1 启用）。
+    # Key 只从环境 / .env / DSH credentials 读，绝不写死、不进 git、不打日志。
+    amd_api_key: str = ""
+    amd_api_url: str = "https://developer.amd.com.cn/radeon/api/v1"
+
     @property
     def data_path(self) -> Path:
         """返回数据目录路径并确保目录存在。"""

@@ -457,6 +457,17 @@ add("跨场状态账本 + 两条假C真工程（阶段AO：cross_scene_ledger.py
                          and has("backend/tests/test_ao_cross_scene_ledger.py", "def test_ao_run_cross_scene_ledger_structure_and_p2_only")) else "待确认"),
    note="阶段AO(实现agent)2026-12-22：跨场状态账本+两条假C真工程；全 P2 提示不阻断、独立模块、默认链路零改动；AK 四类未改；不真跑一键开书；不宣称读感达标（T2），硬伤清零后由用户新会话真盲评，判据仍≤6.5才切B")
 
+# ===== AMD 模型接入系统 + 同参数对照实验（阶段AP，可选默认关） =====
+add("AMD 模型接入系统 + 同参数对照实验（阶段AP：AMD_TIER/DeepSeek-V4.1-Flash OpenAI 兼容，MOAN_ENABLE_AMD=1 才启用；Key 优先级 env→.env/DSH credentials 只读、不入库/日志；temperature=0.8 真透传 + include_temperature=False 可省略；轮A temp0.8 / 轮B 不传温度 走系统 AM+AK 链路对照）", {
+    "service": "engine/api_client.py：AMD_TIER（name=amd/base=AMD_API_URL/model=DeepSeek-V4.1-Flash/keys=[]/special=openai_compat）+ amd_enabled()（MOAN_ENABLE_AMD=1 默认关）+ resolve_amd_key()（系统 env → load_env/.env/~/.dsh/.env → ~/.dsh/.credentials.yaml 只读；缺失明确报错不静默）+ amd_tier() + default_tiers() 仅在启用时纳入；call_once(..., include_temperature=True) 为 False 时请求体不写 temperature；返回/日志只记 temperature_sent/request_temperature，不记 key。backend/lib/config.py Settings 增 amd_api_key/amd_api_url（从环境/.env 读）。backend/server/services/llm_service.py：amd_enabled()；_tier_for_model('DeepSeek-V4.1-Flash') 仅 MOAN_ENABLE_AMD=1 返回 single amd tier（special=openai_compat；key 取 settings.amd_api_key→resolve_amd_key）；_chat(..., include_temperature=True) 仅显式 False 时向 api_client.chat 透传该 kw（默认路径逐字不变）；未改 am_service.py",
+    "test": "backend/tests/test_ap_amd_tier.py（6 例：默认关；启用 tier 字段+可用；resolve_amd_key env→空→DSH credentials；请求体含 temperature=0.8 且 include_temperature=False 时无 temperature 键、日志不含 key 且含 temperature_sent；缺 key 明确报错；_chat 温度透传/省略标志）",
+    "verify": "temp/20261220_全盘升级/阶段AP_实测/轮A/（AMD tier 4/4 次请求 temperature_sent=true、request_temperature=0.8；calls=4 echo_all_ok=true wall=230.73s；章纲 3934 字符/2797 汉字；终稿 2536 字符/2021 汉字 sha16=28d681cbfc8a6f97；AK debug 0/0；AO ledger P2=6[custody_missing_release×1+location_teleport×5]）；轮B/（4/4 次 temperature_sent=false、request_temperature=null；wall=208.84s；章纲 4061/3099；终稿 3090 字符/2587 汉字 sha16=0327d02344cadf27；AK debug 0/0；AO ledger P2=2[location_teleport×2]）；api_calls.jsonl 无 key；阶段AP_盲评材料.md（9199 字符，稿一=单脑8分稿/稿二=轮A/稿三=轮B，泄漏扫描 0）；阶段AP_盲评材料_含马良稿.md（可选，12706 字符）；Gemini审稿指令_阶段AP.md；阶段AP_pytest_full.log（749 passed, 1 skipped in 33.49s）；阶段AP_回执.md",
+}, status=("已实现" if (has("engine/api_client.py", "AMD_TIER") and has("engine/api_client.py", "def amd_enabled")
+                         and has("engine/api_client.py", "def resolve_amd_key") and has("engine/api_client.py", "include_temperature")
+                         and has("backend/server/services/llm_service.py", "DeepSeek-V4.1-Flash")
+                         and has("backend/tests/test_ap_amd_tier.py", "def test_amd_request_body_has_temperature_and_can_omit")) else "待确认"),
+   note="阶段AP(实现agent)2026-12-22：AMD tier 默认关（MOAN_ENABLE_AMD=1）；key 只从 env/.env/DSH credentials 读，不入库/日志/temp（已扫描 key 泄漏 0 文件）；两轮走系统 AM+AK 链路（with_debug=True，当前 prompt v2）；轮A temp=0.8、轮B 请求体不传温度；盲评三稿匿名（稿一=单脑8分稿/稿二=轮A/稿三=轮B）由用户发 Gemini 新会话，系统不自评、不宣称读感达标（T2）；判据：轮A≥7.5链路修好，轮A≤6.5按止损切B；未改 git、不动 UI/默认链路、不上 V4-pro/C2")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

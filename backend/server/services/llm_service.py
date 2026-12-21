@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -258,7 +259,8 @@ def _record_usage(role: str, r: dict, messages: list[dict] | None = None) -> Non
 def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int = 300,
           model: str = "", allow_web: bool = True,
           temperature: float | None = None,
-          cancel_check: Callable[[], bool] | None = None) -> dict:
+          cancel_check: Callable[[], bool] | None = None,
+          include_temperature: bool = True) -> dict:
     """调 engine.api_client.chat()，返回 {ok, text, model, degraded, ...}。
 
     model 非空时：把用户为该 role 选的模型构造成单档降级链，覆盖默认档位。
@@ -319,9 +321,15 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
     # 判据：写手的 prompt 前缀（世界观/总纲/卷纲/故事线…）在一章内多次调用时完全一样，
     # 值得缓存；质检/研究是一次性短调用，不缓存以免多打字段。
     _cache_rounds = 1 if role == "writer" else 0
-    r = chat(role, messages, max_tokens=max_tokens, timeout=timeout, tiers=tiers,
-             temperature=eff_temp, cancel_check=cancel_check,
-             cache_rounds=_cache_rounds)
+    _chat_kw: dict[str, Any] = dict(
+        max_tokens=max_tokens, timeout=timeout, tiers=tiers,
+        temperature=eff_temp, cancel_check=cancel_check,
+        cache_rounds=_cache_rounds,
+    )
+    if not include_temperature:
+        # 阶段AP 对照实验（轮B）：显式要求请求体不带 temperature；默认路径不传此 kw，保持旧行为逐字一致。
+        _chat_kw["include_temperature"] = False
+    r = chat(role, messages, **_chat_kw)
     # 注：豆包 DOM 兜底通道已删除（豆包审查 C-P1，实测不可用）
     _record_usage(role, r, messages)
     return r
@@ -337,6 +345,29 @@ def _tier_for_model(model: str) -> list[dict] | None:
     from pathlib import Path
 
     from lib.config import settings as cfg
+
+    # 阶段AP：AMD 官方中转（OpenAI 兼容）实验档，模型名大小写敏感；默认关（MOAN_ENABLE_AMD=1 才认）。
+    if model == "DeepSeek-V4.1-Flash":
+        if not amd_enabled():
+            return None
+        try:
+            from api_client import amd_tier, resolve_amd_key  # type: ignore
+        except Exception:
+            return None
+        t = amd_tier()
+        key = str(getattr(cfg, "amd_api_key", "") or "").strip()
+        if not key:
+            key = (resolve_amd_key() or "").strip()
+        base = str(getattr(cfg, "amd_api_url", "") or "").strip() or str(t.get("base") or "")
+        return [{
+            "name": "amd",
+            "base": base,
+            "base_env": "",
+            "model": model,
+            "keys": [],
+            "api_key": key,
+            "special": "openai_compat",
+        }]
 
     # 先查**当前用户**的自定义模型（按 user 隔离，避免 A 的 key 被 B 用掉）
     uid = _USER_ID_CTX.get()
@@ -433,9 +464,12 @@ def _providers_cfg() -> dict:
 
 def workbuddy_enabled() -> bool:
     """交付构建默认关闭；只有显式 MOAN_ENABLE_WORKBUDDY=1 才允许本机 WorkBuddy 档。"""
-    import os
-
     return os.environ.get("MOAN_ENABLE_WORKBUDDY", "").strip() == "1"
+
+
+def amd_enabled() -> bool:
+    """AMD 实验档是否启用：只有显式 MOAN_ENABLE_AMD=1 才认（交付构建默认关闭）。"""
+    return os.environ.get("MOAN_ENABLE_AMD", "").strip() == "1"
 
 
 def workbuddy_accounts() -> int:
