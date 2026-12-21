@@ -25,6 +25,7 @@ from server.services import llm_service
 
 DRAFT_PROMPT_ID = "chapter_self_draft"
 REVIEW_PROMPT_ID = "chapter_self_review"
+UNIFY_PROMPT_ID = "chapter_unify"  # 阶段AJ：C1 读感统稿 prompt（只给读感任务，不堆机检禁令）
 DEFAULT_TARGET_WORDS = 2500
 CONTEXT_MAX_CHARS = 30000
 CONTEXT_PER_PART_CHARS = 3500
@@ -234,7 +235,8 @@ def prepare_self_draft_inputs(ctx: dict[str, Any], chapter: int, *, style_name: 
 
 
 def _result_fail(err: str, *, cancelled: bool = False, drafts: list | None = None,
-                 calls: list | None = None, elapsed: float = 0.0) -> dict[str, Any]:
+                 calls: list | None = None, elapsed: float = 0.0,
+                 review_prompt_id: str = REVIEW_PROMPT_ID) -> dict[str, Any]:
     return {
         "ok": False, "cancelled": bool(cancelled), "error": err,
         "initial_draft": "", "final_text": "",
@@ -242,7 +244,7 @@ def _result_fail(err: str, *, cancelled: bool = False, drafts: list | None = Non
         "refine_rounds": len([c for c in (calls or []) if c.get("ok")]),
         "total_elapsed_s": round(elapsed, 2), "model": "",
         "written_to_disk": False,
-        "prompt_ids": {"draft": DRAFT_PROMPT_ID, "review": REVIEW_PROMPT_ID},
+        "prompt_ids": {"draft": DRAFT_PROMPT_ID, "review": review_prompt_id},
     }
 
 
@@ -265,6 +267,7 @@ def refine_chapter(
     max_tokens: int = 16000,
     timeout: int = 360,
     trace_messages: bool = False,
+    review_prompt_id: str = REVIEW_PROMPT_ID,
 ) -> dict[str, Any]:
     """无状态 API 上的会话级 self-refine：初写 →（自审列问题 + 整章重写）→（按 issues 再整章重写）。
 
@@ -283,7 +286,7 @@ def refine_chapter(
     rounds = max(1, min(4, int(rounds or 1)))
 
     if cancel_check is not None and cancel_check():
-        return _result_fail("用户取消", cancelled=True)
+        return _result_fail("用户取消", cancelled=True, review_prompt_id=review_prompt_id)
 
     prep = prepare_self_draft_inputs(
         ctx, chapter, style_name=style_name, target_words=target_words, tone=tone, book_dir=book_dir,
@@ -330,12 +333,12 @@ def refine_chapter(
         r = c["r"]
         if r.get("cancelled"):
             return _result_fail("用户取消（初写）", cancelled=True, drafts=drafts, calls=calls,
-                                elapsed=time.time() - t_all)
+                                elapsed=time.time() - t_all, review_prompt_id=review_prompt_id)
         if not r.get("ok"):
             return _result_fail(f"初写模型调用失败：{r.get('error') or '未知错误'}", drafts=drafts,
                                 calls=[{"round": 1, "stage": "initial", "ok": False,
                                         "elapsed_s": c["elapsed_s"], "error": str(r.get("error") or "")[:300]}],
-                                elapsed=time.time() - t_all)
+                                elapsed=time.time() - t_all, review_prompt_id=review_prompt_id)
         text = llm_service.strip_code_fence((r.get("text") or "").strip())
         calls.append({"round": 1, "stage": "initial", "ok": True, "elapsed_s": c["elapsed_s"],
                       "messages_roles": ["user"], "assistant_echo_equals_prev": None,
@@ -343,7 +346,8 @@ def refine_chapter(
                       "han": _han(text), "chars": len(text), "sha256": _sha(text),
                       "prompt_tokens": r.get("prompt_tokens"), "completion_tokens": r.get("completion_tokens")})
         if not text:
-            return _result_fail("初写返回空文本", drafts=drafts, calls=calls, elapsed=time.time() - t_all)
+            return _result_fail("初写返回空文本", drafts=drafts, calls=calls, elapsed=time.time() - t_all,
+                                review_prompt_id=review_prompt_id)
         cur, cur_raw, assistant_source = text, text, "llm_initial"
         drafts.append({"round": 1, "stage": "initial", "text": text, "han": _han(text), "chars": len(text),
                        "sha256": _sha(text), "elapsed_s": c["elapsed_s"], "model": r.get("model"),
@@ -371,14 +375,24 @@ def refine_chapter(
                               "note": "无 issues，跳过 issues 修"})
                 break
 
-        review_prompt = get_prompt(REVIEW_PROMPT_ID).render(
-            draft=cur,
-            issues=format_issues(issues_used),
-            must_not_say=mns_text,
-            numbers=_numbers_text(cur, book_dir),
-            chapter_card=card,
-            word_target=wt,
-        )
+        review_asset = get_prompt(review_prompt_id)
+        if review_prompt_id == REVIEW_PROMPT_ID:
+            review_prompt = review_asset.render(
+                draft=cur,
+                issues=format_issues(issues_used),
+                must_not_say=mns_text,
+                numbers=_numbers_text(cur, book_dir),
+                chapter_card=card,
+                word_target=wt,
+            )
+        else:
+            # 自定义 review prompt（如阶段AJ chapter_unify）：按声明 vars 渲染；
+            # 统稿不喂机检 issues / 数字阈值，assistant 上一稿由 messages 历史带入。
+            extra_vars = {
+                "draft": cur, "issues": format_issues(issues_used), "must_not_say": mns_text,
+                "numbers": _numbers_text(cur, book_dir), "chapter_card": card, "word_target": wt,
+            }
+            review_prompt = review_asset.render(**{k: extra_vars[k] for k in review_asset.vars if k in extra_vars})
         messages = history + [{"role": "user", "content": review_prompt}]
         # 证据：发出去的 messages 里，上一条 assistant 必须是上一轮真实输出（不伪造）
         assistant_msgs = [mm for mm in messages if mm.get("role") == "assistant"]
@@ -390,10 +404,10 @@ def refine_chapter(
         r = c["r"]
         if r.get("cancelled"):
             return _result_fail("用户取消（自审重写）", cancelled=True, drafts=drafts, calls=calls,
-                                elapsed=time.time() - t_all)
+                                elapsed=time.time() - t_all, review_prompt_id=review_prompt_id)
         if not r.get("ok"):
             out = _result_fail(f"自审模型调用失败：{r.get('error') or '未知错误'}", drafts=drafts,
-                               elapsed=time.time() - t_all)
+                               elapsed=time.time() - t_all, review_prompt_id=review_prompt_id)
             out["calls"] = calls + [{"round": rnd + 1, "stage": stage, "ok": False,
                                      "elapsed_s": c["elapsed_s"], "assistant_echo_equals_prev": echo_ok,
                                      "error": str(r.get("error") or "")[:300]}]
@@ -417,6 +431,7 @@ def refine_chapter(
             "raw_chars": len(raw), "raw_sha256": _sha(raw),
             "han": _han(body), "chars": len(body), "sha256": _sha(body),
             "split_ok": split_ok, "review_notes": notes[:600],
+            "review_prompt_id": review_prompt_id,
             "issues_fed": format_issues(issues_used)[:1200] if issues_used else "",
             "prompt_tokens": r.get("prompt_tokens"), "completion_tokens": r.get("completion_tokens"),
         })
@@ -443,7 +458,7 @@ def refine_chapter(
         "total_elapsed_s": round(time.time() - t_all, 2),
         "model": next((c.get("model") for c in reversed(calls) if c.get("model")), ""),
         "written_to_disk": False,
-        "prompt_ids": {"draft": DRAFT_PROMPT_ID, "review": REVIEW_PROMPT_ID},
+        "prompt_ids": {"draft": DRAFT_PROMPT_ID, "review": review_prompt_id},
         "inputs_summary": {"chapter_card_chars": len(card), "context_chars": len(inputs["context"]),
                            "context_labels": prep["context_labels"], "target_words": int(target_words),
                            "tone": inputs["tone"][:120]},

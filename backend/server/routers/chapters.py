@@ -999,6 +999,46 @@ async def chapter_style_check(
     }
 
 
+@router.post("/{book_id}/chapters/{number}/manuscript-debug")
+async def chapter_manuscript_debug(
+    book_id: str,
+    number: int,
+    body: StyleCheckIn | None = None,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """一致性捉虫（阶段AK · C3）：编辑时给人看的 P2 提示，不阻断、不写盘、不改正文。
+
+    四类：数字自洽 / 钱流权责对齐 / 专名归属 / 整句重复。
+    可带编辑区未保存正文（body.text）；不给则读磁盘。零 token、本地纯函数。
+    """
+    book = await _own_book(book_id, user, session)
+    ch = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if ch is None:
+        raise HTTPException(status_code=404, detail="章节不存在")
+
+    root = Path(book.content_root)
+    if body is not None and body.text is not None and body.text.strip():
+        text, source = body.text, "editor"
+    else:
+        path = safe_join(root, ch.rel_path)
+        if not path.is_file():
+            raise HTTPException(409, f"第 {number} 章正文文件缺失（{ch.rel_path}）")
+        text, source = path.read_text(encoding="utf-8", errors="replace"), "file"
+
+    if not text.strip():
+        return {"ok": True, "available": False, "reason": "本章还没有正文", "source": source,
+                "result": [], "issues": [], "counts": {}, "checks": {}}
+
+    from server.services import manuscript_debug_service as md_svc
+
+    out = md_svc.run_manuscript_debug(text)
+    out.update({"chapter": number, "source": source})
+    return out
+
+
 @router.post("/{book_id}/chapters/{number}/style-baseline")
 async def create_style_baseline(
     book_id: str,

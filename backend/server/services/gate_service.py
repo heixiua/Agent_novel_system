@@ -1073,13 +1073,17 @@ def collect_issues(gates: dict[str, Any]) -> list[dict[str, Any]]:
                 kind = str(it.get("kind") or name)
                 if name == "style_guard" and "灌水" in kind:
                     continue  # 基准样本与整章长度不同，灌水判据不适用
-                out.append({
+                item = {
                     "level": lv,
                     "kind": kind,
                     "detail": str(it.get("detail") or ""),
                     "hint": str(it.get("hint") or ""),
                     "from": name,
-                })
+                }
+                # 阶段AK：编辑器一致性捉虫（P2）带 source="editor_debug"，让前端区分硬门禁 vs 提示
+                if it.get("source"):
+                    item["source"] = str(it["source"])
+                out.append(item)
         for d in r.get("drift") or []:
             out.append({"level": "P2", "kind": "数字区间漂移", "detail": str(d),
                         "hint": "", "from": name})
@@ -1322,6 +1326,18 @@ def run_all(text: str, task: str, book_dir: Path, book_slug: str, baseline: str 
             "result": [], "p0": 0, "p1": 0, "p2": 0,
         }
         problems.append(f"语义一致性检查不可用：{e}")
+
+    # 2026-12-21 阶段AK（C3）：编辑器一致性捉虫（数字自洽 / 钱流权责 / 专名归属 / 整句重复）。
+    # 全部 P2 提示、source="editor_debug"，只提示人改，**不阻断**（不进 problems，不影响采纳闸口）。
+    try:
+        from server.services import manuscript_debug_service as _md_svc
+
+        results["manuscript_debug"] = _md_svc.run_manuscript_debug(text)
+    except Exception as e:  # noqa: BLE001
+        results["manuscript_debug"] = {
+            "ok": False, "error": f"一致性捉虫失败：{e}",
+            "result": [], "p0": 0, "p1": 0, "p2": 0,
+        }
 
     checks: dict[str, str] = {}
     for name, r in results.items():

@@ -617,12 +617,17 @@ class GenerateIn(BaseModel):
 
 
 def _structure_for_payload(raw: str) -> dict:
-    """阶段AI：structure 入参校验；只有显式 minimal 才写进任务 payload（默认 full 的 payload 不变）。"""
-    from server.services.structure_mode import STRUCTURE_MINIMAL, allowed_structure, normalize_structure
+    """阶段AI/AL：structure 入参校验；只有显式 minimal 才写进任务 payload（默认 full 的 payload 不变）。
+    onebrain 是独立实验模式（onebrain_service），显式拒绝而不静默回落 full。"""
+    from server.services.structure_mode import (
+        STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, allowed_structure, normalize_structure,
+    )
 
     if not allowed_structure(raw):
-        raise HTTPException(status_code=400, detail="structure 只支持 full 或 minimal")
+        raise HTTPException(status_code=400, detail="structure 只支持 full、minimal 或 onebrain")
     s = normalize_structure(raw)
+    if s == STRUCTURE_ONEBRAIN:
+        raise HTTPException(status_code=400, detail="structure=onebrain 是单脑一次成稿实验模式，请用 onebrain_service 独立调用；默认生成链路只支持 full 或 minimal")
     return {"structure": s} if s == STRUCTURE_MINIMAL else {}
 
 

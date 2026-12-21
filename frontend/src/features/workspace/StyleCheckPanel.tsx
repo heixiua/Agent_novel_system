@@ -3,6 +3,7 @@ import { api } from "@/api/client";
 import type {
   DeaiReport,
   DeaiRewriteResult,
+  ManuscriptDebugResult,
   StyleCheckFingerprint,
   StyleCheckResult,
 } from "@/api/types";
@@ -25,7 +26,14 @@ import { IconClose } from "@/components/icons";
  *     候选文本不自动写盘，人点「采用」才进编辑区。
  */
 
-export type StylePanelTab = "style" | "deai";
+export type StylePanelTab = "style" | "deai" | "debug";
+
+const DEBUG_KIND_LABELS: { key: string; label: string }[] = [
+  { key: "number_self_consistency", label: "数字自洽" },
+  { key: "transaction_roles", label: "钱流/权责对齐" },
+  { key: "proper_noun_ownership", label: "专名归属" },
+  { key: "duplicate_sentences", label: "整句重复" },
+];
 
 const LABELS: { key: keyof StyleCheckFingerprint; name: string; unit?: string; digits: number }[] = [
   { key: "sent_mean", name: "中位句长", unit: "字", digits: 1 },
@@ -82,6 +90,11 @@ export function StyleCheckPanel({
   const [rw, setRw] = useState<DeaiRewriteResult | null>(null);
   const [rwBusy, setRwBusy] = useState(false);
   const [applied, setApplied] = useState(false);
+
+  // ---- 一致性捉虫（阶段AK · C3）：只用 P2 提示，不阻断 ----
+  const [dbg, setDbg] = useState<ManuscriptDebugResult | null>(null);
+  const [dbgBusy, setDbgBusy] = useState(false);
+  const [dbgErr, setDbgErr] = useState("");
 
   async function run() {
     setBusy(true);
@@ -145,6 +158,19 @@ export function StyleCheckPanel({
     }
   }
 
+  async function runDebug() {
+    setDbgBusy(true);
+    setDbgErr("");
+    try {
+      const res = await api.manuscriptDebug(bookId, chapter, liveText?.trim() ? liveText : undefined);
+      setDbg(res);
+    } catch (e) {
+      setDbgErr(e instanceof Error ? e.message : "一致性捉虫失败");
+    } finally {
+      setDbgBusy(false);
+    }
+  }
+
   function applyCandidate() {
     const next = rw?.candidate;
     if (!next) return;
@@ -153,20 +179,22 @@ export function StyleCheckPanel({
   }
 
   const deaiOn = tab === "deai";
+  const debugOn = tab === "debug";
+  const dbgIssues = dbg?.issues ?? dbg?.result ?? [];
 
   return (
     <>
       <div className="fixed inset-0 z-[68]" onClick={onClose} />
       <div
         className={`fixed right-4 top-[64px] z-[70] max-h-[calc(100vh-96px)] overflow-y-auto dlg p-3 ${
-          deaiOn ? "w-[440px]" : "w-[380px]"
+          deaiOn || debugOn ? "w-[440px]" : "w-[380px]"
         }`}
         role="dialog"
-        aria-label={deaiOn ? "AI检测" : "文风检查"}
+        aria-label={debugOn ? "一致性捉虫" : deaiOn ? "AI检测" : "文风检查"}
       >
         <EscToClose onClose={onClose} />
         <div className="dlg-head !min-h-0 !pb-2 !shadow-none">
-          <h3 className="dlg-title">{deaiOn ? "AI 检测" : "文风检查"}</h3>
+          <h3 className="dlg-title">{debugOn ? "一致性捉虫" : deaiOn ? "AI 检测" : "文风检查"}</h3>
           <span className="dlg-sub ml-2">
             第 {chapter} 章 {liveText?.trim() ? "· 查编辑区" : "· 查已保存正文"}
           </span>
@@ -179,10 +207,10 @@ export function StyleCheckPanel({
         <div className="mb-2 flex items-center gap-1 border-b border-line pb-1.5" role="tablist">
           <button
             role="tab"
-            aria-selected={!deaiOn}
+            aria-selected={tab === "style"}
             onClick={() => setTab("style")}
             className={`rounded px-2 py-0.5 text-xs ${
-              !deaiOn ? "bg-accent/10 font-medium text-accent" : "text-ink-3 hover:text-ink"
+              tab === "style" ? "bg-accent/10 font-medium text-accent" : "text-ink-3 hover:text-ink"
             }`}
           >
             文风检查
@@ -197,10 +225,20 @@ export function StyleCheckPanel({
           >
             AI 检测
           </button>
+          <button
+            role="tab"
+            aria-selected={debugOn}
+            onClick={() => setTab("debug")}
+            className={`rounded px-2 py-0.5 text-xs ${
+              debugOn ? "bg-accent/10 font-medium text-accent" : "text-ink-3 hover:text-ink"
+            }`}
+          >
+            一致性捉虫
+          </button>
         </div>
 
         {/* ================= 文风检查 ================= */}
-        {!deaiOn && (
+        {tab === "style" && (
           <>
             {!r && (
               <p className="pb-2 text-xs text-ink-2">
@@ -485,6 +523,93 @@ export function StyleCheckPanel({
               </button>
               <button onClick={() => void runDeai()} disabled={deaiBusy || rwBusy} className="btn-primary">
                 {deaiBusy ? "检测中…" : deai ? "再查一次" : "开始检测"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* ================= 一致性捉虫（阶段AK · C3） ================= */}
+        {debugOn && (
+          <>
+            {!dbg && (
+              <p className="pb-2 text-xs text-ink-2">
+                本地确定性捉虫（零 token）：数字自洽 / 钱流权责对齐 / 专名归属 / 整句重复。
+                全是 P2 提示——只标出来给人改，不阻断采纳、不写正文。
+              </p>
+            )}
+
+            {dbg && dbg.available === false && (
+              <div className="mb-2 rounded border border-line bg-input px-2 py-1.5 text-xs text-ink-2">
+                <p className="font-medium text-ink">检不了</p>
+                <p className="pt-0.5">{dbg.reason || "正文为空"}</p>
+              </div>
+            )}
+
+            {dbg && dbg.available !== false && (
+              <>
+                <p className="pb-1.5 text-xs">
+                  {dbgIssues.length > 0 ? (
+                    <span className="font-medium text-ink">发现 {dbgIssues.length} 条提示（P2 · 不阻断）</span>
+                  ) : (
+                    <span className="text-accent">四类捉虫都没抓到问题</span>
+                  )}
+                  <span className="pl-1 text-2xs text-ink-3">
+                    （{dbg.chars ?? 0} 字 · 来源 {dbg.source === "editor" ? "编辑区" : "磁盘"}）
+                  </span>
+                </p>
+
+                {dbg.counts && (
+                  <p className="pb-1.5 text-2xs text-ink-2">
+                    {DEBUG_KIND_LABELS.map((k) => (
+                      <span key={k.key}>
+                        <span className="text-ink-3">{k.label} </span>
+                        <span className={dbg.counts?.[k.key] ? "text-danger" : "text-ink"}>
+                          {dbg.counts?.[k.key] ?? 0}
+                        </span>
+                        <span className="text-ink-3">　</span>
+                      </span>
+                    ))}
+                  </p>
+                )}
+
+                {dbgIssues.length > 0 ? (
+                  <ul className="mb-1.5 max-h-[260px] space-y-1 overflow-y-auto">
+                    {dbgIssues.map((i, idx) => (
+                      <li key={idx} className="rounded border border-line px-2 py-1">
+                        <p className="text-2xs font-medium text-ink">
+                          <span className="text-ink-3">P2 · </span>
+                          {i.kind}
+                        </p>
+                        <p className="text-2xs text-ink-2">{i.detail}</p>
+                        {i.quotes?.length > 0 && (
+                          <div className="mt-0.5 space-y-0.5 border-l-2 border-line pl-1.5">
+                            {i.quotes.map((q, qi) => (
+                              <p key={qi} className="text-2xs text-ink-3">
+                                「{q}」
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        {i.hint && <p className="dlg-sub">→ {i.hint}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mb-1.5 text-2xs text-accent">没有数字打架、收付倒挂、专名串台或整句重复</p>
+                )}
+
+                {dbg.note && <p className="pb-1 text-2xs text-ink-3">{dbg.note}</p>}
+              </>
+            )}
+
+            {dbgErr && <p className="pb-1 text-2xs text-danger">{dbgErr}</p>}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={onClose} className="btn-quiet">
+                关闭
+              </button>
+              <button onClick={() => void runDebug()} disabled={dbgBusy} className="btn-primary">
+                {dbgBusy ? "捉虫中…" : dbg ? "再查一次" : "开始捉虫"}
               </button>
             </div>
           </>

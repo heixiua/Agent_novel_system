@@ -9,6 +9,7 @@ build/
 # 环境与密钥（绝不入库）
 .env
 .env.local
+.env.*
 *.key
 *.pem
 

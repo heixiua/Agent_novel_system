@@ -325,6 +325,12 @@ export const api = {
       method: "POST",
       body: text == null ? {} : { text },
     }),
+  /** 一致性捉虫（阶段AK · C3）：四类 P2 提示，不阻断、不写盘 */
+  manuscriptDebug: (bookId: string, n: number, text?: string) =>
+    request<import("./types").ManuscriptDebugResult>(`/books/${bookId}/chapters/${n}/manuscript-debug`, {
+      method: "POST",
+      body: text == null ? {} : { text },
+    }),
   /** AI 检测历史：evidence/*第NN章*.json 全量（不是只取最新） */
   gateHistory: (bookId: string, n: number) =>
     request<import("./types").GateHistory>(`/books/${bookId}/chapters/${n}/gate-history`),

@@ -287,6 +287,31 @@ export type StyleCheckResult = {
   baseline?: string;
 };
 
+/** 一致性捉虫（阶段AK · C3）：编辑时给人看的 P2 提示，不阻断采纳 */
+export type ManuscriptDebugIssue = {
+  level: "P2" | string;
+  kind: string;
+  detail: string;
+  quotes: string[];
+  hint?: string;
+  source?: string;
+};
+
+export type ManuscriptDebugResult = {
+  ok: boolean;
+  available?: boolean;
+  reason?: string;
+  chapter?: number;
+  source?: "file" | "editor" | string;
+  chars?: number;
+  p2?: number;
+  result?: ManuscriptDebugIssue[];
+  issues?: ManuscriptDebugIssue[];
+  counts?: Record<string, number>;
+  checks?: Record<string, string>;
+  note?: string;
+};
+
 /** 去AI味检测（阶段B）：本地确定性扫描，零 token */
 export type DeaiWordHit = { word: string; count: number };
 

@@ -99,6 +99,11 @@ async def _async_generate(payload: dict, hooks) -> dict:
     auto_card = bool(payload.get("auto_card"))
     lean_context = bool(payload.get("lean_context"))  # 阶段18：默认关，True 才走分层投喂
     polish = bool(payload.get("polish"))  # 阶段24：B 方案章后精修 pass，默认关
+    # 阶段AJ：C1 读感统稿开关（默认开；关闭时不调统稿、不写审计文件，链路与旧版逐字一致）
+    from lib.config import settings as _settings
+    unify_enabled = bool(getattr(_settings, "chapter_unify_enabled", True))
+    unify_info: dict = {"requested": False, "ok": False, "applied": False, "model": "",
+                        "prompt_id": "", "prompt_version": "", "error": ""}
     try:
         repair_rounds = max(0, min(3, int(payload.get("repair_rounds") or 0)))
     except Exception:
@@ -162,6 +167,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             expand_target = 2200
             auto_card_info: dict = {"generated": False}
             polish_info = dpayload.get("polish") or {"requested": False, "ok": False, "applied": False, "model": ""}
+            unify_info = dpayload.get("unify") or unify_info
             if lean_context:
                 ctx = await assemble_lean(book_id, number, LEAN_BUDGET, user, session)
             else:
@@ -253,6 +259,100 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 return _cancel("用户取消（未落草稿）")
 
             text = gen["text"]
+            # 阶段AJ：C1 读感统稿（默认开，settings.chapter_unify_enabled 可关）。
+            # 调 self_refine_service.refine_chapter rounds=1：messages 里带真实上一稿（scene_sim 合成稿），
+            # review_prompt 用 chapter_unify.md（只给读感任务，不喂机检 issues / 数字阈值）。
+            # 失败/空返回/异常都回退原稿不阻断；审计文件（初稿 + messages_trace）落 drafts/unify_*.json。
+            if unify_enabled:
+                if hooks.cancelled():
+                    return _cancel("用户取消（统稿前）")
+                hooks.progress("draft", 68, "统稿中：通读草稿，修重复/道具/称呼/规则代价…")
+                from server.prompting.registry import get_prompt as _get_prompt
+                from server.services import self_refine_service
+
+                unify_info = {
+                    "requested": True, "ok": False, "applied": False, "model": "",
+                    "prompt_id": self_refine_service.UNIFY_PROMPT_ID, "prompt_version": "",
+                    "error": "", "partial_error": "", "refine_rounds": 0,
+                    "initial_han": llm_service.word_count(text), "final_han": llm_service.word_count(text),
+                    "elapsed_s": None, "messages_trace_calls": 0, "assistant_echo_equals_prev": None,
+                    "audit_file": "",
+                }
+                try:
+                    unify_asset = _get_prompt(self_refine_service.UNIFY_PROMPT_ID)
+                    unify_info["prompt_version"] = str(unify_asset.version)
+                except Exception as e:  # noqa: BLE001  # prompt 不可用只回退原稿
+                    unify_info["error"] = f"统稿 prompt 不可用：{type(e).__name__}: {e}"
+                ref: dict = {}
+                if not unify_info["error"]:
+                    try:
+                        ref = self_refine_service.refine_chapter(
+                            text, ctx, gate_issues=None, model=writer_model, rounds=1,
+                            chapter=number, book_dir=root,
+                            cancel_check=hooks.cancelled, trace_messages=True,
+                            review_prompt_id=self_refine_service.UNIFY_PROMPT_ID,
+                        ) or {}
+                    except Exception as e:  # noqa: BLE001  # 统稿异常只回退原稿，不阻断主链
+                        ref = {"ok": False, "error": f"统稿异常：{type(e).__name__}: {e}",
+                               "final_text": text, "calls": [], "drafts": [], "messages_trace": None}
+                if ref.get("cancelled") or hooks.cancelled():
+                    return _cancel("用户取消（统稿中止）")
+                initial_unify_text = text
+                final_unify_text = str(ref.get("final_text") or "").strip()
+                # partial_error = 统稿调用失败后 refine_chapter 保留上一稿：不算生效，按回退原稿记
+                applied = bool(ref.get("ok") and final_unify_text and not ref.get("partial_error"))
+                if applied:
+                    text = final_unify_text
+                trace_list = ref.get("messages_trace") or []
+                echo_vals = [c.get("assistant_echo_equals_prev") for c in (ref.get("calls") or [])
+                             if c.get("stage") == "self_review"]
+                unify_info.update({
+                    "ok": bool(ref.get("ok")),
+                    "applied": applied,
+                    "model": ref.get("model") or "",
+                    "error": str(ref.get("error") or unify_info["error"] or ""),
+                    "partial_error": str(ref.get("partial_error") or ""),
+                    "refine_rounds": int(ref.get("refine_rounds") or 0),
+                    "elapsed_s": ref.get("total_elapsed_s"),
+                    "final_han": llm_service.word_count(text),
+                    "messages_trace_calls": len(trace_list),
+                    "assistant_echo_equals_prev": (bool(echo_vals[0]) if echo_vals else None),
+                })
+                # 审计落盘：初稿全文 + 统稿稿 + messages_trace（不覆盖正式章，供人工/回执核对）
+                try:
+                    ts_u = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    rel_unify = f"drafts/unify_ch{number:02d}_{ts_u}.json"
+                    audit_payload = {
+                        "chapter": number, "created_at": datetime.now().isoformat(),
+                        "prompt_id": self_refine_service.UNIFY_PROMPT_ID,
+                        "prompt_version": unify_info["prompt_version"],
+                        "initial_text": initial_unify_text,
+                        "final_text": text,
+                        "unify": dict(unify_info),
+                        "calls": ref.get("calls") or [],
+                        "drafts_meta": [
+                            {k: d.get(k) for k in ("round", "stage", "han", "chars", "sha256",
+                                                   "skipped_llm", "model")}
+                            for d in (ref.get("drafts") or [])
+                        ],
+                        "messages_trace": ref.get("messages_trace"),
+                    }
+                    llm_service.save_draft_file(root, rel_unify, audit_payload)
+                    unify_info["audit_file"] = rel_unify
+                except Exception as e:  # noqa: BLE001  # 审计失败只记错，不影响正文
+                    unify_info["audit_error"] = f"{type(e).__name__}: {e}"
+                hooks.checkpoint({
+                    "chapter": number,
+                    "context_bytes": ctx["total_bytes"],
+                    "context_missing": ctx["missing"],
+                    "lean_context": lean_context,
+                    "unify": {k: unify_info.get(k) for k in ("requested", "ok", "applied", "model", "error")},
+                })
+                hooks.progress(
+                    "draft", 71 if unify_info["applied"] else 70,
+                    f"统稿完成：{llm_service.word_count(text)} 字" if unify_info["applied"]
+                    else f"统稿未生效，已保留原稿：{unify_info['error'] or unify_info.get('partial_error') or '未知原因'}",
+                )
             # 阶段24：B 方案精修 pass（默认关）。结构稿事实已定，只让单写手改表达补爽感；
             # 调 chapter_polish（只改表达不改事实），成功替换 text，失败/空返回回退原稿不阻断。
             polish_info: dict = {"requested": False, "ok": False, "applied": False, "model": ""}
@@ -298,7 +398,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
                     else f"精修失败，已回退原稿：{polish_info['error'] or '未知错误'}",
                 )
             words = llm_service.word_count(text)
-            hooks.progress("draft", 72 if polish else 70, f"生成完成：{words} 字")
+            hooks.progress("draft", 72 if (polish or unify_info.get("applied")) else 70, f"生成完成：{words} 字")
 
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             rel = f"drafts/ch{number:02d}_{ts}.json"
@@ -313,6 +413,13 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 "polish_applied": bool(polish_info.get("applied")),
                 "polish": polish_info if polish else None,
             }
+            if unify_enabled:
+                # 开关关闭时不写这几个键：draft JSON 与旧版逐字一致
+                dpayload.update({
+                    "unify_applied": bool(unify_info.get("applied")),
+                    "unify": unify_info,
+                    "unify_audit_file": unify_info.get("audit_file") or "",
+                })
             draft_path = llm_service.save_draft_file(root, rel, dpayload)
 
             if hooks.cancelled():
@@ -523,6 +630,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "expand_history": expand_history,
             "polish": polish_info,
             "auto_card": auto_card_info,
+            **({"unify": unify_info} if unify_enabled else {}),
             "needs_attention": needs_attention,
             "auto_adopted": auto_adopted,
             "adopted_to": adopted_to,

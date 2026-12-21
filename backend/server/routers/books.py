@@ -215,11 +215,15 @@ async def create_book_one_click(
     await quota_service.assert_quota(session, user)
     await production_router._ensure_model_ready(user, "writer")
     production_router.ensure_generation_worker()
-    # 阶段AI：structure 只支持 full/minimal；默认 full 的 payload 与原来逐字一致（不传 minimal）。
-    from server.services.structure_mode import STRUCTURE_MINIMAL, allowed_structure, normalize_structure
+    # 阶段AL：onebrain 为独立实验模式，不走一键开书；显式拒绝而非静默回落 full。
+    from server.services.structure_mode import (
+        STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, allowed_structure, normalize_structure,
+    )
     if not allowed_structure(body.structure):
-        raise HTTPException(status_code=400, detail="structure 只支持 full 或 minimal")
+        raise HTTPException(status_code=400, detail="structure 只支持 full、minimal 或 onebrain")
     structure = normalize_structure(body.structure)
+    if structure == STRUCTURE_ONEBRAIN:
+        raise HTTPException(status_code=400, detail="structure=onebrain 是单脑一次成稿实验模式，请用 onebrain_service 独立调用；一键开书只支持 full 或 minimal")
 
     book = await _create_book_record(
         session, user,

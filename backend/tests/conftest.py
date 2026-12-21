@@ -39,6 +39,9 @@ def isolated_data_dir(tmp_path_factory):
     )
 
     settings.allow_register = True
+    # 阶段AJ：C1 读感统稿默认开（settings.chapter_unify_enabled=True），旧用例的 fake pipeline 没有
+    # 打桩统稿调用 → 测试会话统一关掉；专测统稿的用例用 monkeypatch 单独打开。
+    settings.chapter_unify_enabled = False
     yield d
 
 

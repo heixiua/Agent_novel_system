@@ -220,24 +220,30 @@ def test_w1_not_wired_into_default_chain():
     """双轨并存：默认一键开书 / 下一章 / scene_sim 不得引用 self_refine。
 
     阶段Y1 起 self_refine 作为**可选端点**接进 routers/self_refine.py（app.py 只挂路由）；
-    允许清单仅：服务本体 / 可选端点 / app 路由挂载三处，其余 server 代码一律不得出现。
+    阶段AJ 起默认链 production_generation_core.py 在统稿开关下引用 refine_chapter（review_prompt 仅 chapter_unify）；
+    允许清单：服务本体 / 可选端点 / app 路由挂载 / 默认链统稿接入四处，其余 server 代码一律不得出现。
     """
     server_dir = ROOT / "backend" / "server"
     hits = []
     for p in server_dir.rglob("*.py"):
-        if p.name in ("self_refine_service.py", "self_refine.py", "app.py"):
+        if p.name in ("self_refine_service.py", "self_refine.py", "app.py", "production_generation_core.py"):
             continue
         txt = p.read_text(encoding="utf-8", errors="ignore")
         if "self_refine" in txt or "refine_chapter" in txt and "def refine_chapter" not in txt:
             hits.append(str(p.relative_to(ROOT)))
     assert hits == [], hits
-    for rel in ("backend/server/routers/production_generation_core.py",
-                "backend/server/services/book_bootstrap_service.py",
+    for rel in ("backend/server/services/book_bootstrap_service.py",
                 "backend/server/services/scene_sim_service.py",
                 "backend/server/routers/production.py",
                 "backend/server/routers/chapters.py"):
         src = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
         assert "self_refine" not in src and "chapter_self_review" not in src and "self-refine" not in src, rel
+    # 阶段AJ：默认链只许接 chapter_unify 统稿（不接自审/精修端点，不带 chapter_self_review）
+    core = (ROOT / "backend/server/routers/production_generation_core.py").read_text(encoding="utf-8", errors="ignore")
+    assert "chapter_self_review" not in core and "self-refine" not in core
+    assert "self_refine_service.refine_chapter(" in core
+    assert "review_prompt_id=self_refine_service.UNIFY_PROMPT_ID" in core
+    assert "chapter_unify_enabled" in core
     assert re.search(r"def refine_chapter\(", (server_dir / "services" / "self_refine_service.py").read_text(encoding="utf-8"))
     # 可选端点确实接上了 refine_chapter（阶段Y1）
     ep = (server_dir / "routers" / "self_refine.py").read_text(encoding="utf-8")

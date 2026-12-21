@@ -363,6 +363,53 @@ add("极简结构实验模式（阶段AI：structure=minimal 可切换测底—�
                          and has("backend/tests/test_ai_minimal_structure.py", "def test_minimal_plan_enforces_single_scene_and_two_present")) else "待确认"),
    note="阶段AI(实现agent)2026-12-21：测底实验，不是产品发布；不改默认一键开书/下一章链路、不换模型、不加写手端数字阈值、不动 UI/前端；分数由人/Gemini 盲评，系统不自评；不宣称读感达标（T2）")
 
+add("C1 读感统稿环节（阶段AJ：默认链路草稿生成后调 self_refine_service.refine_chapter rounds=1，review_prompt=chapter_unify v1——只给读感任务：砍重复动作/统一道具与称呼/把规则代价说人话/保留市井算账质感；不喂机检 issues、不写数字阈值；开关 settings.chapter_unify_enabled 默认 True，失败/空返回回退原稿不阻断，审计落 drafts/unify_ch*.json）", {
+    "service": "backend/server/services/self_refine_service.py：UNIFY_PROMPT_ID='chapter_unify'；refine_chapter(..., review_prompt_id=REVIEW_PROMPT_ID) 自定义 review prompt 按 vars 渲染（chapter_unify vars 为空→只发正文正文，assistant 上一稿由 messages 带入）；calls 记录 review_prompt_id；production_generation_core._async_generate 在 scene_sim 之后、polish 之前接入统稿（unify_enabled=settings.chapter_unify_enabled；调 refine_chapter(draft=text, gate_issues=None, rounds=1, trace_messages=True, review_prompt_id=chapter_unify)；partial_error/异常/空返回→applied=False 保留原稿；审计 drafts/unify_chNN_TS.json 含 initial_text/final_text/messages_trace/calls；draft JSON 仅在开关开时写 unify/unify_applied/unify_audit_file，result 仅在开关开时含 unify）；lib/config.py Settings.chapter_unify_enabled: bool = True；tests/conftest.py 测试会话置 False（专测用 monkeypatch 打开）",
+    "prompt": "backend/server/prompting/prompts/chapter_unify.md（version 1，role writer，vars 空）——四条读感任务：砍掉重复（同动作第二次删/换推进动作、同台词数字只留一次）、统一道具与称呼、把规则代价说人话（能力/代价/禁忌一句话复述，『往外渗』『加价』后跟具体后果）、保留市井质感与算账细节不改说明书；输出只有重写后的正文。无数字阈值/无禁令清单/不复述 style_library",
+    "thresholds": "无新增写手数字阈值；不喂机检 issues；不改 gate 判据/QUANT/采纳闸口；runtime 仅开关 chapter_unify_enabled（默认 True）",
+    "state": "草稿生成 → 统稿（rounds=1，messages=[初写user, assistant=scene_sim真实稿, user=chapter_unify正文]）→（可选 polish）→ expand_short → 落草稿 JSON → 质检/repair → gate → 采纳闸口不变；开关关闭：不调 llm_service._chat、draft 无 unify 键、无审计文件（test_aj6 断言旧链路逐字一致）",
+    "test": "backend/tests/test_aj_chapter_unify.py（7 例：prompt v1 注册+只读感任务无数字阈值；refine_chapter chapter_unify 只调 1 次+messages[1]==真实上一稿+不喂 issues+echo 校验；Settings 默认 True/测试会话 False；链路开启应用统稿稿+审计文件初稿/messages_trace+质检见统稿稿+不写正式章；模型失败/异常回退原稿不阻断；开关关闭不调统稿且 draft 无 unify 键；统稿先于 polish 且 polish 拿到统稿稿）",
+    "verify": "temp/20261220_全盘升级/阶段AJ_实测/result.json（唯一一次真跑：attempt1 succeeded 425.81s，unify applied=true，prompt v1，echo=true）；阶段AJ_实测/offline_recheck.json（all_consistency_ok=true）；阶段AJ_盲评材料.md（稿一=AI极简4分稿 / 稿二=AJ统稿后成稿，匿名+同套 6 问）",
+}, status=("已实现" if (has("backend/server/prompting/prompts/chapter_unify.md", "把规则的代价说人话")
+                         and has("backend/server/services/self_refine_service.py", "UNIFY_PROMPT_ID")
+                         and has("backend/server/routers/production_generation_core.py", "chapter_unify_enabled")
+                         and has("backend/lib/config.py", "chapter_unify_enabled")
+                         and has("backend/tests/test_aj_chapter_unify.py", "def test_aj4_chain_enabled_applies_unify_and_audits")) else "待确认"),
+   note="阶段AJ(实现agent)2026-12-21：C1 最后一次验证（盲审 ≥6 分才继续，≤5 分切 C3）；统稿 prompt 不堆禁令/数字阈值（用户点名）；不改模型/不上 C2/不动 UI/不改 gate 对白判据/不改采纳闸口；不宣称读感达标（T2），分数由人/Gemini 评")
+
+# ===== 编辑器一致性捉虫（阶段AK · C3） =====
+add("编辑器一致性捉虫（阶段AK · C3 产品定位切换：默认输出=带 P2 提示的初稿——四类硬伤转成编辑时提示：数字自洽 / 钱流权责对齐 / 专名归属 / 整句重复；全 P2 不阻断、source=editor_debug；StyleCheckPanel 加「一致性捉虫」页签）", {
+    "service": "backend/server/services/manuscript_debug_service.py：check_number_self_consistency（同主题邻近金额差≤1.5 倍且≥10 / 同锚点几十块 vs 几百块 / A×B=C 算错）、check_transaction_roles（同一金额锚点≥10 或「人情」同时出现说话人付与说话人收 → 收付/担责对调）、check_proper_noun_ownership（2–4 字引号专名同时出现在 ≥2 个不同载体组：催缴单/账本/封皮/合同/标签/簿子…）、check_duplicate_sentences（归一后 ≥12 字子句出现 ≥2 次）；run_manuscript_debug 汇总，全部 level=P2 + source='editor_debug'",
+    "wiring": "gate_service.collect_issues 透传 source 字段；run_all 增 results['manuscript_debug']（不进 problems、不改 P0/P1 与 blocking/采纳闸口）；POST /api/books/{id}/chapters/{n}/manuscript-debug（可带编辑区 text；不写盘）",
+    "frontend": "frontend/src/features/workspace/StyleCheckPanel.tsx 第三个页签「一致性捉虫」（与文风检查/AI 检测并列）——原文引句 + 一句人话建议；API client.manuscriptDebug + types.ManuscriptDebugResult；不改三栏布局/WorkspacePage 骨架",
+    "thresholds": "全部 P2 提示级（不阻断、不影响采纳）；不改生成链路/模型/默认一键开书语义/UI 骨架/git",
+    "verify": "temp/20261220_全盘升级/阶段AK_回放.json（AJ 稿抓到 49/40 数字、四十九/九十八/人情钱流倒挂、贺九万两载体串台、2 处整句重复；AH 0 误报；AI 1 条数字数量级；非目标稿每类 ≤2）；backend/tests/test_ak_manuscript_debug.py（12 例）",
+}, status=("已实现" if (has("backend/server/services/manuscript_debug_service.py", "def check_number_self_consistency")
+                         and has("backend/server/services/manuscript_debug_service.py", "def check_transaction_roles")
+                         and has("backend/server/services/manuscript_debug_service.py", "def check_proper_noun_ownership")
+                         and has("backend/server/services/manuscript_debug_service.py", "def check_duplicate_sentences")
+                         and has("backend/server/services/manuscript_debug_service.py", "SOURCE = \"editor_debug\"")
+                         and has("backend/server/services/gate_service.py", "manuscript_debug")
+                         and has("backend/server/routers/chapters.py", "/manuscript-debug")
+                         and has("frontend/src/features/workspace/StyleCheckPanel.tsx", "一致性捉虫")
+                         and has("frontend/src/api/client.ts", "manuscriptDebug")
+                         and has("backend/tests/test_ak_manuscript_debug.py", "def test_manuscript_debug_endpoint_uses_editor_text")) else "待确认"),
+   note="阶段AK(实现agent)2026-12-21：用户裁决选 C（切 C3 人机协同写作工具 + 保留一致性能力）；四类校验全 P2 提示不阻断；不加生成环节/不冲盲评/不上 C2/V4-pro；不改 UI 骨架；不宣称读感达标（T2）")
+
+# ===== 单脑自规划一次成稿实验模式（阶段AL） =====
+add("单脑自规划一次成稿实验模式（阶段AL：structure=onebrain + onebrain_service——同一次 writer 调用里先在心里按 5 拍（事/看到什么/怎么掂量/说了什么）再直接写正文；只喂精简总纲≤400字+本章1件事&章末停点+一句口气，不喂 events/plan/narration/声纹 JSON/gate 禁令/态度词/数字阈值；默认链路零改动）", {
+    "service": "backend/server/services/onebrain_service.py：build_outline_text（精简总纲≤400字）、prepare_onebrain_inputs（7 键：title/chapter/outline/chapter_event/ending_stop/tone/target_words；缺本章1件事/总纲 ValueError）、render_onebrain_prompt、generate_chapter_onebrain（chat_fn 只调 1 次 writer，单 message=[user prompt]，max_tokens=8000，返回 text/model/tier/temperature/effort/calls/elapsed_s/prompt/inputs，不写盘）；structure_mode.py 加 STRUCTURE_ONEBRAIN='onebrain'/is_onebrain/allowed_structure 接受 onebrain，normalize 缺失/未知仍 full；routers/books.py 与 production.py 对显式 onebrain 400 拒绝（不静默回落）；默认 full/minimal 零改动",
+    "prompt": "backend/server/prompting/prompts/chapter_onebrain.md（v1，role=writer，vars=title/chapter/outline/chapter_event/ending_stop/tone/target_words）：精简总纲≤400字 + 本章 1 件事 + 章末停点 + 一句口气 + 要求（先在心里按 5 拍，每拍四槽位缺一不可，再直接写正文，不输出 5 拍/提纲；只输出本章正文）",
+    "thresholds": "无写手数字阈值 / 无 gate 禁令清单 / 不喂 events.json·plan.json·narration.json·声纹 JSON；5 拍由同一模型在同一次调用内自规划（不输出）；仅 target_words≈3000",
+    "state": "结构模式并列 full/minimal/onebrain；onebrain 仅由 onebrain_service 独立实验调用，不接一键开书/默认生成链路；显式传 onebrain 路由 400；默认 full 与 minimal 行为逐字不变",
+    "test": "backend/tests/test_al_onebrain.py（5 例：prompt v1 结构与禁喂词；inputs≤400字/7键/首行口气/缺项报错；单次 writer 调用+meta；失败与空文本；structure_mode onebrain + 路由 400 且 full/minimal 零改动）",
+    "verify": "temp/20261220_全盘升级/阶段AL_实测/result.json（V4.1-Flash workbuddy 单次调用成功，calls=1 elapsed 14.1s，2954 字符/2456 汉字，outline 232 字，prompt 708 字；temperature=0.8 仅本地记录、workbuddy body 未传 temp/effort）；阶段AL_盲评材料.md（稿一 onebrain / 稿二 马良，匿名随机，6 问）；阶段AL_回执.md；阶段AL_pytest_full.log（722 passed, 1 skipped）",
+}, status=("已实现" if (has("backend/server/prompting/prompts/chapter_onebrain.md", "先在心里按 5 拍")
+                         and has("backend/server/services/onebrain_service.py", "def generate_chapter_onebrain")
+                         and has("backend/server/services/structure_mode.py", "STRUCTURE_ONEBRAIN")
+                         and has("backend/tests/test_al_onebrain.py", "def test_generate_onebrain_single_call_same_context_and_meta")) else "待确认"),
+   note="阶段AL(实现agent)2026-12-21：决定性对照实验（单脑自规划+一次成稿）；不改默认链路/不动 UI/不上 V4-pro；单样本仅 1 章，判据只作方向性结论；分数由 Gemini 盲评，系统不自评；不宣称读感达标（T2）")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

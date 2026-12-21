@@ -42,13 +42,15 @@ def test_y1_router_mounted_without_touching_default_chain():
 
     paths = [getattr(r, "path", "") for r in self_refine.router.routes]
     assert "/{book_id}/chapters/{number}/self-refine" in paths
-    # 默认生成链路文件不出现精修端点/关键字
+    # 默认生成链路文件不出现精修端点/关键字（阶段AJ：production_generation_core 仅许接 chapter_unify 统稿）
     for rel in ("backend/server/routers/production.py", "backend/server/routers/chapters.py",
-                "backend/server/routers/production_generation_core.py",
                 "backend/server/services/book_bootstrap_service.py",
                 "backend/server/services/scene_sim_service.py"):
         src = (ROOT / rel).read_text(encoding="utf-8", errors="ignore")
         assert "self-refine" not in src and "self_refine" not in src, rel
+    core = (ROOT / "backend/server/routers/production_generation_core.py").read_text(encoding="utf-8", errors="ignore")
+    assert "self-refine" not in core and "chapter_self_review" not in core
+    assert "self_refine_service.refine_chapter(" in core and "UNIFY_PROMPT_ID" in core
 
 
 def test_y1_endpoint_refines_in_memory_never_writes(client, auth, monkeypatch):

@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     # 阶段AE：节点级重试次数单一来源（开书各节点/拆场/回合失败后带 correction 只重调本节点，最多重试 N 次）
     bootstrap_node_retries: int = 2
 
+    # 阶段AJ：C1 读感统稿（草稿生成后调 refine_chapter rounds=1，通读自己写的稿子修重复/道具/称呼/规则代价）。
+    # 默认开；关闭时生成链与旧版逐字一致（不调统稿、不写 unify 审计文件）。测试 conftest 关掉避免污染旧用例。
+    chapter_unify_enabled: bool = True
+
     @property
     def data_path(self) -> Path:
         """返回数据目录路径并确保目录存在。"""
