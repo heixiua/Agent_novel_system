@@ -233,6 +233,7 @@ def test_one_click_book_reaches_first_chapter(client, auth, monkeypatch):
         "style": "冷峻",
         "premise": "抄书吏替人抄供词，发现案卷缺页。",
         "target_words": 100000,
+    "structure": "full",
     }, headers=auth)
     assert r.status_code == 200, r.text
     data = r.json()

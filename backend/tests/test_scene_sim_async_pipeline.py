@@ -76,7 +76,7 @@ def test_scene_sim_with_canon_change_finishes(client, auth, book, monkeypatch):
 
     r = W.submit("generate_chapter", bid, {
         "user_id": uid, "chapter": 2, "book_id": bid,
-        "instruction": "写第2章", "idem_key": "", "scene_sim": True,
+        "instruction": "写第2章", "idem_key": "", "scene_sim": True, "structure": "full",
     }, timeout_s=120)
     assert r.get("ok"), r
     tid = r["task_id"]
@@ -144,7 +144,7 @@ def test_scene_sim_adopt_writes_full_archive(client, auth, book, monkeypatch):
 
     r = W.submit("generate_chapter", bid, {
         "user_id": uid, "chapter": 2, "book_id": bid,
-        "instruction": "", "idem_key": "", "scene_sim": True,
+        "instruction": "", "idem_key": "", "scene_sim": True, "structure": "full",
     }, timeout_s=120)
     assert r.get("ok"), r
     tid = r["task_id"]

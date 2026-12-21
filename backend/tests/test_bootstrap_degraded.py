@@ -330,6 +330,7 @@ def _run_one_click(client, auth, monkeypatch, fail_target: str | None, capture: 
     r = client.post("/api/books/one-click", json={
         "name": name, "genre": "悬疑", "style": "冷峻",
         "premise": "抄书吏替人抄供词，发现案卷缺页。", "target_words": 100000,
+    "structure": "full",
     }, headers=auth)
     assert r.status_code == 200, r.text
     data = r.json()

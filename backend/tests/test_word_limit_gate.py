@@ -142,7 +142,7 @@ def _run(client, auth, book, monkeypatch, *, text, repair_text=None, expand_text
         "user_id": uid, "chapter": 2, "book_id": bid,
         "instruction": "写第2章", "idem_key": "",
         "auto_apply": True, "repair_rounds": repair_rounds,
-        "expand_short": expand_short,
+        "expand_short": expand_short, "structure": "full",
     }, timeout_s=120)
     assert r.get("ok"), r
     tid = r["task_id"]

@@ -144,7 +144,7 @@ def test_cancel_running_task_stops_before_draft(client, auth, book, monkeypatch)
 
     r = W.submit("generate_chapter", bid,
                  {"user_id": uid, "chapter": 1, "book_id": bid,
-                  "instruction": "写一句", "idem_key": ""},
+                  "instruction": "写一句", "idem_key": "", "structure": "full"},
                  timeout_s=30)
     assert r.get("ok"), r
     tid = r["task_id"]

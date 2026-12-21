@@ -139,22 +139,22 @@ def test_generate_onebrain_failure_and_empty_text():
 def test_structure_mode_onebrain_parallel_and_default_zero_change():
     from server.services.structure_mode import (
         STRUCTURE_AM, STRUCTURE_AN, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_MODES, STRUCTURE_ONEBRAIN,
-        allowed_structure, is_minimal, is_onebrain, normalize_structure,
+        STRUCTURE_PRODUCTION, allowed_structure, is_minimal, is_onebrain, normalize_structure,
     )
 
     assert STRUCTURE_MODES == (
-        STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
+        STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
     )
-    assert normalize_structure(None) == "full"
-    assert normalize_structure("") == "full"
+    assert normalize_structure(None) == "production"
+    assert normalize_structure("") == "production"
     assert normalize_structure("full") == "full"
-    assert normalize_structure("bogus") == "full"
+    assert normalize_structure("bogus") == "production"
     assert normalize_structure("minimal") == "minimal"
     assert normalize_structure("onebrain") == "onebrain"
     assert normalize_structure(" ONEBRAIN ") == "onebrain"
     assert is_minimal("minimal") and not is_minimal("onebrain") and not is_minimal("full")
     assert is_onebrain("onebrain") and not is_onebrain("minimal") and not is_onebrain(None)
-    assert allowed_structure("") and allowed_structure("full")
+    assert allowed_structure("") and allowed_structure("full") and allowed_structure("production")
     assert allowed_structure("minimal") and allowed_structure("onebrain")
     assert not allowed_structure("minmal") and not allowed_structure("one-brain")
 
@@ -163,9 +163,9 @@ def test_structure_mode_onebrain_parallel_and_default_zero_change():
     from server.routers.books import OneClickIn
     from server.routers.production import GenerateIn, _structure_for_payload
 
-    assert OneClickIn(name="书").structure == "full"
-    assert GenerateIn().structure == "full"
-    assert _structure_for_payload("full") == {} and _structure_for_payload("") == {}
+    assert OneClickIn(name="书").structure == "production"
+    assert GenerateIn().structure == "production"
+    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
     # onebrain 是独立实验模式：路由显式 400，不静默回落到 full 默认链
     for raw in ("onebrain", " ONEBRAIN "):

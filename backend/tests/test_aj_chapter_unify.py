@@ -214,7 +214,7 @@ def test_aj4_chain_enabled_applies_unify_and_audits(client, auth, monkeypatch):
     hooks = _Hooks()
     res = asyncio.run(production._async_generate({
         "book_id": bid, "chapter": 1, "instruction": "写第一章",
-        "idem_key": "", "user_id": _uid(),
+        "idem_key": "", "user_id": _uid(), "structure": "full",
     }, hooks))
     assert not res.get("_failed"), res
     assert len(chat_calls) == 1
@@ -268,7 +268,7 @@ def test_aj5_chain_unify_failure_and_exception_fallback(client, auth, monkeypatc
     bid, root = _make_book(client, auth, "阶段AJ 统稿失败回退")
     res = asyncio.run(production._async_generate({
         "book_id": bid, "chapter": 1, "instruction": "写第一章",
-        "idem_key": "", "user_id": _uid(),
+        "idem_key": "", "user_id": _uid(), "structure": "full",
     }, _Hooks()))
     assert not res.get("_failed"), res
     u = res["unify"]
@@ -289,7 +289,7 @@ def test_aj5_chain_unify_failure_and_exception_fallback(client, auth, monkeypatc
     bid2, root2 = _make_book(client, auth, "阶段AJ 统稿异常回退")
     res2 = asyncio.run(production._async_generate({
         "book_id": bid2, "chapter": 1, "instruction": "写第一章",
-        "idem_key": "", "user_id": _uid(),
+        "idem_key": "", "user_id": _uid(), "structure": "full",
     }, _Hooks()))
     assert not res2.get("_failed"), res2
     assert res2["unify"]["applied"] is False and "统稿异常" in res2["unify"]["error"]
@@ -317,7 +317,7 @@ def test_aj6_switch_off_is_byte_identical_to_old_chain(client, auth, monkeypatch
     bid, root = _make_book(client, auth, "阶段AJ 开关关闭")
     res = asyncio.run(production._async_generate({
         "book_id": bid, "chapter": 1, "instruction": "写第一章",
-        "idem_key": "", "user_id": _uid(),
+        "idem_key": "", "user_id": _uid(), "structure": "full",
     }, _Hooks()))
     assert not res.get("_failed"), res
     assert "unify" not in res
@@ -359,7 +359,7 @@ def test_aj7_unify_then_polish_order(client, auth, monkeypatch):
     bid, root = _make_book(client, auth, "阶段AJ 统稿+精修")
     res = asyncio.run(production._async_generate({
         "book_id": bid, "chapter": 1, "instruction": "写第一章",
-        "idem_key": "", "user_id": _uid(), "polish": True,
+        "idem_key": "", "user_id": _uid(), "polish": True, "structure": "full",
     }, _Hooks()))
     assert not res.get("_failed"), res
     assert order == ["unify", "polish"]

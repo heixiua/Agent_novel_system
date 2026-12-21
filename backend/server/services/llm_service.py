@@ -89,6 +89,63 @@ def set_user_temp(uid: str, role: str, value: float | None) -> None:
 # 结构：{user_id: [ {provider,model,label,base_url,api_key,kind}, ... ]}
 _CUSTOM_MODELS: dict[str, list[dict]] = {}
 
+# 阶段AQ：记录「最近一次实际发往模型的请求体里的 temperature」——
+# 来源是 api_client.call_once 返回的 temperature_sent / request_temperature（从请求 body 读回），
+# 不是配置值。供默认轮A出稿前硬校验读取（缺字段 / 静默回落都算未证实）。
+_LAST_REQUEST_TEMPERATURE: dict[str, Any] = {}
+
+
+def verify_temperature_result(result: dict, expected: float | None = None) -> dict[str, Any]:
+    """按请求体实际字段判定 temperature 是否真的按期望值发出。
+
+    只认 `temperature_sent is True` 且有 `request_temperature` 数值；
+    WorkBuddy / web_gateway 等不走 OpenAI 兼容请求体的通道如实返回 False/None → 未证实。
+    """
+    r = result or {}
+    sent = r.get("temperature_sent")
+    actual = r.get("request_temperature")
+    exp = None if expected is None else float(expected)
+    verified = False
+    reason = ""
+    if not r.get("ok"):
+        reason = "调用未成功"
+    elif sent is not True:
+        reason = f"请求体未发送 temperature（tier={r.get('tier_used') or '未知'}）"
+    elif actual is None:
+        reason = "请求体 temperature 实际值为空"
+    else:
+        try:
+            actual_f = float(actual)
+            if exp is not None and abs(actual_f - exp) > 1e-6:
+                reason = f"请求体 temperature={actual_f}，期望 {exp}"
+            else:
+                verified = True
+        except Exception:  # noqa: BLE001
+            reason = f"请求体 temperature 非数值：{actual!r}"
+    return {
+        "verified": verified,
+        "reason": reason,
+        "expected": exp,
+        "temperature_sent": sent,
+        "request_temperature": actual,
+        "tier_used": r.get("tier_used") or "",
+        "model": r.get("model") or "",
+    }
+
+
+def _note_request_temperature(result: dict, role: str = "", expected: float | None = None) -> dict[str, Any]:
+    info = verify_temperature_result(result, expected)
+    info["role"] = role
+    info["ok"] = bool((result or {}).get("ok"))
+    _LAST_REQUEST_TEMPERATURE.clear()
+    _LAST_REQUEST_TEMPERATURE.update(info)
+    return info
+
+
+def get_last_request_temperature() -> dict[str, Any]:
+    """返回最近一次请求体实际 temperature 审计（副本；不泄露密钥）。"""
+    return dict(_LAST_REQUEST_TEMPERATURE)
+
 
 def set_custom_models(items: list[dict], user_id: str = "") -> None:
     """刷新某用户的自定义模型缓存。
@@ -207,6 +264,8 @@ def _chat_web_gateway(tier: dict, role: str, messages: list[dict],
         return {
             "ok": True, "text": text, "tier_used": "web_gateway",
             "model": model, "temperature": tier.get("temperature", 0.4),
+            # 阶段AQ：网页通道不构造 temperature 字段，如实标未发送，供硬校验拦截
+            "temperature_sent": False, "request_temperature": None,
             "degraded": False, "attempts": [],
             "prompt_tokens": 0, "completion_tokens": 0,
             "latency": round(time.time() - t0, 2), "account": ac.account.get("id", ""),
@@ -309,6 +368,7 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
         eff_t = temperature if temperature is not None else _resolve_role_temp(role)
         # 网页平台不支持自定义温度，但结果里如实带上用户设置值，便于前端说明
         r = _chat_web_gateway(tiers[0], role, messages, max_tokens, timeout, user_temp=eff_t)
+        _note_request_temperature(r, role=role, expected=eff_t)
         _record_usage(role, r, messages)
         return r
 
@@ -330,6 +390,7 @@ def _chat(role: str, messages: list[dict], max_tokens: int = 8000, timeout: int 
         # 阶段AP 对照实验（轮B）：显式要求请求体不带 temperature；默认路径不传此 kw，保持旧行为逐字一致。
         _chat_kw["include_temperature"] = False
     r = chat(role, messages, **_chat_kw)
+    _note_request_temperature(r, role=role, expected=eff_temp)
     # 注：豆包 DOM 兜底通道已删除（豆包审查 C-P1，实测不可用）
     _record_usage(role, r, messages)
     return r

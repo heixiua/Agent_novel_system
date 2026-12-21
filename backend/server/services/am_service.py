@@ -72,7 +72,40 @@ _DEBUG_KIND_LABELS = {
     "钱流/权责对齐": "钱流权责",
     "专名归属": "专名归属",
     "整句重复": "整句重复",
+    "心理模板复读": "心理模板复读",
+    "账目复读": "账目复读",
 }
+LEDGER_FEEDBACK_HEADER = "【跨场状态账本硬伤——只修下面这些状态/位置/规则/结尾矛盾，不要改文风】"
+LEDGER_FEEDBACK_EMPTY = "本轮跨场账本无命中"
+LEDGER_FEEDBACK_BOUNDARY = (
+    "只标红：人物位置/时间光线/天气/规则代价/收押放人/专名归属/签名动作/结尾套话；"
+    "文风、句式、节奏及已写好的细节一律不动。"
+)
+
+
+def format_ledger_feedback(ledger: dict[str, Any] | list[dict[str, Any]]) -> str:
+    """把 AO 跨场账本结果格式化成追加到返工 user 消息里的硬伤提示块。"""
+    if isinstance(ledger, dict):
+        issues = list(ledger.get("issues") or ledger.get("p2") or [])
+    else:
+        issues = list(ledger or [])
+    lines = [LEDGER_FEEDBACK_HEADER]
+    if not issues:
+        lines.append(LEDGER_FEEDBACK_EMPTY)
+    else:
+        for it in issues:
+            kind = str(it.get("kind") or "").strip() or "跨场账本"
+            detail = str(it.get("detail") or "").strip()
+            quotes = [str(q).strip() for q in (it.get("quotes") or []) if str(q).strip()]
+            hint = str(it.get("hint") or "").strip()
+            line = f"- {kind}：{detail}"
+            if quotes:
+                line += f"（原文：{' / '.join(quotes[:2])}）"
+            if hint:
+                line += f"；修法：{hint}"
+            lines.append(line)
+    lines.append(LEDGER_FEEDBACK_BOUNDARY)
+    return "\n".join(lines)
 
 
 def format_debug_feedback(debug: dict[str, Any] | list[dict[str, Any]]) -> str:
@@ -181,6 +214,9 @@ def generate_with_maliang_loop(
     timeout: int = 360,
     trace_messages: bool = False,
     with_debug: bool = False,
+    with_ledger: bool = False,
+    ledger_card_text: str = "",
+    ledger_chapter_number: int = 1,
 ) -> dict[str, Any]:
     """复现马良内核：外化 5 拍章纲 → 依据章纲成稿 → rounds 轮定向自审返工。
 
@@ -192,6 +228,7 @@ def generate_with_maliang_loop(
     chat_fn = chat_fn or llm_service._chat
     t_all = time.time()
     debug_rounds: list[dict[str, Any]] = []
+    ledger_rounds: list[dict[str, Any]] = []
     try:
         rv = max(0, min(4, int(rounds)))
     except Exception:  # noqa: BLE001
@@ -213,8 +250,11 @@ def generate_with_maliang_loop(
             "requested_temperature": None,
             "written_to_disk": False,
             "with_debug": bool(with_debug),
+            "with_ledger": bool(with_ledger),
             "debug_rounds": debug_rounds,
+            "ledger_rounds": ledger_rounds,
             "debug_total_issues": sum(int(x.get("issues_count") or 0) for x in debug_rounds),
+            "ledger_total_issues": sum(int(x.get("issues_count") or 0) for x in ledger_rounds),
             "prompt_ids": {
                 "beats_out": AM_BEATS_PROMPT_ID,
                 "from_beats": AM_FROM_BEATS_PROMPT_ID,
@@ -350,6 +390,9 @@ def generate_with_maliang_loop(
         debug_issues_count: int | None = None
         debug_counts: dict[str, int] = {}
         debug_block = ""
+        ledger_issues_count: int | None = None
+        ledger_codes: list[str] = []
+        ledger_block = ""
         if with_debug:
             debug_res = run_manuscript_debug(last_text) or {}
             debug_issues = list(debug_res.get("issues") or debug_res.get("result") or [])
@@ -367,7 +410,32 @@ def generate_with_maliang_loop(
                 "block_sha256": _sha(debug_block),
                 "injected": True,
             })
-            review_prompt = review_prompt + "\n\n" + debug_block
+        if with_ledger:
+            from server.services.cross_scene_ledger import run_cross_scene_ledger
+            ledger_res = run_cross_scene_ledger(
+                last_text, card_text=ledger_card_text,
+                chapter_number=ledger_chapter_number,
+            ) or {}
+            ledger_issues = list(ledger_res.get("issues") or ledger_res.get("p2") or [])
+            ledger_issues_count = len(ledger_issues)
+            ledger_codes = [str(it.get("code") or "") for it in ledger_issues]
+            ledger_block = format_ledger_feedback(ledger_issues)
+            ledger_rounds.append({
+                "review_round": r,
+                "issues_count": ledger_issues_count,
+                "codes": ledger_codes,
+                "counts": dict(ledger_res.get("counts") or {}),
+                "status": ledger_res.get("status"),
+                "input_sha256": _sha(last_text),
+                "block_sha256": _sha(ledger_block),
+                "injected": True,
+            })
+            if with_debug:
+                debug_issues_count = int(debug_issues_count or 0) + ledger_issues_count
+        blocks = [b for b in (debug_block, ledger_block) if b]
+        if blocks:
+            review_prompt = review_prompt + "\n\n" + "\n\n".join(blocks)
+        debug_block_all = "\n\n".join(blocks)
         review_prompts.append(review_prompt)
         msgs_r = history + [{"role": "user", "content": review_prompt}]
         cr = _invoke(msgs_r, stage="targeted_review", round_no=round_no,
@@ -376,7 +444,11 @@ def generate_with_maliang_loop(
             "debug_issues_count": debug_issues_count,
             "debug_block_injected": bool(with_debug),
             "debug_counts": debug_counts,
-            "debug_block_sha256": _sha(debug_block) if with_debug else "",
+            "debug_block_sha256": _sha(debug_block_all) if blocks else "",
+            "ledger_issues_count": ledger_issues_count,
+            "ledger_codes": ledger_codes,
+            "ledger_block_injected": bool(with_ledger),
+            "ledger_block_sha256": _sha(ledger_block) if with_ledger else "",
         })
         if cr["r"].get("cancelled"):
             partial_error = f"第 {r} 轮定向自审用户取消，保留上一稿"
@@ -400,6 +472,8 @@ def generate_with_maliang_loop(
                        "raw_sha256": _sha(review_raw), "split_ok": split_ok,
                        "debug_issues_count": debug_issues_count,
                        "debug_counts": debug_counts,
+                       "ledger_issues_count": ledger_issues_count,
+                       "ledger_codes": ledger_codes,
                        "elapsed_s": cr["elapsed_s"], "model": cr["r"].get("model")})
         history = msgs_r + [{"role": "assistant", "content": review_raw}]
         expected_prev = review_raw
@@ -426,9 +500,13 @@ def generate_with_maliang_loop(
         "effort_last": last_meta.get("effort"),
         "written_to_disk": False,
         "with_debug": bool(with_debug),
+        "with_ledger": bool(with_ledger),
         "debug_rounds": debug_rounds,
+        "ledger_rounds": ledger_rounds,
         "debug_total_issues": sum(int(x.get("issues_count") or 0) for x in debug_rounds),
+        "ledger_total_issues": sum(int(x.get("issues_count") or 0) for x in ledger_rounds),
         "debug_boundary": DEBUG_FEEDBACK_BOUNDARY,
+        "ledger_boundary": LEDGER_FEEDBACK_BOUNDARY,
         "prompt_ids": {
             "beats_out": AM_BEATS_PROMPT_ID,
             "from_beats": AM_FROM_BEATS_PROMPT_ID,

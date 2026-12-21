@@ -200,7 +200,7 @@ def test_generate_pauses_at_check_and_continue_runs_to_end(client, auth, book, m
 
     bid = book["id"]
     r = client.post(f"/api/books/{bid}/chapters/1/generate-async", json={
-        "instruction": "写第一章", "pause_at": ["check"], "force": True,
+        "instruction": "写第一章", "pause_at": ["check"], "force": True, "structure": "full",
     }, headers=auth)
     assert r.status_code == 200, r.text
     tid = r.json()["task_id"]

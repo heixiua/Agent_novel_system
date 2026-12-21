@@ -146,7 +146,7 @@ def test_next_chapter_auto_repair_and_apply(client, auth, book, monkeypatch):
     r = W.submit("generate_chapter", bid, {
         "user_id": uid, "chapter": 2, "book_id": bid,
         "instruction": "写第2章", "idem_key": "",
-        "auto_apply": True, "repair_rounds": 1,
+        "auto_apply": True, "repair_rounds": 1, "structure": "full",
     }, timeout_s=60)
     assert r.get("ok"), r
     tid = r["task_id"]
@@ -218,7 +218,7 @@ def test_next_chapter_p1_remains_does_not_write(client, auth, book, monkeypatch)
     r = W.submit("generate_chapter", bid, {
         "user_id": uid, "chapter": 2, "book_id": bid,
         "instruction": "写第2章", "idem_key": "",
-        "auto_apply": True, "repair_rounds": 1,
+        "auto_apply": True, "repair_rounds": 1, "structure": "full",
     }, timeout_s=60)
     assert r.get("ok"), r
     tid = r["task_id"]
@@ -276,7 +276,7 @@ def test_machine_p1_blocks_auto_apply(client, auth, book, monkeypatch):
     r = W.submit("generate_chapter", bid, {
         "user_id": uid, "chapter": 2, "book_id": bid,
         "instruction": "写第2章", "idem_key": "",
-        "auto_apply": True, "repair_rounds": 0,
+        "auto_apply": True, "repair_rounds": 0, "structure": "full",
     }, timeout_s=60)
     assert r.get("ok"), r
     tid = r["task_id"]
@@ -331,7 +331,7 @@ def test_machine_unavailable_blocks_auto_apply(client, auth, book, monkeypatch):
     r = W.submit("generate_chapter", bid, {
         "user_id": uid, "chapter": 2, "book_id": bid,
         "instruction": "写第2章", "idem_key": "",
-        "auto_apply": True, "repair_rounds": 0,
+        "auto_apply": True, "repair_rounds": 0, "structure": "full",
     }, timeout_s=60)
     assert r.get("ok"), r
     tid = r["task_id"]

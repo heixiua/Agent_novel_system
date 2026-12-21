@@ -237,23 +237,23 @@ def test_structure_mode_an_parallel_and_routes_reject():
     from server.routers.production import GenerateIn, _structure_for_payload
     from server.services.structure_mode import (
         STRUCTURE_AM, STRUCTURE_AN, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_MODES, STRUCTURE_ONEBRAIN,
-        allowed_structure, is_am, is_an, is_minimal, is_onebrain, normalize_structure,
+        STRUCTURE_PRODUCTION, allowed_structure, is_am, is_an, is_minimal, is_onebrain, normalize_structure,
     )
 
     assert STRUCTURE_MODES == (
-        STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
+        STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
     )
     assert normalize_structure("an") == "an" and normalize_structure(" AN ") == "an"
-    assert normalize_structure("bogus") == "full" and normalize_structure(None) == "full"
+    assert normalize_structure("bogus") == "production" and normalize_structure(None) == "production"
     assert is_an("an") and not is_an("am") and not is_an("onebrain") and not is_an("minimal") and not is_an("full")
     assert is_am("am") and not is_am("an")
     assert is_onebrain("onebrain") and not is_onebrain("an")
     assert is_minimal("minimal") and not is_minimal("an")
     assert allowed_structure("an") and allowed_structure("") and not allowed_structure("a-n")
 
-    assert OneClickIn(name="书").structure == "full"
-    assert GenerateIn().structure == "full"
-    assert _structure_for_payload("full") == {} and _structure_for_payload("") == {}
+    assert OneClickIn(name="书").structure == "production"
+    assert GenerateIn().structure == "production"
+    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
     for raw in ("onebrain", "am", "an", " AN "):
         with pytest.raises(HTTPException) as ei:

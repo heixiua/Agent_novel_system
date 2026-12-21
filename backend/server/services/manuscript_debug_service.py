@@ -10,6 +10,11 @@
 - check_proper_noun_ownership：同一专名（2–4 字引号词）同时贴在两件不同载体上
 - check_duplicate_sentences：归一后 ≥12 字的整句/分句在正文原样出现 ≥2 次
 
+阶段AQ 新增两类复读拦截（同样 P2 不阻断）：
+- check_mental_template_repeat：同类心理模板框架（咽话/算盘/心口一紧）同章每类 >2 次
+- check_amount_motif_repeat：同一「核心数字+量词」组合（含中文数字归一、五十文=五十来文=50文）
+  同章出现 >2 次（首次交代 + 一次回收为上限）
+
 统一返回 issue：{level:"P2", kind, detail, quotes:[...], hint, source:"editor_debug"}。
 level 永远 P2——不阻断、不影响采纳闸口（C3 定位是「提示人改」不是「卡住流程」）。
 """
@@ -25,6 +30,8 @@ KIND_NUMBER = "数字自洽"
 KIND_ROLES = "钱流/权责对齐"
 KIND_PROP = "专名归属"
 KIND_DUP = "整句重复"
+KIND_MENTAL = "心理模板复读"
+KIND_AMOUNT = "账目复读"
 
 _CN_DIGITS = {
     "零": 0, "〇": 0, "○": 0,
@@ -435,6 +442,113 @@ def check_duplicate_sentences(text: str) -> list[dict[str, Any]]:
     return issues
 
 
+# ---------------------------------------------------------------- 5. 心理模板复读
+
+# 可配置词表：同组任一框架命中都算这一类；同章每类 >2 次才报（保留首次+一次回收）。
+MENTAL_TEMPLATE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("咽话吞话", (
+        "咽回", "咽下", "咽了回", "把话吞回", "把话咽", "吞了回去", "话到嘴边又",
+    )),
+    ("算盘算账", (
+        "算盘", "算了一笔账", "算一笔账", "心里的账", "心里那本账", "小算盘",
+    )),
+    ("心口一紧", (
+        "心里一沉", "心头一凉", "心头一沉", "心里咯噔", "心往下一沉",
+        "心口一紧", "心口发紧", "胸口一紧", "背脊一凉", "心里发紧",
+    )),
+)
+MENTAL_MAX_PER_GROUP = 2
+
+
+def check_mental_template_repeat(
+    text: str,
+    groups: tuple[tuple[str, tuple[str, ...]], ...] | None = None,
+    limit: int = MENTAL_MAX_PER_GROUP,
+) -> list[dict[str, Any]]:
+    """同类高频心理模板框架同章 >limit 次 → P2 心理模板复读（列位置与引句）。"""
+    groups = MENTAL_TEMPLATE_GROUPS if groups is None else groups
+    paras = _paras(text)
+    issues: list[dict[str, Any]] = []
+    for name, patterns in groups:
+        pats = sorted({p for p in patterns if p}, key=len, reverse=True)
+        if not pats:
+            continue
+        rx = re.compile("|".join(re.escape(p) for p in pats))
+        hits: list[dict[str, Any]] = []
+        for pi, para in enumerate(paras):
+            for m in rx.finditer(para):
+                hits.append({
+                    "raw": m.group(0),
+                    "para": pi,
+                    "pos": m.start(),
+                    "sent": _sent_at(para, m.start()),
+                })
+        if len(hits) <= limit:
+            continue
+        where = "、".join(f"第{h['para'] + 1}段「{h['raw']}」" for h in hits[:4])
+        issues.append(_issue(
+            KIND_MENTAL,
+            f"心理模板「{name}」同章出现 {len(hits)} 次（上限 {limit} 次，超出 {len(hits) - limit} 次）：{where}",
+            [_clip(h["sent"]) for h in hits[:4]],
+            f"同类心理动作只留最有力的一两处，其余换成推进剧情的动作/对白；别压下一个又冒另一个。",
+        ))
+    return issues
+
+
+# ---------------------------------------------------------------- 6. 账目数字组合计频
+
+# 只统计账目/比例相关量词；中文数字（八十）与阿拉伯数字（80）、带「来/多/余/把/出头」
+# 的约数写法都归并为同一 (数值, 量词) 主题。
+_AMOUNT_UNIT_RE = re.compile(
+    r"([零〇○一二两三四五六七八九十百千万\d]+)"
+    r"(?:来|多|余|把|出头)?\s*(文|两|贯|吊|串|钱|块|元|成|折)"
+)
+AMOUNT_MOTIF_MAX = 2
+_AMOUNT_UNIT_NORM = {"元": "元", "块": "元"}
+
+
+def check_amount_motif_repeat(text: str, limit: int = AMOUNT_MOTIF_MAX) -> list[dict[str, Any]]:
+    """同一「核心数字+量词」组合同章 >limit 次 → P2 账目复读（中文数字归一）。"""
+    paras = _paras(text)
+    groups: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    order: list[tuple[int, str]] = []
+    for pi, para in enumerate(paras):
+        for m in _AMOUNT_UNIT_RE.finditer(para):
+            val = _cn_to_int(m.group(1))
+            unit = _AMOUNT_UNIT_NORM.get(m.group(2), m.group(2))
+            if val is None or val <= 0:
+                continue
+            if m.group(2) == "块":
+                nxt = para[m.end():m.end() + 1]
+                if nxt and re.match(r"[\u4e00-\u9fff]", nxt) and nxt not in _BLOCK_OK_AFTER:
+                    continue  # 一块抹布 ≠ 一块钱
+            key = (val, unit)
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            groups[key].append({
+                "raw": m.group(0).strip(),
+                "para": pi,
+                "pos": m.start(),
+                "sent": _sent_at(para, m.start()),
+            })
+    issues: list[dict[str, Any]] = []
+    for key in order:
+        hits = groups[key]
+        if len(hits) <= limit:
+            continue
+        val, unit = key
+        raws = "、".join(dict.fromkeys(h["raw"] for h in hits))
+        where = "、".join(f"第{h['para'] + 1}段「{h['raw']}」" for h in hits[:4])
+        issues.append(_issue(
+            KIND_AMOUNT,
+            f"账目数字主题「{val}{unit}」同章出现 {len(hits)} 次（上限 {limit} 次，超出 {len(hits) - limit} 次；写法：{raws}）：{where}",
+            [_clip(h["sent"]) for h in hits[:4]],
+            "同一笔数目只保留首次交代 + 一次关键回收（最多 2 次）；其余改用代词/前后文承接，不要反复报数。",
+        ))
+    return issues
+
+
 # ---------------------------------------------------------------- 汇总入口
 
 CHECKS = (
@@ -442,6 +556,8 @@ CHECKS = (
     ("transaction_roles", check_transaction_roles),
     ("proper_noun_ownership", check_proper_noun_ownership),
     ("duplicate_sentences", check_duplicate_sentences),
+    ("mental_template_repeat", check_mental_template_repeat),
+    ("amount_motif_repeat", check_amount_motif_repeat),
 )
 
 

@@ -92,8 +92,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
     user_id = payload.get("user_id") or ""
     auto_apply = bool(payload.get("auto_apply"))
     expand_short = bool(payload.get("expand_short"))
-    # 阶段AI：结构模式（默认 full；只有显式 structure=minimal 才走极简测底实验）。
-    from server.services.structure_mode import is_minimal, normalize_structure
+    # 阶段AQ：结构模式（默认 production=轮A；显式 full/minimal 才走旧场景模拟/极简实验）。
+    from server.services.structure_mode import is_minimal, is_production, normalize_structure
 
     structure = normalize_structure(payload.get("structure"))
     auto_card = bool(payload.get("auto_card"))
@@ -168,6 +168,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             auto_card_info: dict = {"generated": False}
             polish_info = dpayload.get("polish") or {"requested": False, "ok": False, "applied": False, "model": ""}
             unify_info = dpayload.get("unify") or unify_info
+            production_info = dpayload.get("production") or None
             if lean_context:
                 ctx = await assemble_lean(book_id, number, LEAN_BUDGET, user, session)
             else:
@@ -222,48 +223,111 @@ async def _async_generate(payload: dict, hooks) -> dict:
             if hooks.cancelled():
                 return _cancel()
 
-            writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
-            qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
-            hooks.progress("draft", 40, "生成中…")
-            # 取消检查透传到 api_client：用户取消后不再继续尝试下一档，少烧 token
-            # 2026-12-09 加：生成前后给 canon/outlines 拍快照（缺口 #3 写入权限隔离）
-            _canon_before = _snapshot_canon(root)
-            # 2026-12-13：单写手整章生成已删除（用户口径：旧方式写的第一章不要了）。
-            # 章节正文只能走多角色场景模拟：角色 agent 出回合 → 叙述者合成。
-            # payload 里的 scene_sim 字段保留只为兼容旧客户端，不再有第二条路。
-            from server.services import scene_sim_service
+            production_info: dict | None = None
+            if is_production(structure):
+                # 阶段AQ默认轮A：AM 三内核 + AK 六类捉虫 + AO 跨场账本 + temperature=0.8 硬校验
+                writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
+                qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
+                from server.services import production_mode_service as pms
 
-            hooks.progress("draft", 40, "场景模拟：拆场 → 角色回合 → 叙述者合成…")
-            gen = scene_sim_service.run_scene_sim(
-                ctx, root, number,
-                instruction=instruction,
-                model=writer_model,
-                hooks=hooks,
-                structure=structure,
-            )
-            _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
-            if _canon_changed:
-                # 2026-12-13 修：这里原来写 ckpt[...]，但 ckpt 只存在于同步路由，
-                # 异步生成链没有这个变量——scene_sim 会回写档案（canon 必变），
-                # 于是每次场景模拟都在合成后 NameError 失败。改成事件留痕，不碰 checkpoint。
-                hooks.progress("draft", 42,
-                               f"⚠ 生成期间 canon 被改动 {len(_canon_changed)} 处（已记录，未回滚）")
-            if not gen.get("ok"):
-                if gen.get("cancelled") or hooks.cancelled():
-                    return _cancel("用户取消（生成已中止）")
-                return {"_failed": True, "error": str(gen.get("error") or "生成失败"),
-                        "node_retries": gen.get("node_retries") or []}
+                card_text = next((p["text"] for p in ctx.get("parts", [])
+                                  if str(p.get("label") or "").startswith("章纲卡")), "")
+                hooks.progress("draft", 40, "默认轮A生成中：5 拍章纲 → 成稿 → 定向返工（温度 0.8 硬校验）…")
+                _canon_before = _snapshot_canon(root)
+                prod = pms.run_production_from_context(
+                    book_name=book.name, chapter=number, instruction=instruction,
+                    ctx=ctx, card_text=card_text,
+                    model=pms.resolve_production_model(writer_model),
+                    trace_messages=True, cancel_check=hooks.cancelled,
+                )
+                if prod.get("cancelled") or hooks.cancelled():
+                    return _cancel("用户取消（默认轮A生成中）")
+                if not prod.get("ok"):
+                    return {
+                        "_failed": True,
+                        "error": str(prod.get("error") or "默认轮A出稿失败"),
+                        "temperature_verified": bool(prod.get("temperature_verified")),
+                        "temperature_expected": prod.get("temperature_expected"),
+                        "temperature_actual": prod.get("temperature_actual") or [],
+                        "temperature_warning": prod.get("temperature_warning") or "",
+                        "temperature_audit": prod.get("temperature_audit") or [],
+                    }
+                text = str(prod.get("final_text") or "")
+                if not text.strip():
+                    return {"_failed": True, "error": "默认轮A出稿返回空文本"}
+                _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
+                if _canon_changed:
+                    hooks.progress("draft", 42,
+                                   f"⚠ 生成期间 canon 被改动 {len(_canon_changed)} 处（已记录，未回滚）")
+                production_info = {
+                    "structure": "production",
+                    "mode": "AM三内核+AK六类捉虫+AO跨场账本+temperature0.8",
+                    "temperature_expected": prod.get("temperature_expected"),
+                    "temperature_verified": bool(prod.get("temperature_verified")),
+                    "temperature_actual": prod.get("temperature_actual") or [],
+                    "temperature_audit": prod.get("temperature_audit") or [],
+                    "temperature_warning": prod.get("temperature_warning") or "",
+                    "calls_count": prod.get("calls_count"),
+                    "echo_all_ok": prod.get("echo_all_ok"),
+                    "debug_rounds": prod.get("debug_rounds") or [],
+                    "debug_total_issues": prod.get("debug_total_issues"),
+                    "ledger_rounds": prod.get("ledger_rounds") or [],
+                    "ledger_total_issues": prod.get("ledger_total_issues"),
+                    "mental_template_repeat_count": prod.get("mental_template_repeat_count"),
+                    "amount_motif_repeat_count": prod.get("amount_motif_repeat_count"),
+                    "final_debug_counts": (prod.get("final_debug") or {}).get("counts"),
+                    "final_ledger_counts": (prod.get("final_ledger") or {}).get("counts"),
+                    "total_elapsed_s": prod.get("total_elapsed_s"),
+                }
+                gen = {
+                    "ok": True, "text": text, "model": prod.get("model") or writer_model,
+                    "tier": prod.get("tier") or "", "degraded": False,
+                    "scene_sim": None, "production": production_info,
+                }
+            else:
+                writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
+                qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
+                hooks.progress("draft", 40, "生成中…")
+                # 取消检查透传到 api_client：用户取消后不再继续尝试下一档，少烧 token
+                # 2026-12-09 加：生成前后给 canon/outlines 拍快照（缺口 #3 写入权限隔离）
+                _canon_before = _snapshot_canon(root)
+                # 2026-12-13：单写手整章生成已删除（用户口径：旧方式写的第一章不要了）。
+                # 章节正文只能走多角色场景模拟：角色 agent 出回合 → 叙述者合成。
+                # payload 里的 scene_sim 字段保留只为兼容旧客户端，不再有第二条路。
+                from server.services import scene_sim_service
 
-            # 取消发生在生成期间：模型已跑完但结果不要了，不落草稿
-            if hooks.cancelled():
-                return _cancel("用户取消（未落草稿）")
+                hooks.progress("draft", 40, "场景模拟：拆场 → 角色回合 → 叙述者合成…")
+                gen = scene_sim_service.run_scene_sim(
+                    ctx, root, number,
+                    instruction=instruction,
+                    model=writer_model,
+                    hooks=hooks,
+                    structure=structure,
+                )
+                _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
+                if _canon_changed:
+                    # 2026-12-13 修：这里原来写 ckpt[...]，但 ckpt 只存在于同步路由，
+                    # 异步生成链没有这个变量——scene_sim 会回写档案（canon 必变），
+                    # 于是每次场景模拟都在合成后 NameError 失败。改成事件留痕，不碰 checkpoint。
+                    hooks.progress("draft", 42,
+                                   f"⚠ 生成期间 canon 被改动 {len(_canon_changed)} 处（已记录，未回滚）")
+                if not gen.get("ok"):
+                    if gen.get("cancelled") or hooks.cancelled():
+                        return _cancel("用户取消（生成已中止）")
+                    return {"_failed": True, "error": str(gen.get("error") or "生成失败"),
+                            "node_retries": gen.get("node_retries") or []}
 
-            text = gen["text"]
+                # 取消发生在生成期间：模型已跑完但结果不要了，不落草稿
+                if hooks.cancelled():
+                    return _cancel("用户取消（未落草稿）")
+
+                text = gen["text"]
             # 阶段AJ：C1 读感统稿（默认开，settings.chapter_unify_enabled 可关）。
+            # 阶段AQ：默认 production（轮A）已是定向返工终稿，不再叠旧统稿/精修。
             # 调 self_refine_service.refine_chapter rounds=1：messages 里带真实上一稿（scene_sim 合成稿），
             # review_prompt 用 chapter_unify.md（只给读感任务，不喂机检 issues / 数字阈值）。
             # 失败/空返回/异常都回退原稿不阻断；审计文件（初稿 + messages_trace）落 drafts/unify_*.json。
-            if unify_enabled:
+            if unify_enabled and not production_info:
                 if hooks.cancelled():
                     return _cancel("用户取消（统稿前）")
                 hooks.progress("draft", 68, "统稿中：通读草稿，修重复/道具/称呼/规则代价…")
@@ -356,7 +420,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             # 阶段24：B 方案精修 pass（默认关）。结构稿事实已定，只让单写手改表达补爽感；
             # 调 chapter_polish（只改表达不改事实），成功替换 text，失败/空返回回退原稿不阻断。
             polish_info: dict = {"requested": False, "ok": False, "applied": False, "model": ""}
-            if polish:
+            if polish and not production_info:
                 if hooks.cancelled():
                     return _cancel("用户取消（精修前）")
                 hooks.progress("draft", 70, "精修中：补爽感语感…")
@@ -413,7 +477,9 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 "polish_applied": bool(polish_info.get("applied")),
                 "polish": polish_info if polish else None,
             }
-            if unify_enabled:
+            if production_info:
+                dpayload["production"] = production_info
+            if unify_enabled and not production_info:
                 # 开关关闭时不写这几个键：draft JSON 与旧版逐字一致
                 dpayload.update({
                     "unify_applied": bool(unify_info.get("applied")),
@@ -429,7 +495,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             # LLM 质检 + 机检，质量不合格就不自动采纳，不用短稿凑“完成”。
             expand_history: list[dict] = []
             expand_target = 2200
-            if expand_short and words < expand_target:
+            if expand_short and words < expand_target and not production_info:
                 if hooks.cancelled():
                     return _cancel_and_cleanup("用户取消（扩写前）")
                 hooks.progress("draft", 76, f"字数不足：{words}，扩写中…")
@@ -630,7 +696,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "expand_history": expand_history,
             "polish": polish_info,
             "auto_card": auto_card_info,
-            **({"unify": unify_info} if unify_enabled else {}),
+            **({"unify": unify_info} if (unify_enabled and not production_info) else {}),
+            **({"production": production_info} if production_info else {}),
             "needs_attention": needs_attention,
             "auto_adopted": auto_adopted,
             "adopted_to": adopted_to,

@@ -220,7 +220,7 @@ def test_polish_false_does_not_call_polish(client, auth, monkeypatch):
     hooks = _Hooks()
     res = asyncio.run(production._async_generate({
         "book_id": bid, "chapter": 1, "instruction": "写第一章",
-        "idem_key": "", "user_id": _uid(),
+        "idem_key": "", "user_id": _uid(), "structure": "full",
     }, hooks))
     assert not res.get("_failed"), res
     assert res["polish"]["requested"] is False
@@ -302,7 +302,7 @@ def test_polish_true_replaces_text_and_records_checkpoint(client, auth, monkeypa
     hooks = _Hooks()
     res = asyncio.run(production._async_generate({
         "book_id": bid, "chapter": 1, "instruction": "写第一章，补爽感",
-        "idem_key": "", "user_id": _uid(), "polish": True,
+        "idem_key": "", "user_id": _uid(), "polish": True, "structure": "full",
     }, hooks))
     assert not res.get("_failed"), res
     assert res["polish"] == {"requested": True, "ok": True, "applied": True,

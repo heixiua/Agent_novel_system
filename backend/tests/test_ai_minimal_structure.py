@@ -93,18 +93,21 @@ def _card_full():
 # ---------------------------------------------------------------- 默认 full 零改动
 
 def test_default_structure_is_full_and_zero_change():
-    """默认/缺失/未知 structure 一律 full：prompt id、卡片校验、归一化输出与 AH 逐字一致。"""
+    """阶段AQ 后默认 production；显式 full 仍与 AH 逐字一致（full 保留为可选实验）。"""
     from server.prompting.registry import get_prompt, reload_prompts
     from server.services import scene_sim_service as S
     from server.services.book_bootstrap_content import _CARD_REQUIRED, _normalize_card, card_required
     from server.services.structure_mode import allowed_structure, is_minimal, normalize_structure
 
     reload_prompts()
-    assert normalize_structure(None) == "full"
+    # 阶段AQ：缺失/空/未知一律回落默认 production（轮A）；显式 full 仍归 full
+    assert normalize_structure(None) == "production"
+    assert normalize_structure("") == "production"
+    assert normalize_structure("bogus") == "production"
     assert normalize_structure("full") == "full"
-    assert normalize_structure("bogus") == "full"
+    assert normalize_structure("production") == "production"
     assert is_minimal("minimal") and not is_minimal("full") and not is_minimal(None)
-    assert allowed_structure("") and allowed_structure("full") and allowed_structure("minimal")
+    assert allowed_structure("") and allowed_structure("full") and allowed_structure("minimal") and allowed_structure("production")
     assert not allowed_structure("minmal")
     # full 仍用原 _CARD_REQUIRED（3 件事）；默认 prompt 版本不动
     assert card_required("full") == _CARD_REQUIRED and card_required(None) == _CARD_REQUIRED
@@ -126,9 +129,10 @@ def test_default_structure_is_full_and_zero_change():
     from server.routers.books import OneClickIn
     from fastapi import HTTPException
 
-    assert OneClickIn(name="书").structure == "full"
-    assert GenerateIn().structure == "full"
-    assert _structure_for_payload("full") == {} and _structure_for_payload("") == {}
+    assert OneClickIn(name="书").structure == "production"
+    assert GenerateIn().structure == "production"
+    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
+    assert _structure_for_payload("production") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
     try:
         _structure_for_payload("minmal")

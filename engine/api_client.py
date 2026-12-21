@@ -285,6 +285,7 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
     def _cancel_result():
         return {"ok": False, "cancelled": True, "error": "用户取消", "text": "",
                 "tier_used": "", "model": "", "temperature": temp,
+                "temperature_sent": False, "request_temperature": None,
                 "degraded": bool(attempts), "attempts": attempts}
 
     for tier in chain:
@@ -339,8 +340,11 @@ def chat(role: str, messages: list, max_tokens: int = 4000, timeout: int = 180,
                         "completion_tokens": r.get("completion_tokens", 0),
                         "cached_tokens": r.get("cached_tokens", 0)})
             log_call(rec)
+            # 阶段AQ：订阅制通道不走 OpenAI 兼容请求体，无法证实 temperature 实际发出；
+            # 如实返回 False/None，供上层温度硬校验拦截（不允许静默当作已传）。
             return {"ok": True, "text": r["text"], "tier_used": tier["name"],
                     "model": tier["model"], "temperature": temp,
+                    "temperature_sent": False, "request_temperature": None,
                     "degraded": len(attempts) > 0, "attempts": attempts,
                     "prompt_tokens": 0, "completion_tokens": 0,
                     "account": r.get("account", ""), "credit": r.get("credit")}

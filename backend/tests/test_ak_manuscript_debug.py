@@ -152,6 +152,7 @@ def test_all_issues_are_p2_editor_debug_and_collect_issues_keeps_source():
     assert set(r["counts"]) == {
         "number_self_consistency", "transaction_roles",
         "proper_noun_ownership", "duplicate_sentences",
+        "mental_template_repeat", "amount_motif_repeat",
     }
     for it in r["result"]:
         assert it["level"] == "P2"

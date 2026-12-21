@@ -1675,9 +1675,8 @@ async def run(payload: dict, hooks) -> dict:
         "scene_sim": True,
         "pause_at": payload.get("pause_at") or [],
     }
-    # 阶段AI：只有极简实验显式传入时才往下传；默认 full 的 payload 与原来逐字一致。
-    if is_minimal(structure):
-        _gen_payload["structure"] = structure
+    # 阶段AI/AQ：structure 一律往下传（默认 production=轮A；显式 full/minimal 保留可选实验）。
+    _gen_payload["structure"] = structure
     gen = await _async_generate(_gen_payload, hooks)
     if isinstance(gen, dict) and gen.get("_failed"):
         # 阶段AE：draft 节点（拆场/回合）失败时也把节点级重试审计写进 node_runs。
@@ -1779,6 +1778,5 @@ async def run(payload: dict, hooks) -> dict:
         "chapter_card": "outlines/02_章纲卡/第01章.md",
         "assets_sync": assets_sync,
     }
-    if is_minimal(structure):
-        gen["bootstrap"]["structure"] = structure
+    gen["bootstrap"]["structure"] = structure
     return gen
