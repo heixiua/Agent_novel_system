@@ -15,6 +15,12 @@ from typing import Any
 from lib.models import Book, Chapter
 from server.prompting.style_library import find_style, render_style_contract
 from server.services import node_contract as nc
+from server.services.structure_mode import (
+    CARD_FIRST_HEADING_MINIMAL,
+    MINIMAL_RULE_ANCHOR,
+    is_minimal,
+    normalize_structure,
+)
 
 def _rel_for_guard(path: Path) -> str:
     """从绝对/相对落盘路径里取书内相对路径（用于 node_contract 白名单校验）。"""
@@ -901,6 +907,15 @@ _CARD_REQUIRED = (
     "## 五、给写手的口气与拍感",
 )
 
+# 阶段AI：极简结构（structure=minimal）章纲卡：第一节改成「1 件事」，其余四节不变。
+# 默认 full 仍用 _CARD_REQUIRED（上面的元组保持不变，既有测试/调用方零改动）。
+_CARD_REQUIRED_MINIMAL = (CARD_FIRST_HEADING_MINIMAL,) + _CARD_REQUIRED[1:]
+
+
+def card_required(structure: Any = "full") -> tuple[str, ...]:
+    """按结构模式返回章纲卡必须逐字出现的 5 个二级标题。"""
+    return _CARD_REQUIRED_MINIMAL if is_minimal(structure) else _CARD_REQUIRED
+
 # 阶段V（V5）：「三、章末停点」更名「三、章末钩子」。旧卡（含阶段U/R 生成的卡）读回兼容：
 # 新生成硬要求新标题；校验/读回时旧标题同样接受，不崩。
 _CARD_HEADING_ALIASES: dict[str, tuple[str, ...]] = {
@@ -928,20 +943,32 @@ def _section_body(md: str, heading: str) -> str:
     return md[start:end].strip()
 
 
-def _normalize_card(raw: dict, core: dict) -> dict:
+def _normalize_card(raw: dict, core: dict, structure: Any = "full") -> dict:
+    """归一化章纲卡并做 5 节结构校验；structure=minimal 时第一节标题为「1 件事」。
+
+    阶段AI（极简模式）：除缺节/空节外，还确定性校验「五、给写手的口气与拍感」里逐字写了
+    `MINIMAL_RULE_ANCHOR`（本章要在前 500 字内正面撞出一条规则）；缺失 → ValueError 走 card 节点重试。
+    默认 structure=full 的校验与返回与阶段AH 完全一致（零改动）。
+    """
+    structure = normalize_structure(structure)
+    required = card_required(structure)
     pkg = dict(raw or {})
     _pick(pkg, "chapter_card_md", ("chapter_card_md", "chapter_card", "card"))
 
     card = _require(pkg, "chapter_card_md")
     if not card.lstrip().startswith("# 章纲卡"):
         card = "# 章纲卡 · 第01章\n\n" + card
-    missing = [s for s in _CARD_REQUIRED if not _card_heading_present(card, s)]
+    missing = [s for s in required if not _card_heading_present(card, s)]
     if missing:
         raise ValueError("章纲卡缺结构：" + "、".join(missing))
-    empty = [s for s in _CARD_REQUIRED
+    empty = [s for s in required
              if not _section_body(card, _card_heading_present(card, s))]
     if empty:
         raise ValueError("章纲卡有空节：" + "、".join(empty))
+    if is_minimal(structure) and MINIMAL_RULE_ANCHOR not in card:
+        raise ValueError(
+            f"极简模式章纲卡缺规则前置句：必须在「五、给写手的口气与拍感」逐字写「{MINIMAL_RULE_ANCHOR}」"
+        )
     pkg["chapter_card_md"] = card
 
     cast = pkg.get("chapter_cast")

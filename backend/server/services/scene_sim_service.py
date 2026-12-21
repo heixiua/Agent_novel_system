@@ -175,12 +175,25 @@ CHAPTER_TURNS_MIN = 24   # 全章 max_turns 合计下限（不足时确定性补
 PLAN_TURNS_WARN_KIND = "拆场·回合过少"
 
 
-def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) -> dict[str, Any]:
+def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int,
+                    structure: Any = "full") -> dict[str, Any]:
     """校验并归一化场景计划；不合法直接报错，不猜。
 
     阶段AH：每场 max_turns 下限 4（原单人场封顶 2 回合已撤），全章合计 <24 时确定性补回合；
     夹紧/补回合不改剧情，只在 plan_warnings 记 P2「拆场·回合过少」（列场次与原值），供审计。
+    阶段AI：structure=minimal 时确定性约束「场景固定 1 场、在场人物 ≤2」；全章 ≥24 回合的
+    补回合对单场不适用（单场给 6–8 回合即可，下限 4 仍按 AH 生效）。默认 full 行为零改动。
     """
+    from server.services.structure_mode import (
+        MINIMAL_MAX_PRESENT,
+        MINIMAL_MAX_SCENES,
+        STRUCTURE_MINIMAL,
+        is_minimal,
+        normalize_structure,
+    )
+
+    structure = normalize_structure(structure)
+    minimal = is_minimal(structure)
     if not isinstance(raw, dict):
         raise SceneSimError("场景计划不是 JSON 对象")
     # 已归一化过的 plan 二次归一化（run_scene_sim L1382）时保留上次的告警，避免丢审计。
@@ -195,6 +208,11 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
         raise SceneSimError("场景计划缺少 scenes 数组")
     if len(scenes_raw) > 6:
         raise SceneSimError(f"场景太多（{len(scenes_raw)} 场），一章最多 6 场")
+    if minimal and len(scenes_raw) > MINIMAL_MAX_SCENES:
+        raise SceneSimError(
+            f"极简模式（structure=minimal）只许 {MINIMAL_MAX_SCENES} 场，你写了 {len(scenes_raw)} 场："
+            "把第二件冲突/债务讨债戏/过渡场砍掉，scenes 数组只留 1 场核心冲突"
+        )
 
     pov = _text(raw.get("pov"))
     if not pov:
@@ -217,6 +235,11 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
             raise SceneSimError(f"第 {i} 场在场人物不在角色表：{bad}")
         if not present:
             raise SceneSimError(f"第 {i} 场没有 present")
+        if minimal and len(present) > MINIMAL_MAX_PRESENT:
+            raise SceneSimError(
+                f"极简模式（structure=minimal）第 {i} 场在场人物最多 {MINIMAL_MAX_PRESENT} 人（含 POV），"
+                f"你写了 {len(present)} 人：{present}——只留 POV 和 1 个对手/搭档，其余人挪出本场"
+            )
         if pov not in present:
             raise SceneSimError(f"第 {i} 场没有 POV「{pov}」在场（本书是第三人称限知，POV 必须在场）")
         goal = _text(s.get("goal"))
@@ -267,7 +290,7 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
     # 阶段AH：全章回合数下限 24 —— 不足时确定性补回合（不改剧情、不改上限 8）。
     # 补的优先级：多人场优先（对话产出更高）→ 当前回合少者优先 → 靠前场次优先；round-robin 分配。
     total_turns = sum(sc["max_turns"] for sc in scenes)
-    if total_turns < CHAPTER_TURNS_MIN:
+    if total_turns < CHAPTER_TURNS_MIN and not minimal:
         before = [sc["max_turns"] for sc in scenes]
         need = CHAPTER_TURNS_MIN - total_turns
         order = sorted(
@@ -310,7 +333,7 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
                 ),
             })
 
-    return {
+    out = {
         "chapter": int(chapter),
         "pov": pov,
         "scenes": scenes,
@@ -318,6 +341,10 @@ def _normalize_plan(raw: Any, chars: dict[str, dict[str, Any]], chapter: int) ->
         "must_not_say": _secret_list(raw.get("must_not_say")),
         "plan_warnings": plan_warnings,
     }
+    if minimal:
+        # 只极简模式附带标记，便于真跑/读回审计；默认 full 的返回键与原来逐字一致。
+        out["structure"] = STRUCTURE_MINIMAL
+    return out
 
 
 def _hanzi_count(text: str) -> int:
@@ -398,9 +425,14 @@ def _plan_prompt(
     instruction: str,
     numbers: dict[str, Any] | None = None,
     relations: str = "",
+    structure: Any = "full",
 ) -> str:
+    from server.services.structure_mode import is_minimal
+
     card = _pick(ctx, "章纲卡")
-    return get_prompt("scene_plan").render(
+    # 阶段AI：极简模式用独立 prompt（1 场 / ≤2 人 / 6–8 回合 / 前 500 字撞规则）；默认走 scene_plan。
+    pid = "scene_plan_minimal" if is_minimal(structure) else "scene_plan"
+    return get_prompt(pid).render(
         chapter_card=card,
         characters=_characters_block(chars),
         chapter_number=str(chapter),
@@ -421,11 +453,24 @@ def _retry_suffix(correction: str, prev_raw: str = "", *, limit: int = 3000,
     return out
 
 
-def _scene_plan_correction(exc: Exception, raw_text: str, chars: dict[str, dict[str, Any]]) -> str:
-    """拆场不合格定点纠偏：列角色表名单 + 上次 present 名单 + 你写的 Z 不在其中。"""
+def _scene_plan_correction(exc: Exception, raw_text: str, chars: dict[str, dict[str, Any]],
+                           structure: Any = "full") -> str:
+    """拆场不合格定点纠偏：列角色表名单 + 上次 present 名单 + 你写的 Z 不在其中。
+
+    阶段AI：structure=minimal 时追加极简硬约束（1 场 / ≤2 人 / 6–8 回合 / 前 500 字撞规则）。
+    """
+    from server.services.structure_mode import is_minimal
+
     msg = str(exc)
     roster = "、".join(str(k) for k in chars)
     lines = [f"上次输出不合格：{msg}"]
+    if is_minimal(structure):
+        if "极简模式" in msg and "场" in msg and "只许" in msg:
+            lines.append("structure=minimal：scenes 数组只能有 1 场（长度 = 1）——把第二场/债务讨债戏/过渡场删掉，"
+                         "把第二件事砍掉，只留 1 场核心冲突。")
+        elif "极简模式" in msg and "在场人物最多" in msg:
+            lines.append("structure=minimal：每场 present 最多 2 人（含 POV），只留 POV 和 1 个对手/搭档；"
+                         "把第三个人写成不在场（或改成动作/旁白），不要用称谓式他人顶替。")
     m = re.search(r"第 (\d+) 场在场人物不在角色表：(\[[^\]]*\])", msg)
     if m:
         bad = re.findall(r"['\"]([^'\"]+)['\"]", m.group(2))
@@ -464,10 +509,14 @@ def build_scene_plan(
     numbers: dict[str, Any] | None = None,
     relations: str = "",
     retry_log: list[dict[str, Any]] | None = None,
+    structure: Any = "full",
 ) -> dict[str, Any]:
-    """用 LLM 调用把章纲卡拆成场景计划；不合格只重跑拆场这一步（带 correction）。"""
+    """用 LLM 调用把章纲卡拆成场景计划；不合格只重跑拆场这一步（带 correction）。
+
+    阶段AI：structure=minimal 用极简拆场 prompt + 极简归一化约束；默认 full 零改动。
+    """
     chat_fn = chat_fn or llm_service._chat
-    prompt = _plan_prompt(ctx, chapter, chars, instruction, numbers, relations)
+    prompt = _plan_prompt(ctx, chapter, chars, instruction, numbers, relations, structure=structure)
     state: dict[str, str] = {"raw": ""}
 
     def _gen(attempt: int, correction: str) -> str:
@@ -487,7 +536,7 @@ def build_scene_plan(
     def _validate(raw_text: str) -> dict[str, Any]:
         raw = llm_service.parse_json_loose(llm_service.strip_code_fence(raw_text))
         try:
-            return _normalize_plan(raw, chars, chapter)
+            return _normalize_plan(raw, chars, chapter, structure=structure)
         except SceneSimError as e:
             preview = _text(raw_text, 300)
             raise SceneSimError(f"拆场结果不合法：{e}；前 300 字：{preview}") from e
@@ -499,7 +548,8 @@ def build_scene_plan(
     try:
         plan, _attempts = run_node_with_retry(
             "draft", _gen, _validate,
-            correction_fn=lambda e, raw, a: _scene_plan_correction(e, raw or state["raw"], chars),
+            correction_fn=lambda e, raw, a: _scene_plan_correction(
+                e, raw or state["raw"], chars, structure=structure),
             on_retry=_on_retry,
             cancel_check=cancel_check,
         )
@@ -1416,8 +1466,16 @@ def run_scene_sim(
     chat_fn: ChatFn | None = None,
     plan: dict[str, Any] | None = None,
     save: bool = True,
+    structure: Any = "full",
 ) -> dict[str, Any]:
-    """场景模拟主入口。返回 {ok,text,...}，由现有生成链路落草稿/质检/机检。"""
+    """场景模拟主入口。返回 {ok,text,...}，由现有生成链路落草稿/质检/机检。
+
+    阶段AI：structure=minimal 走极简拆场（固定 1 场 / ≤2 人 / 无全章 24 回合补回合）；默认 full 零改动。
+    """
+    from server.services.structure_mode import is_minimal, normalize_structure
+
+    structure = normalize_structure(structure)
+    minimal = is_minimal(structure)
     node_retries: list[dict[str, Any]] = []
     try:
         chars = load_characters(root)
@@ -1454,9 +1512,10 @@ def run_scene_sim(
                 chat_fn=chat_fn, cancel_check=cancel_check, numbers=numbers,
                 relations=relations_text(world_relations, 10),
                 retry_log=node_retries,
+                structure=structure,
             )
             source = "llm" if source != "stale_card" else "llm_stale_card"
-        plan = _normalize_plan(plan, chars, chapter)
+        plan = _normalize_plan(plan, chars, chapter, structure=structure)
         # 阶段AH：拆场回合数告警（P2「拆场·回合过少」：单场 <4 已夹紧 / 全章 <24 已补回合），随结果回传并落 plan.json。
         plan_warnings: list[dict[str, Any]] = list(plan.get("plan_warnings") or [])
         if plan_warnings:
@@ -1709,6 +1768,9 @@ def run_scene_sim(
             "relationship_changes": events_doc["relationship_changes"],
             "tension_warnings": tension_warnings,
         }
+        if minimal:
+            # 阶段AI：极简模式标记只出现在 minimal 分支，默认 full 的 sim_meta 键与原来逐字一致。
+            sim_meta["structure"] = structure
         result = {
             **comp,
             "scene_sim": sim_meta,

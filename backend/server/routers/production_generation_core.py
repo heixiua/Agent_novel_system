@@ -92,6 +92,10 @@ async def _async_generate(payload: dict, hooks) -> dict:
     user_id = payload.get("user_id") or ""
     auto_apply = bool(payload.get("auto_apply"))
     expand_short = bool(payload.get("expand_short"))
+    # 阶段AI：结构模式（默认 full；只有显式 structure=minimal 才走极简测底实验）。
+    from server.services.structure_mode import is_minimal, normalize_structure
+
+    structure = normalize_structure(payload.get("structure"))
     auto_card = bool(payload.get("auto_card"))
     lean_context = bool(payload.get("lean_context"))  # 阶段18：默认关，True 才走分层投喂
     polish = bool(payload.get("polish"))  # 阶段24：B 方案章后精修 pass，默认关
@@ -174,7 +178,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             if auto_card:
                 from server.services.chapter_card_service import ensure_chapter_card
 
-                auto_card_info = await ensure_chapter_card(book, number, instruction, hooks)
+                auto_card_info = await ensure_chapter_card(book, number, instruction, hooks, structure=structure)
                 if not auto_card_info.get("ok"):
                     if auto_card_info.get("cancelled") or hooks.cancelled():
                         return _cancel("用户取消（自动章纲卡）")
@@ -229,6 +233,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 instruction=instruction,
                 model=writer_model,
                 hooks=hooks,
+                structure=structure,
             )
             _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
             if _canon_changed:

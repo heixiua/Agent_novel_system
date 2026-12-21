@@ -612,6 +612,18 @@ class GenerateIn(BaseModel):
     polish: bool = False
     # 阶段E：流程停点（如 ["check"]）——跑到该步后任务置 paused 等作者确认。
     pause_at: list[str] = Field(default_factory=list)
+    # 阶段AI：结构模式开关（默认 full；只有显式 minimal 才走极简测底实验）
+    structure: str = Field(default="full", max_length=16)
+
+
+def _structure_for_payload(raw: str) -> dict:
+    """阶段AI：structure 入参校验；只有显式 minimal 才写进任务 payload（默认 full 的 payload 不变）。"""
+    from server.services.structure_mode import STRUCTURE_MINIMAL, allowed_structure, normalize_structure
+
+    if not allowed_structure(raw):
+        raise HTTPException(status_code=400, detail="structure 只支持 full 或 minimal")
+    s = normalize_structure(raw)
+    return {"structure": s} if s == STRUCTURE_MINIMAL else {}
 
 
 async def _ensure_model_ready(user: User, role: str = "writer") -> None:
@@ -693,7 +705,8 @@ async def generate_chapter_async(
          "scene_sim": bool(body.scene_sim),
          "lean_context": bool(body.lean_context),
          "polish": bool(body.polish),
-         "pause_at": [str(x) for x in (body.pause_at or [])]},
+         "pause_at": [str(x) for x in (body.pause_at or [])],
+         **_structure_for_payload(body.structure)},
         timeout_s=900,
     )
     if not r.get("ok"):
@@ -724,6 +737,7 @@ async def generate_scene_sim_async(
         lean_context=body.lean_context,
         polish=body.polish,
         pause_at=body.pause_at,
+        structure=body.structure,
     )
     return await generate_chapter_async(book_id, number, body, user, session)
 
@@ -810,6 +824,7 @@ async def generate_next_chapter_async(
             "scene_sim": bool(body.scene_sim),
             "lean_context": bool(body.lean_context),
             "polish": bool(body.polish),
+            **_structure_for_payload(body.structure),
         },
         timeout_s=1200,
     )

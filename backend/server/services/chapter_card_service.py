@@ -556,11 +556,16 @@ async def ensure_chapter_card(
     instruction: str = "",
     hooks: Any = None,
     model: str = "",
+    structure: str = "full",
 ) -> dict:
     """确保第 N 章有章纲卡；没有就生成并落盘。
 
     返回 {ok, generated, path, title, files, error?}。不抛异常给 worker。
+    阶段AI：structure=minimal 时走极简章纲卡 prompt（「1 件事」），默认 full 走 chapter_card_next 零改动。
     """
+    from server.services.structure_mode import MINIMAL_RULE_ANCHOR, is_minimal, normalize_structure
+
+    structure = normalize_structure(structure)
     chapter = int(chapter)
     root = Path(book.content_root)
     rel = chapter_card_rel(chapter)
@@ -596,7 +601,9 @@ async def ensure_chapter_card(
         style_contract = read_style_contract(root)
         beats = [b for b in beats_ctx.get("beats") or [] if isinstance(b, dict)]
         bridge = beats_ctx.get("bridge") or []
-        prompt = get_prompt("chapter_card_next").render(
+        prompt = get_prompt(
+            "chapter_card_next_minimal" if is_minimal(structure) else "chapter_card_next"
+        ).render(
             name=book.name,
             genre=book.genre or "（未指定）",
             style=book.style or "（未指定）",
@@ -639,10 +646,11 @@ async def ensure_chapter_card(
                 "ok": False,
                 "error": f"章纲卡没有返回合法 JSON（长度 {len(r.get('text') or '')}；前 400 字：{preview}）",
             }
-        from server.services.book_bootstrap_service import _CARD_REQUIRED, _normalize_card, write_card
+        from server.services.book_bootstrap_content import card_required
+        from server.services.book_bootstrap_service import _normalize_card, write_card
 
         try:
-            card = _normalize_card(raw, {"protagonist": {"name": protagonist_name}})
+            card = _normalize_card(raw, {"protagonist": {"name": protagonist_name}}, structure=structure)
             card = _fix_card_number_labels(card)
         except Exception as e:  # noqa: BLE001
             # T1：模型输出缺节不能直接失败。把“缺了哪几节”作为确定性反馈，
@@ -653,7 +661,8 @@ async def ensure_chapter_card(
                 f"上一次输出被校验拒绝：{last_err}\n"
                 "请重新输出完整 JSON；`chapter_card_md` 必须逐字包含以下 5 个二级标题，"
                 "每个标题下至少写 1 行正文。宁可每节短，不许缺节：\n"
-                + "\n".join(f"- {s}" for s in _CARD_REQUIRED)
+                + "\n".join(f"- {s}" for s in card_required(structure))
+                + (f"\n- 第 5 节第一句必须逐字写：{MINIMAL_RULE_ANCHOR}" if is_minimal(structure) else "")
             )
             r2 = llm_service._chat(
                 "writer",
@@ -673,7 +682,7 @@ async def ensure_chapter_card(
             if not isinstance(raw2, dict):
                 return {"ok": False, "error": last_err + "；补全重试仍未返回合法 JSON"}
             try:
-                card = _normalize_card(raw2, {"protagonist": {"name": protagonist_name}})
+                card = _normalize_card(raw2, {"protagonist": {"name": protagonist_name}}, structure=structure)
                 card = _fix_card_number_labels(card)
             except Exception as e2:  # noqa: BLE001
                 return {"ok": False, "error": f"章纲卡结构不完整：{e2}"}

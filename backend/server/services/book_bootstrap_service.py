@@ -437,21 +437,31 @@ def _foreshadow_correction(exc: Exception, raw_text: str) -> str:
     return "\n".join(lines)
 
 
-def _card_correction(exc: Exception, raw_text: str) -> str:
-    """拼章纲卡纠偏：JSON 不合法（前 200 字+字段清单）或五节结构缺节/空节。"""
+def _card_correction(exc: Exception, raw_text: str, structure: str = "full") -> str:
+    """拼章纲卡纠偏：JSON 不合法（前 200 字+字段清单）或五节结构缺节/空节。
+
+    阶段AI：structure=minimal 时第一节标题按「1 件事」纠偏，并提醒第 5 节逐字写规则前置句。
+    """
+    from server.services.structure_mode import MINIMAL_RULE_ANCHOR, is_minimal
+    from server.services.book_bootstrap_content import card_required
+
+    minimal = is_minimal(structure)
     msg = str(exc)
+    heads = "；".join(card_required(structure))
+    first_head = "本章必发生的 1 件事" if minimal else "本章必发生的 3 件事"
+    rule_note = (f"第 5 节第一句必须逐字写「{MINIMAL_RULE_ANCHOR}」；" if minimal else "")
     if "JSON" not in msg:
-        heads = "；".join(_CARD_REQUIRED)
         return (
             f"上次输出不合格：{msg}\n"
-            f"chapter_title 必填；chapter_card_md 必须含五个二级标题且每节有正文：{heads}；"
+            f"chapter_title 必填；chapter_card_md 必须含五个二级标题且每节有正文：{heads}；{rule_note}"
             "chapter_cast 是对象数组（name/level/purpose）；foreshadows 是数组。\n"
             "上次输出前 200 字：" + (str(raw_text or "").strip()[:200] or "（空）")
         )
     return _json_invalid_correction(
         raw_text,
-        "chapter_title、chapter_card_md（必须含五节：本章必发生的 3 件事 / 必须扣留（信息边界） / 章末钩子 / "
-        "视角与 POV 不知道什么 / 给写手的口气与拍感）、chapter_cast（数组：name/level/purpose）、foreshadows（数组）",
+        f"chapter_title、chapter_card_md（必须含五节：{first_head} / 必须扣留（信息边界） / 章末钩子 / "
+        f"视角与 POV 不知道什么 / 给写手的口气与拍感）、chapter_cast（数组：name/level/purpose）、foreshadows（数组）"
+        + (f"；第 5 节第一句逐字写「{MINIMAL_RULE_ANCHOR}」" if minimal else ""),
     )
 
 
@@ -803,8 +813,9 @@ async def run(payload: dict, hooks) -> dict:
         # （开书材料与第 1 章草稿已落盘，不重跑前面的材料生成）。
         if str(payload.get("_resume_from_pause") or "") == "check":
             from server.routers.production import _async_generate
+            from server.services.structure_mode import is_minimal, normalize_structure
 
-            return await _async_generate({
+            _resume_payload = {
                 "book_id": book_id,
                 "user_id": user_id,
                 "chapter": 1,
@@ -818,7 +829,10 @@ async def run(payload: dict, hooks) -> dict:
                 "_resume_from_pause": "check",
                 "_resume_draft": payload.get("_resume_draft") or "",
                 "_resume_of": payload.get("_resume_of") or "",
-            }, hooks)
+            }
+            if is_minimal(payload.get("structure")):
+                _resume_payload["structure"] = normalize_structure(payload.get("structure"))
+            return await _async_generate(_resume_payload, hooks)
 
         llm_service.set_user_context(user.id)
         llm_service.set_book_context(book_id)
@@ -1508,7 +1522,12 @@ async def run(payload: dict, hooks) -> dict:
                           "files": sorted(core_files) + sorted(world_files)
                           + sorted(story_files) + sorted(susp_files) + sorted(fore_files)})
 
-        card_prompt = get_prompt("chapter_bootstrap").render(
+        # 阶段AI：结构模式（默认 full；只有显式 structure=minimal 才走极简测底实验）。
+        from server.services.structure_mode import is_minimal, normalize_structure
+        structure = normalize_structure(payload.get("structure"))
+        card_prompt = get_prompt(
+            "chapter_bootstrap_minimal" if is_minimal(structure) else "chapter_bootstrap"
+        ).render(
             name=book.name,
             genre=book.genre or "（未指定）",
             style=book.style or "（未指定）",
@@ -1545,12 +1564,13 @@ async def run(payload: dict, hooks) -> dict:
             raw = llm_service.parse_json_loose(text)
             if not isinstance(raw, dict):
                 raise ValueError("章纲卡没有返回合法 JSON")
-            return _normalize_card(raw, core)
+            return _normalize_card(raw, core, structure=structure)
 
         try:
             card, _card_attempts = run_node_with_retry(
                 "card", _gen_card, _validate_card,
-                correction_fn=lambda e, raw, a: _card_correction(e, raw or _card_state["text"]),
+                correction_fn=lambda e, raw, a: _card_correction(
+                    e, raw or _card_state["text"], structure=structure),
                 on_retry=_on_node_retry,
                 cancel_check=hooks.cancelled,
             )
@@ -1641,7 +1661,7 @@ async def run(payload: dict, hooks) -> dict:
     # 复用现有生成/质检/采纳链路：不重复实现 gates，也不绕过 P1 阻断。
     from server.routers.production import _async_generate
 
-    gen = await _async_generate({
+    _gen_payload = {
         "book_id": book_id,
         "user_id": user_id,
         "chapter": 1,
@@ -1654,7 +1674,11 @@ async def run(payload: dict, hooks) -> dict:
         # 对白由角色 agent 出、叙述者合成；单写手不再是一键开书主路径。
         "scene_sim": True,
         "pause_at": payload.get("pause_at") or [],
-    }, hooks)
+    }
+    # 阶段AI：只有极简实验显式传入时才往下传；默认 full 的 payload 与原来逐字一致。
+    if is_minimal(structure):
+        _gen_payload["structure"] = structure
+    gen = await _async_generate(_gen_payload, hooks)
     if isinstance(gen, dict) and gen.get("_failed"):
         # 阶段AE：draft 节点（拆场/回合）失败时也把节点级重试审计写进 node_runs。
         for _rec in (gen.get("node_retries") or []):
@@ -1755,4 +1779,6 @@ async def run(payload: dict, hooks) -> dict:
         "chapter_card": "outlines/02_章纲卡/第01章.md",
         "assets_sync": assets_sync,
     }
+    if is_minimal(structure):
+        gen["bootstrap"]["structure"] = structure
     return gen

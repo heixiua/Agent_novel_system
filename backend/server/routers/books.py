@@ -87,6 +87,8 @@ class OneClickIn(BookIn):
     auto_name: bool = False
     # 阶段E：流程停点（如 ["check"]）——一键开书跑到 check 步停住，等作者确认后继续。
     pause_at: list[str] = Field(default_factory=list)
+    # 阶段AI：结构模式开关（默认 full=现有「3 件事/3–6 场」；minimal=极简测底实验，仅显式传才生效）
+    structure: str = Field(default="full", max_length=16)
 
 
 class BookPatch(BaseModel):
@@ -213,6 +215,11 @@ async def create_book_one_click(
     await quota_service.assert_quota(session, user)
     await production_router._ensure_model_ready(user, "writer")
     production_router.ensure_generation_worker()
+    # 阶段AI：structure 只支持 full/minimal；默认 full 的 payload 与原来逐字一致（不传 minimal）。
+    from server.services.structure_mode import STRUCTURE_MINIMAL, allowed_structure, normalize_structure
+    if not allowed_structure(body.structure):
+        raise HTTPException(status_code=400, detail="structure 只支持 full 或 minimal")
+    structure = normalize_structure(body.structure)
 
     book = await _create_book_record(
         session, user,
@@ -225,16 +232,19 @@ async def create_book_one_click(
     if intro:
         # 简介只作为一句话设定的补充材料，不改变开书节点链路
         premise = f"{premise}\n\n【作品简介】\n{intro}" if premise else f"【作品简介】\n{intro}"
+    task_payload = {
+        "user_id": user.id,
+        "book_id": book.id,
+        "premise": premise,
+        "auto_name": bool(body.auto_name),
+        "pause_at": [str(x) for x in (body.pause_at or [])],
+    }
+    if structure == STRUCTURE_MINIMAL:
+        task_payload["structure"] = structure
     r = await task_worker.submit_async(
         "book_bootstrap",
         book.id,
-        {
-            "user_id": user.id,
-            "book_id": book.id,
-            "premise": premise,
-            "auto_name": bool(body.auto_name),
-            "pause_at": [str(x) for x in (body.pause_at or [])],
-        },
+        task_payload,
         timeout_s=2700,
     )
     if not r.get("ok"):

@@ -509,9 +509,9 @@ def _has_active_deed(text: str) -> bool:
 
 
 def _chapter1_card_first_item(chapter_card_md: str) -> str:
-    """取章纲卡「## 一、本章必发生的 3 件事」下的第 1 条（去编号）。"""
+    """取章纲卡「## 一、本章必发生的 3 件事」下的第 1 条（去编号）；阶段AI 极简卡「1 件事」同样可读。"""
     text = (chapter_card_md or "").replace("\r\n", "\n")
-    m = re.search(r"^##\s*一、本章必发生的\s*3\s*件事\s*$", text, re.M)
+    m = re.search(r"^##\s*一、本章必发生的\s*[13]\s*件事\s*$", text, re.M)
     if not m:
         return ""
     rest = text[m.end():]

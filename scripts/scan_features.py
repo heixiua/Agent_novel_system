@@ -350,6 +350,19 @@ add("拆场回合数下限（阶段AH：对白供给根因修复——每场 max
                          and has("backend/tests/test_ah_turns_floor.py", "def test_aa_shape_plan_solo_scenes_clamped_and_chapter_topped_up")) else "待确认"),
    note="阶段AH(实现agent)2026-12-21：根因是旧 _normalize_plan 把 4 个单人场 min(·,2) 封顶到 2 回合（prompt 旧版本就写 5–8）；不改写手 prompt、不改 gate 对白判据、不改 max_turns 上限 8、不改 workflow/前端/模型；回合数够了不代表写得好（T2）")
 
+add("极简结构实验模式（阶段AI：structure=minimal 可切换测底——章纲卡「1 件事」+ 第 5 节逐字「本章要在前 500 字内正面撞出一条规则」；拆场固定 1 场、在场 ≤2 人、单场 6–8 回合不触发全章 24 回合补回合；默认 full 零改动）", {
+    "service": "backend/server/services/structure_mode.py（STRUCTURE_FULL='full'/STRUCTURE_MINIMAL='minimal'/normalize_structure/is_minimal/allowed_structure/MINIMAL_RULE_ANCHOR/MINIMAL_MAX_SCENES=1/MINIMAL_MAX_PRESENT=2）；book_bootstrap_content.py _CARD_REQUIRED_MINIMAL + card_required(structure) + _normalize_card(..., structure)（minimal 确定性要求 1 件事标题 + 前 500 字锚句）；book_bootstrap_service.py run 读 payload.structure → chapter_bootstrap_minimal / _normalize_card / _card_correction / _async_generate（仅 minimal 才把 structure 写进下游 payload）；chapter_card_service.ensure_chapter_card(..., structure) → chapter_card_next_minimal；scene_sim_service._plan_prompt/build_scene_plan/_normalize_plan/run_scene_sim 的 structure 参数（minimal：scenes>1 或 present>2 raise SceneSimError → 拆场节点重试 correction；单场不触发全章 ≥24 补回合）；routers/books.py OneClickIn.structure + routers/production.py GenerateIn.structure/_structure_for_payload（仅 minimal 写进任务 payload；默认 payload 不变）",
+    "prompt": "新增 chapter_bootstrap_minimal.md / chapter_card_next_minimal.md / scene_plan_minimal.md（均 version 1）；默认 chapter_bootstrap v7 / chapter_card_next v10 / scene_plan v7 零改动",
+    "thresholds": "极简模式：1 件事、1 场、在场 ≤2 人、max_turns 6–8（代码仍按 AH [4,8] clamp；全章合计 ≥24 补回合对单场不适用）、规则前置「前 500 字内」、债务压力只允许一句内心独白或一张催缴单（不允许演一场讨债戏）；默认 full 3 件事/3–6 场不动",
+    "state": "plan 输出仅在 minimal 时附加 structure='minimal'；sim_meta 同；bootstrap 结果仅在 minimal 时含 structure；默认 full 的 plan/sim_meta/payload 与阶段AH 逐字一致；minimal 卡片缺「前 500 字」锚句或 3 件事标题 → ValueError 走 card 节点重试；拆场 2 场/3 人 → correction 带「structure=minimal：scenes 数组只能有 1 场 / 每场 present 最多 2 人」",
+    "test": "backend/tests/test_ai_minimal_structure.py（10 例：默认 full 零改动+路由 payload 不带 minimal；minimal 卡片 1 件事标题+锚句缺一报错；minimal correction 口径+一致性抽取 1 件事卡；拆场 2 场/3 人拦截+1 场 6 回合不补到 24+2 回合仍 clamp 4；三份 minimal prompt 合同；拆场节点重试 correction；run_scene_sim 6 回合落盘 structure；ensure_chapter_card minimal 走 chapter_card_next_minimal）",
+    "verify": "temp/20261220_全盘升级/阶段AI_离线验证.json（18 断言全 true，real_model_calls=0）；阶段AI_实测/result.json（唯一一次真跑 minimal，隔离 DATA_DIR）；阶段AI_盲评材料.md（稿一 AH / 稿二 AI，匿名 + 6 问）",
+}, status=("已实现" if (has("backend/server/services/structure_mode.py", "STRUCTURE_MINIMAL")
+                         and has("backend/server/prompting/prompts/scene_plan_minimal.md", "只拆 1 场")
+                         and has("backend/server/prompting/prompts/chapter_card_next_minimal.md", "本章必发生的 1 件事")
+                         and has("backend/tests/test_ai_minimal_structure.py", "def test_minimal_plan_enforces_single_scene_and_two_present")) else "待确认"),
+   note="阶段AI(实现agent)2026-12-21：测底实验，不是产品发布；不改默认一键开书/下一章链路、不换模型、不加写手端数字阈值、不动 UI/前端；分数由人/Gemini 盲评，系统不自评；不宣称读感达标（T2）")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
