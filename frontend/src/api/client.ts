@@ -331,6 +331,19 @@ export const api = {
       method: "POST",
       body: text == null ? {} : { text },
     }),
+  /** P2 旁注（阶段AU · C3）：AK 六类 + AO 跨场账本 → 正文区间定位，只读 */
+  manuscriptAnnotations: (bookId: string, n: number, text?: string) =>
+    request<import("./types").ManuscriptAnnotationsResult>(`/books/${bookId}/chapters/${n}/manuscript-annotations`, {
+      method: "POST",
+      body: text == null ? {} : { text },
+    }),
+  /** 草稿的 P2 旁注（阶段AU · C3）：采纳前终审对话框用，只读 */
+  draftAnnotations: (bookId: string, name: string) => {
+    const base = name.replace(/^.*[\\/]/, "");
+    return request<import("./types").ManuscriptAnnotationsResult>(
+      `/books/${bookId}/drafts/${encodeURIComponent(base)}/annotations`,
+    );
+  },
   /** AI 检测历史：evidence/*第NN章*.json 全量（不是只取最新） */
   gateHistory: (bookId: string, n: number) =>
     request<import("./types").GateHistory>(`/books/${bookId}/chapters/${n}/gate-history`),
@@ -884,13 +897,28 @@ export const api = {
     ),
   listDrafts: (bookId: string) =>
     request<{ ok: boolean; drafts: import("./types").DraftItem[] }>(`/books/${bookId}/drafts`),
-  adoptDraft: (bookId: string, name: string) => {
+  adoptDraft: (
+    bookId: string,
+    name: string,
+    opts?: { human_ok?: boolean; final_review?: Partial<import("./types").FinalReviewChecks> },
+  ) => {
     // 审查 P1（#1）：调用方可能传 "drafts/ch01.json" 相对路径，
     // 直接 encode 后 %2F 让路由匹配不上 → 405。统一取 basename。
     const base = name.replace(/^.*[\\/]/, "");
-    return request<{ ok: boolean; adopted_to: string; word_count: number; chapter?: number }>(
+    return request<{
+      ok: boolean;
+      adopted_to: string;
+      word_count: number;
+      chapter?: number;
+      status?: string;
+      check_pass?: boolean;
+      adoption_review?: import("./types").AdoptionReviewRecord;
+    }>(
       `/books/${bookId}/drafts/${encodeURIComponent(base)}/adopt`,
-      { method: "POST" },
+      {
+        method: "POST",
+        body: { human_ok: !!opts?.human_ok, final_review: opts?.final_review ?? {} },
+      },
     );
   },
 

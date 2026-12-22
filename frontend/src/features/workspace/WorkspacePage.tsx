@@ -2,7 +2,17 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/api/client";
 import { appConfirm, appPrompt } from "@/features/ui/appDialogs";
-import type { Asset, Book, Chapter, ChapterGateStatus, OutlineItem, ReviewItem, User } from "@/api/types";
+import type {
+  Asset,
+  Book,
+  Chapter,
+  ChapterGateStatus,
+  FinalReviewChecks,
+  ManuscriptAnnotation,
+  OutlineItem,
+  ReviewItem,
+  User,
+} from "@/api/types";
 import {
   IconChart,
   IconCheck,
@@ -64,6 +74,8 @@ import {
 import { AiTextReviewDialog } from "@/features/workspace/AiTextReviewDialog";
 import { ReviewPanel, reviewItemHits } from "@/features/workspace/ReviewPanel";
 import { ReviewHighlightLayer } from "@/features/workspace/ReviewHighlightLayer";
+import { AnnotationHighlightLayer } from "@/features/workspace/AnnotationHighlightLayer";
+import { AdoptReviewDialog } from "@/features/workspace/AdoptReviewDialog";
 import { applySavedPrefs, onPrefsChange, readPrefs, type Prefs } from "@/features/workspace/editorPrefs";
 
 /** 顶栏模式条的语义：纯图标，激活态用主色底 */
@@ -91,6 +103,14 @@ function stripChapterNo(title?: string | null): string {
     .replace(/^第\s*[0-9一二三四五六七八九十百零〇两]+\s*[章回节幕卷篇][\s:：·、.．—-]*/, "")
     .trim();
   return stripped || t;
+}
+
+/** 从草稿文件名 ch01_20261203_120000.json 取章号；取不到返回 null */
+function draftChapterOf(name: string): number | null {
+  const m = /^ch(\d+)/i.exec(name.replace(/^.*[\\/]/, ""));
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /** 章节行检测完成度徽标：⟳{percent}% / 未检测；通过且 100% 用 accent */
@@ -205,6 +225,12 @@ export function WorkspacePage({ user }: { user: User }) {
   // 章头 Aa 排版面板 / 文风检查面板（P0-4）/ AI 检测（阶段B：同一浮窗两个页签）
   const [typoOpen, setTypoOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState<StylePanelTab | false>(false);
+  // 阶段AU · P2 旁注（默认开；只在编辑态显示，不进正文/导出）与点侧标定位的 issue
+  const [annotationsOn, setAnnotationsOn] = useState(true);
+  const [annotations, setAnnotations] = useState<ManuscriptAnnotation[]>([]);
+  const [debugFocus, setDebugFocus] = useState<number | null>(null);
+  // 阶段AU · 责编终审对话框：采纳草稿前先过 4 条人眼勾选（不阻断，留痕）
+  const [adoptTarget, setAdoptTarget] = useState<{ name: string; chapter: number | null } | null>(null);
   // 写作治理面板（P2：一键网文排版 / 节奏分析 / 投稿合规）
   const [polishTab, setPolishTab] = useState<null | "format" | "rhythm" | "compliance">(null);
   // 编辑提醒条（P2 标注层的落地版：不上标注层，改在正文上方挂可关闭提醒条）
@@ -937,15 +963,20 @@ export function WorkspacePage({ user }: { user: User }) {
     }
   }
 
-  async function adoptDraft(name: string) {
+  async function adoptDraft(
+    name: string,
+    opts?: { human_ok?: boolean; final_review?: FinalReviewChecks },
+  ): Promise<boolean> {
     try {
-      const r = await api.adoptDraft(bookId, name);
+      const r = await api.adoptDraft(bookId, name, opts);
       const target = r.chapter ?? genChapter ?? activeCh;
       if (target == null) {
         setErr("这份草稿没有章号信息，先「重建索引」再采纳");
-        return;
+        return false;
       }
-      setMsg(`已采纳到第 ${target} 章（${r.word_count} 字）`);
+      setMsg(
+        `已采纳到第 ${target} 章（${r.word_count} 字${r.status === "review" ? " · 状态 review/未过审" : ""}）`,
+      );
       // 只有正停在这一章时才刷新编辑区；人在别的章就别把正文换掉（P2-10）
       if (target === activeChRef.current) {
         const rc = await api.readChapter(bookId, target);
@@ -959,8 +990,10 @@ export function WorkspacePage({ user }: { user: User }) {
       void refreshGateFor(target);
       setGenPanelOpen(false);
       setGenResult(null);
+      return true;
     } catch (e) {
       setErr(e instanceof Error ? e.message : "采纳失败");
+      return false;
     }
   }
 
@@ -1629,6 +1662,46 @@ export function WorkspacePage({ user }: { user: User }) {
   const curCh = chapters.find((c) => c.number === activeCh);
   /** 编辑区正文确实属于当前章，才用实时字数（P2-10） */
   const curBelongs = textChapter !== null && textChapter === activeCh;
+
+  // 阶段AU · P2 旁注：编辑区变动后防抖重算（只读机检，不写盘；开关默认开）
+  useEffect(() => {
+    if (!annotationsOn || activeCh == null || !curBelongs || !text.trim()) {
+      setAnnotations([]);
+      return;
+    }
+    const ch = activeCh;
+    const snapshot = text;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      api.manuscriptAnnotations(bookId, ch, snapshot)
+        .then((res) => {
+          if (alive && activeChRef.current === ch) setAnnotations(res.annotations ?? []);
+        })
+        .catch(() => {
+          if (alive) setAnnotations([]);
+        });
+    }, 700);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [annotationsOn, activeCh, curBelongs, text, bookId]);
+
+  const visibleAnnotations = useMemo(
+    () => annotations.filter((a) => a.located !== false && a.pos_start >= 0 && a.pos_end > a.pos_start),
+    [annotations],
+  );
+  // 右侧小标：每个 issue 只出一个（按首次出现位置排序），最多 12 个，避免遮正文
+  const railAnnotations = useMemo(() => {
+    const seen = new Set<number>();
+    const out: ManuscriptAnnotation[] = [];
+    for (const a of [...visibleAnnotations].sort((x, y) => x.pos_start - y.pos_start)) {
+      if (seen.has(a.issue_index)) continue;
+      seen.add(a.issue_index);
+      out.push(a);
+    }
+    return out.slice(0, 12);
+  }, [visibleAnnotations]);
   /**
    * 当前章字数：正文归属这一章时用编辑区实时值，否则回落到索引里的字数。
    * 所有显示（目录行 / 顶栏 / 提示条）都读它，切换瞬间不会再显示上一章的字数。
@@ -2433,6 +2506,16 @@ export function WorkspacePage({ user }: { user: User }) {
                     >
                       <span className="font-serif text-[1.05em] font-semibold leading-none">Aa</span>
                     </button>
+                  {/* P2 捉虫旁注开关（阶段AU · C3）：默认开，只在编辑态标旁注，不进正文/导出 */}
+                  <button
+                    onClick={() => setAnnotationsOn((v) => !v)}
+                    disabled={activeCh == null}
+                    aria-pressed={annotationsOn}
+                    className={`abtn ${annotationsOn ? "!text-accent !font-medium" : ""}`}
+                    title="显示/隐藏 P2 捉虫旁注（位置/道具瞬移、状态、数字等；只标位置不遮正文；点右侧小标看捉虫详情）"
+                  >
+                    捉虫旁注
+                  </button>
                   {/* 文风检查：本章 vs 文风基准样本（engine style_guard 判据） */}
                   <button
                     onClick={() => setStyleOpen("style")}
@@ -2664,6 +2747,44 @@ export function WorkspacePage({ user }: { user: User }) {
                   }
                   className="prose-read reading-area block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent pb-24 outline-none placeholder:text-ink-3"
                 />
+                {annotationsOn && curBelongs && visibleAnnotations.length > 0 && (
+                  <AnnotationHighlightLayer
+                    text={text}
+                    annotations={visibleAnnotations}
+                    activeIssue={debugFocus}
+                    textareaRef={editorRef}
+                  />
+                )}
+                {annotationsOn && curBelongs && railAnnotations.length > 0 && (
+                  <div
+                    className="pointer-events-none absolute right-1 top-2 z-[3] flex max-h-[calc(100%-1rem)] flex-col items-end gap-1 overflow-hidden"
+                    role="toolbar"
+                    aria-label="P2 捉虫旁注定位"
+                  >
+                    {railAnnotations.map((a, i) => (
+                      <button
+                        key={`${a.issue_index}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          setDebugFocus(a.issue_index);
+                          setStyleOpen("debug");
+                        }}
+                        aria-label={`查看旁注 ${i + 1}：${a.kind}`}
+                        title={`${a.kind}${a.hint ? ` · ${a.hint}` : ""}`}
+                        className="pointer-events-auto flex h-4 min-w-4 items-center justify-center rounded-sm border px-1 text-[10px] leading-none"
+                        style={{
+                          borderColor: "rgb(164 67 80 / 0.55)",
+                          background: debugFocus === a.issue_index
+                            ? "rgb(246 232 233)"
+                            : "rgb(254 252 247 / 0.94)",
+                          color: "rgb(164 67 80)",
+                        }}
+                      >
+                        {i + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {aiReviewItems.length > 0 && (
                   <ReviewHighlightLayer
                     text={text}
@@ -2835,16 +2956,10 @@ export function WorkspacePage({ user }: { user: User }) {
                                   {new Date(d.created).toLocaleString().slice(5, 16)}
                                 </span>
                                 <button
-                                  onClick={async () => {
-                                    if (await appConfirm(`用这份草稿覆盖当前第 ${activeCh} 章正文？`, {
-                                      title: "采纳草稿",
-                                      confirmText: "覆盖正文",
-                                      tone: "danger",
-                                    })) {
-                                      void adoptDraft(d.name);
-                                      setDraftsOpen(false);
-                                    }
-                                  }}
+                                  onClick={() => {
+                                  setAdoptTarget({ name: d.name, chapter: draftChapterOf(d.name) ?? activeCh });
+                                  setDraftsOpen(false);
+                                }}
                                   className="shrink-0 rounded border border-line px-1.5 py-0.5 text-2xs text-ink-2 hover:bg-line/50"
                                 >
                                   采纳
@@ -3002,7 +3117,12 @@ export function WorkspacePage({ user }: { user: User }) {
                     {genResult?.draft && (
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => void adoptDraft(genResult.draft!)}
+                          onClick={() => {
+                            setAdoptTarget({
+                              name: genResult.draft!,
+                              chapter: genChapter ?? draftChapterOf(genResult.draft!) ?? activeCh,
+                            });
+                          }}
                           className="rounded-md bg-accent px-3 py-1 text-xs text-white hover:opacity-90"
                         >
                           采纳进正文
@@ -3406,6 +3526,19 @@ export function WorkspacePage({ user }: { user: User }) {
       {/* 章头 Aa 排版面板 */}
       {typoOpen && <TypographyPanel onClose={() => setTypoOpen(false)} />}
 
+      {/* 阶段AU · 责编终审：采纳草稿前的 4 条人眼勾选 + 自动旁注提示（不阻断，留痕） */}
+      {adoptTarget && (
+        <AdoptReviewDialog
+          bookId={bookId}
+          name={adoptTarget.name}
+          chapter={adoptTarget.chapter}
+          onClose={() => setAdoptTarget(null)}
+          onConfirm={(checks) =>
+            adoptDraft(adoptTarget.name, { human_ok: true, final_review: checks })
+          }
+        />
+      )}
+
       {/* 章头「文风检查 / AI 检测」面板（同一浮窗两个页签；AI 检测 = 阶段B 去AI味闭环） */}
       {styleOpen && activeCh != null && (
         <StyleCheckPanel
@@ -3413,7 +3546,11 @@ export function WorkspacePage({ user }: { user: User }) {
           chapter={activeCh}
           liveText={text}
           initialTab={styleOpen}
-          onClose={() => setStyleOpen(false)}
+          focusIssueIdx={debugFocus}
+          onClose={() => {
+            setStyleOpen(false);
+            setDebugFocus(null);
+          }}
           onApplyText={(next) => {
             // 只有人点「采用」才进编辑区；不写盘，仍需人点保存（可撤回）
             setAiTextUndo(text);

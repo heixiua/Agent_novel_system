@@ -82,9 +82,22 @@ class DraftIn(BaseModel):
     model: str = Field(default="", max_length=120)
 
 
+FINAL_REVIEW_ITEMS: tuple[tuple[str, str], ...] = (
+    ("character_state", "人物生死/状态"),
+    ("causal_logic", "关键因果翻转"),
+    ("physical_common_sense", "物理常识"),
+    ("villain_exit", "反派退场"),
+)
+
+
 class AdoptIn(BaseModel):
-    """采纳请求体（可选）：human_ok=true 表示人工已看过未过审草稿，仍要采纳。"""
+    """采纳请求体（可选）：human_ok=true 表示人工已看过未过审草稿，仍要采纳。
+
+    final_review 是责编终审 4 条勾选（阶段AU · C3）：不强制阻断采纳，
+    但会原样写入草稿 JSON 的 adoption_review 留痕，便于回溯人是否查过。
+    """
     human_ok: bool = Field(default=False, description="人工确认已审阅未过审草稿，允许采纳并标 review")
+    final_review: dict[str, bool] = Field(default_factory=dict, description="责编终审 4 条勾选（不阻断）")
 
 
 class RevisionIn(BaseModel):
@@ -291,6 +304,27 @@ async def adopt_draft(
             detail="本章未过审，须人工确认后才可采纳（确认后重试请带 human_ok=true；采纳后章节状态记为 review/未过审）",
         )
 
+    # 阶段AU · C3 责编终审留痕：4 条勾选不强制阻断，但必须写进草稿 meta 并读回（T3）。
+    raw_review = body.final_review if body is not None and isinstance(body.final_review, dict) else {}
+    review_items = {key: bool(raw_review.get(key, False)) for key, _ in FINAL_REVIEW_ITEMS}
+    adoption_review = {
+        "recorded_at": datetime.now().isoformat(timespec="seconds"),
+        "human_ok": human_ok,
+        "items": review_items,
+        "provided": [key for key, _ in FINAL_REVIEW_ITEMS if key in raw_review],
+        "checked_count": sum(1 for v in review_items.values() if v),
+        "all_checked": all(review_items.values()),
+    }
+    data["adoption_review"] = adoption_review
+    meta_text = json.dumps(data, ensure_ascii=False, indent=2)
+    dpath.write_text(meta_text, encoding="utf-8", newline="\n")
+    try:
+        back = json.loads(dpath.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:  # T3 读回校验
+        raise HTTPException(status_code=500, detail=f"终审记录读回失败：{e}") from e
+    if back.get("adoption_review") != adoption_review:
+        raise HTTPException(status_code=500, detail="终审记录写入后读回不一致")
+
     ch = (
         await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
     ).scalar_one_or_none()
@@ -428,6 +462,7 @@ async def adopt_draft(
 
     return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number,
             "check_pass": check_pass, "status": ch.status,
+            "adoption_review": adoption_review,
             "archive": archive, "assets_sync": assets_sync,
             "ledger_sync": ledger_sync, "foreshadow_sync": foreshadow_sync,
             "character_memory": memory,
@@ -1064,6 +1099,37 @@ async def read_draft(
     except json.JSONDecodeError as e:
         raise HTTPException(status_code=400, detail=f"草稿格式错误：{e}") from e
     return {"ok": True, "draft": data}
+
+
+@router.get("/{book_id}/drafts/{name}/annotations")
+async def draft_annotations(
+    book_id: str,
+    name: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """草稿的 P2 旁注（阶段AU · C3）：采纳前在终审对话框里看自动标出的定位提示。
+
+    只读：不写盘、不改草稿、不阻断采纳。
+    """
+    book = await _own_book(book_id, user, session)
+    clean = Path(name).name
+    if not clean.endswith(".json"):
+        raise HTTPException(status_code=400, detail="草稿名不合法")
+    p = safe_join(Path(book.content_root), f"drafts/{clean}")
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="草稿不存在")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=400, detail=f"草稿格式错误：{e}") from e
+    text = str(data.get("text") or "")
+    number = int(data.get("chapter") or 1)
+    from server.services.manuscript_annotations import run_annotations
+
+    out = run_annotations(text, chapter_number=number)
+    out.update({"draft": clean, "chapter": number, "chars": len(text)})
+    return out
 
 
 class ContinueIn(BaseModel):

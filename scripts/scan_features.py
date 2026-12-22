@@ -479,6 +479,26 @@ add("历史权谋换题验证（阶段AT：全新主角/新官职/新案子两�
                           and has("temp/20261220_全盘升级/阶段AT_盲评材料.md", "【稿二】")) else "待确认"),
    note="阶段AT(实现agent)2026-12-22：换题验证D——两篇全新历史权谋题（淮浦驿驿卒陆迟军粮亏空案；阳羡县田曹书吏贺文昭白鹤陂田籍案），不碰沈砚/顾翊/徐昭/甲字第三帙/建康；默认onebrain+prompt v2+温度0.8硬校验；各1次调用成功、verified=true、P2分别2/4、AK全0、老题复用0；盲评匿名两稿映射不上传；分数由Gemini评，不宣称达标(T2)")
 
+# ===== 正式 C3 产品定位 + P2 旁注高亮 + 责编终审 4 条勾选（阶段AU） =====
+add("正式 C3 人机协同 + P2 旁注高亮 + 责编终审 4 条留痕（阶段AU：README 正式定位 C3、D 降级题材加成；build_annotations 定位 pos→quote→para→located=false 兜底；AK六类+AO账本合并 annotations 端点；正文旁注开关默认开+克制高亮+右侧小标点击跳捉虫详情；采纳前 4 条人眼勾选不阻断、写入草稿 adoption_review 读回，复用 human_ok 闸口）", {
+    "service": "backend/server/services/manuscript_annotations.py：build_annotations（显式 pos 按句主区间 + quotes 去尾部省略号兜底 + para 兜底 + 找不到 located=False 占位；每 issue 重叠去重、最多80条/120字区间）、run_annotations（合并 AK manuscript_debug_service 六类 + AO cross_scene_ledger，全部 P2 不阻断）；cross_scene_ledger._issue 增 pos/para（光照/时间跳/天气/暂押落空/位置瞬移/身份硬贴/招牌动作/结尾套话带位置；规则无代价留文字提示）；POST chapters/{n}/manuscript-annotations（可带编辑区 text 只读不写盘；读章纲卡供规则代价 P2）；GET drafts/{name}/annotations（草稿只读旁注）；原 manuscript-debug 端点原样保持兼容。production.py：AdoptIn 增 final_review: dict[str,bool]；adopt_draft 在 human_ok 闸口通过后写草稿 JSON adoption_review（items/provided/checked_count/all_checked/human_ok/recorded_at）并读回校验（T3），响应回传；不强制全勾、human_ok 仍唯一放行条件",
+    "frontend": "frontend/src/api/types.ts + client.ts：ManuscriptAnnotation/ManuscriptAnnotationsResult/FinalReviewChecks/AdoptionReviewRecord；manuscriptAnnotations/draftAnnotations；adoptDraft(bookId,name,{human_ok,final_review}) 带 body。AnnotationHighlightLayer.tsx（复制 textarea computed style 同步 scrollTop；淡底+虚线不遮字 pointer-events-none）；WorkspacePage.tsx 章头「捉虫旁注」开关默认开、700ms 防抖拉旁注、右侧小标点击 setStyleOpen('debug') + focusIssueIdx；StyleCheckPanel.tsx 改调合并接口、补 AK 六类+AO 五类计数、问题项 id 定位滚动/高亮；AdoptReviewDialog.tsx 分「自动旁注(P2)」区与「终审必查」4 条（人物生死/状态、关键因果翻转、物理常识、反派退场），历史草稿与生成结果两处采纳入口都先弹终审框，不阻断、勾选随采纳留痕",
+    "docs": "README.md 正式改 C3 人机协同定位（AI 出带 P2 提示底稿；草稿默认不自动进正文 human_ok/check.pass 闸口；D 降级为题材加成不承诺无人值守；换题 6.8/4.2；一致性捉虫是定位器非自动修复）；12/31 开源前再复核",
+    "test": "backend/tests/test_au_annotations.py（12 例：pos/para 定位；quotes 去省略号兜底；找不到 located=false；para 兜底；空文本；AO location_teleport 带位置；chapter 端点 editor/file 只读；draft 端点只读；终审 4 项写入草稿 meta 读回；全不勾不阻断；final_review 不绕过 human_ok 409；过审全勾 sealed 留痕）；全量 pytest 789 passed, 1 skipped（AT 基线 777 + 12）；frontend tsc --noEmit 通过；不真跑出稿",
+    "verify": "temp/20261220_全盘升级/阶段AU_回执.md；阶段AU_pytest_full.log（789 passed, 1 skipped）；阶段AU_tsc.log；阶段AU_scan_features.log；不改 git、不动生成链路/温度、不重建采纳闸口、不宣称读感达标(T2)",
+}, status=("已实现" if (has("backend/server/services/manuscript_annotations.py", "def build_annotations")
+                         and has("backend/server/services/manuscript_annotations.py", "def run_annotations")
+                         and has("backend/server/services/cross_scene_ledger.py", "阶段AU：带上正文位置")
+                         and has("backend/server/routers/chapters.py", "/manuscript-annotations")
+                         and has("backend/server/routers/production.py", "adoption_review")
+                         and has("frontend/src/features/workspace/AnnotationHighlightLayer.tsx", "AnnotationHighlightLayer")
+                         and has("frontend/src/features/workspace/AdoptReviewDialog.tsx", "终审必查")
+                         and has("frontend/src/features/workspace/WorkspacePage.tsx", "捉虫旁注")
+                         and has("frontend/src/features/workspace/StyleCheckPanel.tsx", "manuscriptAnnotations")
+                         and has("README.md", "正式 C3 人机协同")
+                         and has("backend/tests/test_au_annotations.py", "def test_adopt_persists_final_review_to_draft_meta")) else "待确认"),
+   note="阶段AU(实现agent)2026-12-22：用户拍板正式转 C3（B+C3），D 降级题材加成；P2 提示归宿从无人值守零价值改为人类精修定位器；build_annotations 将 AK六类+AO账本 issue 定位到正文字符区间（pos 优先/quotes 兜底/para 兜底/找不到 marked located=false），AO issue 补 pos/para；前端正文旁注开关默认开+右侧小标点击跳捉虫面板；采纳前责编终审 4 条固定勾选（人物生死/状态、关键因果翻转、物理常识、反派退场）不阻断、写入草稿 adoption_review 读回留痕，复用 human_ok 闸口；README 改正式 C3；未真跑出稿、未改 git/生成链路/温度、未重建闸口")
+
 # ===== A'' 默认单脑直出 + prompt v2 规则代价 + 温度硬校验 + P2 提示（阶段AS） =====
 add("默认单脑直出模式（阶段AS A''：structure=onebrain 为默认，prompt v2 精简总纲+1件事+规则代价必填+5拍物理状态/算盘/规则露出；一次调用成稿；温度0.8实际请求体硬校验拦截静默回落；AK六类+AO账本只记P2提示不返工不阻断；3篇不同题材方差验证）", {
     "service": "backend/server/services/structure_mode.py：DEFAULT_STRUCTURE=STRUCTURE_ONEBRAIN，STRUCTURE_MODES=(onebrain,production,full,minimal,am,an)，is_onebrain；旧 production/full/minimal/am/an 全保留可选实验。routers/books.py OneClickIn.structure 默认 onebrain、允许 onebrain/production/full/minimal（am/an 400）；routers/production.py GenerateIn.structure 默认 onebrain、_structure_for_payload 返回 {\"structure\":s}；book_bootstrap_service.py 续跑一律透传 structure；production_generation_core._async_generate 新增 is_onebrain 分支：从装配上下文调 onebrain_service.run_onebrain_from_context，一次成稿后跳过旧 scene_sim/统稿/精修/扩写，草稿/结果写 onebrain 信息与 debug_hints，resume 读 dpayload.onebrain。onebrain_service.py：ONEBRAIN_PROMPT_VERSION=\"2\"、ONEBRAIN_TEMPERATURE=0.8、resolve_onebrain_model、inputs_from_context（总纲+世界观规则与代价≤400字、章纲卡1件事/章末钩子/口气、7键）、run_onebrain_chapter（_ob_chat 传 temperature=0.8 并 verify_temperature_result 实际请求体判定，未证实 ok=False/final_text=\"\"/blocked=True/error 温度硬校验失败；单次调用无返工；终稿跑 AK 六类+AO 跨场账本只写 p2_hints 不注入返工不阻断）、run_onebrain_from_context。prompt chapter_onebrain.md v2：新增【规则代价（硬要求）】+5拍保留物理状态/算盘/规则露出与代价槽位（与 chapter_beats_out 第3条口径一致）。",

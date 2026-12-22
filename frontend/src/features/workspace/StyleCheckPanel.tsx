@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type {
   DeaiReport,
   DeaiRewriteResult,
-  ManuscriptDebugResult,
+  ManuscriptAnnotationsResult,
   StyleCheckFingerprint,
   StyleCheckResult,
 } from "@/api/types";
@@ -33,6 +33,16 @@ const DEBUG_KIND_LABELS: { key: string; label: string }[] = [
   { key: "transaction_roles", label: "钱流/权责对齐" },
   { key: "proper_noun_ownership", label: "专名归属" },
   { key: "duplicate_sentences", label: "整句重复" },
+  { key: "mental_template_repeat", label: "心理模板复读" },
+  { key: "amount_motif_repeat", label: "账目复读" },
+];
+
+const DEBUG_AO_LABELS: { key: string; label: string }[] = [
+  { key: "time_environment", label: "时间/环境" },
+  { key: "character_state", label: "角色状态" },
+  { key: "identity_tags", label: "身份标签" },
+  { key: "signature_actions", label: "招牌动作" },
+  { key: "ending_cliche", label: "结尾套话" },
 ];
 
 const LABELS: { key: keyof StyleCheckFingerprint; name: string; unit?: string; digits: number }[] = [
@@ -62,6 +72,7 @@ export function StyleCheckPanel({
   chapter,
   liveText,
   initialTab = "style",
+  focusIssueIdx = null,
   onClose,
   onApplyText,
 }: {
@@ -71,6 +82,8 @@ export function StyleCheckPanel({
   liveText?: string;
   /** 从「文风检查」或「AI检测」入口打开时落在哪个页签 */
   initialTab?: StylePanelTab;
+  /** 阶段AU：点正文旁注小标时，要定位到的 issue 序号（自动切到捉虫页签并重跑） */
+  focusIssueIdx?: number | null;
   onClose: () => void;
   /** 采用 AI 检测里的改写候选 → 写进编辑区（不写盘，仍需人保存） */
   onApplyText?: (next: string) => void;
@@ -91,8 +104,8 @@ export function StyleCheckPanel({
   const [rwBusy, setRwBusy] = useState(false);
   const [applied, setApplied] = useState(false);
 
-  // ---- 一致性捉虫（阶段AK · C3）：只用 P2 提示，不阻断 ----
-  const [dbg, setDbg] = useState<ManuscriptDebugResult | null>(null);
+  // ---- 一致性捉虫（阶段AK/AU · C3）：AK六类 + AO跨场账本，只用 P2 提示，不阻断 ----
+  const [dbg, setDbg] = useState<ManuscriptAnnotationsResult | null>(null);
   const [dbgBusy, setDbgBusy] = useState(false);
   const [dbgErr, setDbgErr] = useState("");
 
@@ -162,7 +175,7 @@ export function StyleCheckPanel({
     setDbgBusy(true);
     setDbgErr("");
     try {
-      const res = await api.manuscriptDebug(bookId, chapter, liveText?.trim() ? liveText : undefined);
+      const res = await api.manuscriptAnnotations(bookId, chapter, liveText?.trim() ? liveText : undefined);
       setDbg(res);
     } catch (e) {
       setDbgErr(e instanceof Error ? e.message : "一致性捉虫失败");
@@ -170,6 +183,21 @@ export function StyleCheckPanel({
       setDbgBusy(false);
     }
   }
+
+  // 点正文旁注小标：切到捉虫页签并重跑一次（issue 序号以最新结果为准）
+  useEffect(() => {
+    if (focusIssueIdx == null) return;
+    setTab("debug");
+    void runDebug();
+    // 只在定位目标变化或章节变化时触发；liveText 变动不重跑，避免打字时反复扫描
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusIssueIdx, chapter]);
+
+  useEffect(() => {
+    if (focusIssueIdx == null || tab !== "debug" || !dbg) return;
+    const el = document.getElementById(`debug-issue-${focusIssueIdx}`);
+    if (el) el.scrollIntoView({ block: "center" });
+  }, [focusIssueIdx, dbg, tab]);
 
   function applyCandidate() {
     const next = rw?.candidate;
@@ -533,7 +561,7 @@ export function StyleCheckPanel({
           <>
             {!dbg && (
               <p className="pb-2 text-xs text-ink-2">
-                本地确定性捉虫（零 token）：数字自洽 / 钱流权责对齐 / 专名归属 / 整句重复。
+                本地确定性捉虫（零 token）：数字自洽 / 钱流权责 / 专名归属 / 复读句 + 跨场账本（时间光照 / 角色状态 / 身份标签 / 招牌动作 / 结尾套话）。
                 全是 P2 提示——只标出来给人改，不阻断采纳、不写正文。
               </p>
             )}
@@ -551,7 +579,7 @@ export function StyleCheckPanel({
                   {dbgIssues.length > 0 ? (
                     <span className="font-medium text-ink">发现 {dbgIssues.length} 条提示（P2 · 不阻断）</span>
                   ) : (
-                    <span className="text-accent">四类捉虫都没抓到问题</span>
+                    <span className="text-accent">自动旁注没抓到明显问题（仍需人眼终审）</span>
                   )}
                   <span className="pl-1 text-2xs text-ink-3">
                     （{dbg.chars ?? 0} 字 · 来源 {dbg.source === "editor" ? "编辑区" : "磁盘"}）
@@ -559,25 +587,46 @@ export function StyleCheckPanel({
                 </p>
 
                 {dbg.counts && (
-                  <p className="pb-1.5 text-2xs text-ink-2">
-                    {DEBUG_KIND_LABELS.map((k) => (
-                      <span key={k.key}>
-                        <span className="text-ink-3">{k.label} </span>
-                        <span className={dbg.counts?.[k.key] ? "text-danger" : "text-ink"}>
-                          {dbg.counts?.[k.key] ?? 0}
+                  <div className="pb-1.5 text-2xs text-ink-2">
+                    <p>
+                      {DEBUG_KIND_LABELS.map((k) => (
+                        <span key={k.key}>
+                          <span className="text-ink-3">{k.label} </span>
+                          <span className={dbg.counts?.[k.key] ? "text-danger" : "text-ink"}>
+                            {dbg.counts?.[k.key] ?? 0}
+                          </span>
+                          <span className="text-ink-3">　</span>
                         </span>
-                        <span className="text-ink-3">　</span>
-                      </span>
-                    ))}
-                  </p>
+                      ))}
+                    </p>
+                    <p>
+                      <span className="text-ink-3">账本 </span>
+                      {DEBUG_AO_LABELS.map((k) => (
+                        <span key={k.key}>
+                          <span className="text-ink-3">{k.label} </span>
+                          <span className={dbg.counts?.[k.key] ? "text-danger" : "text-ink"}>
+                            {dbg.counts?.[k.key] ?? 0}
+                          </span>
+                          <span className="text-ink-3">　</span>
+                        </span>
+                      ))}
+                    </p>
+                  </div>
                 )}
 
                 {dbgIssues.length > 0 ? (
                   <ul className="mb-1.5 max-h-[260px] space-y-1 overflow-y-auto">
                     {dbgIssues.map((i, idx) => (
-                      <li key={idx} className="rounded border border-line px-2 py-1">
+                      <li
+                        key={idx}
+                        id={`debug-issue-${idx}`}
+                        className="rounded border border-line px-2 py-1"
+                        style={focusIssueIdx === idx
+                          ? { borderColor: "rgb(164 67 80 / 0.65)", background: "rgb(246 232 233 / 0.55)" }
+                          : undefined}
+                      >
                         <p className="text-2xs font-medium text-ink">
-                          <span className="text-ink-3">P2 · </span>
+                          <span className="text-ink-3">P2 · {i.source === "cross_scene_ledger" ? "AO 账本" : "AK 捉虫"} · </span>
                           {i.kind}
                         </p>
                         <p className="text-2xs text-ink-2">{i.detail}</p>
@@ -595,7 +644,7 @@ export function StyleCheckPanel({
                     ))}
                   </ul>
                 ) : (
-                  <p className="mb-1.5 text-2xs text-accent">没有数字打架、收付倒挂、专名串台或整句重复</p>
+                  <p className="mb-1.5 text-2xs text-accent">没有数字打架、钱流倒挂、专名串台、整句复读或跨场账本冲突</p>
                 )}
 
                 {dbg.note && <p className="pb-1 text-2xs text-ink-3">{dbg.note}</p>}

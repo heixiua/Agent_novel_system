@@ -1039,6 +1039,47 @@ async def chapter_manuscript_debug(
     return out
 
 
+@router.post("/{book_id}/chapters/{number}/manuscript-annotations")
+async def chapter_manuscript_annotations(
+    book_id: str,
+    number: int,
+    body: StyleCheckIn | None = None,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """P2 旁注定位（阶段AU · C3）：AK 六类 + AO 跨场账本 → 正文区间旁注。
+
+    只读纯函数：不写盘、不改正文、不阻断采纳。可带编辑区未保存正文（body.text）。
+    """
+    book = await _own_book(book_id, user, session)
+    ch = (
+        await session.execute(select(Chapter).where(Chapter.book_id == book_id, Chapter.number == number))
+    ).scalar_one_or_none()
+    if ch is None:
+        raise HTTPException(status_code=404, detail="章节不存在")
+
+    root = Path(book.content_root)
+    if body is not None and body.text is not None and body.text.strip():
+        text, source = body.text, "editor"
+    else:
+        path = safe_join(root, ch.rel_path)
+        if not path.is_file():
+            raise HTTPException(409, f"第 {number} 章正文文件缺失（{ch.rel_path}）")
+        text, source = path.read_text(encoding="utf-8", errors="replace"), "file"
+
+    from server.services.manuscript_annotations import run_annotations
+
+    card_text = ""
+    try:
+        card_text = _find_task_card(root, number)[0] or ""
+    except Exception:  # noqa: BLE001 — 没有章纲卡不影响旁注
+        card_text = ""
+
+    out = run_annotations(text, card_text=card_text, chapter_number=number)
+    out.update({"chapter": number, "source": source, "chars": len(text)})
+    return out
+
+
 @router.post("/{book_id}/chapters/{number}/style-baseline")
 async def create_style_baseline(
     book_id: str,

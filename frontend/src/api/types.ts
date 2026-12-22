@@ -291,10 +291,52 @@ export type StyleCheckResult = {
 export type ManuscriptDebugIssue = {
   level: "P2" | string;
   kind: string;
+  code?: string;
   detail: string;
   quotes: string[];
   hint?: string;
   source?: string;
+  /** 阶段AU：正文位置（有则旁注直接定位） */
+  pos?: number;
+  para?: number;
+};
+
+/** 阶段AU · P2 旁注区间：给人用的定位器，不自动改文 */
+export type ManuscriptAnnotation = {
+  issue_index: number;
+  para: number;
+  pos_start: number;
+  pos_end: number;
+  quote: string;
+  kind: string;
+  code?: string;
+  detail?: string;
+  hint: string;
+  source?: string;
+  located?: boolean;
+};
+
+export type ManuscriptAnnotationsResult = ManuscriptDebugResult & {
+  annotations?: ManuscriptAnnotation[];
+  ak_counts?: Record<string, number>;
+  ao_counts?: Record<string, number>;
+};
+
+/** 阶段AU · 责编终审 4 条固定勾选（不阻断采纳，只留痕） */
+export type FinalReviewChecks = {
+  character_state: boolean;
+  causal_logic: boolean;
+  physical_common_sense: boolean;
+  villain_exit: boolean;
+};
+
+export type AdoptionReviewRecord = {
+  recorded_at?: string;
+  human_ok?: boolean;
+  items: Partial<FinalReviewChecks>;
+  provided?: string[];
+  checked_count?: number;
+  all_checked?: boolean;
 };
 
 export type ManuscriptDebugResult = {

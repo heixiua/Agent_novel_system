@@ -43,8 +43,11 @@ def _han(text: str) -> int:
     return len(re.findall(r"[\u4e00-\u9fff]", text or ""))
 
 
-def _issue(kind: str, detail: str, quotes: list[str], hint: str, code: str) -> dict[str, Any]:
-    return {
+def _issue(
+    kind: str, detail: str, quotes: list[str], hint: str, code: str,
+    *, pos: int | None = None, para: int | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
         "level": "P2",
         "kind": kind,
         "code": code,
@@ -53,6 +56,12 @@ def _issue(kind: str, detail: str, quotes: list[str], hint: str, code: str) -> d
         "hint": hint,
         "source": SOURCE,
     }
+    # 阶段AU：带上正文位置，供 P2 旁注直接高亮（不给时由 quotes 兜底定位）
+    if isinstance(pos, int) and not isinstance(pos, bool):
+        out["pos"] = pos
+        if isinstance(para, int) and not isinstance(para, bool):
+            out["para"] = para
+    return out
 
 
 def _para_spans(text: str) -> list[tuple[int, int, int, str]]:
@@ -236,6 +245,8 @@ def _check_time_env(text: str, ledger: dict[str, Any]) -> list[dict[str, Any]]:
             [anchor["sentence"] if anchor else "", lh["sentence"]],
             "按当时时辰重写光源方向：上午写东窗/东南天光，下午再写西窗；别让太阳逆着时辰走。",
             "time_light_conflict",
+            pos=int(lh.get("pos", 0)),
+            para=lh.get("para"),
         ))
 
     # 2) 相邻时辰跳跃无过渡（小半个时辰却跨两时辰）
@@ -276,6 +287,8 @@ def _check_time_env(text: str, ledger: dict[str, Any]) -> list[dict[str, Any]]:
             [a["sentence"], dur_quote, b["sentence"]],
             "要么把过渡写足（候了一两个时辰/过了午时/未时才放签），要么把时辰锚改到对得上。",
             "time_jump",
+            pos=int(b.get("pos", 0)),
+            para=b.get("para"),
         ))
 
     # 3) 天气自相矛盾
@@ -299,6 +312,8 @@ def _check_time_env(text: str, ledger: dict[str, Any]) -> list[dict[str, Any]]:
             [a["sentence"], b["sentence"]],
             "同一章同一时段只留一种天气；要变天必须写出变的过程。",
             "weather_conflict",
+            pos=int(b.get("pos", 0)),
+            para=b.get("para"),
         ))
     return issues
 
@@ -386,6 +401,8 @@ def _check_character_state(ledger: dict[str, Any]) -> list[dict[str, Any]]:
             [cust["sentence"], ret["sentence"]],
             "二选一：补一句放人手续（候签=暂释/具保/改判），或把后场改成仍在押/押解途中。",
             "custody_missing_release",
+            pos=int(ret.get("pos", 0)),
+            para=ret.get("para"),
         ))
 
     locs = ledger["locations"]
@@ -404,6 +421,8 @@ def _check_character_state(ledger: dict[str, Any]) -> list[dict[str, Any]]:
             [a["sentence"], b["sentence"]],
             "补一句带人的动作（带到/押往/回到/走出）或时间地点转场；别让角色自己从 A 地跳到 B 地。",
             "location_teleport",
+            pos=int(b.get("pos", 0)),
+            para=b.get("para"),
         ))
     return issues
 
@@ -442,6 +461,8 @@ def _check_identity(text: str, ledger: dict[str, Any]) -> list[dict[str, Any]]:
         [first["sentence"]],
         "身份设定要么开篇就交代（穿来半年/脑子里多出一部书），要么先写足异样再点名；不要中后段补一句「原身」。",
         "identity_label_late",
+        pos=int(first.get("pos", 0)),
+        para=first.get("para"),
     )]
 
 
@@ -539,6 +560,8 @@ def _check_signature_actions(ledger: dict[str, Any], min_count: int = 3) -> list
             [_clip(x["sentence"], 60) for x in items[:3]],
             "留前两次最有用的，第 3 次换成别的动作或直接删；别让同一招牌动作用来凑动作描写。",
             "signature_action_repeat",
+            pos=items[0].get("pos"),
+            para=items[0].get("para"),
         ))
     return issues
 
@@ -735,6 +758,7 @@ def check_ending_cliche(text: str, window: int = _ENDING_WINDOW) -> list[dict[st
             [quote or ""],
             "收尾停在具体动作或具体物象上；删掉对空气念的金句、明棋暗棋/递刀类套话、名词清单式总结。",
             "ending_cliche",
+            pos=len(text.rstrip()) - 1,
         ))
     return issues
 
