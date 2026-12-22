@@ -19,7 +19,7 @@ def test_onebrain_prompt_registered_and_selfplan_structure():
 
     reload_prompts()
     p = get_prompt("chapter_onebrain")
-    assert p.version == "3"
+    assert p.version == "4"
     assert p.role == "writer"
     body = p.body
     for phrase in (
@@ -48,9 +48,9 @@ def test_prepare_onebrain_inputs_outline_cap_and_keys():
     )
     assert list(inputs.keys()) == [
         "title", "chapter", "outline", "chapter_event", "ending_stop", "tone", "target_words",
-        "prev_state", "prev_tail", "prev_block", "rule_cost_note",
+        "prev_state", "prev_tail", "prev_facts", "prev_block", "rule_cost_note",
     ]
-    assert inputs["prev_state"] == "" and inputs["prev_tail"] == "" and inputs["prev_block"] == ""
+    assert inputs["prev_state"] == "" and inputs["prev_tail"] == "" and inputs["prev_facts"] == "" and inputs["prev_block"] == ""
     assert inputs["rule_cost_note"].startswith("硬要求")
     assert len(inputs["outline"]) <= ONEBRAIN_MAX_OUTLINE_CHARS
     assert inputs["outline"].endswith("…")

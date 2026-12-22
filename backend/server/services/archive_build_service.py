@@ -142,6 +142,40 @@ def _chapter_summary(text: str, limit: int = 300) -> str:
     return out
 
 
+def _chapter_ending(text: str, limit: int = 300) -> str:
+    """章末原句（阶段AW）：从末尾往前收完整句，约 180–300 字，避免把开头摘录当“上一章状态”。
+
+    去标题行/章节号前缀；句子超长时按 limit 从尾部保留（优先保章末）。
+    """
+    lines: list[str] = []
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        s = re.sub(r"^第\s*[0-9一二三四五六七八九十百]+\s*章\s*[：:、.\s]+", "", s)
+        if s:
+            lines.append(s)
+    flat = " ".join(lines)
+    if not flat:
+        return ""
+    sents = [x.strip() for x in re.split(r"(?<=[。！？!?…])\s*", flat) if x.strip()]
+    picked: list[str] = []
+    total = 0
+    for sent in reversed(sents):
+        if picked and total + len(sent) > limit:
+            break
+        picked.insert(0, sent)
+        total += len(sent)
+        if total >= 180 and len(picked) >= 2:
+            break
+    if not picked:
+        return flat[-limit:].lstrip("，,。 ")
+    out = " ".join(picked).strip()
+    if len(out) > limit:
+        out = out[-limit:].lstrip("，,。 ")
+    return out
+
+
 def _clip_complete(s: str, limit: int) -> str:
     """按句/逗号边界截断，避免“性格：冷”“实习”这种半词尾巴（P2-4）。"""
     s = (s or "").strip()
@@ -342,6 +376,7 @@ def build_archive(root: Path) -> dict:
         digest = _sha(text)
         src = {"path": rel, "chapter": no, "sha256": digest, "generated_at": generated_at}
         summary = _chapter_summary(text)
+        ending = _chapter_ending(text)
         memory_items.append({
             "chapter": no,
             "title": f"第{no}章",
@@ -363,6 +398,7 @@ def build_archive(root: Path) -> dict:
             "places": hit_places,
             "cast": present,
             "summary": summary,
+            "ending": ending,
             "source": src,
         }
 

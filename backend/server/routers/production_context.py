@@ -229,23 +229,29 @@ async def assemble_context_impl(
                         bits.append("涉及地点：" + "、".join(map(str, ch["places"])))
                     if ch.get("cast"):
                         bits.append("出场：" + "、".join(map(str, ch["cast"])))
-                    if ch.get("summary"):
-                        bits.append("摘要：" + str(ch["summary"]))
+                    # 阶段AW：上一章状态改吃章末 ending（不再喂开头摘录）；旧档案缺 ending 时现算
+                    ending = str(ch.get("ending") or "").strip()
+                    if not ending:
+                        from server.services.archive_build_service import _chapter_ending
+                        ending = _chapter_ending(_read(root / "chapters" / f"第{number - 1:02d}章.md"))
+                    if ending:
+                        bits.append("章末：" + ending)
                     prev = "\n".join(bits)
             except json.JSONDecodeError:
                 prev = ""
         # 0→1 生成早期档案还没整理时，continuity 可能不存在；
-        # 退到上一章正文开头（真文本，不编摘要），保证“衔接”不是空的。
+        # 退到上一章正文结尾（真文本，不编摘要），保证“衔接”不是开头摘录。
         if not prev:
             prev_md = _read(root / "chapters" / f"第{number - 1:02d}章.md")
             if prev_md.strip():
-                head = re.sub(r"\s+", " ", prev_md).strip()[:600]
-                bits = [f"正文开头：{head}"]
+                from server.services.archive_build_service import _chapter_ending
+                tail = _chapter_ending(prev_md, limit=600) or re.sub(r"\s+", " ", prev_md).strip()[-600:]
+                bits = [f"正文结尾：{tail}"]
                 pcast = _cast_descriptions(_read(root / "canon" / f"chapter_cast_第{number - 1:02d}章.md"))
                 if pcast:
                     bits.append("出场：" + "、".join(pcast.keys()))
                 prev = "\n".join(bits)
-                prev_source = f"chapters/第{number - 1:02d}章.md（chapter_continuity.json 缺，正文兜底）"
+                prev_source = f"chapters/第{number - 1:02d}章.md（chapter_continuity.json 缺，正文结尾兜底）"
     parts.append(_part("上一章状态（衔接）", prev_source, prev, optional=(number == 1)))
 
     # ③ 出场人物声纹
@@ -726,21 +732,27 @@ def _lean_prev_state(root: Path, number: int) -> tuple[str, str]:
                     bits.append("涉及地点：" + "、".join(map(str, ch["places"])))
                 if ch.get("cast"):
                     bits.append("出场：" + "、".join(map(str, ch["cast"])))
-                if ch.get("summary"):
-                    bits.append("摘要：" + str(ch["summary"]))
+                # 阶段AW：同 assemble_context，改为章末 ending
+                ending = str(ch.get("ending") or "").strip()
+                if not ending:
+                    from server.services.archive_build_service import _chapter_ending
+                    ending = _chapter_ending(_read(root / "chapters" / f"第{number - 1:02d}章.md"))
+                if ending:
+                    bits.append("章末：" + ending)
                 prev = "\n".join(bits)
         except json.JSONDecodeError:
             prev = ""
     if not prev:
         prev_md = _read(root / "chapters" / f"第{number - 1:02d}章.md")
         if prev_md.strip():
-            head = re.sub(r"\s+", " ", prev_md).strip()[:600]
-            bits = [f"正文开头：{head}"]
+            from server.services.archive_build_service import _chapter_ending
+            tail = _chapter_ending(prev_md, limit=600) or re.sub(r"\s+", " ", prev_md).strip()[-600:]
+            bits = [f"正文结尾：{tail}"]
             pcast = _cast_descriptions(_read(root / "canon" / f"chapter_cast_第{number - 1:02d}章.md"))
             if pcast:
                 bits.append("出场：" + "、".join(pcast.keys()))
             prev = "\n".join(bits)
-            prev_source = f"chapters/第{number - 1:02d}章.md（chapter_continuity.json 缺，正文兜底）"
+            prev_source = f"chapters/第{number - 1:02d}章.md（chapter_continuity.json 缺，正文结尾兜底）"
     return prev_source, prev
 
 

@@ -491,6 +491,7 @@ def _previous_state(root: Path, chapter: int) -> str:
     if isinstance(data, dict):
         ch = (data.get("chapters") or {}).get(str(prev)) or {}
     bits: list[str] = []
+    ending = ""
     if isinstance(ch, dict):
         if ch.get("start") or ch.get("end"):
             bits.append(f"时间：{ch.get('start', '?')} → {ch.get('end', '?')}")
@@ -500,8 +501,25 @@ def _previous_state(root: Path, chapter: int) -> str:
             bits.append("涉及地点：" + "、".join(map(str, ch["places"])))
         if ch.get("cast"):
             bits.append("出场：" + "、".join(map(str, ch["cast"])))
-        if ch.get("summary"):
-            bits.append("摘要：" + str(ch["summary"]))
+        # 阶段AW：上一章状态必须吃章末，不再喂开头摘录（旧档案缺 ending 时现算）
+        ending = str(ch.get("ending") or "").strip()
+        if not ending:
+            body = _read(root / "chapters" / f"第{prev:02d}章.md")
+            if body.strip():
+                from server.services.archive_build_service import _chapter_ending
+                ending = _chapter_ending(body)
+        if ending:
+            bits.append("章末：" + ending)
+    if not ending:
+        body = _read(root / "chapters" / f"第{prev:02d}章.md")
+        if body.strip():
+            from server.services.archive_build_service import _chapter_ending
+            ending = _chapter_ending(body)
+            if ending:
+                bits.append("章末：" + ending)
+    # 仅旧档案兜底：既无 ending 又无正文可现算时，才退回旧 summary（不再作为默认状态）
+    if not ending and isinstance(ch, dict) and ch.get("summary"):
+        bits.append("摘要：" + str(ch["summary"]))
     if not bits:
         body = _read(root / "chapters" / f"第{prev:02d}章.md")
         if body.strip():
@@ -544,9 +562,9 @@ def _previous_summaries(root: Path, chapter: int, limit: int = 3) -> str:
     rows.sort(key=lambda x: x[0])
     lines: list[str] = []
     for n, v in rows[-limit:]:
-        summary = str(v.get("summary") or "").strip()
-        if summary:
-            lines.append(f"第{n}章：{_one_line(summary, 260)}")
+        txt = str(v.get("ending") or v.get("summary") or "").strip()
+        if txt:
+            lines.append(f"第{n}章：{_one_line(txt, 260)}")
     return "\n".join(lines) or "（无）"
 
 

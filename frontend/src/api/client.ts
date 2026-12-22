@@ -344,6 +344,13 @@ export const api = {
       `/books/${bookId}/drafts/${encodeURIComponent(base)}/annotations`,
     );
   },
+  /** 硬事实卡候选（阶段AW · C3）：采纳前终审对话框用，只读 */
+  draftConfirmedFactsProposal: (bookId: string, chapter: number, name: string) => {
+    const base = name.replace(/^.*[\\/]/, "");
+    return request<import("./types").ConfirmedFactsProposal>(
+      `/books/${bookId}/chapters/${chapter}/confirmed-facts/proposal?name=${encodeURIComponent(base)}`,
+    );
+  },
   /** AI 检测历史：evidence/*第NN章*.json 全量（不是只取最新） */
   gateHistory: (bookId: string, n: number) =>
     request<import("./types").GateHistory>(`/books/${bookId}/chapters/${n}/gate-history`),
@@ -900,11 +907,20 @@ export const api = {
   adoptDraft: (
     bookId: string,
     name: string,
-    opts?: { human_ok?: boolean; final_review?: Partial<import("./types").FinalReviewChecks> },
+    opts?: {
+      human_ok?: boolean;
+      final_review?: Partial<import("./types").FinalReviewChecks>;
+      confirmed_facts?: import("./types").ConfirmedFact[];
+    },
   ) => {
     // 审查 P1（#1）：调用方可能传 "drafts/ch01.json" 相对路径，
     // 直接 encode 后 %2F 让路由匹配不上 → 405。统一取 basename。
     const base = name.replace(/^.*[\\/]/, "");
+    const body: Record<string, unknown> = {
+      human_ok: !!opts?.human_ok,
+      final_review: opts?.final_review ?? {},
+    };
+    if (opts?.confirmed_facts !== undefined) body.confirmed_facts = opts.confirmed_facts;
     return request<{
       ok: boolean;
       adopted_to: string;
@@ -913,11 +929,12 @@ export const api = {
       status?: string;
       check_pass?: boolean;
       adoption_review?: import("./types").AdoptionReviewRecord;
+      confirmed_facts?: { ok?: boolean; skipped?: boolean; count?: number; path?: string };
     }>(
       `/books/${bookId}/drafts/${encodeURIComponent(base)}/adopt`,
       {
         method: "POST",
-        body: { human_ok: !!opts?.human_ok, final_review: opts?.final_review ?? {} },
+        body,
       },
     );
   },

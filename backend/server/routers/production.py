@@ -90,14 +90,26 @@ FINAL_REVIEW_ITEMS: tuple[tuple[str, str], ...] = (
 )
 
 
+class ConfirmedFactIn(BaseModel):
+    """硬事实卡条目（阶段AW）：key/text/source 都由候选原样带回。"""
+    key: str = Field(default="event", max_length=20)
+    text: str = Field(default="", max_length=300)
+    source: str = Field(default="", max_length=200)
+
+
 class AdoptIn(BaseModel):
     """采纳请求体（可选）：human_ok=true 表示人工已看过未过审草稿，仍要采纳。
 
     final_review 是责编终审 4 条勾选（阶段AU · C3）：不强制阻断采纳，
     但会原样写入草稿 JSON 的 adoption_review 留痕，便于回溯人是否查过。
+    confirmed_facts 是硬事实卡勾选确认（阶段AW）：不传不写；传了（含空列表）
+    就按章写入 canon/confirmed_facts.json，供下一章 onebrain 强注入。
     """
     human_ok: bool = Field(default=False, description="人工确认已审阅未过审草稿，允许采纳并标 review")
     final_review: dict[str, bool] = Field(default_factory=dict, description="责编终审 4 条勾选（不阻断）")
+    confirmed_facts: list[ConfirmedFactIn] | None = Field(
+        default=None, description="人工勾选确认的硬事实卡条目；不传不写盘",
+    )
 
 
 class RevisionIn(BaseModel):
@@ -460,14 +472,47 @@ async def adopt_draft(
         if _over else ""
     )
 
+    # 阶段AW：硬事实卡人工确认落盘（不传不写；传了空列表也写空，留“查过但未选”痕）
+    confirmed_facts_result: dict = {"ok": True, "skipped": True}
+    if body is not None and body.confirmed_facts is not None:
+        from server.services.confirmed_facts_service import save_confirmed_facts
+
+        try:
+            confirmed_facts_result = save_confirmed_facts(
+                root, number, [it.model_dump() for it in body.confirmed_facts],
+            )
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(status_code=500, detail=f"硬事实卡写入失败：{str(e)[:200]}") from e
+
     return {"ok": True, "adopted_to": rel, "word_count": ch.word_count, "chapter": number,
             "check_pass": check_pass, "status": ch.status,
             "adoption_review": adoption_review,
+            "confirmed_facts": confirmed_facts_result,
             "archive": archive, "assets_sync": assets_sync,
             "ledger_sync": ledger_sync, "foreshadow_sync": foreshadow_sync,
             "character_memory": memory,
             "new_entities": new_entities,
             "words_over_limit": _over, "length_warning": length_warning}
+
+
+@router.get("/{book_id}/chapters/{number}/confirmed-facts/proposal")
+async def confirmed_facts_proposal(
+    book_id: str,
+    number: int,
+    name: str = "",
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """硬事实卡候选（阶段AW）：只读，不写盘、不调模型。
+
+    name 可传草稿文件名（如 ch02_xxx.json），采纳前按草稿正文抽取；
+    不传则优先读正式章，没有正式章再退回本章最新草稿。
+    """
+    book = await _own_book(book_id, user, session)
+    root = Path(book.content_root)
+    from server.services.confirmed_facts_service import proposal_for_root
+
+    return proposal_for_root(root, number, draft_name=name)
 
 
 @router.post("/{book_id}/chapters/{number}/reader-panel")

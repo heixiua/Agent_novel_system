@@ -8,6 +8,7 @@ import type {
   Chapter,
   ChapterGateStatus,
   FinalReviewChecks,
+  ConfirmedFact,
   ManuscriptAnnotation,
   OutlineItem,
   ReviewItem,
@@ -965,7 +966,11 @@ export function WorkspacePage({ user }: { user: User }) {
 
   async function adoptDraft(
     name: string,
-    opts?: { human_ok?: boolean; final_review?: FinalReviewChecks },
+    opts?: {
+      human_ok?: boolean;
+      final_review?: FinalReviewChecks;
+      confirmed_facts?: ConfirmedFact[];
+    },
   ): Promise<boolean> {
     try {
       const r = await api.adoptDraft(bookId, name, opts);
@@ -3533,8 +3538,12 @@ export function WorkspacePage({ user }: { user: User }) {
           name={adoptTarget.name}
           chapter={adoptTarget.chapter}
           onClose={() => setAdoptTarget(null)}
-          onConfirm={(checks) =>
-            adoptDraft(adoptTarget.name, { human_ok: true, final_review: checks })
+          onConfirm={(checks, confirmedFacts) =>
+            adoptDraft(adoptTarget.name, {
+              human_ok: true,
+              final_review: checks,
+              ...(confirmedFacts !== undefined ? { confirmed_facts: confirmedFacts } : {}),
+            })
           }
         />
       )}

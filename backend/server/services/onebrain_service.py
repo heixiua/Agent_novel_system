@@ -17,7 +17,7 @@ from server.prompting.registry import get_prompt
 from server.services import llm_service
 
 ONEBRAIN_PROMPT_ID = "chapter_onebrain"
-ONEBRAIN_PROMPT_VERSION = "3"
+ONEBRAIN_PROMPT_VERSION = "4"
 ONEBRAIN_MAX_OUTLINE_CHARS = 400
 ONEBRAIN_MAX_TOKENS = 8000
 ONEBRAIN_PREV_TAIL_CHARS = 300
@@ -30,7 +30,7 @@ EFFORT_NOTE = "workbuddy / OpenAI 兼容通道 body 未暴露 reasoning_effort�
 
 _INPUT_KEYS = (
     "title", "chapter", "outline", "chapter_event", "ending_stop", "tone", "target_words",
-    "prev_state", "prev_tail", "prev_block", "rule_cost_note",
+    "prev_state", "prev_tail", "prev_facts", "prev_block", "rule_cost_note",
 )
 
 
@@ -96,26 +96,55 @@ def build_rule_cost_note(chapter: Any) -> str:
     )
 
 
-def build_prev_block(*, chapter: Any, prev_state: Any = "", prev_tail: Any = "") -> str:
-    """第2+章跨章衔接块；第1章或既无状态又无末尾时返回空串（空安全，不渲染）。"""
+def build_prev_block(
+    *, chapter: Any, prev_state: Any = "", prev_tail: Any = "", prev_facts: Any = "",
+) -> str:
+    """第2+章跨章衔接块；第1章或状态/硬事实/末尾全空时返回空串（空安全，不渲染）。
+
+    prev_facts：上一章已人工确认的硬事实卡（confirm facts）编号列表；作为最高优先
+    衔接依据并入 prev_block。
+    """
     ch = _chapter_number(chapter)
     if ch < 2:
         return ""
     state = _clean(prev_state)
     tail = _tail_chars(prev_tail)
-    if not state and not tail:
+    facts = str(prev_facts or "").strip()
+    if not state and not tail and not facts:
         return ""
     bits: list[str] = []
     if state:
         bits.append("【上一章状态（衔接）】\n" + state)
+    if facts:
+        bits.append("【上一章已确认硬事实】\n" + facts)
     if tail:
         bits.append("【上一章末尾（原文）】\n" + tail)
     bits.append(
         "【承接要求】\n"
-        "接着上一章写：人物位置、道具在谁手里/什么状态、时间天色、称呼与身份要和上一章末尾一致；"
+        "接着上一章写：人物位置、道具在谁手里/什么状态、时间天色、称呼与身份要和上一章末尾一致，"
+        "并严格遵守【上一章已确认硬事实】（称呼、时间、身份、道具归属以硬事实为准，不得矛盾）；"
         "不要复述上一章已发生的内容，直接推进本章。"
     )
     return "\n\n".join(bits)
+
+
+def _read_prev_confirmed_facts(book_root: Any, chapter: int) -> str:
+    """读 canon/confirmed_facts.json 里上一章（chapter-1）的已确认条目 → 编号列表文本。
+
+    第 2+ 章才读；无书根/无文件/无条目返回空串（空安全，不报错）。
+    """
+    ch = _chapter_number(chapter)
+    if ch < 2 or not book_root:
+        return ""
+    try:
+        from server.services.confirmed_facts_service import (
+            format_confirmed_facts, load_confirmed_facts,
+        )
+
+        items = load_confirmed_facts(Path(str(book_root)), ch - 1)
+        return format_confirmed_facts(items)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _read_prev_chapter_tail(book_root: Any, chapter: int) -> str:
@@ -163,10 +192,14 @@ def _normalize_prepared_inputs(inputs: dict[str, Any]) -> dict[str, str]:
     if ch == 1:
         d["prev_state"] = ""
         d["prev_tail"] = ""
+        d["prev_facts"] = ""
     else:
         d["prev_state"] = _clean(d["prev_state"])
         d["prev_tail"] = _tail_chars(d["prev_tail"])
-    d["prev_block"] = build_prev_block(chapter=ch, prev_state=d["prev_state"], prev_tail=d["prev_tail"])
+        d["prev_facts"] = str(d["prev_facts"] or "").strip()
+    d["prev_block"] = build_prev_block(
+        chapter=ch, prev_state=d["prev_state"], prev_tail=d["prev_tail"], prev_facts=d["prev_facts"],
+    )
     d["rule_cost_note"] = build_rule_cost_note(ch)
     return d
 
@@ -185,6 +218,7 @@ def prepare_onebrain_inputs(
     target_words: int = DEFAULT_TARGET_WORDS,
     prev_state: Any = "",
     prev_tail: Any = "",
+    prev_facts: Any = "",
 ) -> dict[str, str]:
     """确定性组装 onebrain prompt 输入（不调模型、不读盘、不带任何 JSON 块）。"""
     event = _clean(chapter_event)
@@ -203,6 +237,7 @@ def prepare_onebrain_inputs(
         "target_words": target_words,
         "prev_state": prev_state,
         "prev_tail": prev_tail,
+        "prev_facts": prev_facts,
     })
 
 
@@ -237,7 +272,8 @@ def inputs_from_context(
     """把生成链装配好的上下文折成单脑直出的输入（确定性，不调模型）。
 
     chapter>=2 时从 ctx 的「上一章状态（衔接）」取 prev_state，从 book_root 的上一章正文取末尾
-    200–300 字作 prev_tail；第 1 章两者为空（空安全）。
+    200–300 字作 prev_tail，并从 canon/confirmed_facts.json 读上一章已确认硬事实作 prev_facts；
+    第 1 章三者均为空（空安全）。
     """
     parts = list((ctx or {}).get("parts") or [])
     ch = _chapter_number(chapter)
@@ -285,6 +321,7 @@ def inputs_from_context(
 
     prev_state = _part_text("上一章状态") if ch > 1 else ""
     prev_tail = _read_prev_chapter_tail(book_root, ch) if ch > 1 else ""
+    prev_facts = _read_prev_confirmed_facts(book_root, ch) if ch > 1 else ""
 
     return _normalize_prepared_inputs({
         "title": _clean(book_name) or "未命名",
@@ -296,6 +333,7 @@ def inputs_from_context(
         "target_words": target_words,
         "prev_state": prev_state,
         "prev_tail": prev_tail,
+        "prev_facts": prev_facts,
     })
 
 

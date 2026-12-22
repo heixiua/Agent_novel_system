@@ -89,12 +89,12 @@ def test_av_inputs_chapter2_prev_state_and_tail_render():
     assert "按需：" in prompt and "硬要求：" not in prompt
 
     # 白名单含新键，normalize 不丢
-    for k in ("prev_state", "prev_tail", "prev_block", "rule_cost_note"):
+    for k in ("prev_state", "prev_tail", "prev_facts", "prev_block", "rule_cost_note"):
         assert k in _INPUT_KEYS
     assert set(inp2.keys()) == set(_INPUT_KEYS)
     # 第 1 章即使被塞入上一章变量也被清空（空安全）
     cleared = _normalize_prepared_inputs({**inp2, "chapter": "1"})
-    assert cleared["prev_state"] == "" and cleared["prev_tail"] == "" and cleared["prev_block"] == ""
+    assert cleared["prev_state"] == "" and cleared["prev_tail"] == "" and cleared["prev_facts"] == "" and cleared["prev_block"] == ""
     assert cleared["rule_cost_note"].startswith("硬要求")
 
 
@@ -126,4 +126,4 @@ def test_av_inputs_prev_tail_fallback_and_prepare_compat():
         chapter_event="第一件事", ending_stop="停点", tone="冷", chapter=1,
         prev_state="不该出现", prev_tail="不该出现",
     )
-    assert first["prev_block"] == "" and first["prev_state"] == "" and first["prev_tail"] == ""
+    assert first["prev_block"] == "" and first["prev_state"] == "" and first["prev_tail"] == "" and first["prev_facts"] == ""

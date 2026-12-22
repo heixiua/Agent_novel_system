@@ -339,6 +339,25 @@ export type AdoptionReviewRecord = {
   all_checked?: boolean;
 };
 
+/** 阶段AW · 硬事实卡（人工勾选确认后落 canon/confirmed_facts.json） */
+export type ConfirmedFact = {
+  key: string;
+  text: string;
+  source: string;
+};
+
+export type ConfirmedFactsProposal = {
+  ok: boolean;
+  chapter: number;
+  available?: boolean;
+  items: ConfirmedFact[];
+  count: number;
+  reason?: string;
+  source?: string;
+  ending?: string;
+  note?: string;
+};
+
 export type ManuscriptDebugResult = {
   ok: boolean;
   available?: boolean;

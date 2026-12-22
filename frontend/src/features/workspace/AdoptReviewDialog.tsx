@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type {
+  ConfirmedFact,
   FinalReviewChecks,
   ManuscriptAnnotationsResult,
 } from "@/api/types";
@@ -59,7 +60,7 @@ export function AdoptReviewDialog({
   name: string;
   chapter?: number | null;
   onClose: () => void;
-  onConfirm: (checks: FinalReviewChecks) => Promise<boolean>;
+  onConfirm: (checks: FinalReviewChecks, confirmedFacts?: ConfirmedFact[]) => Promise<boolean>;
 }) {
   const [checks, setChecks] = useState<FinalReviewChecks>(EMPTY_CHECKS);
   const [busy, setBusy] = useState(false);
@@ -67,6 +68,12 @@ export function AdoptReviewDialog({
   const [auto, setAuto] = useState<ManuscriptAnnotationsResult | null>(null);
   const [autoLoading, setAutoLoading] = useState(true);
   const [autoErr, setAutoErr] = useState("");
+  const [facts, setFacts] = useState<ConfirmedFact[]>([]);
+  const [factsSelected, setFactsSelected] = useState<boolean[]>([]);
+  const [factsAvailable, setFactsAvailable] = useState(false);
+  const [factsLoading, setFactsLoading] = useState(true);
+  const [factsErr, setFactsErr] = useState("");
+  const [factsReason, setFactsReason] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -87,16 +94,56 @@ export function AdoptReviewDialog({
     };
   }, [bookId, name]);
 
+  useEffect(() => {
+    let alive = true;
+    setFactsLoading(true);
+    setFactsErr("");
+    setFactsReason("");
+    setFacts([]);
+    setFactsSelected([]);
+    setFactsAvailable(false);
+    if (chapter == null) {
+      setFactsLoading(false);
+      setFactsReason("缺少章号，跳过硬事实卡");
+      return () => {
+        alive = false;
+      };
+    }
+    api.draftConfirmedFactsProposal(bookId, chapter, name)
+      .then((res) => {
+        if (!alive) return;
+        const items = res.items ?? [];
+        if (res.available === false) {
+          setFactsReason(res.reason || "本章还没有正文，跳过硬事实卡");
+          return;
+        }
+        setFacts(items);
+        setFactsSelected(items.map(() => true));
+        setFactsAvailable(true);
+      })
+      .catch((e) => {
+        if (alive) setFactsErr(e instanceof Error ? e.message : "硬事实卡候选读取失败");
+      })
+      .finally(() => {
+        if (alive) setFactsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [bookId, chapter, name]);
+
   const checkedCount = FINAL_ITEMS.filter((it) => checks[it.key]).length;
   const autoIssues = auto?.issues ?? auto?.result ?? [];
   const locatedCount = (auto?.annotations ?? []).filter((a) => a.located !== false).length;
+  const factsChecked = factsSelected.filter(Boolean).length;
 
   async function confirm() {
     if (busy) return;
     setBusy(true);
     setErr("");
     try {
-      const ok = await onConfirm(checks);
+      const chosen = factsAvailable ? facts.filter((_, idx) => factsSelected[idx]) : undefined;
+      const ok = await onConfirm(checks, chosen);
       if (ok) onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "采纳失败");
@@ -154,6 +201,50 @@ export function AdoptReviewDialog({
               )}
               {autoIssues.length > 6 && (
                 <p className="pt-1 text-2xs text-ink-3">另有 {autoIssues.length - 6} 条，可在「一致性捉虫」面板看全量。</p>
+              )}
+            </>
+          )}
+        </section>
+
+        <section className="mt-3 border-t border-line pt-3" aria-label="硬事实卡（可勾选确认）">
+          <p className="text-xs font-medium text-ink">硬事实卡（可勾选确认）</p>
+          <p className="pt-0.5 text-2xs text-ink-3">
+            从本章正文/档案抽出的硬事实候选，默认全选；取消不实的项。确认后会写入 canon/confirmed_facts.json，
+            下一章 onebrain 会强注入这些已确认事实。不勾选/不确认的不会落盘。
+          </p>
+          {factsLoading && <p className="pt-1.5 text-2xs text-ink-3">正在抽取硬事实候选…</p>}
+          {factsErr && <p className="pt-1.5 text-2xs text-danger">{factsErr}</p>}
+          {!factsLoading && !factsErr && !factsAvailable && factsReason && (
+            <p className="pt-1.5 text-2xs text-ink-2">{factsReason}</p>
+          )}
+          {!factsLoading && !factsErr && factsAvailable && (
+            <>
+              <p className="pt-1.5 text-2xs text-ink-2">
+                共 {facts.length} 条候选，已选 <span className="font-medium text-ink">{factsChecked}</span> / {facts.length}
+              </p>
+              {facts.length > 0 ? (
+                <ul className="mt-1.5 max-h-[150px] space-y-1 overflow-y-auto border-l-2 border-line pl-2">
+                  {facts.map((it, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <input
+                        type="checkbox"
+                        checked={!!factsSelected[idx]}
+                        onChange={(e) =>
+                          setFactsSelected((prev) => prev.map((v, i) => (i === idx ? e.target.checked : v)))
+                        }
+                        disabled={busy}
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                      />
+                      <span className="min-w-0 text-2xs leading-relaxed text-ink-2">
+                        <span className="mr-1 text-ink-3">{it.key}</span>
+                        {it.text}
+                        {it.source && <span className="block text-ink-3">来源：{it.source}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="pt-1 text-2xs text-ink-3">本章没有抽到可追溯的硬事实候选（不写盘）。</p>
               )}
             </>
           )}

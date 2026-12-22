@@ -1,8 +1,8 @@
 ---
 id: chapter_onebrain
-version: 3
+version: 4
 role: writer
-vars: title, chapter, outline, chapter_event, ending_stop, tone, target_words, prev_state, prev_tail, prev_block, rule_cost_note
+vars: title, chapter, outline, chapter_event, ending_stop, tone, target_words, prev_state, prev_tail, prev_facts, prev_block, rule_cost_note
 ---
 
 你在写《{{title}}》第 {{chapter}} 章正文。整章由你同一个脑子一次想清、一次写完。

@@ -30,8 +30,8 @@ def test_as_prompt_v2_requires_rule_cost_slot_and_physical_beats():
 
     reload_prompts()
     p = get_prompt("chapter_onebrain")
-    assert p.version == "3" and p.role == "writer"
-    assert "prev_block" in p.vars and "rule_cost_note" in p.vars
+    assert p.version == "4" and p.role == "writer"
+    assert "prev_block" in p.vars and "prev_facts" in p.vars and "rule_cost_note" in p.vars
     body = p.body
     for phrase in (
         "【规则代价】",
@@ -163,9 +163,9 @@ def test_as_inputs_from_context_parses_card_and_trims_outline():
                               ctx=ctx, card_text=card)
     assert list(inp.keys()) == ["title", "chapter", "outline", "chapter_event",
                                 "ending_stop", "tone", "target_words",
-                                "prev_state", "prev_tail", "prev_block", "rule_cost_note"]
+                                "prev_state", "prev_tail", "prev_facts", "prev_block", "rule_cost_note"]
     assert inp["chapter"] == "2" and inp["title"] == "建康生死簿"
-    assert inp["prev_state"] == "" and inp["prev_tail"] == "" and inp["prev_block"] == ""
+    assert inp["prev_state"] == "" and inp["prev_tail"] == "" and inp["prev_facts"] == "" and inp["prev_block"] == ""
     assert inp["rule_cost_note"].startswith("按需")
     assert len(inp["outline"]) <= ONEBRAIN_MAX_OUTLINE_CHARS and inp["outline"].endswith("…")
     assert "沈砚被徐昭单独提审" in inp["chapter_event"]
