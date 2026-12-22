@@ -468,6 +468,17 @@ add("AMD 模型接入系统 + 同参数对照实验（阶段AP：AMD_TIER/DeepSe
                          and has("backend/tests/test_ap_amd_tier.py", "def test_amd_request_body_has_temperature_and_can_omit")) else "待确认"),
    note="阶段AP(实现agent)2026-12-22：AMD tier 默认关（MOAN_ENABLE_AMD=1）；key 只从 env/.env/DSH credentials 读，不入库/日志/temp（已扫描 key 泄漏 0 文件）；两轮走系统 AM+AK 链路（with_debug=True，当前 prompt v2）；轮A temp=0.8、轮B 请求体不传温度；盲评三稿匿名（稿一=单脑8分稿/稿二=轮A/稿三=轮B）由用户发 Gemini 新会话，系统不自评、不宣称读感达标（T2）；判据：轮A≥7.5链路修好，轮A≤6.5按止损切B；未改 git、不动 UI/默认链路、不上 V4-pro/C2")
 
+# ===== 历史权谋换题验证（阶段AT：全新主角/官职/案子×2，单脑直出，不碰老题） =====
+add("历史权谋换题验证（阶段AT：全新主角/新官职/新案子两篇单脑直出，老题复用grep=0；换题看D是否吃到垂直语料红利）", {
+    "experiment": "temp/20261220_全盘升级/scripts/阶段AT_实跑.py；阶段AT_实测/result_all.json；t1_淮浦夜驿（陆迟/淮浦驿驿卒/军粮亏空案）2575字符/2111汉字 sha16=3d1bc7400fdd35a9 wall=76.78s P2=2（identity_label_late+card_rule_no_cost）；t2_阳羡田籍（贺文昭/阳羡县田曹书吏/白鹤陂田籍案）4046字符/3407汉字 sha16=1d1daac469294677 wall=143.10s P2=4（location_teleport×3+card_rule_no_cost）；两篇均ok=true、attempt1/1、calls=1、tier=amd、temperature_verified=true/actual=0.8、AK六类全0；老题复用命中0；原文/作者词命中0",
+    "blind": "阶段AT_盲评材料.md（7497字符，匿名两稿，泄词0）；Gemini审稿指令_阶段AT.md；_blind_mapping.json（稿一=t1淮浦夜驿，稿二=t2阳羡田籍，禁止上传）",
+    "verify": "阶段AT_回执.md；阶段AT_pytest_full.log（777 passed, 1 skipped）；阶段AT_scan_features.log；关键边界：不改产品代码/git/UI/README、不碰老题、MOAN_ENABLE_AMD默认关；待做：C3 P2高亮标正文旁（UI另排）",
+}, status=("已实现" if (has("temp/20261220_全盘升级/阶段AT_回执.md", "阶段AT")
+                          and has("temp/20261220_全盘升级/阶段AT_实测/result_all.json", "t1_淮浦夜驿")
+                          and has("temp/20261220_全盘升级/阶段AT_实测/result_all.json", "t2_阳羡田籍")
+                          and has("temp/20261220_全盘升级/阶段AT_盲评材料.md", "【稿二】")) else "待确认"),
+   note="阶段AT(实现agent)2026-12-22：换题验证D——两篇全新历史权谋题（淮浦驿驿卒陆迟军粮亏空案；阳羡县田曹书吏贺文昭白鹤陂田籍案），不碰沈砚/顾翊/徐昭/甲字第三帙/建康；默认onebrain+prompt v2+温度0.8硬校验；各1次调用成功、verified=true、P2分别2/4、AK全0、老题复用0；盲评匿名两稿映射不上传；分数由Gemini评，不宣称达标(T2)")
+
 # ===== A'' 默认单脑直出 + prompt v2 规则代价 + 温度硬校验 + P2 提示（阶段AS） =====
 add("默认单脑直出模式（阶段AS A''：structure=onebrain 为默认，prompt v2 精简总纲+1件事+规则代价必填+5拍物理状态/算盘/规则露出；一次调用成稿；温度0.8实际请求体硬校验拦截静默回落；AK六类+AO账本只记P2提示不返工不阻断；3篇不同题材方差验证）", {
     "service": "backend/server/services/structure_mode.py：DEFAULT_STRUCTURE=STRUCTURE_ONEBRAIN，STRUCTURE_MODES=(onebrain,production,full,minimal,am,an)，is_onebrain；旧 production/full/minimal/am/an 全保留可选实验。routers/books.py OneClickIn.structure 默认 onebrain、允许 onebrain/production/full/minimal（am/an 400）；routers/production.py GenerateIn.structure 默认 onebrain、_structure_for_payload 返回 {\"structure\":s}；book_bootstrap_service.py 续跑一律透传 structure；production_generation_core._async_generate 新增 is_onebrain 分支：从装配上下文调 onebrain_service.run_onebrain_from_context，一次成稿后跳过旧 scene_sim/统稿/精修/扩写，草稿/结果写 onebrain 信息与 debug_hints，resume 读 dpayload.onebrain。onebrain_service.py：ONEBRAIN_PROMPT_VERSION=\"2\"、ONEBRAIN_TEMPERATURE=0.8、resolve_onebrain_model、inputs_from_context（总纲+世界观规则与代价≤400字、章纲卡1件事/章末钩子/口气、7键）、run_onebrain_chapter（_ob_chat 传 temperature=0.8 并 verify_temperature_result 实际请求体判定，未证实 ok=False/final_text=\"\"/blocked=True/error 温度硬校验失败；单次调用无返工；终稿跑 AK 六类+AO 跨场账本只写 p2_hints 不注入返工不阻断）、run_onebrain_from_context。prompt chapter_onebrain.md v2：新增【规则代价（硬要求）】+5拍保留物理状态/算盘/规则露出与代价槽位（与 chapter_beats_out 第3条口径一致）。",
