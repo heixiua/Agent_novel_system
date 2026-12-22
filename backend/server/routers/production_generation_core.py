@@ -92,8 +92,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
     user_id = payload.get("user_id") or ""
     auto_apply = bool(payload.get("auto_apply"))
     expand_short = bool(payload.get("expand_short"))
-    # 阶段AQ：结构模式（默认 production=轮A；显式 full/minimal 才走旧场景模拟/极简实验）。
-    from server.services.structure_mode import is_minimal, is_production, normalize_structure
+    # 阶段AS：结构模式（默认 onebrain 单脑直出；显式 production/full/minimal 才走旧链路）。
+    from server.services.structure_mode import is_minimal, is_onebrain, is_production, normalize_structure
 
     structure = normalize_structure(payload.get("structure"))
     auto_card = bool(payload.get("auto_card"))
@@ -168,6 +168,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             auto_card_info: dict = {"generated": False}
             polish_info = dpayload.get("polish") or {"requested": False, "ok": False, "applied": False, "model": ""}
             unify_info = dpayload.get("unify") or unify_info
+            onebrain_info = dpayload.get("onebrain") or None
             production_info = dpayload.get("production") or None
             if lean_context:
                 ctx = await assemble_lean(book_id, number, LEAN_BUDGET, user, session)
@@ -224,8 +225,68 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 return _cancel()
 
             production_info: dict | None = None
-            if is_production(structure):
-                # 阶段AQ默认轮A：AM 三内核 + AK 六类捉虫 + AO 跨场账本 + temperature=0.8 硬校验
+            onebrain_info: dict | None = None
+            if is_onebrain(structure):
+                # 阶段AS A'' 默认单脑直出：一次调用、无返工；温度 0.8 硬校验；AK/AO 只记 P2 提示
+                writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
+                qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
+                from server.services import onebrain_service as obs
+
+                card_text = next((p["text"] for p in ctx.get("parts", [])
+                                  if str(p.get("label") or "").startswith("章纲卡")), "")
+                hooks.progress("draft", 40, "默认单脑直出：一次成稿（温度 0.8 硬校验）…")
+                _canon_before = _snapshot_canon(root)
+                ob = obs.run_onebrain_from_context(
+                    book_name=book.name, chapter=number, instruction=instruction,
+                    ctx=ctx, card_text=card_text,
+                    model=obs.resolve_onebrain_model(writer_model),
+                    trace_messages=True, cancel_check=hooks.cancelled,
+                )
+                if ob.get("cancelled") or hooks.cancelled():
+                    return _cancel("用户取消（默认单脑直出中）")
+                if not ob.get("ok"):
+                    return {
+                        "_failed": True,
+                        "error": str(ob.get("error") or "默认单脑出稿失败"),
+                        "temperature_verified": bool(ob.get("temperature_verified")),
+                        "temperature_expected": ob.get("temperature_expected"),
+                        "temperature_actual": ob.get("temperature_actual") or [],
+                        "temperature_warning": ob.get("temperature_warning") or "",
+                        "temperature_audit": ob.get("temperature_audit") or [],
+                    }
+                text = str(ob.get("final_text") or "")
+                if not text.strip():
+                    return {"_failed": True, "error": "默认单脑出稿返回空文本"}
+                _canon_changed = _diff_canon(_canon_before, _snapshot_canon(root))
+                if _canon_changed:
+                    hooks.progress("draft", 42,
+                                   f"⚠ 生成期间 canon 被改动 {len(_canon_changed)} 处（已记录，未回滚）")
+                onebrain_info = {
+                    "structure": "onebrain",
+                    "mode": ob.get("mode") or "单脑一次成稿+AK六类/AO账本仅P2提示+temperature0.8硬校验",
+                    "temperature_expected": ob.get("temperature_expected"),
+                    "temperature_verified": bool(ob.get("temperature_verified")),
+                    "temperature_actual": ob.get("temperature_actual") or [],
+                    "temperature_audit": ob.get("temperature_audit") or [],
+                    "temperature_warning": ob.get("temperature_warning") or "",
+                    "calls_count": ob.get("calls_count"),
+                    "prompt_id": ob.get("prompt_id"),
+                    "prompt_version": ob.get("prompt_version"),
+                    "p2_hint_count": ob.get("p2_hint_count") or 0,
+                    "p2_hints": ob.get("p2_hints") or [],
+                    "final_debug_counts": (ob.get("final_debug") or {}).get("counts"),
+                    "final_ledger_counts": (ob.get("final_ledger") or {}).get("counts"),
+                    "mental_template_repeat_count": ob.get("mental_template_repeat_count") or 0,
+                    "amount_motif_repeat_count": ob.get("amount_motif_repeat_count") or 0,
+                    "total_elapsed_s": ob.get("total_elapsed_s"),
+                }
+                gen = {
+                    "ok": True, "text": text, "model": ob.get("model") or writer_model,
+                    "tier": ob.get("tier") or "", "degraded": False,
+                    "scene_sim": None, "onebrain": onebrain_info,
+                }
+            elif is_production(structure):
+                # 阶段AQ轮A（可选实验）：AM 三内核 + AK 六类捉虫 + AO 跨场账本 + temperature=0.8 硬校验
                 writer_model = await llm_service.resolve_model_for_role(user.id, "writer")
                 qc_model = await llm_service.resolve_model_for_role(user.id, "qc")
                 from server.services import production_mode_service as pms
@@ -323,11 +384,11 @@ async def _async_generate(payload: dict, hooks) -> dict:
 
                 text = gen["text"]
             # 阶段AJ：C1 读感统稿（默认开，settings.chapter_unify_enabled 可关）。
-            # 阶段AQ：默认 production（轮A）已是定向返工终稿，不再叠旧统稿/精修。
+            # 阶段AS：默认 onebrain（单脑直出）与显式 production（轮A）都是一次/终稿，不再叠旧统稿/精修。
             # 调 self_refine_service.refine_chapter rounds=1：messages 里带真实上一稿（scene_sim 合成稿），
             # review_prompt 用 chapter_unify.md（只给读感任务，不喂机检 issues / 数字阈值）。
             # 失败/空返回/异常都回退原稿不阻断；审计文件（初稿 + messages_trace）落 drafts/unify_*.json。
-            if unify_enabled and not production_info:
+            if unify_enabled and not production_info and not onebrain_info:
                 if hooks.cancelled():
                     return _cancel("用户取消（统稿前）")
                 hooks.progress("draft", 68, "统稿中：通读草稿，修重复/道具/称呼/规则代价…")
@@ -420,7 +481,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             # 阶段24：B 方案精修 pass（默认关）。结构稿事实已定，只让单写手改表达补爽感；
             # 调 chapter_polish（只改表达不改事实），成功替换 text，失败/空返回回退原稿不阻断。
             polish_info: dict = {"requested": False, "ok": False, "applied": False, "model": ""}
-            if polish and not production_info:
+            if polish and not production_info and not onebrain_info:
                 if hooks.cancelled():
                     return _cancel("用户取消（精修前）")
                 hooks.progress("draft", 70, "精修中：补爽感语感…")
@@ -477,9 +538,11 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 "polish_applied": bool(polish_info.get("applied")),
                 "polish": polish_info if polish else None,
             }
+            if onebrain_info:
+                dpayload["onebrain"] = onebrain_info
             if production_info:
                 dpayload["production"] = production_info
-            if unify_enabled and not production_info:
+            if unify_enabled and not production_info and not onebrain_info:
                 # 开关关闭时不写这几个键：draft JSON 与旧版逐字一致
                 dpayload.update({
                     "unify_applied": bool(unify_info.get("applied")),
@@ -495,7 +558,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
             # LLM 质检 + 机检，质量不合格就不自动采纳，不用短稿凑“完成”。
             expand_history: list[dict] = []
             expand_target = 2200
-            if expand_short and words < expand_target and not production_info:
+            if expand_short and words < expand_target and not production_info and not onebrain_info:
                 if hooks.cancelled():
                     return _cancel_and_cleanup("用户取消（扩写前）")
                 hooks.progress("draft", 76, f"字数不足：{words}，扩写中…")
@@ -696,8 +759,10 @@ async def _async_generate(payload: dict, hooks) -> dict:
             "expand_history": expand_history,
             "polish": polish_info,
             "auto_card": auto_card_info,
-            **({"unify": unify_info} if (unify_enabled and not production_info) else {}),
+            **({"unify": unify_info} if (unify_enabled and not production_info and not onebrain_info) else {}),
+            **({"onebrain": onebrain_info} if onebrain_info else {}),
             **({"production": production_info} if production_info else {}),
+            **({"debug_hints": onebrain_info.get("p2_hints") or []} if onebrain_info else {}),
             "needs_attention": needs_attention,
             "auto_adopted": auto_adopted,
             "adopted_to": adopted_to,

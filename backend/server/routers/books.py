@@ -87,9 +87,9 @@ class OneClickIn(BookIn):
     auto_name: bool = False
     # 阶段E：流程停点（如 ["check"]）——一键开书跑到 check 步停住，等作者确认后继续。
     pause_at: list[str] = Field(default_factory=list)
-    # 阶段AQ：结构模式默认 production（轮A：AM 三内核+AK 六类捉虫+AO 跨场账本+温度硬校验）；
-    # full/minimal 保留为可选实验，onebrain/am/an 仍由路由显式拒绝（独立实验服务调用）。
-    structure: str = Field(default="production", max_length=16)
+    # 阶段AS：结构模式默认 onebrain（单脑直出：一次成稿+温度硬校验 0.8+AK/AO 只记 P2 提示）；
+    # production/full/minimal 保留为可选实验，am/an 仍由路由显式拒绝（独立实验服务调用）。
+    structure: str = Field(default="onebrain", max_length=16)
 
 
 class BookPatch(BaseModel):
@@ -216,21 +216,17 @@ async def create_book_one_click(
     await quota_service.assert_quota(session, user)
     await production_router._ensure_model_ready(user, "writer")
     production_router.ensure_generation_worker()
-    # 阶段AL/AM/AN/AQ：onebrain、am、an 为独立实验模式，不走一键开书；显式拒绝而非静默回落。
-    # production（默认轮A）/full/minimal 可走一键开书。
+    # 阶段AS：默认 onebrain（单脑直出）；onebrain/production/full/minimal 可走一键开书；am/an 独立实验拒绝。
     from server.services.structure_mode import (
-        STRUCTURE_AM, STRUCTURE_AN, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN,
-        STRUCTURE_PRODUCTION, allowed_structure, normalize_structure,
+        STRUCTURE_AM, STRUCTURE_AN, allowed_structure, normalize_structure,
     )
     if not allowed_structure(body.structure):
-        raise HTTPException(status_code=400, detail="structure 只支持 production、full、minimal、onebrain、am 或 an")
+        raise HTTPException(status_code=400, detail="structure 只支持 onebrain、production、full、minimal、am 或 an")
     structure = normalize_structure(body.structure)
-    if structure == STRUCTURE_ONEBRAIN:
-        raise HTTPException(status_code=400, detail="structure=onebrain 是单脑一次成稿实验模式，请用 onebrain_service 独立调用；一键开书只支持 production、full 或 minimal")
     if structure == STRUCTURE_AM:
-        raise HTTPException(status_code=400, detail="structure=am 是复现马良内核实验模式，请用 am_service 独立调用；一键开书只支持 production、full 或 minimal")
+        raise HTTPException(status_code=400, detail="structure=am 是复现马良内核实验模式，请用 am_service 独立调用；一键开书只支持 onebrain、production、full 或 minimal")
     if structure == STRUCTURE_AN:
-        raise HTTPException(status_code=400, detail="structure=an 是 AM+AK 捉虫实验模式，请用 am_service(with_debug=True) 独立调用；一键开书只支持 production、full 或 minimal")
+        raise HTTPException(status_code=400, detail="structure=an 是 AM+AK 捉虫实验模式，请用 am_service(with_debug=True) 独立调用；一键开书只支持 onebrain、production、full 或 minimal")
 
     book = await _create_book_record(
         session, user,
@@ -250,8 +246,8 @@ async def create_book_one_click(
         "auto_name": bool(body.auto_name),
         "pause_at": [str(x) for x in (body.pause_at or [])],
     }
-    # 阶段AQ：structure 一律进 payload（默认 production=轮A；显式 full/minimal 也必须显式传递，
-    # 否则 worker 里 normalize 缺省会回落 production，旧实验模式就切不过去了）。
+    # 阶段AS：structure 一律进 payload（默认 onebrain=单脑直出；显式 production/full/minimal 也必须显式传递，
+    # 否则 worker 里 normalize 缺省会回落 onebrain，旧实验模式就切不过去了）。
     task_payload["structure"] = structure
     r = await task_worker.submit_async(
         "book_bootstrap",

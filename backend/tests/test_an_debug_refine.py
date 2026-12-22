@@ -241,25 +241,27 @@ def test_structure_mode_an_parallel_and_routes_reject():
     )
 
     assert STRUCTURE_MODES == (
-        STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
+        STRUCTURE_ONEBRAIN, STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_AM, STRUCTURE_AN,
     )
     assert normalize_structure("an") == "an" and normalize_structure(" AN ") == "an"
-    assert normalize_structure("bogus") == "production" and normalize_structure(None) == "production"
+    assert normalize_structure("bogus") == "onebrain" and normalize_structure(None) == "onebrain"
     assert is_an("an") and not is_an("am") and not is_an("onebrain") and not is_an("minimal") and not is_an("full")
     assert is_am("am") and not is_am("an")
-    assert is_onebrain("onebrain") and not is_onebrain("an")
+    assert is_onebrain("onebrain") and is_onebrain(None) and not is_onebrain("an")
     assert is_minimal("minimal") and not is_minimal("an")
     assert allowed_structure("an") and allowed_structure("") and not allowed_structure("a-n")
 
-    assert OneClickIn(name="书").structure == "production"
-    assert GenerateIn().structure == "production"
-    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
+    assert OneClickIn(name="书").structure == "onebrain"
+    assert GenerateIn().structure == "onebrain"
+    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "onebrain"}
+    assert _structure_for_payload("onebrain") == {"structure": "onebrain"}
+    assert _structure_for_payload("production") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
-    for raw in ("onebrain", "am", "an", " AN "):
+    for raw in ("am", "an", " AN "):
         with pytest.raises(HTTPException) as ei:
             _structure_for_payload(raw)
         assert ei.value.status_code == 400
-        assert any(tok in str(ei.value.detail) for tok in ("onebrain", "am", "an"))
+        assert any(tok in str(ei.value.detail) for tok in ("am", "an"))
     with pytest.raises(HTTPException) as ei2:
         _structure_for_payload("a-n")
     assert ei2.value.status_code == 400

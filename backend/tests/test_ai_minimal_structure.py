@@ -100,11 +100,12 @@ def test_default_structure_is_full_and_zero_change():
     from server.services.structure_mode import allowed_structure, is_minimal, normalize_structure
 
     reload_prompts()
-    # 阶段AQ：缺失/空/未知一律回落默认 production（轮A）；显式 full 仍归 full
-    assert normalize_structure(None) == "production"
-    assert normalize_structure("") == "production"
-    assert normalize_structure("bogus") == "production"
+    # 阶段AS：缺失/空/未知一律回落默认 onebrain（单脑直出）；显式 full/minimal/production 保留
+    assert normalize_structure(None) == "onebrain"
+    assert normalize_structure("") == "onebrain"
+    assert normalize_structure("bogus") == "onebrain"
     assert normalize_structure("full") == "full"
+    assert normalize_structure("onebrain") == "onebrain"
     assert normalize_structure("production") == "production"
     assert is_minimal("minimal") and not is_minimal("full") and not is_minimal(None)
     assert allowed_structure("") and allowed_structure("full") and allowed_structure("minimal") and allowed_structure("production")
@@ -129,9 +130,10 @@ def test_default_structure_is_full_and_zero_change():
     from server.routers.books import OneClickIn
     from fastapi import HTTPException
 
-    assert OneClickIn(name="书").structure == "production"
-    assert GenerateIn().structure == "production"
-    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
+    assert OneClickIn(name="书").structure == "onebrain"
+    assert GenerateIn().structure == "onebrain"
+    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "onebrain"}
+    assert _structure_for_payload("onebrain") == {"structure": "onebrain"}
     assert _structure_for_payload("production") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
     try:

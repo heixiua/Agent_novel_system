@@ -26,7 +26,8 @@ def _fake_chat_ok(calls):
 
 # ---------------------------------------------------------------- 默认 production
 
-def test_default_structure_production_and_routes():
+def test_default_structure_onebrain_and_production_kept_experimental():
+    """阶段AS 起默认 onebrain；production（轮A）保留为显式可选实验；am/an 仍 400。"""
     from fastapi import HTTPException
 
     from server.routers.books import OneClickIn
@@ -36,23 +37,24 @@ def test_default_structure_production_and_routes():
         allowed_structure, is_production, normalize_structure,
     )
 
-    assert DEFAULT_STRUCTURE == "production"
-    assert STRUCTURE_MODES[0] == STRUCTURE_PRODUCTION
-    assert normalize_structure(None) == "production"
-    assert normalize_structure("") == "production"
-    assert normalize_structure("bogus") == "production"
+    assert DEFAULT_STRUCTURE == "onebrain"
+    assert STRUCTURE_MODES[0] == "onebrain"
+    assert normalize_structure(None) == "onebrain"
+    assert normalize_structure("") == "onebrain"
+    assert normalize_structure("bogus") == "onebrain"
     assert normalize_structure("production") == "production"
     assert normalize_structure("full") == "full"
-    assert is_production(None) and is_production("") and not is_production("full")
-    assert allowed_structure("") and allowed_structure("production")
+    assert is_production("production") and not is_production(None) and not is_production("full")
+    assert allowed_structure("") and allowed_structure("production") and allowed_structure("onebrain")
 
-    assert OneClickIn(name="书").structure == "production"
-    assert GenerateIn().structure == "production"
-    assert _structure_for_payload("") == {"structure": "production"}
+    assert OneClickIn(name="书").structure == "onebrain"
+    assert GenerateIn().structure == "onebrain"
+    assert _structure_for_payload("") == {"structure": "onebrain"}
+    assert _structure_for_payload("onebrain") == {"structure": "onebrain"}
     assert _structure_for_payload("production") == {"structure": "production"}
     assert _structure_for_payload("full") == {"structure": "full"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
-    for raw in ("onebrain", "am", "an"):
+    for raw in ("am", "an"):
         with pytest.raises(HTTPException) as ei:
             _structure_for_payload(raw)
         assert ei.value.status_code == 400

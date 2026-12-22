@@ -813,7 +813,7 @@ async def run(payload: dict, hooks) -> dict:
         # （开书材料与第 1 章草稿已落盘，不重跑前面的材料生成）。
         if str(payload.get("_resume_from_pause") or "") == "check":
             from server.routers.production import _async_generate
-            from server.services.structure_mode import is_minimal, normalize_structure
+            from server.services.structure_mode import normalize_structure
 
             _resume_payload = {
                 "book_id": book_id,
@@ -830,8 +830,8 @@ async def run(payload: dict, hooks) -> dict:
                 "_resume_draft": payload.get("_resume_draft") or "",
                 "_resume_of": payload.get("_resume_of") or "",
             }
-            if is_minimal(payload.get("structure")):
-                _resume_payload["structure"] = normalize_structure(payload.get("structure"))
+            # 阶段AS：structure 一律透传（默认 onebrain；显式 production/full/minimal 保留）。
+            _resume_payload["structure"] = normalize_structure(payload.get("structure"))
             return await _async_generate(_resume_payload, hooks)
 
         llm_service.set_user_context(user.id)
@@ -1522,7 +1522,7 @@ async def run(payload: dict, hooks) -> dict:
                           "files": sorted(core_files) + sorted(world_files)
                           + sorted(story_files) + sorted(susp_files) + sorted(fore_files)})
 
-        # 阶段AI：结构模式（默认 full；只有显式 structure=minimal 才走极简测底实验）。
+        # 阶段AS：结构模式（默认 onebrain 单脑直出；显式 minimal 走极简测底；production/full 保留实验）。
         from server.services.structure_mode import is_minimal, normalize_structure
         structure = normalize_structure(payload.get("structure"))
         card_prompt = get_prompt(
@@ -1675,7 +1675,7 @@ async def run(payload: dict, hooks) -> dict:
         "scene_sim": True,
         "pause_at": payload.get("pause_at") or [],
     }
-    # 阶段AI/AQ：structure 一律往下传（默认 production=轮A；显式 full/minimal 保留可选实验）。
+    # 阶段AS：structure 一律往下传（默认 onebrain=单脑直出；显式 production/full/minimal 保留可选实验）。
     _gen_payload["structure"] = structure
     gen = await _async_generate(_gen_payload, hooks)
     if isinstance(gen, dict) and gen.get("_failed"):

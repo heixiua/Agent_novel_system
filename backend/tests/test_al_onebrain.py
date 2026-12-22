@@ -19,13 +19,14 @@ def test_onebrain_prompt_registered_and_selfplan_structure():
 
     reload_prompts()
     p = get_prompt("chapter_onebrain")
-    assert p.version == "1"
+    assert p.version == "2"
     assert p.role == "writer"
     body = p.body
     for phrase in (
         "【精简总纲】", "【本章 1 件事】", "【章末停点】", "【一句口气】",
+        "【规则代价（硬要求）】", "只给效果不给代价不算立住规则",
         "先在心里按 5 拍", "事、看到什么、怎么掂量、说了什么", "缺一不可",
-        "不要输出 5 拍", "只输出本章正文",
+        "物理状态", "算盘", "规则露出", "不要输出 5 拍", "只输出本章正文",
     ):
         assert phrase in body, f"prompt 缺少必需结构: {phrase}"
     for banned in ("events.json", "plan.json", "narration.json", "声纹", "禁止清单", "态度词表", "数字阈值"):
@@ -143,17 +144,18 @@ def test_structure_mode_onebrain_parallel_and_default_zero_change():
     )
 
     assert STRUCTURE_MODES == (
-        STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
+        STRUCTURE_ONEBRAIN, STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_AM, STRUCTURE_AN,
     )
-    assert normalize_structure(None) == "production"
-    assert normalize_structure("") == "production"
+    assert normalize_structure(None) == "onebrain"
+    assert normalize_structure("") == "onebrain"
     assert normalize_structure("full") == "full"
-    assert normalize_structure("bogus") == "production"
+    assert normalize_structure("bogus") == "onebrain"
     assert normalize_structure("minimal") == "minimal"
     assert normalize_structure("onebrain") == "onebrain"
     assert normalize_structure(" ONEBRAIN ") == "onebrain"
+    assert normalize_structure("production") == "production"
     assert is_minimal("minimal") and not is_minimal("onebrain") and not is_minimal("full")
-    assert is_onebrain("onebrain") and not is_onebrain("minimal") and not is_onebrain(None)
+    assert is_onebrain("onebrain") and not is_onebrain("minimal") and is_onebrain(None)
     assert allowed_structure("") and allowed_structure("full") and allowed_structure("production")
     assert allowed_structure("minimal") and allowed_structure("onebrain")
     assert not allowed_structure("minmal") and not allowed_structure("one-brain")
@@ -163,15 +165,18 @@ def test_structure_mode_onebrain_parallel_and_default_zero_change():
     from server.routers.books import OneClickIn
     from server.routers.production import GenerateIn, _structure_for_payload
 
-    assert OneClickIn(name="书").structure == "production"
-    assert GenerateIn().structure == "production"
-    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
+    assert OneClickIn(name="书").structure == "onebrain"
+    assert GenerateIn().structure == "onebrain"
+    assert _structure_for_payload("full") == {"structure": "full"}
+    assert _structure_for_payload("") == {"structure": "onebrain"}
+    assert _structure_for_payload("onebrain") == {"structure": "onebrain"}
+    assert _structure_for_payload("production") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
-    # onebrain 是独立实验模式：路由显式 400，不静默回落到 full 默认链
-    for raw in ("onebrain", " ONEBRAIN "):
+    # am/an 仍是独立实验模式：路由显式 400，不静默回落
+    for raw in ("am", "an"):
         with pytest.raises(HTTPException) as ei:
             _structure_for_payload(raw)
-        assert ei.value.status_code == 400 and "onebrain" in str(ei.value.detail)
+        assert ei.value.status_code == 400
     with pytest.raises(HTTPException) as ei2:
         _structure_for_payload("minmal")
     assert ei2.value.status_code == 400

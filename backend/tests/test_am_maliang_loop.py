@@ -219,23 +219,25 @@ def test_structure_mode_am_parallel_and_routes_reject():
     )
 
     assert STRUCTURE_MODES == (
-        STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_ONEBRAIN, STRUCTURE_AM, STRUCTURE_AN,
+        STRUCTURE_ONEBRAIN, STRUCTURE_PRODUCTION, STRUCTURE_FULL, STRUCTURE_MINIMAL, STRUCTURE_AM, STRUCTURE_AN,
     )
     assert normalize_structure("am") == "am" and normalize_structure(" AM ") == "am"
-    assert normalize_structure("bogus") == "production" and normalize_structure(None) == "production"
+    assert normalize_structure("bogus") == "onebrain" and normalize_structure(None) == "onebrain"
     assert is_am("am") and not is_am("onebrain") and not is_am("minimal") and not is_am("full")
     assert is_minimal("minimal") and not is_minimal("am")
-    assert is_onebrain("onebrain") and not is_onebrain("am")
+    assert is_onebrain("onebrain") and is_onebrain(None) and not is_onebrain("am")
     assert allowed_structure("am") and allowed_structure("") and not allowed_structure("a-m")
 
-    assert OneClickIn(name="书").structure == "production"
-    assert GenerateIn().structure == "production"
-    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "production"}
+    assert OneClickIn(name="书").structure == "onebrain"
+    assert GenerateIn().structure == "onebrain"
+    assert _structure_for_payload("full") == {"structure": "full"} and _structure_for_payload("") == {"structure": "onebrain"}
+    assert _structure_for_payload("onebrain") == {"structure": "onebrain"}
+    assert _structure_for_payload("production") == {"structure": "production"}
     assert _structure_for_payload("minimal") == {"structure": "minimal"}
-    for raw in ("onebrain", "am", " AM "):
+    for raw in ("am", " AM "):
         with pytest.raises(HTTPException) as ei:
             _structure_for_payload(raw)
-        assert ei.value.status_code == 400 and ("onebrain" in str(ei.value.detail) or "am" in str(ei.value.detail))
+        assert ei.value.status_code == 400 and "am" in str(ei.value.detail)
     with pytest.raises(HTTPException) as ei2:
         _structure_for_payload("a-m")
     assert ei2.value.status_code == 400
