@@ -238,7 +238,7 @@ async def _async_generate(payload: dict, hooks) -> dict:
                 _canon_before = _snapshot_canon(root)
                 ob = obs.run_onebrain_from_context(
                     book_name=book.name, chapter=number, instruction=instruction,
-                    ctx=ctx, card_text=card_text,
+                    ctx=ctx, card_text=card_text, book_root=root,
                     model=obs.resolve_onebrain_model(writer_model),
                     trace_messages=True, cancel_check=hooks.cancelled,
                 )

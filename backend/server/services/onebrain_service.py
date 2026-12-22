@@ -10,23 +10,27 @@ from __future__ import annotations
 
 import re
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 from server.prompting.registry import get_prompt
 from server.services import llm_service
 
 ONEBRAIN_PROMPT_ID = "chapter_onebrain"
-ONEBRAIN_PROMPT_VERSION = "2"
+ONEBRAIN_PROMPT_VERSION = "3"
 ONEBRAIN_MAX_OUTLINE_CHARS = 400
 ONEBRAIN_MAX_TOKENS = 8000
+ONEBRAIN_PREV_TAIL_CHARS = 300
 DEFAULT_TARGET_WORDS = 3000
 ONEBRAIN_TEMPERATURE = 0.8
 ONEBRAIN_DEFAULT_MODEL = "DeepSeek-V4.1-Flash"
+NEUTRAL_TONE_FALLBACK = "（按主角处境自然生长，不贴通用口语）"
 TEMP_VERIFY_FAIL_MSG = "温度硬校验失败：实际请求体未按 0.8 发送 temperature，已拦截出稿"
 EFFORT_NOTE = "workbuddy / OpenAI 兼容通道 body 未暴露 reasoning_effort；本服务不传 effort"
 
 _INPUT_KEYS = (
     "title", "chapter", "outline", "chapter_event", "ending_stop", "tone", "target_words",
+    "prev_state", "prev_tail", "prev_block", "rule_cost_note",
 )
 
 
@@ -58,8 +62,87 @@ def build_outline_text(
     return text
 
 
+def _chapter_number(value: Any) -> int:
+    try:
+        return max(1, int(value or 1))
+    except Exception:  # noqa: BLE001
+        return 1
+
+
+def _compact_ws(text: Any) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip()
+
+
+def _tail_chars(text: Any, limit: int = ONEBRAIN_PREV_TAIL_CHARS) -> str:
+    """上一章末尾：压掉多余空白，最多保留最后 limit 字（不截开头成残句也接受，确保是末尾）。"""
+    compact = _compact_ws(text)
+    if limit and len(compact) > limit:
+        return compact[-limit:].lstrip()
+    return compact
+
+
+def build_rule_cost_note(chapter: Any) -> str:
+    """按章口径生成规则代价提示：第1章硬要求首次亮相；第2+章仅新规则/首次规则要求。"""
+    ch = _chapter_number(chapter)
+    if ch == 1:
+        return (
+            "硬要求：若本章金手指/核心规则首次亮相，必须在正文里写清至少一个触发条件或代价/边界"
+            "（会耗什么、有什么不能查、查错会怎样），哪怕一句话。只给效果不给代价不算立住规则。"
+        )
+    return (
+        "按需：只有本章首次引入新的金手指/核心规则，或某条规则第一次在正文亮相时，"
+        "才必须写清至少一个触发条件或代价/边界（会耗什么、有什么不能查、查错会怎样），哪怕一句话；"
+        "已经立住的规则不要重复解释，也不要让角色重新介绍一遍。只给效果不给代价不算立住规则。"
+    )
+
+
+def build_prev_block(*, chapter: Any, prev_state: Any = "", prev_tail: Any = "") -> str:
+    """第2+章跨章衔接块；第1章或既无状态又无末尾时返回空串（空安全，不渲染）。"""
+    ch = _chapter_number(chapter)
+    if ch < 2:
+        return ""
+    state = _clean(prev_state)
+    tail = _tail_chars(prev_tail)
+    if not state and not tail:
+        return ""
+    bits: list[str] = []
+    if state:
+        bits.append("【上一章状态（衔接）】\n" + state)
+    if tail:
+        bits.append("【上一章末尾（原文）】\n" + tail)
+    bits.append(
+        "【承接要求】\n"
+        "接着上一章写：人物位置、道具在谁手里/什么状态、时间天色、称呼与身份要和上一章末尾一致；"
+        "不要复述上一章已发生的内容，直接推进本章。"
+    )
+    return "\n\n".join(bits)
+
+
+def _read_prev_chapter_tail(book_root: Any, chapter: int) -> str:
+    """读上一章正文末尾 300 字（读不到返回空串，不报错）。不硬编码书根。"""
+    ch = _chapter_number(chapter)
+    if ch < 2 or not book_root:
+        return ""
+    try:
+        root = Path(str(book_root))
+    except Exception:  # noqa: BLE001
+        return ""
+    prev = ch - 1
+    for rel in (f"chapters/第{prev:02d}章.md", f"chapters/第{prev}章.md"):
+        try:
+            p = root / rel
+            if not p.is_file():
+                continue
+            raw = p.read_text(encoding="utf-8-sig", errors="replace").strip()
+            if raw:
+                return _tail_chars(raw)
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
 def _normalize_prepared_inputs(inputs: dict[str, Any]) -> dict[str, str]:
-    """把已备好的 7 项输入规整为 prompt 变量（只保留 7 键，不喂 JSON 块/阈值）。"""
+    """把已备好的输入规整为 prompt 变量（只保留白名单键，不喂 JSON 块/阈值）。"""
     raw = inputs or {}
     d = {k: _clean(raw.get(k)) for k in _INPUT_KEYS}
     if not d["chapter_event"]:
@@ -67,18 +150,24 @@ def _normalize_prepared_inputs(inputs: dict[str, Any]) -> dict[str, str]:
     if not d["outline"]:
         raise ValueError("精简总纲不能为空（至少给题材/核心种子/主角处境/能力规则之一）")
     d["title"] = d["title"] or "未命名"
-    try:
-        d["chapter"] = str(max(1, int(d["chapter"] or 1)))
-    except Exception:  # noqa: BLE001
-        d["chapter"] = "1"
+    d["chapter"] = str(_chapter_number(d["chapter"]))
+    ch = int(d["chapter"])
     d["ending_stop"] = d["ending_stop"] or "（无）"
     first_tone = next((ln.strip() for ln in d["tone"].splitlines() if ln.strip()), "")
-    d["tone"] = (first_tone or "（按主角处境自然生长，不贴通用口语）")[:160]
+    d["tone"] = (first_tone or NEUTRAL_TONE_FALLBACK)[:160]
     try:
         words = max(500, min(12000, int(d["target_words"] or DEFAULT_TARGET_WORDS)))
     except Exception:  # noqa: BLE001
         words = DEFAULT_TARGET_WORDS
     d["target_words"] = str(words)
+    if ch == 1:
+        d["prev_state"] = ""
+        d["prev_tail"] = ""
+    else:
+        d["prev_state"] = _clean(d["prev_state"])
+        d["prev_tail"] = _tail_chars(d["prev_tail"])
+    d["prev_block"] = build_prev_block(chapter=ch, prev_state=d["prev_state"], prev_tail=d["prev_tail"])
+    d["rule_cost_note"] = build_rule_cost_note(ch)
     return d
 
 
@@ -94,38 +183,27 @@ def prepare_onebrain_inputs(
     tone: Any = "",
     chapter: int = 1,
     target_words: int = DEFAULT_TARGET_WORDS,
+    prev_state: Any = "",
+    prev_tail: Any = "",
 ) -> dict[str, str]:
-    """确定性组装 onebrain prompt 的 7 项输入（不调模型、不读盘、不带任何 JSON 块）。"""
+    """确定性组装 onebrain prompt 输入（不调模型、不读盘、不带任何 JSON 块）。"""
     event = _clean(chapter_event)
     if not event:
         raise ValueError("本章 1 件事不能为空")
     outline = build_outline_text(genre=genre, seed=seed, protagonist=protagonist, rule=rule)
     if not outline:
         raise ValueError("精简总纲不能为空（至少给题材/核心种子/主角处境/能力规则之一）")
-    tone_line = ""
-    for line in str(tone or "").splitlines():
-        if line.strip():
-            tone_line = line.strip()
-            break
-    if not tone_line:
-        tone_line = "（按主角处境自然生长，不贴通用口语）"
-    try:
-        ch = max(1, int(chapter))
-    except Exception:  # noqa: BLE001
-        ch = 1
-    try:
-        words = max(500, min(12000, int(target_words)))
-    except Exception:  # noqa: BLE001
-        words = DEFAULT_TARGET_WORDS
-    return {
+    return _normalize_prepared_inputs({
         "title": _clean(title) or "未命名",
-        "chapter": str(ch),
+        "chapter": _chapter_number(chapter),
         "outline": outline,
         "chapter_event": event,
         "ending_stop": _clean(ending_stop) or "（无）",
-        "tone": tone_line[:160],
-        "target_words": str(words),
-    }
+        "tone": _clean(tone),
+        "target_words": target_words,
+        "prev_state": prev_state,
+        "prev_tail": prev_tail,
+    })
 
 
 def _card_section(card_text: str, *keywords: str) -> str:
@@ -154,9 +232,15 @@ def inputs_from_context(
     ctx: dict[str, Any] | None = None,
     card_text: str = "",
     target_words: int = DEFAULT_TARGET_WORDS,
+    book_root: Any = None,
 ) -> dict[str, str]:
-    """把生成链装配好的上下文折成单脑直出的 7 项输入（确定性，不调模型）。"""
+    """把生成链装配好的上下文折成单脑直出的输入（确定性，不调模型）。
+
+    chapter>=2 时从 ctx 的「上一章状态（衔接）」取 prev_state，从 book_root 的上一章正文取末尾
+    200–300 字作 prev_tail；第 1 章两者为空（空安全）。
+    """
     parts = list((ctx or {}).get("parts") or [])
+    ch = _chapter_number(chapter)
     card = str(card_text or "").strip()
     if not card:
         card = next((str(p.get("text") or "") for p in parts
@@ -170,7 +254,7 @@ def inputs_from_context(
     total_txt = _part_text("总纲")
     world_txt = _part_text("世界观设定")
     rule_txt = _card_section(world_txt, "规则与代价", "规则", "代价") if world_txt else ""
-    outline_src = total_txt or world_txt or _part_text("口径表") or card or str(instruction or "").strip() or f"《{book_name}》第{chapter}章"
+    outline_src = total_txt or world_txt or _part_text("口径表") or card or str(instruction or "").strip() or f"《{book_name}》第{ch}章"
     if total_txt and rule_txt:
         # 精简总纲必须给核心规则的代价/限制留位置（哪怕一句话）；规则段优先占位，避免被总纲挤出 400 字
         outline = _clean(total_txt, 240) + "\n规则与代价：" + _clean(rule_txt, 150)
@@ -186,7 +270,7 @@ def inputs_from_context(
     if event and instr and instr not in event:
         event = event + "\n补充要求：" + instr
     elif not event:
-        event = instr or f"《{book_name}》第{chapter}章：本章开篇推进"
+        event = instr or f"《{book_name}》第{ch}章：本章开篇推进"
     event = _clean(event, 1200)
 
     ending = _card_section(card, "章末钩子", "章末停点") or "（无）"
@@ -197,17 +281,22 @@ def inputs_from_context(
     if not tone:
         tone = next((ln.strip() for ln in style_text.splitlines() if ln.strip()), "")
     if not tone:
-        tone = "冷、实、带一点自嘲的盘算"
+        tone = NEUTRAL_TONE_FALLBACK
 
-    return {
+    prev_state = _part_text("上一章状态") if ch > 1 else ""
+    prev_tail = _read_prev_chapter_tail(book_root, ch) if ch > 1 else ""
+
+    return _normalize_prepared_inputs({
         "title": _clean(book_name) or "未命名",
-        "chapter": str(max(1, int(chapter))),
+        "chapter": ch,
         "outline": outline,
         "chapter_event": event,
         "ending_stop": _clean(ending),
         "tone": tone[:160],
-        "target_words": str(max(500, min(12000, int(target_words)))),
-    }
+        "target_words": target_words,
+        "prev_state": prev_state,
+        "prev_tail": prev_tail,
+    })
 
 
 def render_onebrain_prompt(inputs: dict[str, str]) -> str:
@@ -464,6 +553,7 @@ def run_onebrain_from_context(
     card_text: str = "",
     model: str = "",
     target_words: int = DEFAULT_TARGET_WORDS,
+    book_root: Any = None,
     trace_messages: bool = False,  # 保留参数位，与 production 调用口径对齐（prompt 已全量记录）
     cancel_check: Callable[[], bool] | None = None,
     base_chat_fn: Callable[..., dict] | None = None,
@@ -473,7 +563,7 @@ def run_onebrain_from_context(
     """生成链接线用：从装配上下文折输入后走默认单脑直出。"""
     inp = inputs_from_context(
         book_name=book_name, chapter=chapter, instruction=instruction,
-        ctx=ctx, card_text=card_text, target_words=target_words,
+        ctx=ctx, card_text=card_text, target_words=target_words, book_root=book_root,
     )
     return run_onebrain_chapter(
         inp, model=model, chat_fn=base_chat_fn, cancel_check=cancel_check,

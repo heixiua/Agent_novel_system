@@ -30,15 +30,19 @@ def test_as_prompt_v2_requires_rule_cost_slot_and_physical_beats():
 
     reload_prompts()
     p = get_prompt("chapter_onebrain")
-    assert p.version == "2" and p.role == "writer"
+    assert p.version == "3" and p.role == "writer"
+    assert "prev_block" in p.vars and "rule_cost_note" in p.vars
     body = p.body
     for phrase in (
-        "【规则代价（硬要求）】",
-        "若本章金手指/核心规则首次亮相，必须在正文里写清至少一个触发条件或代价/边界",
+        "【规则代价】",
+        "{{rule_cost_note}}",
+        "{{prev_block}}",
         "只给效果不给代价不算立住规则",
         "物理状态", "算盘", "规则露出", "先在心里按 5 拍", "只输出本章正文",
     ):
-        assert phrase in body, f"prompt v2 缺少: {phrase}"
+        assert phrase in body, f"prompt v3 缺少: {phrase}"
+    # 模板不再把“第 1 章首次亮相”写死，改为按章注入 rule_cost_note
+    assert "第 1 章" not in body and "第1章" not in body
     # 与 chapter_beats_out v2 第 3 条口径一致
     beats = get_prompt("chapter_beats_out").body
     assert "必须写清至少一个触发条件或代价/边界" in beats
@@ -158,8 +162,11 @@ def test_as_inputs_from_context_parses_card_and_trims_outline():
     inp = inputs_from_context(book_name="建康生死簿", chapter=2, instruction="这一章要压着写。",
                               ctx=ctx, card_text=card)
     assert list(inp.keys()) == ["title", "chapter", "outline", "chapter_event",
-                                "ending_stop", "tone", "target_words"]
+                                "ending_stop", "tone", "target_words",
+                                "prev_state", "prev_tail", "prev_block", "rule_cost_note"]
     assert inp["chapter"] == "2" and inp["title"] == "建康生死簿"
+    assert inp["prev_state"] == "" and inp["prev_tail"] == "" and inp["prev_block"] == ""
+    assert inp["rule_cost_note"].startswith("按需")
     assert len(inp["outline"]) <= ONEBRAIN_MAX_OUTLINE_CHARS and inp["outline"].endswith("…")
     assert "沈砚被徐昭单独提审" in inp["chapter_event"]
     assert "补充要求：这一章要压着写。" in inp["chapter_event"]

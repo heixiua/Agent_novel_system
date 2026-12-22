@@ -19,12 +19,13 @@ def test_onebrain_prompt_registered_and_selfplan_structure():
 
     reload_prompts()
     p = get_prompt("chapter_onebrain")
-    assert p.version == "2"
+    assert p.version == "3"
     assert p.role == "writer"
     body = p.body
     for phrase in (
         "【精简总纲】", "【本章 1 件事】", "【章末停点】", "【一句口气】",
-        "【规则代价（硬要求）】", "只给效果不给代价不算立住规则",
+        "【规则代价】", "{{rule_cost_note}}", "{{prev_block}}",
+        "只给效果不给代价不算立住规则",
         "先在心里按 5 拍", "事、看到什么、怎么掂量、说了什么", "缺一不可",
         "物理状态", "算盘", "规则露出", "不要输出 5 拍", "只输出本章正文",
     ):
@@ -47,7 +48,10 @@ def test_prepare_onebrain_inputs_outline_cap_and_keys():
     )
     assert list(inputs.keys()) == [
         "title", "chapter", "outline", "chapter_event", "ending_stop", "tone", "target_words",
+        "prev_state", "prev_tail", "prev_block", "rule_cost_note",
     ]
+    assert inputs["prev_state"] == "" and inputs["prev_tail"] == "" and inputs["prev_block"] == ""
+    assert inputs["rule_cost_note"].startswith("硬要求")
     assert len(inputs["outline"]) <= ONEBRAIN_MAX_OUTLINE_CHARS
     assert inputs["outline"].endswith("…")
     assert inputs["tone"] == "冷、实、带一点自嘲的盘算"
@@ -63,6 +67,8 @@ def test_prepare_onebrain_inputs_outline_cap_and_keys():
     assert len(short["outline"]) <= ONEBRAIN_MAX_OUTLINE_CHARS
     assert "题材：历史权谋" in short["outline"] and "能力规则：看到名字有一行死法" in short["outline"]
     assert short["tone"] and short["target_words"] == "12000"
+    assert short["rule_cost_note"].startswith("按需")
+    assert short["prev_state"] == "" and short["prev_tail"] == "" and short["prev_block"] == ""
 
     with pytest.raises(ValueError):
         prepare_onebrain_inputs(title="书", genre="历史", chapter_event="  ")
