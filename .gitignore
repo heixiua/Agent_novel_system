@@ -110,3 +110,8 @@ temp/
 _e2e_beta_*/
 _e2e_*/
 _r3_shot/
+# 测试临时目录（pytest 本机 D 盘删除 syscall 失效时残留）
+backend/pytest-of-Administrator/
+backend/.pytest_trash/
+backend/tmp*
+

@@ -114,7 +114,7 @@ def test_default_structure_is_full_and_zero_change():
     assert card_required("full") == _CARD_REQUIRED and card_required(None) == _CARD_REQUIRED
     assert get_prompt("scene_plan").version == "7"
     assert get_prompt("chapter_bootstrap").version == "8"
-    assert get_prompt("chapter_card_next").version == "11"
+    assert get_prompt("chapter_card_next").version == "12"
     # full 卡片校验：3 件事标题通过，且不要求「前 500 字」锚句
     pkg = _normalize_card({"chapter_card_md": _card_minimal(anchor=False, first_heading="## 一、本章必发生的 3 件事")},
                           {"protagonist": {"name": "甲"}})

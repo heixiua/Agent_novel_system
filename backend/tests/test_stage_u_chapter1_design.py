@@ -79,7 +79,7 @@ def test_u2_card_prompts_first_deed_rule_and_motif_line():
     )
     next_card = get_prompt("chapter_card_next")
     boot_card = get_prompt("chapter_bootstrap")
-    assert next_card.version == "11"
+    assert next_card.version == "12"
     assert boot_card.version == "8"
     for p in (next_card, boot_card):
         for h in five:

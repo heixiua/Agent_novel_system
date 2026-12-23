@@ -201,7 +201,7 @@ def test_ao3_prompts_rule_cost_and_ending_forbidden_landed():
     fromb = get_prompt("chapter_from_beats")
     review = get_prompt("chapter_targeted_review")
 
-    assert nxt.version == "11" and boot.version == "8" and comp.version == "16"
+    assert nxt.version == "12" and boot.version == "8" and comp.version == "16"
     assert beats.version == "2" and fromb.version == "2" and review.version == "2"
     assert AM_PROMPT_VERSION == "2"
 
