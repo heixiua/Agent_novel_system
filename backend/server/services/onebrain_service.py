@@ -429,6 +429,7 @@ def run_onebrain_chapter(
     cancel_check: Callable[[], bool] | None = None,
     card_text: str = "",
     chapter_number: int = 1,
+    prev_text: str = "",
     with_debug: bool = True,
     with_ledger: bool = True,
     max_tokens: int = ONEBRAIN_MAX_TOKENS,
@@ -551,10 +552,23 @@ def run_onebrain_chapter(
             final_ledger = {"ok": False, "error": str(e)[:200], "issues": [], "counts": {}, "p2": 0}
         debug_issues = list(final_debug.get("issues") or final_debug.get("result") or [])
         ledger_issues = list(final_ledger.get("issues") or [])
+        # 阶段AY：跨章复读只比上一章和本章；第1章不跑；只记 P2 提示，不进返工
+        cross_issues: list[dict[str, Any]] = []
+        cross_stats: dict[str, Any] = {}
+        try:
+            if with_debug and int(chapter_number) > 1 and str(prev_text or "").strip():
+                from server.services.cross_chapter_repeat import (
+                    check_cross_chapter_repeat, cross_chapter_stats,
+                )
+                cross_issues = check_cross_chapter_repeat(final_text, prev_text) or []
+                cross_stats = cross_chapter_stats(final_text, prev_text) or {}
+        except Exception as e:  # noqa: BLE001
+            cross_issues = []
+            cross_stats = {"error": str(e)[:200]}
         p2_hints: list[dict[str, Any]] = []
-        for it in debug_issues + ledger_issues:
+        for it in debug_issues + ledger_issues + cross_issues:
             if isinstance(it, dict):
-                p2_hints.append({
+                hint = {
                     "level": "P2",
                     "kind": str(it.get("kind") or ""),
                     "code": str(it.get("code") or ""),
@@ -562,9 +576,14 @@ def run_onebrain_chapter(
                     "quotes": list(it.get("quotes") or [])[:4],
                     "hint": str(it.get("hint") or ""),
                     "source": str(it.get("source") or ""),
-                })
+                }
+                if "para" in it:
+                    hint["para"] = it.get("para")
+                p2_hints.append(hint)
         res["final_debug"] = final_debug
         res["final_ledger"] = final_ledger
+        res["cross_chapter_issues"] = cross_issues
+        res["cross_chapter_stats"] = cross_stats
         res["p2_hints"] = p2_hints[:60]
         res["p2_hint_count"] = len(p2_hints)
         counts = dict(final_debug.get("counts") or {})
@@ -573,6 +592,8 @@ def run_onebrain_chapter(
     else:
         res.setdefault("final_debug", {})
         res.setdefault("final_ledger", {})
+        res.setdefault("cross_chapter_issues", [])
+        res.setdefault("cross_chapter_stats", {})
         res.setdefault("p2_hints", [])
         res.setdefault("p2_hint_count", 0)
         res.setdefault("mental_template_repeat_count", 0)
@@ -603,8 +624,15 @@ def run_onebrain_from_context(
         book_name=book_name, chapter=chapter, instruction=instruction,
         ctx=ctx, card_text=card_text, target_words=target_words, book_root=book_root,
     )
+    prev_text = ""
+    try:
+        if int(chapter) > 1 and book_root:
+            from server.services.cross_chapter_repeat import load_prev_chapter_text
+            prev_text = load_prev_chapter_text(book_root, chapter)
+    except Exception:  # noqa: BLE001
+        prev_text = ""
     return run_onebrain_chapter(
         inp, model=model, chat_fn=base_chat_fn, cancel_check=cancel_check,
-        card_text=card_text, chapter_number=chapter,
+        card_text=card_text, chapter_number=chapter, prev_text=prev_text,
         with_debug=with_debug, with_ledger=with_ledger,
     )

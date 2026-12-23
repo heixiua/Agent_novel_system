@@ -1075,7 +1075,16 @@ async def chapter_manuscript_annotations(
     except Exception:  # noqa: BLE001 — 没有章纲卡不影响旁注
         card_text = ""
 
-    out = run_annotations(text, card_text=card_text, chapter_number=number)
+    prev_text = ""
+    try:
+        if number > 1:
+            from server.services.cross_chapter_repeat import load_prev_chapter_text
+
+            prev_text = load_prev_chapter_text(root, number)
+    except Exception:  # noqa: BLE001 — 上一章读不到不影响 AK/AO 旁注
+        prev_text = ""
+
+    out = run_annotations(text, card_text=card_text, chapter_number=number, prev_text=prev_text)
     out.update({"chapter": number, "source": source, "chars": len(text)})
     return out
 

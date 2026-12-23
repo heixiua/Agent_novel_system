@@ -17,6 +17,88 @@ sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "engine"))
 
 
+def _install_fs_delete_shim() -> None:
+    """本机 D 盘对 Python 的删除 syscall 会静默 no-op（文件/目录删不掉但返回成功），
+    导致 SQLite DELETE 日志、tmp_path 清理和 undo 用例全红。仅在该异常环境启用：
+    把删除改成 rename 到会话垃圾目录（对测试而言路径立即消失），并把 sqlite 连接
+    切到 TRUNCATE 日志（不依赖删除 journal）。正常文件系统不走这里。
+    """
+    import errno
+    import itertools
+    import sqlite3
+
+    trash_root = ROOT / "backend" / ".pytest_trash" / str(os.getpid())
+    trash_root.mkdir(parents=True, exist_ok=True)
+    probe_file = trash_root / "probe.txt"
+    probe_file.write_text("x", encoding="utf-8")
+    orig_remove = os.remove
+    try:
+        orig_remove(probe_file)
+        noop = probe_file.exists()
+    except OSError:
+        noop = False
+    if not noop:
+        return
+
+    counter = itertools.count()
+
+    def _trash_path(path: str) -> str:
+        p = Path(path)
+        return str(trash_root / f"{next(counter)}_{p.name}")
+
+    def _remove_shim(path, *args, **kwargs):
+        if args or kwargs:
+            return orig_remove(path, *args, **kwargs)
+        p = os.fspath(path)
+        if not os.path.lexists(p):
+            return orig_remove(p)
+        try:
+            os.replace(p, _trash_path(p))
+        except OSError:
+            return orig_remove(p)
+        return None
+
+    orig_rmdir = os.rmdir
+
+    def _rmdir_shim(path, *args, **kwargs):
+        if args or kwargs:
+            return orig_rmdir(path, *args, **kwargs)
+        p = os.fspath(path)
+        if not os.path.lexists(p):
+            return orig_rmdir(p)
+        with os.scandir(p) as it:
+            if any(it):
+                raise OSError(errno.ENOTEMPTY, "Directory not empty", p)
+        os.replace(p, _trash_path(p))
+        return None
+
+    os.remove = _remove_shim
+    os.unlink = _remove_shim
+    os.rmdir = _rmdir_shim
+
+    orig_connect = sqlite3.connect
+
+    class _TruncateConnection(sqlite3.Connection):
+        def execute(self, sql, *args, **kwargs):
+            if isinstance(sql, str) and "JOURNAL_MODE=WAL" in sql.upper():
+                sql = "PRAGMA journal_mode=TRUNCATE"
+            return super().execute(sql, *args, **kwargs)
+
+    def _connect_truncate(*args, **kwargs):
+        kwargs.setdefault("factory", _TruncateConnection)
+        conn = orig_connect(*args, **kwargs)
+        try:
+            conn.execute("PRAGMA journal_mode=TRUNCATE")
+        except sqlite3.Error:
+            pass
+        return conn
+
+    sqlite3.connect = _connect_truncate
+
+
+_install_fs_delete_shim()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def isolated_data_dir(tmp_path_factory):
     """整个测试会话用独立数据目录，避免碰真实 storage/。"""
@@ -39,6 +121,20 @@ def isolated_data_dir(tmp_path_factory):
     )
 
     settings.allow_register = True
+
+    # 本机 D 盘对 SQLite 默认 DELETE 日志（DELETE_ON_CLOSE）写入会静默丢事务，
+    # 建表后立刻报 no such table；测试临时库统一改用 TRUNCATE 日志模式。
+    # 挂到 Engine 类上，覆盖 close_db() 之后重建的引擎。
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    @event.listens_for(Engine, "connect")
+    def _test_sqlite_journal_truncate(dbapi_conn, _rec):
+        if "sqlite" not in type(dbapi_conn).__module__:
+            return
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=TRUNCATE")
+        cur.close()
     # 阶段AJ：C1 读感统稿默认开（settings.chapter_unify_enabled=True），旧用例的 fake pipeline 没有
     # 打桩统稿调用 → 测试会话统一关掉；专测统稿的用例用 monkeypatch 单独打开。
     settings.chapter_unify_enabled = False

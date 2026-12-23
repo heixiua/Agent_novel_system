@@ -276,6 +276,8 @@ async def _async_generate(payload: dict, hooks) -> dict:
                     "p2_hints": ob.get("p2_hints") or [],
                     "final_debug_counts": (ob.get("final_debug") or {}).get("counts"),
                     "final_ledger_counts": (ob.get("final_ledger") or {}).get("counts"),
+                    "cross_chapter_stats": ob.get("cross_chapter_stats") or {},
+                    "cross_chapter_repeat_count": len(ob.get("cross_chapter_issues") or []),
                     "mental_template_repeat_count": ob.get("mental_template_repeat_count") or 0,
                     "amount_motif_repeat_count": ob.get("amount_motif_repeat_count") or 0,
                     "total_elapsed_s": ob.get("total_elapsed_s"),

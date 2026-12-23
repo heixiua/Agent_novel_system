@@ -216,10 +216,14 @@ def run_annotations(
     card_text: str = "",
     chapter_number: int = 1,
     characters: list[str] | None = None,
+    prev_text: str = "",
 ) -> dict[str, Any]:
-    """合并 AK 六类 + AO 跨场账本，返回 issues + 可直接渲染的 annotations。"""
+    """合并 AK 六类 + AO 跨场账本 + AY 跨章复读（仅第2+章），返回 issues + annotations。"""
     from server.services import manuscript_debug_service as md_svc
     from server.services import cross_scene_ledger as csl
+    from server.services.cross_chapter_repeat import (
+        check_cross_chapter_repeat, cross_chapter_stats,
+    )
 
     text = text or ""
     if not text.strip():
@@ -238,9 +242,19 @@ def run_annotations(
         chapter_number=chapter_number,
         characters=characters,
     )
+    ay_issues: list[dict[str, Any]] = []
+    ay_stats: dict[str, Any] = {}
+    ay_ok = True
+    try:
+        if int(chapter_number) > 1 and str(prev_text or "").strip():
+            ay_issues = check_cross_chapter_repeat(text, prev_text) or []
+            ay_stats = cross_chapter_stats(text, prev_text) or {}
+    except Exception as e:  # noqa: BLE001 —— 跨章项失败不拖累 AK/AO
+        ay_ok = False
+        ay_stats = {"error": str(e)[:200]}
     issues: list[dict[str, Any]] = []
     seen: set[tuple[str, str, tuple[str, ...]]] = set()
-    for src in (ak.get("issues") or [], ao.get("issues") or []):
+    for src in (ak.get("issues") or [], ao.get("issues") or [], ay_issues):
         for it in src:
             if not isinstance(it, dict):
                 continue
@@ -261,14 +275,16 @@ def run_annotations(
     counts: dict[str, int] = {}
     counts.update(ak.get("counts") or {})
     counts.update(ao.get("counts") or {})
+    counts["cross_chapter_repeat"] = len(ay_issues)
     checks: dict[str, str] = {}
     checks.update(ak.get("checks") or {})
     checks.update(ao.get("checks") or {})
+    checks["cross_chapter_repeat"] = "ok" if ay_ok else "failed"
     annotations = build_annotations(text, issues)
     return {
-        "ok": bool(ak.get("ok")) and bool(ao.get("ok")),
+        "ok": bool(ak.get("ok")) and bool(ao.get("ok")) and bool(ay_ok),
         "available": True,
-        "status": "ok" if (ak.get("ok") and ao.get("ok")) else "partial",
+        "status": "ok" if (ak.get("ok") and ao.get("ok") and ay_ok) else "partial",
         "p0": 0,
         "p1": 0,
         "p2": len(issues),
@@ -279,5 +295,6 @@ def run_annotations(
         "checks": checks,
         "ak_counts": ak.get("counts") or {},
         "ao_counts": ao.get("counts") or {},
-        "note": "全部是 P2 定位提示（不阻断采纳、不自动修复）：位置/道具瞬移等交给旁注标出；人物生死、因果翻转、物理常识、反派退场仍需人眼终审。",
+        "cross_chapter_stats": ay_stats,
+        "note": "全部是 P2 定位提示（不阻断采纳、不自动修复）：位置/道具瞬移、数字/钱流/专名/整句重复、跨章复读等交给旁注标出；人物生死、因果翻转、物理常识、反派退场仍需人眼终审。",
     }

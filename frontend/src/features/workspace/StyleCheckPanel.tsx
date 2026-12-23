@@ -45,6 +45,10 @@ const DEBUG_AO_LABELS: { key: string; label: string }[] = [
   { key: "ending_cliche", label: "结尾套话" },
 ];
 
+const DEBUG_AY_LABELS: { key: string; label: string }[] = [
+  { key: "cross_chapter_repeat", label: "跨章复读（仅提示）" },
+];
+
 const LABELS: { key: keyof StyleCheckFingerprint; name: string; unit?: string; digits: number }[] = [
   { key: "sent_mean", name: "中位句长", unit: "字", digits: 1 },
   { key: "short_ratio", name: "短句占比", digits: 3 },
@@ -561,7 +565,7 @@ export function StyleCheckPanel({
           <>
             {!dbg && (
               <p className="pb-2 text-xs text-ink-2">
-                本地确定性捉虫（零 token）：数字自洽 / 钱流权责 / 专名归属 / 复读句 + 跨场账本（时间光照 / 角色状态 / 身份标签 / 招牌动作 / 结尾套话）。
+                本地确定性捉虫（零 token）：数字自洽 / 钱流权责 / 专名归属 / 复读句 + 跨场账本（时间光照 / 角色状态 / 身份标签 / 招牌动作 / 结尾套话）+ 跨章复读（只比上一章，口头禅/口号只统计不报错）。
                 全是 P2 提示——只标出来给人改，不阻断采纳、不写正文。
               </p>
             )}
@@ -611,6 +615,17 @@ export function StyleCheckPanel({
                         </span>
                       ))}
                     </p>
+                    <p>
+                      {DEBUG_AY_LABELS.map((k) => (
+                        <span key={k.key}>
+                          <span className="text-ink-3">{k.label} </span>
+                          <span className={dbg.counts?.[k.key] ? "text-danger" : "text-ink"}>
+                            {dbg.counts?.[k.key] ?? 0}
+                          </span>
+                          <span className="text-ink-3">　</span>
+                        </span>
+                      ))}
+                    </p>
                   </div>
                 )}
 
@@ -626,7 +641,7 @@ export function StyleCheckPanel({
                           : undefined}
                       >
                         <p className="text-2xs font-medium text-ink">
-                          <span className="text-ink-3">P2 · {i.source === "cross_scene_ledger" ? "AO 账本" : "AK 捉虫"} · </span>
+                          <span className="text-ink-3">P2 · {i.source === "cross_scene_ledger" ? "AO 账本" : i.source === "cross_chapter_repeat" ? "跨章复读" : "AK 捉虫"} · </span>
                           {i.kind}
                         </p>
                         <p className="text-2xs text-ink-2">{i.detail}</p>
