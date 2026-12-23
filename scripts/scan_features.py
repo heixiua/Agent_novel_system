@@ -591,6 +591,20 @@ add("轮A出稿模式（可选实验；AS 起默认 onebrain）+ 温度硬校验
                          and has("backend/tests/test_aq_production_mode.py", "def test_production_mode_silent_fallback_blocks_draft")) else "待确认"),
    note="阶段AQ(实现agent)2026-12-22：用户选A'，轮A（AMD DeepSeek-V4.1-Flash+AM三内核+AK六类+AO账本+temperature=0.8）AQ 时固化为默认 structure=production；AS 起默认改 onebrain，production 保留可选实验；温度硬校验从实际请求体读 temperature_sent/request_temperature 并断言0.8，tier静默回落拦截出稿不静默；两条 P2 复读（心理模板同组>2、账目数字组合中文归一>2）进AK六类与AM定向返工；同题实跑 temperature_verified=true、mental 5次命中→返工后0；盲评两稿（新稿 vs 单脑8分稿）交 Gemini 新会话，系统不自评、不宣称读感达标(T2)；不改 git、不动 UI/README、MOAN_ENABLE_AMD仍默认关、不上V4-pro/C2")
 
+# ===== C3 章纲卡约束（阶段BA，只提示不阻断） =====
+add("C3 章纲卡约束（阶段BA：chapter_card_next v12 要求真实阻力/判断失灵/代价兑现与显式新增项；extract_card_c3 写 .c3.json sidecar；check_card_landing 产 P2 定位提示卡内拍未落地/钩子改写/新硬事实未登记；只提示不返工不阻断）", {
+    "service": "backend/server/prompting/prompts/chapter_card_next.md v12（五节标题保留；第3件事必须写1次真实阻力/判断失灵/代价兑现并给反例；质量要求补卡内各拍必须落地、不得凭空新增期限/道具/工具/机构能力/设定（确需新增须在「一、本章必发生的 3 件事」显式写「新增：…（来源：卷纲/前文/合理推演）」）、章末钩子与正文结尾对应）；backend/server/services/chapter_card_c3_check.py（新）：extract_card_c3 确定性抽 beats/hook/resistance/new_facts，write_card_c3/ensure_card_c3_sidecar 写 outlines/02_章纲卡/第NN章.c3.json 读回且不覆盖已有卡/sidecar，check_card_landing(text, card_c3, prev_facts, ...) 仅产 P2（卡内第X件事未落地/落地不足、章末钩子被改写、新硬事实未登记），阈值单一来源 BEAT_MISS_RATIO=0.10 / BEAT_LOW_RATIO=0.18 / BEAT_QUOTED_MIN_RATIO=0.30 / HOOK_TAIL_CHARS=300 / HOOK_MIN_TERM_COVERAGE=0.50；chapter_card_service.ensure_chapter_card 生成与已有卡均补产 sidecar；onebrain_service.run_onebrain_chapter 新增可选 book_root，终稿后 card_c3_issues 并入 p2_hints，不返工不阻断不改终稿，第1章无 prev_facts 跳过新硬事实类，run_onebrain_from_context 透传。",
+    "test": "backend/tests/test_ba_card_c3.py（8例：prompt v12；sidecar 抽取/落盘读回；已有卡补产不覆盖；3件事落地命中/未命中；钩子改写/完全对应；新事实未登记/已登记/自我更正不报；第1章跳过新硬事实+空安全；onebrain P2 只提示不阻断）；更新 test_ai_minimal_structure/test_ao_cross_scene_ledger/test_stage_u_chapter1_design 的 v11→v12 断言；全量 pytest 811 passed, 1 skipped（阶段BA_pytest_full.log；基线 AY 803+8）；无前端改动未跑 tsc",
+    "verify": "temp/20261220_全盘升级/阶段BA_回放验证.json（AZ Ch4 草稿 8 条 P2：卡内第3件事未落地核心动作词「骂」/章末钩子被改写「清店通知」「背面」0%/新硬事实圆珠笔/钢笔/手机/三天/机器滚筒里头掉出/检修口盖板顶开；命中 Gemini 点名 6 类，额外 2 条=钢笔且机器第二线索，误报0；Ch2、Ch3 正常定稿各0条，阴性对照误报0）；temp/20261220_全盘升级/阶段BA_pytest_full.log（811 passed, 1 skipped, 44.57s）；temp/20261220_全盘升级/阶段BA_回执.md",
+}, status=("已实现" if (has("backend/server/prompting/prompts/chapter_card_next.md", "version: 12")
+                         and has("backend/server/services/chapter_card_c3_check.py", "def check_card_landing")
+                         and has("backend/server/services/chapter_card_service.py", "write_card_c3")
+                         and has("backend/server/services/onebrain_service.py", "card_c3_issues")
+                         and has("backend/tests/test_ba_card_c3.py", "def test_ba_onebrain_wiring_p2_only_not_blocking")
+                         and has("temp/20261220_全盘升级/阶段BA_回放验证.json", '"issue_count": 8')
+                         and has("temp/20261220_全盘升级/阶段BA_回执.md", "阶段BA")) else "待确认"),
+   note="阶段BA(实现agent)2026-12-24：C3 定位器只提示不阻断、不进返工、不改拓扑/温度/模型/UI框架/git；AZ Ch4 命中缺拍/钩子改写/圆珠笔/手机/三天/机器掉纸片，Ch2/Ch3 阴性对照0误报；不宣称读感达标(T2)")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})

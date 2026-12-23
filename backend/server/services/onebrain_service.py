@@ -430,6 +430,7 @@ def run_onebrain_chapter(
     card_text: str = "",
     chapter_number: int = 1,
     prev_text: str = "",
+    book_root: Any = None,
     with_debug: bool = True,
     with_ledger: bool = True,
     max_tokens: int = ONEBRAIN_MAX_TOKENS,
@@ -565,8 +566,28 @@ def run_onebrain_chapter(
         except Exception as e:  # noqa: BLE001
             cross_issues = []
             cross_stats = {"error": str(e)[:200]}
+        # 阶段BA：章纲卡 C3 定位器（切拍/钩子/新硬事实），只记 P2 提示，不阻断、不进返工
+        card_c3_issues: list[dict[str, Any]] = []
+        try:
+            if with_debug and str(card_text or "").strip():
+                from server.services.chapter_card_c3_check import (
+                    check_card_landing, extract_card_c3,
+                )
+                c3 = extract_card_c3(card_text)
+                prev_facts_list = [
+                    re.sub(r"^\s*\d+[.、)]\s*", "", ln).strip()
+                    for ln in str(inputs.get("prev_facts") or "").splitlines()
+                    if ln.strip()
+                ]
+                skip_new_facts = int(chapter_number) <= 1 and not prev_facts_list
+                card_c3_issues = check_card_landing(
+                    final_text, c3, prev_facts_list, book_root=book_root,
+                    skip_new_facts=skip_new_facts,
+                ) or []
+        except Exception as e:  # noqa: BLE001
+            card_c3_issues = []
         p2_hints: list[dict[str, Any]] = []
-        for it in debug_issues + ledger_issues + cross_issues:
+        for it in debug_issues + ledger_issues + cross_issues + card_c3_issues:
             if isinstance(it, dict):
                 hint = {
                     "level": "P2",
@@ -584,6 +605,7 @@ def run_onebrain_chapter(
         res["final_ledger"] = final_ledger
         res["cross_chapter_issues"] = cross_issues
         res["cross_chapter_stats"] = cross_stats
+        res["card_c3_issues"] = card_c3_issues
         res["p2_hints"] = p2_hints[:60]
         res["p2_hint_count"] = len(p2_hints)
         counts = dict(final_debug.get("counts") or {})
@@ -594,6 +616,7 @@ def run_onebrain_chapter(
         res.setdefault("final_ledger", {})
         res.setdefault("cross_chapter_issues", [])
         res.setdefault("cross_chapter_stats", {})
+        res.setdefault("card_c3_issues", [])
         res.setdefault("p2_hints", [])
         res.setdefault("p2_hint_count", 0)
         res.setdefault("mental_template_repeat_count", 0)
@@ -634,5 +657,5 @@ def run_onebrain_from_context(
     return run_onebrain_chapter(
         inp, model=model, chat_fn=base_chat_fn, cancel_check=cancel_check,
         card_text=card_text, chapter_number=chapter, prev_text=prev_text,
-        with_debug=with_debug, with_ledger=with_ledger,
+        book_root=book_root, with_debug=with_debug, with_ledger=with_ledger,
     )

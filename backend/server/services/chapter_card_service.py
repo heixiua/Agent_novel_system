@@ -589,6 +589,12 @@ async def ensure_chapter_card(
     rel = chapter_card_rel(chapter)
     plan = load_beat_plan(root)
     if has_chapter_card(root, chapter):
+        # 阶段BA：已有卡补产 C3 sidecar；不覆盖卡本身，也不覆盖已有 sidecar
+        try:
+            from server.services.chapter_card_c3_check import ensure_card_c3_sidecar
+            ensure_card_c3_sidecar(root, chapter)
+        except Exception:  # noqa: BLE001
+            pass
         if plan is not None:
             valid = validate_card_beats(root, chapter)
             if not valid.get("ok"):
@@ -719,6 +725,10 @@ async def ensure_chapter_card(
             return {"ok": True, "generated": False, "path": rel, "title": ""}
 
         files = write_card(book, card, chapter=chapter)
+        # 阶段BA：卡面 C3 结构 sidecar（3 件事 / 钩子 / 阻力 / 显式新增项），写后读回校验
+        from server.services.chapter_card_c3_check import write_card_c3
+        c3_out = write_card_c3(root, chapter, str(card.get("chapter_card_md") or ""))
+        files[c3_out["path"]] = c3_out["path"]
         if plan is not None:
             beat_ids = [str(b["id"]) for b in beats]
             if not beat_ids:
