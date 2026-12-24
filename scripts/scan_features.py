@@ -605,6 +605,19 @@ add("C3 章纲卡约束（阶段BA：chapter_card_next v12 要求真实阻力/�
                          and has("temp/20261220_全盘升级/阶段BA_回执.md", "阶段BA")) else "待确认"),
    note="阶段BA(实现agent)2026-12-24：C3 定位器只提示不阻断、不进返工、不改拓扑/温度/模型/UI框架/git；AZ Ch4 命中缺拍/钩子改写/圆珠笔/手机/三天/机器掉纸片，Ch2/Ch3 阴性对照0误报；不宣称读感达标(T2)")
 
+# ===== 带 BA 的 Ch5 验证（阶段BB，纯实验+盲评材料，不改产品代码） =====
+add("带 BA 的 Ch5 验证（阶段BB：AZ 数据副本 Ch4 adopt human_ok+confirmed_facts 放行→onebrain/AMD/温度0.8 真跑 Ch5；验证卡 v12 与 .c3.json sidecar、BA P2 进真实链路、prompt v4 跨章三块；输出匿名盲评材料/映射/投喂版，不评）", {
+    "service": "纯实验，不改产品代码/UI/prompt/温度/模型：作业脚本 temp/20261220_全盘升级/scripts/阶段BB_实跑.py；AZ 数据副本 阶段BB_实测/data；副本 chapter_beat_plan.bridge_beats['5'] 三拍（B5-1/2/3）；Ch4 adopt 草稿 ch04_20261223_164423.json（human_ok=true + 8 条 confirmed_facts 全选，读回一致，status=review，archive_ok=true）；Ch5 next-chapter/generate-async（auto_card=true）attempt1 章纲卡阶段上游限流零正文调用，退避90s后 attempt2 任务 3231da5964764d5099240cd89b0f2209 succeeded 551s",
+    "test": "无新增单测（不改代码）；全量 pytest 811 passed, 1 skipped, 1 warning in 61.60s（阶段BB_pytest_full.log；基线 BA 811 passed）；无前端改动未跑 tsc",
+    "verify": "temp/20261220_全盘升级/阶段BB_证据.json；阶段BB_实测/result.json；阶段BB_实测/BB_ch05_card.txt（v12 生成，outlines/02_章纲卡/第05章.md 807字 + .c3.json sidecar 读回）；阶段BB_实测/ch05_prompt.txt（prompt_version=4、2644字符、12键，含【上一章状态（衔接）】ch4 ending+【上一章已确认硬事实】8条+【上一章末尾（原文）】300字，calls_count=1、temperature_verified=true(0.8)）；p2_hints=2（source: editor_debug 1 + chapter_card_c3 1=章末钩子被改写；AY online 0；AK manuscript_debug P2=2；AO semantic_consistency P2=0）；草稿 drafts/ch05_20261224_174050.json 2629字符/2155汉字 sha16=c500f1de17b65eaa，check_pass=false P1=2/P2=5、auto_adopted=false、auto_apply_blocked=true，未写 chapters/第05章.md；盲评材料 阶段BB_盲评材料.md（8238字符/6739汉字 sha16=3f465bdc1a5268d4，泄词0，指令前缀与 AZ 一致）、映射、Gemini审稿指令_阶段BB.md、阶段BB_对话框投喂版.txt；回执 阶段BB_回执.md",
+}, status=("已实现" if (has("temp/20261220_全盘升级/阶段BB_证据.json", '"phase": "BB"')
+                         and has("temp/20261220_全盘升级/阶段BB_证据.json", '"chapter_card_c3": 1')
+                         and has("temp/20261220_全盘升级/阶段BB_实测/ch05_prompt.txt", "【上一章已确认硬事实】")
+                         and has("temp/20261220_全盘升级/阶段BB_实测/BB_ch05_card_c3.json", '"beats"')
+                         and has("temp/20261220_全盘升级/阶段BB_盲评材料.md", "## 【待评稿】")
+                         and has("temp/20261220_全盘升级/阶段BB_回执.md", "阶段BB")) else "待确认"),
+   note="阶段BB(执行agent)2026-12-24：BA 首次真实执行；卡 v12 + .c3.json 已落盘、BA P2 进真实链路；无手机/圆珠笔/机器掉纸片/期限被吃等 AZ 类硬伤，但卡第3件事末尾「认错号双倍退费」二选一未兑现且该规则不在 canon（卡级未标新增），BA 词面定位器未提示该缺拍；钩子 P2 因结尾改写词面（听完了/七块三毛五堵不上）属词面误报；主角仍以收钱离场、真阻力/代价不足；不宣称读感达标(T2)，分数由评委给")
+
 # ===== 安全类 =====
 add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_join')}"})
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
