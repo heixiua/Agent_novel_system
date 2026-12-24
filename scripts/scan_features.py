@@ -623,6 +623,19 @@ add("路径穿越防护", {"scan": f"grep count={grep_count('backend', r'safe_jo
 add("AI通道admin鉴权", {"router": "backend/server/routers/ai_channels.py require_admin"})
 add("本地请求守卫", {"service": "backend/server/services/web_ai_gateway.py require_local_request"})
 
+# ===== 硬事实卡金额交易/场景事件口径（阶段BC） =====
+add("硬事实卡 deal/event 口径 + 金额基数/场景重复出入 P2（阶段BC：confirmed_facts_service 扩 deal/event 与优先级截断；chapter_card_c3_check 增 deal_base_unregistered / scene_reentry_ended 两类 P2，不阻断）", {
+    "service": "backend/server/services/confirmed_facts_service.py（VALID_KEYS 加 deal；KEY_PRIORITY 截断+truncated_count；parse_amount_token/extract_amount_values；_extract_deals 成交/欠款；_extract_scene_events 离场事件）；backend/server/services/chapter_card_c3_check.py（_check_deal_base/_check_scene_reentry 接入 check_card_landing，仅 skip_new_facts=False 时跑）",
+    "test": "backend/tests/test_bc_facts_deal_event.py 5 例通过；全量 pytest 816 passed, 1 skipped, 1 warning in 56.08s（阶段BC_pytest_full.log；基线 811+5）",
+    "verify": "temp/20261220_全盘升级/阶段BC_回放验证.json（Ch4 proposal deal2/event1；Ch5 命中 49 元基数未登记+片区办公室重复出入 2/2；Ch2/Ch3/Ch5 段落误报 0；七块三毛五差5分现有检查未抓到）；temp/20261220_全盘升级/阶段BC_回执.md；阶段BC_读回.json",
+}, status=("已实现" if (has("temp/20261220_全盘升级/阶段BC_回放验证.json", "\"expected_49\": true")
+                         and has("temp/20261220_全盘升级/阶段BC_回放验证.json", "\"expected_scene_reentry\": true")
+                         and has("temp/20261220_全盘升级/阶段BC_回放验证.json", "\"false_positive_count\": 0")
+                         and has("backend/tests/test_bc_facts_deal_event.py", "阶段BC 单测")
+                         and has("temp/20261220_全盘升级/阶段BC_回执.md", "阶段BC")) else "待确认"),
+   note="阶段BC(实现agent)2026-12-24：只扩事实卡口径与 P2 提示，不改拓扑/不加返工/不阻断；回放 Ch5 命中 49 元未登记与办公室重复出入 2/2、误报 0；七块三毛五实付差5分现有检查不验算，留人眼；不宣称读感达标(T2)")
+
+
 # 统计
 features["_统计"] = {
     "已实现": sum(1 for v in features["features"].values() if v["status"] == "已实现"),

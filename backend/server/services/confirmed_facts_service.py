@@ -9,6 +9,9 @@
 - canon/数值总账.json：本章数字条目（有就带上）
 
 硬约束：宁少勿多；每条必须带 source；抽不到就跳过，绝不编造。
+阶段BC 扩两类口径（仍确定性、不调模型）：
+- deal：金额交易事实（成交金额 + 对象 + 事由；保留原文数字与单位）；
+- event：已发生的关键场景事件（某人在某地做了动作并离开/完成，供下一章防重复出入）。
 人工确认后的条目落 `canon/confirmed_facts.json`：
   {"chapters": {"2": {"items": [{"key","text","source"}], "confirmed_at": "..."}}}
 onebrain 注入上一章已确认条目（见 onebrain_service.inputs_from_context）。
@@ -23,9 +26,119 @@ from typing import Any
 
 from server.services.cross_scene_ledger import build_cross_scene_ledger
 
-VALID_KEYS = ("time", "cast", "place", "prop", "number", "event", "hook")
+VALID_KEYS = ("time", "cast", "place", "prop", "number", "deal", "event", "hook")
 MAX_ITEMS = 10
+# 超额截断优先级：time/cast/hook 先保，再补 deal/event；其余靠后
+KEY_PRIORITY = {
+    "time": 0, "hook": 1, "cast": 2, "event": 3, "deal": 4,
+    "prop": 5, "place": 6, "number": 7,
+}
 CONFIRMED_FACTS_REL = "canon/confirmed_facts.json"
+
+# 阶段BC：金额交易 / 场景事件确定性词表（单一来源；宁漏勿滥）
+_CN_DIGITS = {
+    "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+    "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+}
+_CN_UNITS = {"十": 10, "百": 100, "千": 1000, "万": 10000}
+_NUM_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百千万]+")
+_NON_PRICE_SUFFIX = set("点天日号年月岁个条家口层次张只件箱袋瓶斤折成哥叔爷婆姐弟妹")
+_DEAL_CUE_RE = re.compile(r"成交|欠款|欠账|兑店款|兑店费")
+_DEAL_REASON_CUES = (
+    ("消息费", "消息费"),
+    ("合同底子", "查合同底子"),
+    ("查查老骆", "查老骆合同底子"),
+    ("打听", "打听消息"),
+    ("货款", "货款"),
+    ("货账", "货账"),
+    ("喝酒", "请酒"),
+)
+_PLACE_TOKEN_PATTERN = (
+    r"(?:(?:片区|巷口|巷尾|街口|街上|楼里|楼下|楼上|店里|小区|隔壁)?"
+    r"(?:办公室|洗衣店|麻将馆|小卖部|铺子|店面|房间|大厅|走廊|楼道|院子))"
+)
+_PLACE_RE = re.compile(_PLACE_TOKEN_PATTERN)
+_DEPART_FROM_RE = re.compile(
+    r"从(?P<place>" + _PLACE_TOKEN_PATTERN + r")(?:里|里头|里面)?(?:出来|走出|离开)"
+)
+_DEPART_OBJ_RE = re.compile(
+    r"(?:走出|出了|离开)(?P<place>" + _PLACE_TOKEN_PATTERN + r")"
+)
+_DEPART_TURN_RE = re.compile(r"(?:转身往外走|往外走|转身离开|转身走了|走了出去)")
+_SENT_SPLIT_RE = re.compile(r"[。！？!?\n]+")
+
+
+def parse_amount_token(token: Any) -> float | None:
+    """把「四十五 / 三百八 / 45 / 7.5」这类金额字面解析为数值；解析不了返回 None。
+
+    只用于金额对照，不做汇率/单位换算；保留“三万八=38000、一百五=150”的口语尾数写法。
+    """
+    s = re.sub(r"\s+", "", str(token or ""))
+    s = re.sub(r"(?:块钱|块|元|钱|毛|角|分)$", "", s)
+    if not s:
+        return None
+    if re.fullmatch(r"\d+(?:\.\d+)?", s):
+        try:
+            return float(s)
+        except ValueError:
+            return None
+    if not all((c in _CN_DIGITS or c in _CN_UNITS) for c in s):
+        return None
+    # 逐位数字（如 五零四 / 二〇二六）：按位拼接，避免被当成 4
+    if len(s) >= 2 and all(c in _CN_DIGITS for c in s) and ("零" in s or "〇" in s):
+        return float("".join(str(_CN_DIGITS[c]) for c in s))
+    total = 0
+    section = 0
+    number = 0
+    last_unit = 1
+    for ch in s:
+        if ch in _CN_DIGITS:
+            number = _CN_DIGITS[ch]
+            continue
+        unit = _CN_UNITS[ch]
+        if unit == 10000:
+            section = (section + number) * unit
+            total += section
+            section = 0
+            number = 0
+            last_unit = unit
+        else:
+            if number == 0:
+                number = 1
+            section += number * unit
+            number = 0
+            last_unit = unit
+    if number:
+        if last_unit == 10000:
+            section += number * 1000  # 三万八 → 38000
+        elif last_unit == 1000:
+            section += number * 100  # 一千五 → 1500
+        elif last_unit == 100:
+            section += number * 10  # 一百五 → 150
+        else:
+            section += number
+    return float(total + section)
+
+
+def extract_amount_values(text: Any) -> set[float]:
+    """从一段文本抽所有金额候选的数值（用于“基数是否已登记”的对照，不追求语义完整）。"""
+    out: set[float] = set()
+    s = str(text or "")
+    for m in _NUM_TOKEN_RE.finditer(s):
+        token = m.group(0)
+        after = s[m.end(): m.end() + 3]
+        before = s[max(0, m.start() - 2): m.start()]
+        if "第" in before:
+            continue
+        if after[:1] in _NON_PRICE_SUFFIX and after[:1] not in ("块", "元"):
+            # 排除 六哥 / 七点 / 三天 / 三成 等非金额
+            continue
+        if after[:2] == "分钟":
+            continue
+        val = parse_amount_token(token)
+        if val is not None:
+            out.add(round(val, 4))
+    return out
 
 
 def _read(p: Path) -> str:
@@ -168,6 +281,186 @@ def _number_items(root: Path, chapter: int) -> list[dict[str, Any]]:
     return out
 
 
+def _last_price_before(context: str) -> str:
+    """在“成交”前的议价上下文里找最后一个像价格的数字（跳过称谓/时辰/数量）。"""
+    best = ""
+    for m in _NUM_TOKEN_RE.finditer(context):
+        token = m.group(0)
+        before = context[max(0, m.start() - 1): m.start()]
+        after = context[m.end(): m.end() + 3]
+        if before and re.match(r"[\u4e00-\u9fff]", before):
+            continue  # 嵌在名字/词里的数字（如“麻六”的六）不算报价
+        if after[:1] in _NON_PRICE_SUFFIX:
+            continue
+        if after[:2] == "分钟":
+            continue
+        if parse_amount_token(token) is None:
+            continue
+        best = token
+    return best
+
+
+def _deal_reason(context: str) -> str:
+    for cue, label in _DEAL_REASON_CUES:
+        if cue in context:
+            return label
+    return "交易"
+
+
+def _deal_parties(context: str, cast_names: list[str]) -> str:
+    # 优先取“名字 + 说话/动作提示词”的在场双方，排除“贺九万那边”“仇弟回去”这类被提及的人
+    single_cues = "说问答笑拨道喊掏擦拿推站坐转点抬：:"
+    qualified: list[tuple[int, str]] = []
+    fallback: list[tuple[int, str]] = []
+    for name in cast_names:
+        start = 0
+        best_pos = -1
+        while True:
+            pos = context.find(name, start)
+            if pos < 0:
+                break
+            best_pos = pos
+            after = context[pos + len(name): pos + len(name) + 6]
+            is_cue = (
+                (after[:1] and after[0] in single_cues)
+                or after.startswith(("回：", "回:", "回得", "回道", "回答"))
+                or any(ch in after for ch in "说笑拨道喊")
+            )
+            if is_cue:
+                qualified.append((pos, name))
+                break
+            start = pos + len(name)
+        if best_pos >= 0:
+            fallback.append((best_pos, name))
+    hits = qualified if len({n for _, n in qualified}) >= 2 else fallback
+    hits.sort()
+    names: list[str] = []
+    for _, name in hits:
+        if name not in names:
+            names.append(name)
+    if not names:
+        return "交易双方"
+    if len(names) == 1:
+        return names[0] + "、对方"
+    # 取最早与最晚出现的两个合格人物；通常是最先开口者与最后应价者
+    return f"{names[0]}、{names[-1]}"
+
+
+def _extract_deals(text: str, cast_names: list[str], text_rel: str) -> list[tuple[str, str]]:
+    """阶段BC：抽金额交易事实（成交金额 + 对象 + 事由），宁少勿多。"""
+    body = str(text or "")
+    out: list[tuple[str, str]] = []
+    seen_amounts: set[float] = set()
+
+    # 1) “成交”议价链：取成交前 220 字内最后一个报价数字 + 最近事由 + 在场双方
+    for m in re.finditer("成交", body):
+        before2 = body[max(0, m.start() - 2): m.start()]
+        if any(ch in before2 for ch in ("未", "没", "不")):
+            continue
+        context = body[max(0, m.start() - 320): m.start()]
+        raw = _last_price_before(context)
+        if not raw:
+            continue
+        val = parse_amount_token(raw)
+        if val is None or val in seen_amounts:
+            continue
+        seen_amounts.add(val)
+        parties = _deal_parties(context[-200:], cast_names)
+        reason = _deal_reason(context)
+        unit = "元" if not re.search(r"(?:块|元)", raw) else ""
+        out.append((
+            f"金额交易：{raw}{unit}成交（原文「{raw}」）；对象：{parties}；事由：{reason}",
+            f"{text_rel}#deal@成交",
+        ))
+
+    # 2) 欠款 / 兑店款：只取“欠(你/我/他) + 金额 / 金额 + 金额”这类明确写法，避开“限三日内”
+    for m in re.finditer(
+        r"(?:欠(?:你|我|他|她)?|欠款|兑店款|兑店费|金额)\s*[：:]?\s*(" + _NUM_TOKEN_RE.pattern + r")\s*(?:块|元)?",
+        body,
+    ):
+        raw = m.group(1)
+        val = parse_amount_token(raw)
+        if val is None or val in seen_amounts:
+            continue
+        seen_amounts.add(val)
+        sent_start = max(body.rfind("\n", 0, m.start()), body.rfind("。", 0, m.start())) + 1
+        sent_end = min([x for x in (body.find("。", m.end()), body.find("\n", m.end())) if x >= 0] or [len(body)])
+        sent = body[sent_start:sent_end]
+        parties = _deal_parties(body[max(0, sent_start - 80):sent_end], cast_names)
+        unit = "元" if not re.search(r"(?:块|元)", raw) else ""
+        out.append((
+            f"金额交易：欠款{raw}{unit}（原文「{raw}」）；对象：{parties}；事由：欠款/兑店款",
+            f"{text_rel}#deal@欠款",
+        ))
+    return out
+
+
+def _scene_event_actor(sentence: str, cast_names: list[str]) -> str:
+    hits: list[tuple[int, str]] = []
+    for name in cast_names:
+        pos = sentence.find(name)
+        if pos >= 0:
+            hits.append((pos, name))
+    if hits:
+        hits.sort()
+        return hits[0][1]
+    return ""
+
+
+def _place_key(place: str) -> str:
+    for tail in ("办公室", "洗衣店", "麻将馆", "小卖部", "铺子", "店面", "房间", "大厅", "走廊", "楼道", "院子"):
+        if place.endswith(tail):
+            return tail
+    return place
+
+
+def _extract_scene_events(text: str, cast_names: list[str], text_rel: str) -> list[tuple[str, str]]:
+    """阶段BC：抽已发生的关键离场事件（某人/某地/已离开），供下一章防重复出入。"""
+    body = str(text or "")
+    found: dict[tuple[str, str], tuple[str, str]] = {}
+    patterns = (
+        (_DEPART_FROM_RE, ""),
+        (_DEPART_OBJ_RE, ""),
+        (_DEPART_TURN_RE, ""),
+    )
+    for regex, _ in patterns:
+        for m in regex.finditer(body):
+            place = (m.groupdict().get("place") or "").strip()
+            # 句界
+            s_start = max(body.rfind("\n", 0, m.start()), body.rfind("。", 0, m.start()), body.rfind("！", 0, m.start())) + 1
+            ends = [x for x in (body.find("。", m.end()), body.find("\n", m.end()), body.find("！", m.end())) if x >= 0]
+            s_end = min(ends) if ends else len(body)
+            sentence = body[s_start:s_end].strip()
+            actor = _scene_event_actor(sentence, cast_names)
+            if not actor:
+                # 句子里没有名字时，往前 80 字找最近的出场人物
+                window = body[max(0, m.start() - 80): m.start()]
+                best = (-1, "")
+                for name in cast_names:
+                    pos = window.rfind(name)
+                    if pos > best[0]:
+                        best = (pos, name)
+                actor = best[1]
+            if not actor:
+                continue
+            if not place:
+                prev = body[max(0, m.start() - 300): m.start()]
+                pms = list(_PLACE_RE.finditer(prev))
+                if not pms:
+                    continue
+                place = pms[-1].group(0)
+            place = place.strip()
+            if not place:
+                continue
+            snippet = _clip(sentence or body[max(0, m.start() - 12): m.end() + 12], 70)
+            event_text = (
+                f"已发生场景事件：{actor}在{place}办完并离开（已离开{place}；原文：{snippet}）"
+            )
+            key = (actor, _place_key(place))
+            found[key] = (event_text, f"{text_rel}#scene_event")
+    return list(found.values())
+
+
 def build_proposal(root: Path, chapter: int, *, text: str = "", draft_name: str = "") -> dict[str, Any]:
     """确定性抽取硬事实候选（5–10 条，不调模型，不写盘）。"""
     root = Path(root)
@@ -306,16 +599,30 @@ def build_proposal(root: Path, chapter: int, *, text: str = "", draft_name: str 
             add("hook", f"章末停点：{_clip(last_sent, 100)}",
                 f"{text_rel}#ending" + ("; canon/chapter_continuity.json" if cont_ch.get("ending") else ""))
 
-    items = items[:MAX_ITEMS]
+    # 8) 阶段BC：金额交易（成交金额 + 对象 + 事由；原文数字，不做算术推演）
+    for deal_text, deal_src in _extract_deals(text, cast_names, text_rel):
+        add("deal", deal_text, deal_src)
+
+    # 9) 阶段BC：已发生的关键离场事件（供下一章防重复出入）
+    for ev_text, ev_src in _extract_scene_events(text, cast_names, text_rel):
+        add("event", ev_text, ev_src)
+
+    total_before_truncate = len(items)
+    indexed = list(enumerate(items))
+    indexed.sort(key=lambda pair: (KEY_PRIORITY.get(pair[1]["key"], 99), pair[0]))
+    items = [it for _, it in indexed][:MAX_ITEMS]
+    truncated_count = max(0, total_before_truncate - len(items))
     return {
         "ok": True,
         "chapter": n,
         "available": True,
         "items": items,
         "count": len(items),
+        "truncated_count": truncated_count,
         "source": text_rel,
         "ending": ending,
-        "note": "候选只从磁盘可追溯来源抽取（continuity/character_state/cross_scene_ledger/角色卡/数值总账），宁少勿多；人工勾选确认后才落盘。",
+        "note": ("候选只从磁盘可追溯来源抽取（continuity/character_state/cross_scene_ledger/角色卡/数值总账/"
+                 "成交议价链/离场句），宁少勿多；人工勾选确认后才落盘。"),
     }
 
 

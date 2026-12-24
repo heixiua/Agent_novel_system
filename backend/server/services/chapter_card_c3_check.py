@@ -27,6 +27,24 @@ BEAT_QUOTED_MIN_RATIO = 0.30
 HOOK_TAIL_CHARS = 300
 HOOK_MIN_TERM_COVERAGE = 0.50
 MAX_NEW_FACT_ISSUES = 8
+MAX_DEAL_BASE_ISSUES = 4
+
+# 阶段BC：金额交易 / 已结束场景重复出入（只提示，不阻断；宁可漏报不误报）
+_BC_NUM = r"(?:\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百千万]+?)"
+DEAL_BASE_CALC_RE = re.compile(
+    r"(?P<base>" + _BC_NUM + r")\s*(?:块|元|块钱)?\s*(?:一?条|一?单|一?笔)?\s*[，,]?\s*"
+    r"(?:你|他|她|我)?\s*(?:抽|分|提|拿|占|留)\s*(?:了|走)?\s*"
+    r"(?:[一二三四五六七八九十两\d]+|半)?\s*(?:成|%|个点)"
+    r"|(?P<base2>" + _BC_NUM + r")\s*(?:块|元)?\s*的\s*(?:抽成|分成|三成|半价|一半)"
+)
+_BC_PLACE = (
+    r"(?:(?:片区|巷口|巷尾|街口|街上|楼里|楼下|楼上|店里|小区|隔壁)?"
+    r"(?:办公室|洗衣店|麻将馆|小卖部|铺子|店面|房间|大厅|走廊|楼道|院子))"
+)
+_BC_ENDED_RE = re.compile(r"已离开\s*(?P<place>" + _BC_PLACE + r")")
+_BC_REENTRY_FROM_RE = re.compile(r"从(?P<place>" + _BC_PLACE + r")(?:里|里头|里面)?(?:出来|走出)")
+_BC_REENTRY_BACK_RE = re.compile(r"(?:又|再)?回到(?P<place>" + _BC_PLACE + r")")
+_BC_DEALISH_NUMBER_RE = re.compile(r"消息|成交|交易|抽成|分成|卖|买|欠|费")
 
 _ZH_RE = re.compile(r"[^\u4e00-\u9fff]")
 _STOP_CHARS = set("的了把在是和与又就都也他她它我你您这那哪个着过地得之其便却而及或被将向从对给跟为以于吗呢吧啊")
@@ -421,6 +439,226 @@ def _check_new_facts(text: str, known_text: str) -> list[dict[str, Any]]:
     return issues
 
 
+def _confirmed_fact_items(book_root: Any) -> list[dict[str, Any]]:
+    if not book_root:
+        return []
+    root = Path(str(book_root))
+    doc = _read_json(root / "canon" / "confirmed_facts.json")
+    chapters = doc.get("chapters") if isinstance(doc, dict) else None
+    out: list[dict[str, Any]] = []
+    if isinstance(chapters, dict):
+        for entry in chapters.values():
+            if not isinstance(entry, dict):
+                continue
+            for item in entry.get("items") or []:
+                if isinstance(item, dict) and item.get("text"):
+                    out.append(item)
+    return out
+
+
+def _number_fact_entries(book_root: Any) -> list[dict[str, Any]]:
+    if not book_root:
+        return []
+    root = Path(str(book_root))
+    doc = _read_json(root / "canon" / "numbers.json")
+    facts = doc.get("facts") if isinstance(doc, dict) else None
+    if not isinstance(facts, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for fact in facts:
+        if not isinstance(fact, dict):
+            continue
+        key = str(fact.get("key") or "")
+        value = str(fact.get("value") or "")
+        aliases = [str(a) for a in (fact.get("aliases") or []) if str(a).strip()]
+        joined = " ".join([key, value, *aliases]).strip()
+        if joined:
+            out.append({"text": joined, "entry": fact})
+    return out
+
+
+def _deal_base_known_context(
+    prev_facts: Any, card_c3: dict[str, Any], extra_known: Any, book_root: Any,
+) -> tuple[bool, str, str, list[str], list[dict[str, Any]]]:
+    """汇总金额基数对照口径。
+
+    返回 (has_baseline, all_known_text, deal_text, deal_snippets, number_entries)。
+    """
+    from server.services.confirmed_facts_service import extract_amount_values  # noqa: F401
+
+    prev_list = [str(x) for x in (prev_facts or []) if str(x).strip()]
+    if isinstance(extra_known, (list, tuple, set)):
+        extra_list = [str(x) for x in extra_known if str(x).strip()]
+    else:
+        extra_list = [str(extra_known)] if str(extra_known or "").strip() else []
+    card_new = [str(x) for x in (card_c3.get("new_facts") or []) if str(x).strip()]
+    root_items = _confirmed_fact_items(book_root)
+    root_texts = [str(it.get("text") or "") for it in root_items if str(it.get("text") or "").strip()]
+
+    deal_texts: list[str] = []
+    for it in root_items:
+        if str(it.get("key") or "") == "deal":
+            deal_texts.append(str(it.get("text") or ""))
+    for t in prev_list + extra_list:
+        if ("金额交易" in t) or ("成交" in t) or ("欠款" in t and len(t) <= 120):
+            deal_texts.append(t)
+    # 去重保留顺序
+    seen_deal: set[str] = set()
+    deal_snippets: list[str] = []
+    for t in deal_texts:
+        t = t.strip()
+        if t and t not in seen_deal:
+            seen_deal.add(t)
+            deal_snippets.append(_clip(t, 80))
+
+    all_text = "\n".join(prev_list + extra_list + card_new + root_texts)
+    has_baseline = bool(prev_list or extra_list or card_new or root_texts)
+    return has_baseline, all_text, "\n".join(deal_snippets), deal_snippets, _number_fact_entries(book_root)
+
+
+def _check_deal_base(
+    text: str,
+    prev_facts: Any,
+    card_c3: dict[str, Any],
+    extra_known: Any,
+    book_root: Any,
+) -> list[dict[str, Any]]:
+    """阶段BC：正文“金额 + 抽成/分成/半价”类计算，基数金额未在上一章 confirmed_facts（含 deal）登记 → P2。"""
+    from server.services.confirmed_facts_service import extract_amount_values, parse_amount_token
+
+    has_baseline, all_known_text, deal_text, deal_snippets, number_entries = _deal_base_known_context(
+        prev_facts, card_c3, extra_known, book_root,
+    )
+    if not has_baseline:
+        return []
+    known_values = extract_amount_values(all_known_text)
+    deal_values = extract_amount_values(deal_text) if deal_text else set()
+    issues: list[dict[str, Any]] = []
+    seen: set[float] = set()
+    body = str(text or "")
+    for m in DEAL_BASE_CALC_RE.finditer(body):
+        raw = (m.groupdict().get("base") or m.groupdict().get("base2") or "").strip()
+        val = parse_amount_token(raw)
+        if val is None or val in seen:
+            continue
+        seen.add(val)
+        if val in known_values:
+            continue
+        # canon/numbers.json：只有带成交/交易/消息/费类语境的登记才算“成交基数已登记”；
+        # 裸价目（如“四十九块”）不替代成交事实；若全书尚无任何 deal 基线，则按已登记放过（宁可不报）。
+        num_hits = [
+            e for e in number_entries
+            if val in extract_amount_values(str(e.get("text") or ""))
+        ]
+        if any(_BC_DEALISH_NUMBER_RE.search(str(e.get("text") or "")) for e in num_hits):
+            continue
+        if num_hits and not deal_values:
+            continue
+        snippet = _snippet(body, m.start(), m.end(), pad=20)
+        known_deal_txt = "、".join(deal_snippets[:3]) or "无 deal 条目"
+        extra_num = "；canon/numbers.json 仅有裸价目/数字登记，未登记为成交/抽成基数" if num_hits else ""
+        detail = (
+            f"正文出现「{raw}…抽成」类计算，但基数金额「{raw}」（{val:g}）不在上一章 confirmed_facts "
+            f"（deal 成交条目：{_clip(known_deal_txt, 120)}）或本章章纲卡显式「新增：…」里{extra_num}；出处：{snippet}"
+        )
+        issues.append(_issue(
+            kind="金额基数未登记",
+            code="deal_base_unregistered",
+            detail=detail,
+            quotes=[snippet or raw],
+            hint="仅提示不阻断：请终审核对该笔抽成/分成的成交基数（成交价、分成比例来源）；如属新增，请补 confirmed_facts deal 条目或在章纲卡显式写「新增：…（来源：…）」。",
+        ))
+        if len(issues) >= MAX_DEAL_BASE_ISSUES:
+            break
+    return issues
+
+
+def _collect_ended_places(prev_facts: Any, book_root: Any) -> list[tuple[str, str]]:
+    texts = [str(x) for x in (prev_facts or []) if str(x).strip()]
+    for it in _confirmed_fact_items(book_root):
+        if str(it.get("key") or "") == "event" and str(it.get("text") or "").strip():
+            texts.append(str(it.get("text") or ""))
+    out: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for t in texts:
+        for m in _BC_ENDED_RE.finditer(t):
+            place = m.group("place").strip()
+            if not place:
+                continue
+            key = (_place_key(place), _clip(t, 100))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((place, _clip(t, 100)))
+    return out
+
+
+def _place_key(place: str) -> str:
+    for tail in ("办公室", "洗衣店", "麻将馆", "小卖部", "铺子", "店面", "房间", "大厅", "走廊", "楼道", "院子"):
+        if place.endswith(tail):
+            return tail
+    return place
+
+
+def _place_matches(ended_place: str, cur_place: str) -> bool:
+    if not ended_place or not cur_place:
+        return False
+    return (
+        ended_place == cur_place
+        or ended_place in cur_place
+        or cur_place in ended_place
+        or _place_key(ended_place) == _place_key(cur_place)
+    )
+
+
+def _check_scene_reentry(text: str, prev_facts: Any, book_root: Any) -> list[dict[str, Any]]:
+    """阶段BC：上一章已记录“已离开某地”，本章无新进入动作又从该地出来/回到该地 → P2。"""
+    ended = _collect_ended_places(prev_facts, book_root)
+    if not ended:
+        return []
+    body = str(text or "")
+    issues: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    triggers: list[tuple[re.Match[str], str]] = []
+    triggers.extend((m, "from") for m in _BC_REENTRY_FROM_RE.finditer(body))
+    triggers.extend((m, "back") for m in _BC_REENTRY_BACK_RE.finditer(body))
+    triggers.sort(key=lambda pair: pair[0].start())
+    for m, mode in triggers:
+        cur_place = m.group("place").strip()
+        matched = next(((p, ev) for p, ev in ended if _place_matches(p, cur_place)), None)
+        if not matched:
+            continue
+        ended_place, ended_event = matched
+        key = _place_key(cur_place)
+        if key in seen:
+            continue
+        # 本章是否已有新的进入动作（同一地点）
+        before = body[max(0, m.start() - 180): m.start()]
+        tail = re.escape(_place_key(cur_place))
+        enter_re = re.compile(
+            r"(?:走进|进了|进去|推门|到了|去了|来到|踏入|进到)[^。！？!?\n]{0,12}(?:" + tail + r"|" + re.escape(cur_place) + r")"
+        )
+        if enter_re.search(before):
+            continue
+        if mode == "back":
+            after = body[m.end(): m.end() + 60]
+            if re.search(r"走进|进了|进去|推门", after):
+                continue
+        seen.add(key)
+        snippet = _snippet(body, m.start(), m.end(), pad=18)
+        issues.append(_issue(
+            kind="已结束场景重复出入",
+            code="scene_reentry_ended",
+            detail=(
+                f"上一章已记录场景事件「{ended_event}」，其中已离开「{ended_place}」；"
+                f"本章又出现「{snippet}」，且前文没有新的进入动作交代；出处：{snippet}"
+            ),
+            quotes=[snippet or cur_place],
+            hint="仅提示不阻断：终审核对是否漏写二次会面/进入；若确为二次会面，请补一句进入交代；否则应改为离开后的新地点/新时间。",
+        ))
+    return issues
+
+
 def check_card_landing(
     text: str,
     card_c3: dict[str, Any] | None,
@@ -446,4 +684,6 @@ def check_card_landing(
             book_root=book_root, card_c3=card_c3, prev_facts=prev_facts, extra_known=extra_known,
         )
         issues.extend(_check_new_facts(body, known_text))
+        issues.extend(_check_deal_base(body, prev_facts, card_c3, extra_known, book_root))
+        issues.extend(_check_scene_reentry(body, prev_facts, book_root))
     return issues
