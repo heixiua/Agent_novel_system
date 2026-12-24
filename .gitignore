@@ -118,3 +118,7 @@ backend/tmp*
 
 pytest-of-Administrator/
 
+
+# pytest 在 backend/ 下偶发的 8 位随机临时文件
+backend/[a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9]
+
