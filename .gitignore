@@ -115,3 +115,6 @@ backend/pytest-of-Administrator/
 backend/.pytest_trash/
 backend/tmp*
 
+
+pytest-of-Administrator/
+
