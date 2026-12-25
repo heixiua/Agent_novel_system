@@ -14,7 +14,44 @@ Copyright 2026 墨案 MoAn 项目作者
 第三方组件
 ----------
 本项目包含或依赖以下上游开源组件，其版权与许可归各自作者所有：
+
 - backend/webai2api/：源自 duruoxian/webai2api（MIT License），
   其中 DeepSeek 适配内核源自 deepseek2api / deepseek2api-fixed（MIT License）；
-  详见 backend/webai2api/LICENSE。
-- 其余依赖的许可证清单与原文位置见 docs/release/上线前扫描_20261225.md。
+  详见包内 LICENSES/webai2api-LICENSE（源文件 backend/webai2api/LICENSE）。
+
+- pystray 0.19.5（LGPLv3；GPLv3 全文与 LGPLv3 附加条款分别见包内
+  LICENSES/pystray-COPYING、LICENSES/pystray-COPYING.LGPL）：
+  仅随 vendored backend/webai2api/tray.py 用于可选的系统托盘图标；MoAn 主壳
+  shell_v3.py 不调用托盘，托盘启停由 webai2api 设置项 tray_enabled 控制
+  （默认 true，不是环境变量开关）；本次未删除相关代码。
+  pystray LGPLv3 源码获取/可替换说明：pip 安装同版本即可替换动态链接库
+  （`pip install pystray==0.19.5`；上游源码：https://github.com/moses-palmer/pystray，
+  版本 0.19.5；亦可用 `pip download pystray==0.19.5` 获取源码包）。
+  按 LGPLv3 §4，用户可自行取得并修改 pystray，并以修改版重新运行/重新打包本程序
+  以替换该库：若需替换 PyInstaller 包内副本，用修改版 pystray 按 README 的打包命令
+  重新执行 shell_v3.spec 即可重链接。
+
+- certifi 2026.11.20（MPL-2.0；全文见包内 LICENSES/certifi-LICENSE）：
+  用于 HTTPS 证书校验，未修改；MPL-2.0 仅适用于 certifi 文件本身，
+  不改变本项目代码的许可。
+
+- PyInstaller 6.22.3（GPL-2.0-or-later WITH Bootloader Exception；
+  runtime hooks / fake-modules 为 Apache-2.0；全文见包内 LICENSES/pyinstaller-COPYING.txt）。
+- pyinstaller-hooks-contrib 2026.10（标准 hooks 为 GPL-2.0-or-later；
+  runtime hooks 为 Apache-2.0；全文见包内 LICENSES/pyinstaller-hooks-contrib-LICENSE）。
+- clr_loader 0.3.1（MIT；全文见包内 LICENSES/clr_loader-LICENSE）。
+
+发行包内许可证位置
+------------------
+随包附带（安装目录下 _internal/LICENSES/）：
+- LICENSE（本项目 Apache-2.0 全文）
+- NOTICE（本文件）
+- webai2api-LICENSE（vendored MIT）
+- pystray-COPYING、pystray-COPYING.LGPL（LGPLv3 / GPLv3）
+- certifi-LICENSE（MPL-2.0）
+- pyinstaller-COPYING.txt（GPL-2.0-or-later WITH Bootloader Exception）
+- pyinstaller-hooks-contrib-LICENSE（GPL-2.0-or-later / Apache-2.0）
+- clr_loader-LICENSE（MIT）
+
+其余依赖的许可证清单与原文位置见 docs/release/上线前扫描_20261225.md 与
+docs/release/漏洞扫描_20261225.md。

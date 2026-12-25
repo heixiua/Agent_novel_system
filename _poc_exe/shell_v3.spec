@@ -85,6 +85,43 @@ def _webai2api_data_files():
     return _walk_data_files(os.path.join(BACKEND, "webai2api"), "webai2api")
 
 
+# 上线前独立核查 B2：项目自身与第三方许可证原文随包分发（安装后位于 _internal/LICENSES/）
+# PyInstaller 的 datas 目标按目录处理，无法直接给文件改名；先统一暂存为唯一文件名再按目录收集。
+def _license_datas():
+    import os
+    import shutil
+
+    src_items = [
+        (ROOT + r"\LICENSE", "LICENSE"),
+        (ROOT + r"\NOTICE", "NOTICE"),
+        (BACKEND + r"\webai2api\LICENSE", "webai2api-LICENSE"),
+        (BACKEND + r"\.venv\Lib\site-packages\pystray-0.19.5.dist-info\COPYING",
+         "pystray-COPYING"),
+        (BACKEND + r"\.venv\Lib\site-packages\pystray-0.19.5.dist-info\COPYING.LGPL",
+         "pystray-COPYING.LGPL"),
+        (BACKEND + r"\.venv\Lib\site-packages\certifi-2026.11.20.dist-info\licenses\LICENSE",
+         "certifi-LICENSE"),
+        (BACKEND + r"\.venv\Lib\site-packages\pyinstaller-6.22.3.dist-info\licenses\COPYING.txt",
+         "pyinstaller-COPYING.txt"),
+        (BACKEND + r"\.venv\Lib\site-packages\pyinstaller_hooks_contrib-2026.10.dist-info\licenses\LICENSE",
+         "pyinstaller-hooks-contrib-LICENSE"),
+        (BACKEND + r"\.venv\Lib\site-packages\clr_loader-0.3.1.dist-info\licenses\LICENSE",
+         "clr_loader-LICENSE"),
+    ]
+    stage_dir = os.path.join(ROOT, "_poc_exe", "build", "licenses_stage")
+    os.makedirs(stage_dir, exist_ok=True)
+    out = []
+    for src, name in src_items:
+        if not os.path.isfile(src):
+            raise FileNotFoundError("许可证原文缺失：" + src)
+        dst = os.path.join(stage_dir, name)
+        shutil.copy2(src, dst)
+        out.append((dst, "LICENSES"))
+    return out
+
+
+_license_datas = _license_datas()
+
 # 内嵌前端构建产物 + 引擎配置（providers.json 等）
 datas = [
     (ROOT + r"\frontend\dist", "frontend/dist"),
@@ -94,7 +131,7 @@ datas = [
     # 用 os.walk 过滤：不带 __pycache__ 与 05_审核台（用户审核数据/开发缓存不进发行包）。
     # prompt 注册制真源（registry.py 从 __file__/prompts 读，打包后必须带）
     (ROOT + r"\backend\server\prompting\prompts", "server/prompting/prompts"),
-] + _router_subpkg_datas() + _engine_data_files() + _webai2api_data_files() + _data_extra
+] + _router_subpkg_datas() + _engine_data_files() + _webai2api_data_files() + _data_extra + _license_datas
 
 a = Analysis(
     [ROOT + r"\_poc_exe\shell_v3.py"],

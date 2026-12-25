@@ -224,7 +224,7 @@ async def create_book_one_click(
         raise HTTPException(status_code=400, detail="structure 只支持 onebrain、production、full、minimal、am 或 an")
     structure = normalize_structure(body.structure)
     if structure == STRUCTURE_AM:
-        raise HTTPException(status_code=400, detail="structure=am 是复现马良内核实验模式，请用 am_service 独立调用；一键开书只支持 onebrain、production、full 或 minimal")
+        raise HTTPException(status_code=400, detail="structure=am 是实验模式，请用 am_service 独立调用；一键开书只支持 onebrain、production、full 或 minimal")
     if structure == STRUCTURE_AN:
         raise HTTPException(status_code=400, detail="structure=an 是 AM+AK 捉虫实验模式，请用 am_service(with_debug=True) 独立调用；一键开书只支持 onebrain、production、full 或 minimal")
 

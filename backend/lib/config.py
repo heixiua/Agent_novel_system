@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     # 运行环境
     env: str = "dev"  # dev | prod
-    debug: bool = False  # 上线前门禁：默认关闭，避免 /docs /redoc /openapi.json 与调试页默认暴露
+    debug: bool = False  # 仅关闭调试页与 reloader；/docs 等由 app.py 显式禁用（MOAN_DOCS_ENABLED=1 才开）
 
     # 服务
     host: str = "127.0.0.1"

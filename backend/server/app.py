@@ -201,11 +201,23 @@ async def lifespan(app: FastAPI):
     log.info("已关闭")
 
 
+def docs_url_options() -> dict[str, str | None]:
+    """文档端点开关：默认全部关闭；仅当 MOAN_DOCS_ENABLED=1 时显式开启。
+
+    上线前门禁 B1：/docs、/redoc、/openapi.json 默认不注册，匿名请求一律 404。
+    """
+    enabled = os.environ.get("MOAN_DOCS_ENABLED", "").strip() == "1"
+    if not enabled:
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+
+
 app = FastAPI(
     title="小说创作工作台 API",
     version="0.1.0",
     debug=settings.debug,
     lifespan=lifespan,
+    **docs_url_options(),
 )
 
 app.add_middleware(

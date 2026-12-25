@@ -707,7 +707,7 @@ def _structure_for_payload(raw: str) -> dict:
         raise HTTPException(status_code=400, detail="structure 只支持 onebrain、production、full、minimal、am 或 an")
     s = normalize_structure(raw)
     if s == STRUCTURE_AM:
-        raise HTTPException(status_code=400, detail="structure=am 是复现马良内核实验模式，请用 am_service 独立调用；默认生成链路只支持 onebrain、production、full 或 minimal")
+        raise HTTPException(status_code=400, detail="structure=am 是实验模式，请用 am_service 独立调用；默认生成链路只支持 onebrain、production、full 或 minimal")
     if s == STRUCTURE_AN:
         raise HTTPException(status_code=400, detail="structure=an 是 AM+AK 捉虫实验模式，请用 am_service(with_debug=True) 独立调用；默认生成链路只支持 onebrain、production、full 或 minimal")
     return {"structure": s}

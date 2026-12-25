@@ -46,6 +46,9 @@ os.environ["DATA_DIR"] = str(DATA_DIR)
 os.environ["MOAN_DATA_DIR_SOURCE"] = DATA_DIR_SOURCE
 os.environ["NOVEL_ENGINE_DIR"] = str(APP_ROOT / "engine")
 os.environ["NOVEL_CONFIG_DIR"] = str(APP_ROOT / "engine" / "config")
+# 上线前独立核查 B3：node_contract.workflow_dir() 的源码相对路径在 frozen（多一层 _internal）下会算错，
+# 外壳显式把工作流目录指向包内 engine/workflows；不改业务模块路径逻辑。
+os.environ["MOAN_WORKFLOW_DIR"] = str(APP_ROOT / "engine" / "workflows")
 # 打包版默认启用 AI 通道（四家网页版反代）；用户在「设置 → AI 通道」里能看到并登录
 os.environ.setdefault("NOVEL_WEB_GATEWAY", "1")
 # 打包版默认关 debug：否则 SQLAlchemy/aiosqlite 的 DEBUG 会把 shell.log 刷到几十 MB
@@ -75,6 +78,9 @@ def mount_frontend(app) -> None:
         # 日志里也看不出是"路由写错了"还是"服务挂了"（审查 P3）。
         if spa_path == "api" or spa_path.startswith("api/"):
             return JSONResponse({"detail": "接口不存在"}, status_code=404)
+        # 上线前门禁 B1：文档端点被 app.py 显式禁用时，SPA 兜底不得把 /docs 等伪装成 200。
+        if spa_path in ("docs", "redoc", "openapi.json"):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
         candidate = FRONTEND_DIST / spa_path
         if spa_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST):
             return FileResponse(str(candidate))
