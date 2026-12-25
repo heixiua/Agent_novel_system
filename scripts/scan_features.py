@@ -656,6 +656,16 @@ add("阶段BE 事实卡口径修正（deal 扩抽成/吐回/抹零等结算动�
                          and has("temp/20261220_全盘升级/阶段BE_回执.md", "阶段BE")) else "待确认"),
    note="阶段BE(实现agent)2026-12-25：修 BD 暴露两处口径缺口；BD 真实 canon/confirmed_facts.json 的 Ch4 不含手机，故另在 collect_known_text 传 chapter 时纳入前章正文（否则仅累积事实仍会误报手机）；deal 动词扩到抽成/吐回/抹零等，BD Ch5 deal 0→4；侄子/牛皮纸信封/好再来杂货铺仍未抓，如实记缺；不改 prompt/拓扑/返工/阻断，不宣称读感达标(T2)")
 
+# ===== 阶段BF：Ch7 带 BE 实时验证（deal 累积 + confirmed_facts 累积继承在线） =====
+add("阶段BF Ch7 带 BE 实时验证（BF 副本用 BE 新口径刷新 Ch5 deal=4 → 放行 Ch6 + 累积 confirmed_facts(deal4/event1) → Ch7 onebrain 实时 prompt 带入累积硬事实；不改代码）", {
+    "verify": "temp/20261220_全盘升级/阶段BF_实测/result.json（BF 副本 Ch5 proposal 9条 deal4/event1；Ch6 proposal 7条 deal0/event0 如实；Ch6 adopt review 3522字/continuity 1..6；累积 upto6 total24/count10/truncated14 deal4/event1；Ch7 draft 3499字符/2915汉字 sha16=127d29bf0198526b check_pass=false LLM P1=3/P2=10 machine P1=2/P2=30 length_over=true auto_adopted=false；prompt_version=4 calls_count=1 temperature_verified=true(0.8) 2741字符 prev_state235 Ch6 ending+prev_facts581 10条(4 deal+1 event)+prev_tail300+prev_block1273 四标题齐；p2_hints=2 均 chapter_card_c3=card_hook_rewritten1+card_new_fact1 监控（Ch1-6 0次），手机误报0，deal_base_unregistered0/scene_reentry_ended0/card_beat_missing0；离线 BE 2 与在线一致、AY0、AO 语义0/0/1 ledger0 number0/1/1）；temp/20261220_全盘升级/阶段BF_盲评材料.md（Ch6=上文、Ch7=待评稿，8539字符/7061汉字 sha16=7fbb88275bd03a15，泄词0）；阶段BF_回执.md；阶段BF_pytest_full.log（821 passed, 1 skipped）",
+}, status=("已实现" if (has("temp/20261220_全盘升级/阶段BF_证据.json", "\"phase\": \"BF\"")
+                         and has("temp/20261220_全盘升级/阶段BF_证据.json", "\"chapter_card_c3\": 2")
+                         and has("temp/20261220_全盘升级/阶段BF_证据.json", "\"phone_new_fact_false_positive_count\": 0")
+                         and has("temp/20261220_全盘升级/阶段BF_盲评材料.md", "## 【待评稿】")
+                         and has("temp/20261220_全盘升级/阶段BF_回执.md", "阶段BF")) else "待确认"),
+   note="阶段BF(实现agent)2026-12-25：BE 在线生效（Ch7 实时 prev_facts 10条含 deal4/event1；手机误报0）；Ch6 自身 proposal deal=0/event=0 如实（无金额交易句）；BC 在线 card_new_fact 命中真新工具「监控」+card_hook_rewritten 1，deal_base_unregistered/scene_reentry_ended 0/0（本章无抽成计算/办公室重复出入触发面，未证明这两类触发）；Ch7 2915字仍超2800、check_pass=false；防断崖有「监控」卡外硬事实/新人物老孙头等/Ch6 承诺找麻六而 Ch7 0次提到/卡面未登记备用钥匙旧账第21章，以及主角代价偏轻，需评委/总控判；不改代码/UI/温度/模型/git，不宣称读感达标(T2)")
+
 
 # 统计
 features["_统计"] = {
