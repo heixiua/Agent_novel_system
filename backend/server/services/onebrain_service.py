@@ -129,7 +129,7 @@ def build_prev_block(
 
 
 def _read_prev_confirmed_facts(book_root: Any, chapter: int) -> str:
-    """读 canon/confirmed_facts.json 里上一章（chapter-1）的已确认条目 → 编号列表文本。
+    """阶段BE：读 canon/confirmed_facts.json 里 <= chapter-1 的累积已确认条目 → 编号列表文本。
 
     第 2+ 章才读；无书根/无文件/无条目返回空串（空安全，不报错）。
     """
@@ -138,10 +138,10 @@ def _read_prev_confirmed_facts(book_root: Any, chapter: int) -> str:
         return ""
     try:
         from server.services.confirmed_facts_service import (
-            format_confirmed_facts, load_confirmed_facts,
+            format_confirmed_facts, load_cumulative_facts,
         )
 
-        items = load_confirmed_facts(Path(str(book_root)), ch - 1)
+        items = load_cumulative_facts(Path(str(book_root)), ch - 1)
         return format_confirmed_facts(items)
     except Exception:  # noqa: BLE001
         return ""
@@ -272,7 +272,7 @@ def inputs_from_context(
     """把生成链装配好的上下文折成单脑直出的输入（确定性，不调模型）。
 
     chapter>=2 时从 ctx 的「上一章状态（衔接）」取 prev_state，从 book_root 的上一章正文取末尾
-    200–300 字作 prev_tail，并从 canon/confirmed_facts.json 读上一章已确认硬事实作 prev_facts；
+    200–300 字作 prev_tail，并从 canon/confirmed_facts.json 读 <= chapter-1 的累积已确认硬事实作 prev_facts；
     第 1 章三者均为空（空安全）。
     """
     parts = list((ctx or {}).get("parts") or [])
@@ -582,6 +582,7 @@ def run_onebrain_chapter(
                 skip_new_facts = int(chapter_number) <= 1 and not prev_facts_list
                 card_c3_issues = check_card_landing(
                     final_text, c3, prev_facts_list, book_root=book_root,
+                    chapter=int(chapter_number),
                     skip_new_facts=skip_new_facts,
                 ) or []
         except Exception as e:  # noqa: BLE001

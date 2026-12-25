@@ -233,11 +233,19 @@ def collect_known_text(
     card_c3: dict[str, Any] | None = None,
     prev_facts: Any = None,
     extra_known: Any = None,
+    chapter: int | None = None,
 ) -> str:
-    """汇总“已登记”口径文本：confirmed_facts + canon/items/clock/numbers/continuity + 卡面 + 前章硬事实。"""
+    """汇总“已登记”口径文本：confirmed_facts + canon/items/clock/numbers/continuity + 卡面 + 前章硬事实。
+
+    阶段BE：传入 chapter 时把 1..chapter-1 的前章正文也纳入已知口径（如 Ch4 已出现的手机，
+    在 Ch6 不应再被误报为“新工具”）。
+    """
     parts: list[str] = []
     if prev_facts:
-        parts.extend(str(x) for x in prev_facts)
+        for x in prev_facts:
+            if isinstance(x, dict):
+                x = x.get("text") or ""
+            parts.append(str(x))
     if extra_known:
         parts.extend(str(x) for x in extra_known)
     if isinstance(card_c3, dict):
@@ -260,6 +268,17 @@ def collect_known_text(
         parts.append(_read(root / "canon" / "numbers.json"))
         parts.append(_read(root / "canon" / "chapter_continuity.json"))
         parts.append(_read(root / "canon" / "口径表.md"))
+        if chapter is not None:
+            try:
+                upto = int(chapter)
+            except (TypeError, ValueError):
+                upto = 0
+            for n in range(1, upto):
+                for rel in (f"chapters/第{n:02d}章.md", f"chapters/第{n}章.md"):
+                    txt = _read(root / rel)
+                    if txt.strip():
+                        parts.append(txt)
+                        break
     return "\n".join(p for p in parts if p)
 
 
@@ -404,7 +423,7 @@ def _check_new_facts(text: str, known_text: str) -> list[dict[str, Any]]:
         issues.append(_issue(
             kind="新硬事实未登记",
             code="card_new_fact",
-            detail=(f"{label}「{token}」出现在正文，但已知口径（上一章 confirmed_facts、canon/items.json、"
+            detail=(f"{label}「{token}」出现在正文，但已知口径（累积 confirmed_facts、前章正文、canon/items.json、"
                     f"canon/clock.md、canon/numbers.json、canon/chapter_continuity.json）与本章章纲卡均未登记；出处：{snippet}"),
             quotes=[snippet or token],
             hint="仅提示不阻断：如属本章新增硬事实，请在章纲卡「一、本章必发生的 3 件事」显式写「新增：…（来源：…）」；若不是，改回已有口径。",
@@ -453,6 +472,46 @@ def _confirmed_fact_items(book_root: Any) -> list[dict[str, Any]]:
             for item in entry.get("items") or []:
                 if isinstance(item, dict) and item.get("text"):
                     out.append(item)
+    return out
+
+
+def _fact_line_text(value: Any) -> str:
+    if isinstance(value, dict):
+        value = value.get("text") or ""
+    text = str(value or "").strip()
+    return re.sub(r"^\s*\d+[.、)]\s*", "", text).strip()
+
+
+def _effective_prev_facts(
+    prev_facts: Any, book_root: Any, chapter: int | None,
+) -> list[str]:
+    """阶段BE：显式 prev_facts + canon/confirmed_facts.json 中 <= chapter-1 的累积条目（去重）。"""
+    if isinstance(prev_facts, str):
+        raw = [prev_facts]
+    else:
+        raw = list(prev_facts or [])
+    out: list[str] = []
+    seen: set[str] = set()
+    for x in raw:
+        t = _fact_line_text(x)
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+    if book_root and chapter is not None:
+        try:
+            ch = int(chapter)
+        except (TypeError, ValueError):
+            ch = 0
+        if ch > 1:
+            try:
+                from server.services.confirmed_facts_service import load_cumulative_facts
+                for it in load_cumulative_facts(Path(str(book_root)), ch - 1):
+                    t = _fact_line_text(it)
+                    if t and t not in seen:
+                        seen.add(t)
+                        out.append(t)
+            except Exception:  # noqa: BLE001
+                pass
     return out
 
 
@@ -558,7 +617,7 @@ def _check_deal_base(
         known_deal_txt = "、".join(deal_snippets[:3]) or "无 deal 条目"
         extra_num = "；canon/numbers.json 仅有裸价目/数字登记，未登记为成交/抽成基数" if num_hits else ""
         detail = (
-            f"正文出现「{raw}…抽成」类计算，但基数金额「{raw}」（{val:g}）不在上一章 confirmed_facts "
+            f"正文出现「{raw}…抽成」类计算，但基数金额「{raw}」（{val:g}）不在累积 confirmed_facts "
             f"（deal 成交条目：{_clip(known_deal_txt, 120)}）或本章章纲卡显式「新增：…」里{extra_num}；出处：{snippet}"
         )
         issues.append(_issue(
@@ -650,7 +709,7 @@ def _check_scene_reentry(text: str, prev_facts: Any, book_root: Any) -> list[dic
             kind="已结束场景重复出入",
             code="scene_reentry_ended",
             detail=(
-                f"上一章已记录场景事件「{ended_event}」，其中已离开「{ended_place}」；"
+                f"前章累积事实已记录场景事件「{ended_event}」，其中已离开「{ended_place}」；"
                 f"本章又出现「{snippet}」，且前文没有新的进入动作交代；出处：{snippet}"
             ),
             quotes=[snippet or cur_place],
@@ -666,9 +725,14 @@ def check_card_landing(
     *,
     extra_known: Any = None,
     book_root: Any = None,
+    chapter: int | None = None,
     skip_new_facts: bool = False,
 ) -> list[dict[str, Any]]:
-    """正文 vs 章纲卡 C3：返回 P2 issue 列表；纯提示，不改正文、不阻断。"""
+    """正文 vs 章纲卡 C3：返回 P2 issue 列表；纯提示，不改正文、不阻断。
+
+    阶段BE：传入 chapter 时 prev_facts 自动并上 canon/confirmed_facts.json 的累积集（<= chapter-1），
+    且已知口径纳入前章正文（避免把前章已出现的工具误报为新工具）。
+    """
     body = str(text or "")
     if not body.strip() or not isinstance(card_c3, dict):
         return []
@@ -680,10 +744,12 @@ def check_card_landing(
     issues.extend(_check_beats(body, beats, norm_body))
     issues.extend(_check_hook(body, hook))
     if not skip_new_facts:
+        prev_eff = _effective_prev_facts(prev_facts, book_root, chapter)
         known_text = collect_known_text(
-            book_root=book_root, card_c3=card_c3, prev_facts=prev_facts, extra_known=extra_known,
+            book_root=book_root, card_c3=card_c3, prev_facts=prev_eff,
+            extra_known=extra_known, chapter=chapter,
         )
         issues.extend(_check_new_facts(body, known_text))
-        issues.extend(_check_deal_base(body, prev_facts, card_c3, extra_known, book_root))
-        issues.extend(_check_scene_reentry(body, prev_facts, book_root))
+        issues.extend(_check_deal_base(body, prev_eff, card_c3, extra_known, book_root))
+        issues.extend(_check_scene_reentry(body, prev_eff, book_root))
     return issues

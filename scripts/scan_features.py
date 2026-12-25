@@ -644,6 +644,18 @@ add("阶段BD Ch6 验证（BB Ch5 放行 → v12 卡生成 Ch6 → onebrain 草�
                          and has("temp/20261220_全盘升级/阶段BD_回执.md", "阶段BD")) else "待确认"),
    note="阶段BD(执行agent)2026-12-25：Ch6 首跑（onebrain+DeepSeek-V4.1-Flash+温度0.8）；卡 v12 生效但正文 3522 字超上限、LLM P1=7；BC 实时 P2 0 命中（Ch5 提案 deal=0 暴露 deal 召回缺口；Ch6 无金额计算/办公室重复出入触发面）；手机/铅笔非凭空（Ch4/Ch2-3 已有），手机被 BA 标 card_new_fact 属基线漏登记；Ch6 正文另出现「牛皮纸信封」「好再来杂货铺/老骆远房侄子」等卡外硬事实，需人审/评委判；不宣称读感达标(T2)")
 
+# ===== 阶段BE：deal 动词扩展 + confirmed_facts 累积继承 =====
+add("阶段BE 事实卡口径修正（deal 扩抽成/吐回/抹零等结算动词；confirmed_facts 累积继承 ≤当前章全部已确认条目、去重、≤10 条并记 truncated；前章正文纳入已知口径解决手机误报）", {
+    "service": "backend/server/services/confirmed_facts_service.py（_DEAL_ACTION_RE/_DEAL_AMOUNT_RE/_action_deal_label 扩 deal 动词与比例金额；load_cumulative_facts_meta/load_cumulative_facts 累积继承+去重+截断）；backend/server/services/onebrain_service.py（_read_prev_confirmed_facts 改累积读取、check_card_landing 传 chapter）；backend/server/services/chapter_card_c3_check.py（collect_known_text 传 chapter 纳入 1..chapter-1 前章正文；_effective_prev_facts 合并累积事实；check_card_landing 增 chapter）",
+    "test": "backend/tests/test_be_facts_cumulative.py 5 例通过（deal 动词、累积去重截断、手机误报、第1章空安全、onebrain 注入）；全量 pytest 821 passed, 1 skipped, 1 warning in 54.17s（阶段BE_pytest_full.log；基线 816+5）",
+    "verify": "temp/20261220_全盘升级/阶段BE_回放验证.json（BD Ch5 proposal deal=4；Ch5 累积 total=17/count=10/truncated=7；Ch6 传 chapter=6 手机不再误报、剩 card_hook_rewritten 1；侄子/牛皮纸信封未抓到如实记缺；Ch2/Ch3/Ch5 正常段落阴性对照误报 0）；temp/20261220_全盘升级/阶段BE_回执.md；阶段BE_读回.json",
+}, status=("已实现" if (has("temp/20261220_全盘升级/阶段BE_回放验证.json", "\"deal_hits\": 4")
+                         and has("temp/20261220_全盘升级/阶段BE_回放验证.json", "\"expected_hit\": true")
+                         and has("temp/20261220_全盘升级/阶段BE_回放验证.json", "\"negative_control_false_positives\": 0")
+                         and has("backend/tests/test_be_facts_cumulative.py", "阶段BE 单测")
+                         and has("temp/20261220_全盘升级/阶段BE_回执.md", "阶段BE")) else "待确认"),
+   note="阶段BE(实现agent)2026-12-25：修 BD 暴露两处口径缺口；BD 真实 canon/confirmed_facts.json 的 Ch4 不含手机，故另在 collect_known_text 传 chapter 时纳入前章正文（否则仅累积事实仍会误报手机）；deal 动词扩到抽成/吐回/抹零等，BD Ch5 deal 0→4；侄子/牛皮纸信封/好再来杂货铺仍未抓，如实记缺；不改 prompt/拓扑/返工/阻断，不宣称读感达标(T2)")
+
 
 # 统计
 features["_统计"] = {
