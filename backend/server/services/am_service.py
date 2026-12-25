@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""阶段AM：复现马良完整内核的实验服务（可选实验模式，默认链路零改动）。
+"""阶段AM：复现参考实现完整内核的实验服务（可选实验模式，默认链路零改动）。
 
 三约束（用户点名，缺一不可）：
 1. 外化 5 拍章纲：第 1 次 writer 调用**输出**（不是心里想）5 拍章纲，每拍写清
@@ -218,7 +218,7 @@ def generate_with_maliang_loop(
     ledger_card_text: str = "",
     ledger_chapter_number: int = 1,
 ) -> dict[str, Any]:
-    """复现马良内核：外化 5 拍章纲 → 依据章纲成稿 → rounds 轮定向自审返工。
+    """复现参考实现内核：外化 5 拍章纲 → 依据章纲成稿 → rounds 轮定向自审返工。
 
     with_debug=True 为阶段AN：每轮返工前先跑 AK 四类一致性捉虫，把结果追加到返工
     user 消息末尾，并记录 debug_issues_count（默认 False，行为与 AM 逐字一致）。

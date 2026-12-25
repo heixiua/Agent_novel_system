@@ -118,7 +118,7 @@ def test_loop_with_debug_injects_ak_issues_and_counts(monkeypatch):
         "建康县衙·市籍诈冒·抄手沈砚·脑子里的生死簿",
         core="太清元年冬，建康县衙审市籍诈冒……",
         tone="冷、实、带一点自嘲的盘算（抄手算笔墨钱）",
-        rounds=2, model="deepseek-v4.1-flash", title="建康生死簿", chapter=1, target_words=3000,
+        rounds=2, model="deepseek-v4.1-flash", title="南城旧案", chapter=1, target_words=3000,
         chat_fn=fake_chat, with_debug=True, trace_messages=True,
     )
     assert r["ok"] is True and r["calls_count"] == 4 and r["review_rounds"] == 2

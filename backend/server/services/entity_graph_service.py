@@ -1,6 +1,6 @@
 """知识图谱增量闭环（阶段D，2026-12-20）。
 
-对标马良手册第 14 篇「知识图谱与一致性」：
+对标既有手册第 14 篇「知识图谱与一致性」：
 - 每章定稿后把本章实体/关系增量 upsert 到 ``canon/实体图谱.json``（nodes + edges），
   旧节点/旧边只合并不覆盖（保留最早的 source_chapter / created_at，追加 source_chapters）。
 - 写后机检（gate_service.run_entity_graph_check）：

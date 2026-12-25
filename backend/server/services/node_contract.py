@@ -29,7 +29,7 @@ from typing import Any
 
 
 # ============ 阶段H：节点执行层常量（单一来源） ============
-# 6 态对齐马良：待开始 / 本次不执行 / 进行中 / 等待你处理 / 已完成 / 已结束
+# 6 态对齐既有手册：待开始 / 本次不执行 / 进行中 / 等待你处理 / 已完成 / 已结束
 NODE_STATUSES: tuple[str, ...] = ("todo", "before", "running", "waiting", "done", "skipped")
 NODE_STATUS_LABELS: dict[str, str] = {
     "todo": "待开始",
@@ -39,7 +39,7 @@ NODE_STATUS_LABELS: dict[str, str] = {
     "done": "已完成",
     "skipped": "已结束",
 }
-# 进入原因（attempt 语义，对齐马良 pe.reason 7 种）
+# 进入原因（attempt 语义，对齐既有手册 pe.reason 7 种）
 NODE_ENTRY_REASONS: tuple[str, ...] = (
     "entry", "handoff", "switch", "restart", "review", "revise", "message",
 )

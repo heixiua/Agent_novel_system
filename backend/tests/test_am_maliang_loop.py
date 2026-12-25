@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""阶段AM · 复现马良完整内核单测（外化章纲 → 依据章纲成稿 → 会话级定向自审返工）。
+"""阶段AM · 复现参考实现完整内核单测（外化章纲 → 依据章纲成稿 → 会话级定向自审返工）。
 
 覆盖：
 - 三份 prompt v1（role=writer）：chapter_beats_out / chapter_from_beats / chapter_targeted_review
@@ -104,7 +104,7 @@ def test_loop_chain_echo_sha_and_return_shape():
         "建康县衙·市籍诈冒·抄手沈砚·脑子里的生死簿",
         core="太清元年冬，建康县衙审市籍诈冒……",
         tone="冷、实、带一点自嘲的盘算（抄手算笔墨钱）",
-        rounds=2, model="deepseek-v4.1-flash", title="建康生死簿", chapter=1, target_words=3000,
+        rounds=2, model="deepseek-v4.1-flash", title="南城旧案", chapter=1, target_words=3000,
         chat_fn=fake_chat,
     )
     assert r["ok"] is True and r["error"] == "" and r["partial_error"] == ""

@@ -4,7 +4,7 @@
 覆盖：
 - 口语样本库 md：48 条、四类各 12、每条原句能在对应真人语料里找到（读回核验）
 - style_library.VOICE_SAMPLES：不存原句、正则自命中、装配只给句式模式+出处
-- gate_service.run_alive_check：T0 五句话触发口癖 P2；马良口气「抄手算笔墨钱」不触发
+- gate_service.run_alive_check：T0 五句话触发口癖 P2；生计口气「抄手算笔墨钱」不触发
 - ATTITUDE_WORDS 降级：不再报「态度词不足」「情绪对白不足」
 - prompt 版本：book_cast v9 / chapter_sketch v2 / scene_composer v14 带生计口气
 - chapter_sketch_service._tone_from_voices 优先生计口气；_voice_guide 附生计口气；_lean_voices 附句式参考
@@ -105,7 +105,7 @@ def test_t3_t0_five_cliche_sentences_trigger_p2_and_maliang_not():
     hit_issue = next(i for i in r["result"] if "口癖" in i["kind"])
     assert "每千字" in hit_issue["detail"] and "你认不认" in hit_issue["detail"]
 
-    # 马良口气：从生计里长出来的一句，不触发口癖
+    # 生计口气：从生计里长出来的一句，不触发口癖
     m = G.run_alive_check("冷、实、带一点自嘲的盘算（抄手算笔墨钱）。他先数纸，再数墨。")
     assert m["metrics"]["cliche_count"] == 0 and m["metrics"]["cliche_per_k"] == 0.0
     assert not any("口癖" in i["kind"] for i in m["result"])

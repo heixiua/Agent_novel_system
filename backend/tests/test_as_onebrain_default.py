@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 INPUTS = {
-    "title": "建康生死簿",
+    "title": "南城旧案",
     "chapter": "1",
     "outline": "题材：历史权谋；主角：抄手沈砚；规则：看到人名翻到死法。",
     "chapter_event": "公堂上东家把罪推给沈砚，沈砚抛出甲字第三帙。",
@@ -159,12 +159,12 @@ def test_as_inputs_from_context_parses_card_and_trims_outline():
         {"label": "总纲（书级卖点/冲突引擎/主角弧）", "text": "总纲内容" * 200},
         {"label": "文风指纹", "text": "冷硬白描"},
     ]}
-    inp = inputs_from_context(book_name="建康生死簿", chapter=2, instruction="这一章要压着写。",
+    inp = inputs_from_context(book_name="南城旧案", chapter=2, instruction="这一章要压着写。",
                               ctx=ctx, card_text=card)
     assert list(inp.keys()) == ["title", "chapter", "outline", "chapter_event",
                                 "ending_stop", "tone", "target_words",
                                 "prev_state", "prev_tail", "prev_facts", "prev_block", "rule_cost_note"]
-    assert inp["chapter"] == "2" and inp["title"] == "建康生死簿"
+    assert inp["chapter"] == "2" and inp["title"] == "南城旧案"
     assert inp["prev_state"] == "" and inp["prev_tail"] == "" and inp["prev_facts"] == "" and inp["prev_block"] == ""
     assert inp["rule_cost_note"].startswith("按需")
     assert len(inp["outline"]) <= ONEBRAIN_MAX_OUTLINE_CHARS and inp["outline"].endswith("…")

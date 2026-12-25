@@ -8,7 +8,7 @@
   实现见 `production_mode_service.run_production_chapter`。
 - `full`（旧默认，保留可选实验）：拆场多角色场景模拟 + 统稿链路。
 - `minimal`：极简结构测底——章纲卡「本章必发生的 1 件事」、拆场固定 1 场等。
-- `am`（阶段AM）：复现马良三内核实验，`am_service` 独立调用（路由层显式拒绝）。
+- `am`（阶段AM）：复现参考实现三内核实验，`am_service` 独立调用（路由层显式拒绝）。
 - `an`（阶段AN）：AM+AK 四类捉虫实验，`am_service(with_debug=True)` 独立调用（路由层显式拒绝）。
 
 `normalize_structure` 对缺失/空/未知值一律回落到 `onebrain`（默认出稿走单脑直出）；显式传
@@ -79,7 +79,7 @@ def is_minimal(value: Any) -> bool:
 
 
 def is_am(value: Any) -> bool:
-    """是否马良内核复现实验模式（仅 exact am 为真）。"""
+    """是否参考实现内核复现实验模式（仅 exact am 为真）。"""
     return normalize_structure(value) == STRUCTURE_AM
 
 

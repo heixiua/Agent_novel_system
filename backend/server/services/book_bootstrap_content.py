@@ -244,7 +244,7 @@ def _parse_storyline_text(text: str) -> dict[str, list[dict]]:
 
 def _check_storyline(blocks: dict[str, list[dict]], *, require_extended: bool = False) -> None:
     """校验故事线节点：字段齐、章号为正、role 合法、主线不超 16 个、
-    每条线有「读者主问题」且为疑问句（马良四线结构，防止线散）。
+    每条线有「读者主问题」且为疑问句（既有手册四线结构，防止线散）。
 
     阶段I：`require_extended=True`（一键开书新生成路径）时，额外要求
     `origin`（起因）与 `expected_payoff`（第X章·小兑现/大兑现）。
@@ -292,7 +292,7 @@ def _check_storyline(blocks: dict[str, list[dict]], *, require_extended: bool = 
                 if "大兑现" not in ep and "小兑现" not in ep:
                     raise ValueError(f"{line} 节点「{n.get('title')}」expected_payoff 必须标明大小兑现：{ep}")
             # 跨线牵动：touches 里的线名必须合法，且至少牵动一条别的线
-            # （马良四线咬合的核心——节点只写自己那条线=线散，正是要防的）
+            # （既有手册四线咬合的核心——节点只写自己那条线=线散，正是要防的）
             touches = [x.strip() for x in str(n.get("touches") or "").replace("，", ",").split(",") if x.strip()]
             bad = [x for x in touches if x not in _STORY_LINES]
             if bad:

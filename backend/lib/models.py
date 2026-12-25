@@ -160,7 +160,7 @@ class TaskEvent(Base):
 class NodeRun(Base):
     """节点运行态（阶段H 数据层）：一个任务里每个工作流节点的 6 态状态机。
 
-    6 态对齐马良：todo / before / running / waiting / done / skipped。
+    6 态对齐既有手册：todo / before / running / waiting / done / skipped。
     status 的合法值与流转校验在 server.services.node_contract（单一来源），
     这里只存状态；不存正文。
     """

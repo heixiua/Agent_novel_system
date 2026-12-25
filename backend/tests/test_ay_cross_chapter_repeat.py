@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 INPUTS = {
-    "title": "建康生死簿",
+    "title": "南城旧案",
     "chapter": "2",
     "outline": "题材：历史权谋；主角：沈砚；规则：看到人名翻到死法。",
     "chapter_event": "公堂上东家把罪推给沈砚，沈砚抛出甲字第三帙。",

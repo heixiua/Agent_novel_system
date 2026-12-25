@@ -41,7 +41,7 @@ def test_prepare_onebrain_inputs_outline_cap_and_keys():
     )
 
     inputs = prepare_onebrain_inputs(
-        title="建康生死簿", chapter=1,
+        title="南城旧案", chapter=1,
         genre="历史权谋" * 40, seed="核心种子" * 80, protagonist="主角处境" * 80, rule="能力规则" * 80,
         chapter_event="公堂上抛出一本官册。", ending_stop="徐昭袖口露出户籍页。",
         tone="冷、实、带一点自嘲的盘算\n第二行不应进入输入", target_words=3000,
@@ -93,7 +93,7 @@ def test_generate_onebrain_single_call_same_context_and_meta():
         }
 
     r = generate_chapter_onebrain(
-        title="建康生死簿", genre="历史权谋", seed="抄手记得死法",
+        title="南城旧案", genre="历史权谋", seed="抄手记得死法",
         protagonist="被东家推出去顶罪", rule="看到名字有一行死法",
         chapter_event="公堂抛官册", ending_stop="袖口露户籍",
         tone="冷、实、带一点自嘲的盘算", chapter=1, target_words=3000,
