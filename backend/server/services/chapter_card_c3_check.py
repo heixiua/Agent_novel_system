@@ -323,7 +323,6 @@ def _check_beats(text: str, beats: list[str], norm_text: str) -> list[dict[str, 
         if not beat:
             continue
         core = _strip_source(beat)
-        core_norm = _norm_zh(core)
         grams = _bigrams(core)
         ratio = _gram_coverage(grams, norm_text)
         quoted = _quoted_terms(beat)

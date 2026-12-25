@@ -91,6 +91,6 @@ makensis /DDIST_DIR=distNN installer.nsi
 
 ## 许可
 
-Apache License 2.0（见 [LICENSE](LICENSE)）。
+Apache License 2.0（见 [LICENSE](LICENSE)）。**商用需署名**：以商业形式分发、部署或基于本项目提供服务的，须在「关于」页、文档或分发说明中保留并署名「基于墨案 MoAn 开发」，并保留 [NOTICE](NOTICE) 与 LICENSE（详见 NOTICE）。
 
-开放源码供学习与二次开发；**研究语料（`corpus/`）、用户书稿（`library/`）、运行时数据（`storage/`）均不随仓库分发**，需自行准备。项目内的对标研究档案仅记录方法学，不含也不分发任何第三方作品的原文或产出。
+开放源码供学习与二次开发；**研究语料（`corpus/`）、用户书稿（`library/`）、运行时数据（`storage/`）均不随仓库分发**，需自行准备。项目内的对标研究档案仅记录方法学，不含也不分发任何第三方作品的原文或产出。上游组件（`backend/webai2api/`）来源与 MIT 许可见 [backend/webai2api/LICENSE](backend/webai2api/LICENSE)。

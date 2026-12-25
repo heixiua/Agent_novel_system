@@ -575,7 +575,6 @@ def _build_scenes(
 ) -> list[dict[str, Any]]:
     if not spans:
         return []
-    para_bounds = [s for _, s, _e, _ in spans] + [len(text or "")]
     time_paras = {a["para"] for a in ledger["time_anchors"]}
     loc_by_para: dict[int, list[str]] = {}
     for loc in ledger["locations"]:

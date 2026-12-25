@@ -1,0 +1,20 @@
+墨案 MoAn — AI 小说创作工作台
+Copyright 2026 墨案 MoAn 项目作者
+
+本作品依 Apache License, Version 2.0 授权（见 LICENSE）。
+
+商用署名要求
+------------
+任何以商业形式分发、部署或基于本作品提供服务的第三方，须在产品的「关于」页、
+文档或分发说明中保留并署名本作品来源：「基于墨案 MoAn 开发」（MoAn / 墨案），
+并保留本 NOTICE 与 LICENSE 文件。不得移除或更改上述归属声明。
+
+依据 Apache License 2.0 第 4(d) 条，本 NOTICE 为本作品的归属声明，随分发一并保留。
+
+第三方组件
+----------
+本项目包含或依赖以下上游开源组件，其版权与许可归各自作者所有：
+- backend/webai2api/：源自 duruoxian/webai2api（MIT License），
+  其中 DeepSeek 适配内核源自 deepseek2api / deepseek2api-fixed（MIT License）；
+  详见 backend/webai2api/LICENSE。
+- 其余依赖的许可证清单与原文位置见 docs/release/上线前扫描_20261225.md。

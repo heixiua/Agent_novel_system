@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     # 运行环境
     env: str = "dev"  # dev | prod
-    debug: bool = True
+    debug: bool = False  # 上线前门禁：默认关闭，避免 /docs /redoc /openapi.json 与调试页默认暴露
 
     # 服务
     host: str = "127.0.0.1"

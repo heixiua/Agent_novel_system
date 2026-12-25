@@ -585,7 +585,7 @@ def run_onebrain_chapter(
                     chapter=int(chapter_number),
                     skip_new_facts=skip_new_facts,
                 ) or []
-        except Exception as e:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             card_c3_issues = []
         p2_hints: list[dict[str, Any]] = []
         for it in debug_issues + ledger_issues + cross_issues + card_c3_issues:
