@@ -635,6 +635,15 @@ add("硬事实卡 deal/event 口径 + 金额基数/场景重复出入 P2（阶�
                          and has("temp/20261220_全盘升级/阶段BC_回执.md", "阶段BC")) else "待确认"),
    note="阶段BC(实现agent)2026-12-24：只扩事实卡口径与 P2 提示，不改拓扑/不加返工/不阻断；回放 Ch5 命中 49 元未登记与办公室重复出入 2/2、误报 0；七块三毛五实付差5分现有检查不验算，留人眼；不宣称读感达标(T2)")
 
+# ===== 阶段BD：Ch6 验证（BC 首次实时运行 + C3 底稿稳定性） =====
+add("阶段BD Ch6 验证（BB Ch5 放行 → v12 卡生成 Ch6 → onebrain 草稿 + BC P2 实时链路；不改代码）", {
+    "verify": "temp/20261220_全盘升级/阶段BD_实测/result.json（ch5_proposal event1/deal0；Ch6 draft 4198字符/3522汉字 sha16=e009cd212e6ee986；check_pass=false LLM P1=7/P2=6 machine P1=5/P2=25 repair_rounds=2 length_over=true；prompt_version=4 calls_count=1 temperature_verified=true(0.8) 带 Ch5 ending+5条硬事实+末尾300字；p2_hints=4 = editor_debug1+cross_chapter_repeat1+chapter_card_c3 2（card_hook_rewritten/card_new_fact 手机），BC deal_base_unregistered/scene_reentry_ended 在线与离线均0）；temp/20261220_全盘升级/阶段BD_盲评材料.md（Ch5=上文、Ch6=待评稿，泄词0）；阶段BD_回执.md；阶段BD_pytest_full.log（816 passed, 1 skipped）",
+}, status=("已实现" if (has("temp/20261220_全盘升级/阶段BD_证据.json", "\"phase\": \"BD\"")
+                         and has("temp/20261220_全盘升级/阶段BD_证据.json", "\"chapter_card_c3\": 2")
+                         and has("temp/20261220_全盘升级/阶段BD_盲评材料.md", "## 【待评稿】")
+                         and has("temp/20261220_全盘升级/阶段BD_回执.md", "阶段BD")) else "待确认"),
+   note="阶段BD(执行agent)2026-12-25：Ch6 首跑（onebrain+DeepSeek-V4.1-Flash+温度0.8）；卡 v12 生效但正文 3522 字超上限、LLM P1=7；BC 实时 P2 0 命中（Ch5 提案 deal=0 暴露 deal 召回缺口；Ch6 无金额计算/办公室重复出入触发面）；手机/铅笔非凭空（Ch4/Ch2-3 已有），手机被 BA 标 card_new_fact 属基线漏登记；Ch6 正文另出现「牛皮纸信封」「好再来杂货铺/老骆远房侄子」等卡外硬事实，需人审/评委判；不宣称读感达标(T2)")
+
 
 # 统计
 features["_统计"] = {
