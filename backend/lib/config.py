@@ -9,6 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AliasChoices, Field
 
 # 项目根（backend 的上一级 = 工作区根）
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,12 @@ class Settings(BaseSettings):
     jwt_secret: str = ""  # 生产必须设置，dev 自动生成
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24 * 7
+    # 开源单机版默认免登录：无 token 时 get_current_user 自动落到本机 admin，
+    # 前端不显示登录页/改密门/退出按钮；设 MOAN_NO_LOGIN=0 可恢复多用户登录体系。
+    no_login: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("MOAN_NO_LOGIN", "NO_LOGIN"),
+    )
     # 审查 P2（#5）：注册默认关闭。单机内测没有公开注册的必要，
     # 开放等于任何人都能在局域网里建号。需要时设 MOAN_ALLOW_REGISTER=1。
     allow_register: bool = False

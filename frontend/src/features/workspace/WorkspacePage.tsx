@@ -2603,14 +2603,14 @@ export function WorkspacePage({ user }: { user: User }) {
               {/* P1-04：模型未配置时，常驻一条可点的提示，不等到点生成才报错 */}
               {modelReady === false && (
                 <div className="reading-area shrink-0 pb-0">
-                  <div className="flex items-center gap-2 rounded-md bg-accent/10 px-3 py-1.5 text-[11px] text-ink-2" role="status">
+                  <div className="flex items-center gap-2 py-1 text-[11px] text-ink-3" role="status">
                     <IconInfo size={12} className="shrink-0 text-accent" />
                     <span className="min-w-0 flex-1">
                       还没有可用的模型通道，生成会失败。填自己的 BaseURL / 模型 / Key，或本机 Ollama。
                     </span>
                     <button
                       onClick={() => setSettingsOpen(true)}
-                      className="shrink-0 rounded px-1.5 py-0.5 text-accent transition-colors hover:bg-accent/10"
+                      className="shrink-0 px-1 text-accent transition-colors hover:underline"
                     >
                       去配置
                     </button>
@@ -2621,14 +2621,14 @@ export function WorkspacePage({ user }: { user: User }) {
               {/* 未保存草稿提示（P2-02）：强杀/崩溃后进书先说明，别让用户以为稿子没了 */}
               {draftNotice > 0 && (
                 <div className="reading-area shrink-0 pb-0">
-                  <div className="flex items-center gap-2 rounded-md bg-accent/10 px-3 py-1.5 text-[11px] text-ink-2">
+                  <div className="flex items-center gap-2 py-1 text-[11px] text-ink-3">
                     <IconInfo size={12} className="shrink-0 text-accent" />
                     <span className="min-w-0 flex-1">
                       检测到 {draftNotice} 章有未保存的本地草稿（上次退出前写的）。点开对应章节会问你要不要恢复。
                     </span>
                     <button
                       onClick={() => setDraftNotice(0)}
-                      className="flex shrink-0 items-center gap-0.5 rounded px-1 text-ink-3 transition-colors hover:bg-line/60 hover:text-ink"
+                      className="flex shrink-0 items-center gap-0.5 px-1 text-ink-3 transition-colors hover:text-ink"
                       title="知道了"
                     >
                       知道了
@@ -2641,18 +2641,17 @@ export function WorkspacePage({ user }: { user: User }) {
               {/* 超字数提示条（权威规格：超 3000 字提醒；淡底 + info SVG + 不再提醒） */}
               {prefs.view.showWordTip && curWords > 3000 && !wordTipClosed && (
                 <div className="reading-area shrink-0 pb-0">
-                  <div className="flex items-center gap-2 rounded-md bg-line/50 px-3 py-1.5 text-[11px] text-ink-2">
+                  <div className="flex items-center gap-2 py-1 text-[11px] text-ink-3">
                     <IconInfo size={12} className="shrink-0 text-ink-3" />
                     <span className="min-w-0 flex-1">
-                      本章已 {curWords.toLocaleString()} 字，超过单章 3,000 字偏长线（常规单章 2,000–4,000 字）。
-                      20,000–40,000 字是<b className="font-medium">分卷体量</b>，与单章阈值不是一回事。
+                      本章已 {curWords.toLocaleString()} 字，超过单章 3,000 字偏长线。
                     </span>
                     <button
                       onClick={() => {
                         localStorage.setItem("novel.wordtip.closed", "1");
                         setWordTipClosed(true);
                       }}
-                      className="flex shrink-0 items-center gap-0.5 rounded px-1 text-ink-3 transition-colors hover:bg-line/60 hover:text-ink"
+                      className="flex shrink-0 items-center gap-0.5 px-1 text-ink-3 transition-colors hover:text-ink"
                       title="不再提醒"
                     >
                       不再提醒
@@ -3689,4 +3688,3 @@ export function WorkspacePage({ user }: { user: User }) {
     </div>
   );
 }
-

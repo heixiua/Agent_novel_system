@@ -149,6 +149,7 @@ export const api = {
       body: { username, password, display_name },
     }),
   me: (onUnauthorized?: () => void) => request<{ ok: boolean; user: unknown }>("/auth/me", { onUnauthorized }),
+  authMode: () => request<{ ok: boolean; no_login: boolean }>("/auth/mode"),
 
   // 书
   listBooks: (onUnauthorized?: () => void) =>

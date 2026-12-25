@@ -413,28 +413,24 @@ body[data-width-cap="1"] .reading-area {
   color: rgb(var(--accent));
 }
 
-/* 章头动作钮：旧稿 32/11/r5 —— 基线不动，字号随视口长到 13.5 */
+/* 章头动作钮：轻文字工具条（无底色与阴影，让正文退让为唯一主角） */
 .abtn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: var(--h-md);
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--r-sm);
   font-size: clamp(12px, 0.13vw + 10.22px, 13.5px);
-  color: rgb(var(--ink-2));
-  background: rgb(var(--socle) / 0.34);
-  box-shadow: inset 0 1px 0 rgb(255 255 252 / 0.7);
-  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  color: rgb(var(--ink-3));
+  background: transparent;
+  transition: color 0.14s ease, background-color 0.14s ease;
   white-space: nowrap;
 }
 .abtn:hover {
-  background: rgb(var(--socle-hi) / 0.92);
+  background: rgb(var(--line) / 0.45);
   color: rgb(var(--ink));
-}
-.abtn:active {
-  box-shadow: var(--sh-sink);
 }
 .abtn[data-on="true"] {
   background: rgb(var(--accent-soft));
@@ -1372,16 +1368,14 @@ body[data-width-cap="1"] .reading-area {
 }
 
 /* ============================================================================
-   九、页面级构图：登录（书封 / 版权页）
+   九、页面级构图：登录（暖纸出版风）
    ========================================================================= */
 
 .login-shell {
   display: grid;
   grid-template-columns: minmax(360px, 1.08fr) minmax(380px, 0.92fr);
   height: 100%;
-  background:
-    radial-gradient(120% 80% at 12% 0%, rgb(255 253 247 / 0.9) 0%, transparent 55%),
-    rgb(var(--bg));
+  background: rgb(var(--bg));
 }
 
 .login-cover {
@@ -1391,176 +1385,119 @@ body[data-width-cap="1"] .reading-area {
   overflow: hidden;
 }
 
-/* 一本书：书脊 10px 深墨绿，封面是略亮的纸，投一层斜长影 */
+/* 左页只用一条墨绿色书脊线 + 大留白，不画横线纸纹、不叠加阴影 */
 .login-book {
   position: relative;
   display: flex;
   width: min(420px, 100%);
   aspect-ratio: 3 / 4;
   max-height: 78vh;
-  border-radius: 4px 14px 14px 4px;
-  box-shadow:
-    0 2px 4px rgb(72 60 44 / 0.12),
-    0 40px 80px -40px rgb(72 60 44 / 0.55),
-    0 12px 28px -18px rgb(72 60 44 / 0.35);
 }
 .login-book-spine {
-  width: 12px;
+  width: 4px;
   flex-shrink: 0;
-  border-radius: 4px 0 0 4px;
-  background: linear-gradient(
-    90deg,
-    rgb(var(--accent)) 0%,
-    rgb(var(--accent-2)) 55%,
-    rgb(34 58 48) 100%
-  );
+  background: rgb(var(--accent));
 }
 .login-book-face {
   position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
-  padding: clamp(22px, 3vw, 40px) clamp(20px, 3vw, 34px);
-  border-radius: 0 14px 14px 0;
-  background:
-    repeating-linear-gradient(
-      0deg,
-      transparent 0,
-      transparent 27px,
-      rgb(var(--line) / 0.28) 27px,
-      rgb(var(--line) / 0.28) 28px
-    ),
-    rgb(var(--paper));
-  box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.7);
+  padding: clamp(24px, 4vw, 64px) clamp(24px, 4vw, 48px);
 }
 .login-kicker {
   font-size: var(--fs-meta);
-  letter-spacing: 0.22em;
-  color: rgb(var(--ink-4));
-  text-transform: uppercase;
+  color: rgb(var(--ink-3));
 }
 .login-title {
-  margin: clamp(14px, 3vh, 30px) 0 0;
+  margin: clamp(24px, 4vh, 40px) 0 0;
   font-family: var(--prose-font);
-  font-size: clamp(44px, 6.4vw, 76px);
+  font-size: clamp(52px, 6.4vw, 76px);
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.04em;
   line-height: 1;
   color: rgb(var(--ink));
 }
 .login-sub {
-  margin-top: 14px;
+  margin-top: 16px;
   max-width: 22em;
   font-family: var(--prose-font);
   font-size: var(--fs-ui);
-  line-height: 1.9;
+  line-height: 1.7;
   color: rgb(var(--ink-3));
-}
-.login-rule {
-  width: 56px;
-  height: 2px;
-  margin: clamp(16px, 3vh, 28px) 0;
-  background: rgb(var(--accent));
 }
 .login-facts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0;
+  gap: 24px;
+  margin: 40px 0 0;
 }
 .login-facts > div {
   display: grid;
-  grid-template-columns: 3.2em 1fr;
-  gap: 10px;
+  grid-template-columns: 4em 1fr;
+  gap: 16px;
   align-items: baseline;
 }
 .login-facts dt {
   font-size: var(--fs-meta);
-  letter-spacing: 0.16em;
-  color: rgb(var(--ink-4));
+  color: rgb(var(--ink-3));
 }
 .login-facts dd {
   margin: 0;
   font-size: var(--fs-ui);
   color: rgb(var(--ink-2));
 }
-/* 印章：右下角一枚朱红方印，是这张封面上唯一的暖色 */
-.login-seal {
-  position: absolute;
-  right: clamp(18px, 3vw, 30px);
-  bottom: clamp(42px, 6vh, 64px);
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border-radius: 6px;
-  border: 1.5px solid rgb(var(--danger) / 0.75);
-  color: rgb(var(--danger));
-  font-family: var(--prose-font);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: 0.08em;
-  text-align: center;
-  transform: rotate(-4deg);
-  opacity: 0.9;
-}
-.login-folio {
-  margin-top: auto;
-  padding-top: clamp(18px, 4vh, 34px);
-  font-size: var(--fs-meta);
-  letter-spacing: 0.18em;
-  color: rgb(var(--ink-4));
-}
 
 .login-panel {
   display: grid;
   place-items: center;
   padding: clamp(24px, 3vw, 56px);
-  background: rgb(var(--bg-sidebar) / 0.55);
-  box-shadow: inset 1px 0 0 rgb(var(--line) / 0.75);
+  background: transparent;
 }
 
 .login-card {
   display: flex;
   flex-direction: column;
   width: min(400px, 100%);
-  padding: clamp(22px, 2.4vw, 32px);
+  padding: clamp(24px, 3vw, 40px);
   border-radius: var(--r-lg);
   background: rgb(var(--paper));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.92),
-    0 1px 2px rgb(72 60 44 / 0.06),
-    0 30px 60px -40px rgb(72 60 44 / 0.55);
+  box-shadow: var(--sh-raise);
+  animation: login-in 420ms var(--ease-out) both;
+}
+@keyframes login-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-card { animation: none; }
 }
 .login-card-head {
-  margin-bottom: 18px;
+  margin-bottom: 24px;
 }
 .login-card-title {
-  margin: 6px 0 0;
+  margin: 0;
   font-family: var(--prose-font);
   font-size: var(--fs-display);
   font-weight: 600;
   line-height: 1.25;
-  letter-spacing: 0.01em;
 }
 .login-card-sub {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: var(--fs-meta);
   color: rgb(var(--ink-3));
 }
 .login-label {
-  margin: 12px 0 6px;
+  margin: 16px 0 8px;
   font-size: var(--fs-meta);
-  letter-spacing: 0.06em;
   color: rgb(var(--ink-2));
 }
 .login-card input {
   width: 100%;
 }
 .login-error {
-  margin: 10px 0 0;
-  padding: 8px 10px;
+  margin: 12px 0 0;
+  padding: 8px 12px;
   border-radius: var(--r-sm);
   background: rgb(var(--danger-soft));
   color: rgb(var(--danger));
@@ -1568,10 +1505,10 @@ body[data-width-cap="1"] .reading-area {
 }
 .login-submit {
   width: 100%;
-  margin-top: 18px;
+  margin-top: 24px;
 }
 .login-foot {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   font-size: var(--fs-meta);
   line-height: 1.65;
   color: rgb(var(--ink-4));
@@ -1599,11 +1536,7 @@ body[data-width-cap="1"] .reading-area {
   }
   .login-sub,
   .login-facts,
-  .login-seal,
-  .login-rule {
-    display: none;
-  }
-  .login-folio {
+  .login-kicker {
     display: none;
   }
   .login-panel {

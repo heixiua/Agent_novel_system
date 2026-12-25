@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { api, getToken, setToken } from "@/api/client";
+import { api, setToken } from "@/api/client";
 import type { User } from "@/api/types";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { BooksPage } from "@/features/books/BooksPage";
@@ -12,14 +12,15 @@ import { AppDialogHost } from "@/features/ui/appDialogs";
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [noLogin, setNoLogin] = useState(false);
   const [mustChange, setMustChange] = useState(false);
   const [pwdFile, setPwdFile] = useState("");
   const [pwdFileExists, setPwdFileExists] = useState(false);
   const navigate = useNavigate();
 
-  // 登录后检查是否还在用默认密码（豆包审查 B/F-P1：首次启动强制改密）
+  // 登录后检查是否还在用默认密码（免登录模式跳过）
   useEffect(() => {
-    if (!user) { setMustChange(false); setPwdFile(""); setPwdFileExists(false); return; }
+    if (!user || noLogin) { setMustChange(false); setPwdFile(""); setPwdFileExists(false); return; }
     let alive = true;
     (async () => {
       try {
@@ -34,23 +35,27 @@ export default function App() {
       }
     })();
     return () => { alive = false; };
-  }, [user]);
+  }, [user, noLogin]);
 
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (!getToken()) {
-        setLoading(false);
-        return;
-      }
       try {
         const r = await api.me(() => {
           setToken(null);
           setUser(null);
         });
-        if (alive) setUser(r.user as User);
+        if (!alive) return;
+        setUser(r.user as User);
+        const mode = await api.authMode();
+        if (alive) setNoLogin(Boolean(mode.no_login));
       } catch {
-        if (alive) setUser(null);
+        if (!alive) return;
+        setUser(null);
+        try {
+          const mode = await api.authMode();
+          if (alive) setNoLogin(Boolean(mode.no_login));
+        } catch { /* 后端不可达，保持默认 */ }
       } finally {
         if (alive) setLoading(false);
       }
@@ -72,7 +77,7 @@ export default function App() {
       <Route
         path="/login"
         element={
-          user ? (
+          user || noLogin ? (
             <Navigate to="/" replace />
           ) : (
             <LoginPage
@@ -86,7 +91,7 @@ export default function App() {
       />
       <Route
         path="/"
-        element={user ? <BooksPage user={user} onLogout={() => { setToken(null); setUser(null); }} /> : <Navigate to="/login" replace />}
+        element={user ? <BooksPage user={user} hideLogout={noLogin} onLogout={() => { setToken(null); setUser(null); }} /> : <Navigate to="/login" replace />}
       />
       <Route
         path="/books/:bookId"
@@ -101,7 +106,7 @@ export default function App() {
 
     <AppDialogHost />
 
-    {user && mustChange && (
+    {user && !noLogin && mustChange && (
       // 改密成功才关闭；点「退出登录」则清 token 回登录页
       <ChangePasswordGate
         initialPasswordFile={pwdFile}

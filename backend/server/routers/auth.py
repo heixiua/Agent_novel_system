@@ -159,6 +159,12 @@ async def me(user: User = Depends(get_current_user)) -> dict:
     return {"ok": True, "user": _user_dict(user)}
 
 
+@router.get("/mode")
+async def auth_mode() -> dict:
+    """前端据此决定是否显示登录页/改密门/退出按钮。"""
+    return {"ok": True, "no_login": bool(settings.no_login)}
+
+
 # ---------------- 安全基线（豆包审查 B/F-P1） ----------------
 
 class ChangePasswordIn(BaseModel):
@@ -193,6 +199,8 @@ async def password_status(
     """
     from lib.models import Setting
 
+    if settings.no_login:
+        return {"ok": True, "must_change": False, "hint": "", "initial_password_file": "", "initial_password_file_exists": False}
     row = (await session.execute(
         select(Setting).where(Setting.user_id == user.id, Setting.key == PWD_CHANGED_KEY)
     )).scalar_one_or_none()

@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "engine"))
 
+# 产品默认免登录（开源单机），但既有 825 项测试覆盖匿名 401 / 改密门等登录态行为，
+# 测试进程显式恢复登录模式；免登录模式由 test_no_login_mode.py 单独覆盖。
+os.environ["MOAN_NO_LOGIN"] = "0"
+
 # 测试专用假口令（非真实凭据）：不使用形如 username+password 的硬编码认证元组，
 # 避免公开仓库被密钥扫描器误报；所有测试共享同一常量。
 TEST_ADMIN_PASSWORD = "dummy-not-a-secret-password"

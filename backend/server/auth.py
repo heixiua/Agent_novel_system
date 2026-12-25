@@ -107,6 +107,13 @@ async def get_current_user(
 ) -> User:
     """鉴权依赖：校验令牌与密码版本，返回当前用户或抛 401。"""
     if not token:
+        # 开源单机免登录：无 token 时自动落到本机 admin，不拆后端 owner/is_admin 体系
+        if settings.no_login:
+            local = (await session.execute(
+                select(User).where(User.is_admin.is_(True)).order_by(User.id)
+            )).scalars().first()
+            if local is not None:
+                return local
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录")
     payload = decode_token_payload(token)
     user_id = str(payload.get("sub")) if payload and payload.get("sub") else ""

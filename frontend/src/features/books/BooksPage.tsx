@@ -43,7 +43,7 @@ function when(iso: string | null | undefined): string {
  * 变化：报头 + 书库网格（书卡有厚度、书脊、题材与阶段标签、最近编辑），
  * 新建表单从「横贯全屏的一条输入框」收成 520px 的弹层。
  */
-export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void }) {
+export function BooksPage({ user, onLogout, hideLogout = false }: { user: User; onLogout: () => void; hideLogout?: boolean }) {
   const navigate = useNavigate();
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
@@ -201,9 +201,9 @@ export function BooksPage({ user, onLogout }: { user: User; onLogout: () => void
             <Link to="/tasks" className="btn-ghost">
               运行记录
             </Link>
-            <button onClick={onLogout} className="btn-quiet">
-              退出
-            </button>
+{!hideLogout && <button onClick={onLogout} className="btn-quiet">
+  退出
+</button>}
           </nav>
         </header>
 
