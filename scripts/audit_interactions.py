@@ -17,7 +17,7 @@ URL、可见文本、浮层/菜单/弹窗、表单值、按钮状态、编辑器
 用法（隔离环境）：
   backend\\.venv\\Scripts\\python.exe scripts\\audit_interactions.py ^
       --base http://127.0.0.1:5174 ^
-      --user admin --password Audit#2026Pass ^
+      --user admin --password <YOUR_TEST_PASSWORD> ^
       --book-id <id> ^
       --out temp/20261208_audit ^
       --screens all
@@ -694,5 +694,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
 

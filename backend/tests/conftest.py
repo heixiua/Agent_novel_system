@@ -16,6 +16,11 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "engine"))
 
+# 测试专用假口令（非真实凭据）：不使用形如 username+password 的硬编码认证元组，
+# 避免公开仓库被密钥扫描器误报；所有测试共享同一常量。
+TEST_ADMIN_PASSWORD = "dummy-not-a-secret-password"
+TEST_ADMIN_PASSWORD_CHANGED = "dummy-not-a-secret-password-changed"
+
 
 def _install_fs_delete_shim() -> bool:
     """本机 D 盘对 Python 的删除 syscall 会静默 no-op（文件/目录删不掉但返回成功），
@@ -108,7 +113,7 @@ def isolated_data_dir(tmp_path_factory):
     os.environ["DATA_DIR"] = str(d)
     os.environ["NOVEL_WEB_GATEWAY"] = "0"  # 不挂网关，避免外部依赖
     os.environ["DEBUG"] = "false"
-    os.environ["MOAN_ADMIN_PASSWORD"] = "Test#Admin2026"  # 固定初始密码便于测试
+    os.environ["MOAN_ADMIN_PASSWORD"] = TEST_ADMIN_PASSWORD  # 固定假口令便于测试
     # 审查 P2（#5）：注册默认关闭。测试要造第二用户，这里显式打开；
     # 关闭行为本身由 test_security::test_register_closed_by_default 单独验证。
     from lib.config import settings
@@ -156,7 +161,7 @@ def client(isolated_data_dir):
 
 @pytest.fixture(scope="session")
 def token(client):
-    r = client.post("/api/auth/login", json={"username": "admin", "password": "Test#Admin2026"})
+    r = client.post("/api/auth/login", json={"username": "admin", "password": TEST_ADMIN_PASSWORD})
     assert r.status_code == 200, r.text
     tok = r.json()["access_token"]
     h = {"Authorization": "Bearer " + tok}
@@ -165,8 +170,8 @@ def token(client):
     st = client.get("/api/auth/password-status", headers=h).json()
     if st.get("must_change"):
         cp = client.post("/api/auth/change-password",
-                         json={"old_password": "Test#Admin2026",
-                               "new_password": "Test#Admin2026x"}, headers=h)
+                         json={"old_password": TEST_ADMIN_PASSWORD,
+                               "new_password": TEST_ADMIN_PASSWORD_CHANGED}, headers=h)
         assert cp.status_code == 200, cp.text
         # 审查 P2（#4）：改密即吊销旧 token，这里直接用返回的新 token 继续
         tok = cp.json().get("access_token") or tok

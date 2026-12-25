@@ -208,7 +208,7 @@ def check_auth(c: Ctx) -> None:
     anon = httpx.get(f"{c.api}/api/books", timeout=20)
     other_name = "audit_other_" + str(int(time.time()))
     reg = httpx.post(f"{c.api}/api/auth/register",
-                     headers=c.h, json={"username": other_name, "password": "Other#2026Pass"})
+headers=c.h, json={"username": other_name, "password": "dummy-not-a-secret-other"})
     if reg.status_code not in (200, 403):
         c.add("A7.auth_setup", "FAIL", {"register_status": reg.status_code, "body": reg.text[:200]})
         return
