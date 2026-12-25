@@ -47,7 +47,7 @@ def _require():
     if not G.is_mounted():
         raise HTTPException(
             status_code=503,
-            detail="AI 通道未启用。启动后端前设环境变量 NOVEL_WEB_GATEWAY=1",
+            detail="AI 通道未启用（NOVEL_WEB_GATEWAY=0 已关闭）",
         )
 
 
@@ -60,7 +60,7 @@ async def overview(user: User = Depends(require_admin)) -> dict:
     if not G.is_mounted():
         return {
             "ok": True, "enabled": False,
-            "hint": "启动后端前设环境变量 NOVEL_WEB_GATEWAY=1 即可启用",
+            "hint": "AI 通道已关闭（NOVEL_WEB_GATEWAY=0）",
             "channels": [], "health": {"status": "not_mounted"},
         }
     return {

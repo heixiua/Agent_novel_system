@@ -306,8 +306,9 @@ app.include_router(self_refine.router, prefix="/api/books", tags=["self-refine"]
 app.include_router(ai_channels.router, prefix="/api/ai-channels-mine", tags=["ai-channels-mine"])
 
 # 网页 AI 通道（vendored webai2api 的**后端能力**，不含它的 UI）
-# 默认不启用：设 NOVEL_WEB_GATEWAY=1 开启。开启后我方自己的前端调 /api/ai-channels/*
-if os.environ.get("NOVEL_WEB_GATEWAY", "").strip() in ("1", "true", "yes"):
+# 默认启用：DeepSeek/Kimi/通义/智谱/CanTrustAI 网页版入口直接出现在设置页；
+# 设 NOVEL_WEB_GATEWAY=0 可显式关闭（测试环境由 conftest 设 0）。
+if os.environ.get("NOVEL_WEB_GATEWAY", "").strip().lower() not in ("0", "false", "no"):
     try:
         from server.services import web_ai_gateway
 

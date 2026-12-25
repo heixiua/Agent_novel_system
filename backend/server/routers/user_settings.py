@@ -70,50 +70,59 @@ def _workbuddy_enabled() -> bool:
 
 
 def _load_model_catalog() -> dict:
-    """读 providers.json，返回 {roles, models:[{provider,model,label}], fallback_chain}。
+    """内置模型清单恒为空：不预置任何厂商，由用户自己添加模型或从网页版通道选择。
 
-    P1-04/发布决策 C：`distribution=dev-only` 的 provider（WorkBuddy）在交付构建里
-    不进清单——设置页看不到、选不到，避免“选了必失败”。本机开发显式
-    MOAN_ENABLE_WORKBUDDY=1 才展示。
+    providers.json 只留作角色温度等运行真源；role/model 候选来自用户自定义模型
+    （available_models 合并）与已登录的网页版通道，不再开箱列举 Agnes/AMD/火山等。
     """
     p = Path(cfg.config_path) / "providers.json"
     if not p.is_file():
-        return {"roles": {}, "models": [], "fallback_chain": []}
+        return {"roles": {}, "models": [], "groups": [], "fallback_chain": [],
+                "fallback_chain_labels": [], "role_temperature": {}}
     data = json.loads(p.read_text(encoding="utf-8-sig"))
-    providers = data.get("providers") or {}
-    p_labels = data.get("provider_labels") or {}
-    m_labels = data.get("model_labels") or {}
-    models: list[dict[str, str]] = []
-    groups: list[dict] = []
-    for pid, pv in providers.items():
-        if pv.get("distribution") == "dev-only" and not _workbuddy_enabled():
-            continue
-        candidates: list[str] = []
-        if pv.get("model"):
-            candidates.append(str(pv["model"]))
-        for m in pv.get("models") or []:
-            if str(m) not in candidates:
-                candidates.append(str(m))
-        group_models = []
-        for m in candidates:
-            label = m_labels.get(m, m)
-            group_models.append({"provider": pid, "model": m, "label": label})
-            models.append({"provider": pid, "model": m, "label": label})
-        groups.append({
-            "id": pid,
-            "label": p_labels.get(pid, pid),
-            "models": group_models,
-        })
-    chain = data.get("fallback_chain") or []
     return {
         "roles": {k: v for k, v in AGENT_ROLES.items()},
-        "models": models,
-        "groups": groups,
-        "fallback_chain": chain,
-        # P2-15：显示名与 id 同源，设置页不再出现“agnes → amd”这种开发代号
-        "fallback_chain_labels": [p_labels.get(x, x) for x in chain],
+        "models": [],
+        "groups": [],
+        "fallback_chain": [],
+        "fallback_chain_labels": [],
         "role_temperature": data.get("role_temperature") or {},
     }
+
+
+def _logged_web_models() -> list[dict[str, str]]:
+    """只把「用户已登录/已填 Key」的网页版平台模型加入下拉；未登录时保持空。"""
+    try:
+        from server.services import web_ai_gateway
+
+        if not web_ai_gateway.is_mounted():
+            return []
+        cards = web_ai_gateway.provider_cards()
+    except Exception:
+        return []
+    p = Path(cfg.config_path) / "providers.json"
+    if not p.is_file():
+        return []
+    try:
+        wg = json.loads(p.read_text(encoding="utf-8-sig")).get("providers", {}).get("web_gateway", {})
+        surface = wg.get("surface") or {}
+    except Exception:
+        return []
+    m_labels = {}
+    try:
+        m_labels = json.loads(p.read_text(encoding="utf-8-sig")).get("model_labels") or {}
+    except Exception:
+        pass
+    out: list[dict[str, str]] = []
+    for card in cards:
+        pid = str(card.get("id") or "")
+        if not (card.get("accounts") or 0) and not (card.get("logged_in") or 0) and not (card.get("ready") or 0):
+            continue
+        surf = surface.get(f"{pid}-web") or {}
+        for m in surf.get("models") or []:
+            out.append({"provider": "web_gateway", "model": str(m),
+                        "label": m_labels.get(m, str(m))})
+    return out
 
 
 @router.get("/models")
@@ -135,6 +144,12 @@ async def available_models(
             g["models"].append(m)
             cat["models"].append(m)
         cat["groups"] = list(cat.get("groups") or []) + list(by_prov.values())
+    web_models = _logged_web_models()
+    if web_models:
+        cat["groups"] = list(cat.get("groups") or []) + [{
+            "id": "web_gateway", "label": "网页版 AI（已登录）", "models": web_models,
+        }]
+        cat["models"] = list(cat.get("models") or []) + web_models
     return {"ok": True, **cat}
 
 
@@ -178,6 +193,7 @@ async def patch_settings(
     """
     catalog = _load_model_catalog()
     valid_models = {m["model"] for m in catalog["models"]}
+    valid_models |= {m["model"] for m in _logged_web_models()}
     # 合并用户自定义模型（豆包审查 C-P1：原来没合并，保存 model.writer 直接 400）
     custom_items = await _load_custom(user.id, session)
     valid_models |= {it.get("model", "") for it in custom_items if it.get("model")}
