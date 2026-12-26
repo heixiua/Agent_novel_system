@@ -571,7 +571,14 @@ def run_webview_login(acc_id: str) -> None:
                 # 都是新建的，用完即删，所以同样保证绝对干净。
                 webview.start(private_mode=False, storage_path=str(storage))
             except Exception as exc:  # noqa: BLE001
-                write_state(acc_id, "error", f"内置浏览器启动失败: {exc}")
+                raw = str(exc)
+                if any(k in raw for k in ("GetMethod", "LoadWithPartialName", "Python.Runtime", "pythonnet")):
+                    msg = ("内置浏览器在当前 .NET 环境无法启动"
+                           "（请改用「自定义模型」或「豆包 CLI 扫码」通道；"
+                           f"技术详情：{raw[:160]}）")
+                else:
+                    msg = f"内置浏览器启动失败: {raw}"
+                write_state(acc_id, "error", msg[:400])
             # webview.start 返回后 WebView2 可能仍有残留子进程拖着窗口不放，
             # 导致本进程永不退出、profile 也没机会落盘。这里主动收尾。
             if done["v"]:
