@@ -151,7 +151,7 @@ def test_r3_per_character_hook_reports_missing_and_passes(tmp_path: Path):
 def test_r3_q_sample_phrase_caught():
     from server.services.gate_service import find_repeated_phrases
 
-    p = ROOT / "temp" / "20261220_全盘升级" / "阶段Q_样张_第1章.txt"
+    p = ROOT / "backend" / "tests" / "fixtures" / "stage_q_sample.txt"
     assert p.is_file(), f"缺少阶段Q样张：{p}"
     phrases = find_repeated_phrases(p.read_text(encoding="utf-8"))
     assert any(x["phrase"] == "账上写着" and x["count"] >= 8 for x in phrases), phrases

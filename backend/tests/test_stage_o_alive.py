@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _stage_n_sample() -> str:
-    p = ROOT / "temp" / "20261220_全盘升级" / "阶段N_样张_第1章.txt"
+    p = ROOT / "backend" / "tests" / "fixtures" / "stage_n_sample.txt"
     assert p.is_file(), f"缺少阶段N死区样张：{p}"
     return p.read_text(encoding="utf-8")
 
