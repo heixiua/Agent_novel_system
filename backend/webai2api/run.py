@@ -60,9 +60,20 @@ def main() -> None:
     wpaths.user_data_dir = lambda: data_dir  # type: ignore[assignment]
 
     _configure_clr()
+    from webai2api import login as wlogin
     from webai2api.login_webview import run_webview_login
 
-    run_webview_login(acc_id)
+    try:
+        run_webview_login(acc_id)
+    except Exception as exc:  # noqa: BLE001
+        raw = str(exc)
+        if any(k in raw for k in ("GetMethod", "LoadWithPartialName", "Python.Runtime", "pythonnet")):
+            msg = ("内置浏览器在当前 .NET 环境无法启动"
+                   "（请改用「自定义模型」或「豆包 CLI 扫码」通道；"
+                   f"技术详情：{raw[:160]}）")
+        else:
+            msg = f"内置浏览器启动失败：{raw[:300]}"
+        wlogin.write_state(acc_id, "error", msg[:400])
 
 
 if __name__ == "__main__":

@@ -116,7 +116,9 @@ def _logged_web_models() -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     for card in cards:
         pid = str(card.get("id") or "")
-        if not (card.get("accounts") or 0) and not (card.get("logged_in") or 0) and not (card.get("ready") or 0):
+        # 只认真正有凭证的平台；仅创建了账号记录但未登录的不算，
+        # 否则点一次「登录」失败后下拉就会冒出厂商模型，违背「不预置」口径。
+        if not (card.get("logged_in") or 0) and not (card.get("ready") or 0):
             continue
         surf = surface.get(f"{pid}-web") or {}
         for m in surf.get("models") or []:

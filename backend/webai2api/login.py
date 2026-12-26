@@ -200,16 +200,20 @@ class LoginManager:
                 proc.wait(timeout=6)
             except subprocess.TimeoutExpired:
                 return  # 窗口正常存活，交给 run_webview_login 写状态
-            if read_state(acc_id).get("status") == "opening":
+            st = read_state(acc_id)
+            status = str(st.get("status") or "")
+            raw = str(st.get("message") or "")
+            if status == "opening" or (status == "error" and "内置浏览器启动失败" in raw):
                 detail = ""
                 try:
                     detail = log_path.read_text(encoding="utf-8", errors="replace")[-300:]
                 except Exception:  # noqa: BLE001
                     pass
-                if any(k in detail for k in ("GetMethod", "LoadWithPartialName", "Python.Runtime", "pythonnet")):
+                probe = raw + " " + detail
+                if any(k in probe for k in ("GetMethod", "LoadWithPartialName", "Python.Runtime", "pythonnet")):
                     msg = ("内置浏览器在当前 .NET 环境无法启动"
                            "（请用「自定义模型」或「豆包 CLI 扫码」通道；"
-                           f"技术详情：{detail.strip()[:160]}）")
+                           f"技术详情：{(detail.strip() or raw)[:160]}）")
                 else:
                     msg = (f"内置浏览器启动失败（退出码 {proc.returncode}）"
                            + (f"：{detail.strip()}" if detail.strip() else ""))
