@@ -172,6 +172,32 @@ def main() -> None:
         start_server()
         return
 
+    if os.environ.get("MOAN_WEB_MODE", "").strip() == "1":
+        # 免安装网页版：不创建 pywebview 窗口，起本地服务后直接打开系统默认浏览器。
+        # 与安装版共用同一份打包产物和同一套前端，用户不必安装应用即可使用。
+        import time
+        import urllib.request
+        import webbrowser
+
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        threading.Thread(target=start_server, daemon=True).start()
+        url = f"http://{'127.0.0.1' if HOST in ('0.0.0.0', '::') else HOST}:{PORT}/"
+        for _ in range(75):
+            try:
+                urllib.request.urlopen(url, timeout=1)
+                break
+            except Exception:
+                time.sleep(0.2)
+        print(f"[v3] web mode frozen={FROZEN} DATA_DIR={DATA_DIR} url={url}")
+        webbrowser.open(url)
+        # 保活：浏览器页面通过本地服务读写数据；关掉服务用任务管理器结束 MoAn.exe。
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            print("[v3] web mode exit")
+        return
+
     import webview
 
     print(f"[v3] frozen={FROZEN} MEIPASS={MEIPASS}")
