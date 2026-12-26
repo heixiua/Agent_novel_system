@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "DATA_DIR=C:\Users\ADMINI~1\AppData\Local\MOAN_~1"
+set "DATA_DIR=%~dp0data"
 set "MOAN_PORT=8791"
-start "" "%~dp0dist107\MoAn\MoAn.exe"
+start "" "%~dp0dist_current\MoAn\MoAn.exe"
 endlocal
