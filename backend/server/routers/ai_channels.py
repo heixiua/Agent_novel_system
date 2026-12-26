@@ -163,7 +163,18 @@ async def login_state(account_id: str, user: User = Depends(require_admin)) -> d
         }
     _require()
     try:
-        return {"ok": True, "state": G._STATE["login_manager"].state(account_id)}
+        st = G._STATE["login_manager"].state(account_id)
+        status = str(st.get("status") or "idle")
+        msg = str(st.get("message") or "")
+        # 与 doubao 分支同契约：state 是字符串，detail/message 是详情；
+        # 原实现把整个 dict 塞进 state，前端永远匹配不到 "success"/"error"。
+        return {
+            "ok": True,
+            "state": status,
+            "logged_in": status == "success",
+            "detail": msg,
+            "message": msg,
+        }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e)[:200]) from e
 

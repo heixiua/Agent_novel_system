@@ -244,7 +244,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         const st = await api.aiChannelLoginState(accountId);
         if (st.state === "success") { loggedIn = true; setMsg(`${ch.label}：登录成功`); break; }
-        if (st.state === "failed" || st.state === "timeout") throw new Error(`登录失败：${st.state}`);
+        if (st.state === "failed" || st.state === "timeout" || st.state === "error") {
+          throw new Error(st.detail || `登录失败：${st.state}`);
+        }
       }
       if (!loggedIn) throw new Error("登录未完成（5 分钟未收到成功状态），请重新点登录");
       // 登录成功只代表拿到 cookie，不等于可用；立刻做一次短探活，
@@ -259,6 +261,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       const g = await api.aiChannels();
       setGateway(g);
     } catch (e) {
+      setMsg("");
       setErr(e instanceof Error ? e.message : "登录失败");
     } finally { setWebBusy(""); }
   }

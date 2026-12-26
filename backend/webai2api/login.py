@@ -91,7 +91,10 @@ class LoginManager:
     def _helper_cmd(self, acc_id: str) -> list[str]:
         if getattr(sys, "frozen", False):
             return [sys.executable, "--login", acc_id]
-        return [sys.executable, str(resource_path("run.py")), "--login", acc_id]
+        # 源码态：webai2api/run.py 是内嵌浏览器登录的子进程入口；
+        # 原实现指向不存在的 backend/run.py，导致 Popen 立即退出、
+        # 状态永远停在 opening，前端一直「处理中」。
+        return [sys.executable, "-m", "webai2api.run", "--login", acc_id]
 
     def _kill_leftover_browsers(self, acc_id: str) -> None:
         """杀掉仍占用该账号 profile 的 WebView2 进程。
@@ -176,11 +179,12 @@ class LoginManager:
         self._kill_leftover_browsers(acc_id)
 
         write_state(acc_id, "opening", "正在打开内置浏览器…")
+        log_path = state_path(acc_id).with_suffix(".log")
         try:
             proc = subprocess.Popen(
                 self._helper_cmd(acc_id),
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=log_path.open("wb"),
                 **_hidden_kwargs(),
             )
         except Exception as exc:  # noqa: BLE001
@@ -190,5 +194,27 @@ class LoginManager:
         with self._lock:
             self._procs[acc_id] = proc
         self.logger.info("账号 %s 已启动内置浏览器登录（pid=%s）", acc.get("name"), proc.pid)
-        return {"ok": True}
 
+        def _watch() -> None:
+            try:
+                proc.wait(timeout=6)
+            except subprocess.TimeoutExpired:
+                return  # 窗口正常存活，交给 run_webview_login 写状态
+            if read_state(acc_id).get("status") == "opening":
+                detail = ""
+                try:
+                    detail = log_path.read_text(encoding="utf-8", errors="replace")[-300:]
+                except Exception:  # noqa: BLE001
+                    pass
+                if any(k in detail for k in ("GetMethod", "LoadWithPartialName", "Python.Runtime", "pythonnet")):
+                    msg = ("内置浏览器在当前 .NET 环境无法启动"
+                           "（请用「自定义模型」或「豆包 CLI 扫码」通道；"
+                           f"技术详情：{detail.strip()[:160]}）")
+                else:
+                    msg = (f"内置浏览器启动失败（退出码 {proc.returncode}）"
+                           + (f"：{detail.strip()}" if detail.strip() else ""))
+                write_state(acc_id, "error", msg[:400])
+                self.logger.warning("账号 %s 登录助手退出：%s", acc.get("name"), msg)
+
+        threading.Thread(target=_watch, daemon=True).start()
+        return {"ok": True}
