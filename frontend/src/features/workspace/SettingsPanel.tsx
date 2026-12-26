@@ -263,12 +263,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     } finally { setWebBusy(""); }
   }
 
-  /** AI 通道：填 Key（cantrust 等免登录平台） */
+  /** AI 通道：填 Key（免登录平台） */
   async function channelSetKey(ch: { id: string; label: string }) {
-    const key = await appPrompt(`${ch.label}：请输入 API Key（ctai_ 开头）`, "", {
+    const key = await appPrompt(`${ch.label}：请输入 API Key`, "", {
       title: `${ch.label} API Key`,
       confirmText: "保存",
-      placeholder: "ctai_…",
+      placeholder: "粘贴 API Key",
     });
     if (!key) return;
     setWebBusy(`key-${ch.id}`); setErr(""); setMsg("");
@@ -674,4 +674,3 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
     </>
   );
 }
-

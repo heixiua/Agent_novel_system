@@ -33,7 +33,7 @@ class AccountIn(BaseModel):
 
 class KeyIn(BaseModel):
     name: str = Field(default="novel-system", max_length=100)
-    provider: str = Field(default="cantrust", max_length=40)
+    provider: str = Field(default="", max_length=40)
     key: str = Field(default="", max_length=300)
 
 
@@ -170,7 +170,7 @@ async def login_state(account_id: str, user: User = Depends(require_admin)) -> d
 
 @router.post("/set-key")
 async def set_key(body: KeyIn, user: User = Depends(require_admin)) -> dict:
-    """填 API Key（cantrust 等无需网页登录的平台）。"""
+    """填 API Key（无需网页登录的平台）。"""
     _require()
     try:
         from webai2api.providers import PUBLIC_PROVIDERS  # type: ignore

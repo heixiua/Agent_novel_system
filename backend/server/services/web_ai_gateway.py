@@ -268,8 +268,6 @@ def provider_cards() -> list[dict]:
             "kimi": {"label": "Kimi", "need_login": True},
             "qwen": {"label": "通义千问", "need_login": True},
             "chatglm": {"label": "智谱清言", "need_login": True},
-            "cantrust": {"label": "CanTrustAI", "need_login": False,
-                         "note": "API 网关，只需填 ctai_ 开头的 Key"},
         }
         out = []
         for pid, m in meta.items():
@@ -311,6 +309,7 @@ _MODEL_PROVIDER_PREFIX = (
     ("kimi", "kimi"),
     ("qwen", "qwen"),
     ("GLM", "chatglm"),
+    # 仅兼容历史已存的 ct- 模型账号；设置页不再提供该平台入口
     ("ct-", "cantrust"),
 )
 

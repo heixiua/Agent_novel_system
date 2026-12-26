@@ -78,6 +78,8 @@ def _hidden_kwargs() -> dict[str, Any]:
 def _first_line(text: str, limit: int = 200) -> str:
     for line in (text or "").splitlines():
         s = line.strip()
+        if any(n in s for n in ("ERROR:", "RuntimeLock", "failed to open lock file")):
+            continue
         if s:
             return s[:limit]
     return ""

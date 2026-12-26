@@ -85,7 +85,8 @@ type Mode = "write" | "structure" | "tasks" | "tools" | "catalog" | "outline" | 
 /** 顶栏模式条（规格源：旧稿目录侧栏规格 —— 带文字按钮，不是纯图标） */
 const MODES: { key: Mode; label: string; icon: (p: { size?: number }) => ReactElement; w: number }[] = [
   { key: "write", label: "写作", icon: IconPen, w: 82 },
-  { key: "structure", label: "小说架构", icon: IconGrid, w: 110 },
+  // 「小说架构」入口暂隐藏：当前 StructureView 的统计/资产视图与产品口径不符，
+  // 分支与组件保留，待重做后恢复。
   { key: "tasks", label: "任务", icon: IconList, w: 82 },
   { key: "tools", label: "工具", icon: IconGear, w: 112 },
   { key: "search", label: "搜索", icon: IconSearch, w: 82 },
