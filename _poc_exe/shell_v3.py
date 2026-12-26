@@ -233,9 +233,9 @@ def run_login_helper(account_id: str) -> None:
     gw_data.mkdir(parents=True, exist_ok=True)
     wpaths.user_data_dir = lambda: gw_data  # type: ignore[assignment]
 
-    from webai2api.login_webview import run_webview_login
+    from webai2api.login_cdp import run_cdp_login
 
-    run_webview_login(account_id)
+    run_cdp_login(account_id)
 
 
 if __name__ == "__main__":
